@@ -1,0 +1,7 @@
+ 
+<Project>
+  <PropertyGroup>
+    <!-- This project tree uses project-level package versions rather than Central Package Management. -->
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

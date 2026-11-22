@@ -1,0 +1,42 @@
+@page "/auth/callback/{Provider}"
+@inject BrowserAuthenticationStateProvider Auth
+@inject NavigationManager Navigation
+
+<PageTitle>Completing sign in | Professional Hub</PageTitle>
+<main class="ph-auth-page">
+    <section class="ph-auth-card">
+        <div class="oes-spinner"></div>
+        <h1>Completing sign in</h1>
+        <p>@status</p>
+        @if (!string.IsNullOrWhiteSpace(error))
+        {
+            <div class="oes-notice error" role="alert">@error</div>
+            <a href="/signin" class="ph-auth-back">Return to sign in</a>
+        }
+    </section>
+</main>
+
+@code {
+    [Parameter] public string Provider { get; set; } = "";
+    private string status = "Verifying your identity with the selected provider…";
+    private string? error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Provider != "google")
+        {
+            error = "The sign-in provider is not recognised.";
+            return;
+        }
+        try
+        {
+            await Auth.CompleteSignInAsync(Provider);
+            status = "Sign in complete. Opening your examination workspace…";
+            Navigation.NavigateTo("/exams", replace: true);
+        }
+        catch (Exception ex)
+        {
+            error = $"Sign-in could not be completed: {ex.Message}";
+        }
+    }
+}

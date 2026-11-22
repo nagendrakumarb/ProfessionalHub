@@ -1,0 +1,163 @@
+# =========================
+# Visual Studio & IDEs
+# =========================
+*.suo
+*.user
+*.sln.docstates
+.vs/
+.idea/
+*.DotSettings.user
+
+# =========================
+# Build Results & Intermediate Files
+# =========================
+[Dd]ebug/
+[Rr]elease/
+x64/
+build/
+[Bb]in/
+[Oo]bj/
+publish/
+csx/
+AppPackages/
+ClientBin/
+*.build.csdef
+
+# Enable "build/" folder in NuGet Packages for MSBuild targets
+!packages/*/build/
+packages/
+
+# MSTest & Build Logs
+[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+
+# Visual C++ Cache & Compiled Files
+ipch/
+*.aps
+*.ncb
+*.opensdf
+*.sdf
+*.cachefile
+*_i.c
+*_p.c
+*.ilk
+*.meta
+*.obj
+*.pch
+*.pdb
+*.pgc
+*.pgd
+*.rsp
+*.sbr
+*.tlb
+*.tli
+*.tlh
+*.tmp
+*.tmp_proj
+*.log
+*.vspscc
+*.vssscc
+.builds
+*.pidb
+*.scc
+*.Cache
+*.dbmdl
+*.pfx
+*.publishsettings
+*.Publish.xml
+*.[Pp]ublish.xml
+
+# Add-ins, Profilers & Tools
+*.psess
+*.vsp
+*.vspx
+*.gpState
+_ReSharper*/
+*.[Rr]e[Ss]harper
+_TeamCity*
+*.dotCover
+*.ncrunch*
+.*crunch*.local.xml
+[Ee]xpress/
+DocProject/buildhelp/
+DocProject/Help/*.HxT
+DocProject/Help/*.HxC
+DocProject/Help/*.hhc
+DocProject/Help/*.hhk
+DocProject/Help/*.hhp
+DocProject/Help/Html2
+DocProject/Help/html
+installer/Output/
+installer/Output-WinForms/
+sql/
+[Ss]tyle[Cc]op.*
+~$*
+*~
+
+# RIA / Silverlight, Upgrades & Backups
+Generated_Code/
+_UpgradeReport_Files/
+Backup*/
+UpgradeLog*.XML
+UpgradeLog*.htm
+
+# SQL Server & LightSwitch
+App_Data/*.mdf
+App_Data/*.ldf
+GeneratedArtifacts/
+_Pvt_Extensions/
+ModelManifest.xml
+
+# =========================
+# OS & Detritus Files
+# =========================
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+
+# =========================
+# Project-Specific Paths (SmnticEdtn-I & SmnticEdtn-II)
+# =========================
+
+# Configuration & secrets
+/SmnticEdtn-I/src/App/job-providers.json
+/SmnticEdtn-II/src/App/job-providers.json
+/SmnticEdtn-II/src/Apps/WebApp/job-providers.json
+
+# Python / ML worker environments and outputs
+/SmnticEdtn-I/python/**/.venv/
+/SmnticEdtn-II/python/**/.venv/
+/SmnticEdtn-I/python/**/__pycache__/
+/SmnticEdtn-II/python/**/__pycache__/
+/SmnticEdtn-I/python/**/.pytest_cache/
+/SmnticEdtn-II/python/**/.pytest_cache/
+/SmnticEdtn-I/python/**/generated/
+/SmnticEdtn-II/python/**/generated/
+*.pyc
+
+# Training data and local artifact factory outputs (intentionally private)
+/SmnticEdtn-I/datasets/
+/SmnticEdtn-II/datasets/
+/SmnticEdtn-I/artifacts/
+/SmnticEdtn-II/artifacts/
+
+# Portable AI packages (keep manifest and directory structure, ignore compiled payloads)
+/SmnticEdtn-I/src/App/wwwroot/ai-packages/*
+!/SmnticEdtn-I/src/App/wwwroot/ai-packages/manifest.json
+!/SmnticEdtn-I/src/App/wwwroot/ai-packages/*/
+!/SmnticEdtn-I/src/App/wwwroot/ai-packages/**
+
+/SmnticEdtn-II/src/App/wwwroot/ai-packages/*
+!/SmnticEdtn-II/src/App/wwwroot/ai-packages/manifest.json
+!/SmnticEdtn-II/src/App/wwwroot/ai-packages/*/
+!/SmnticEdtn-II/src/App/wwwroot/ai-packages/**
+
+/SmnticEdtn-II/src/Apps/WebApp/wwwroot/ai-packages/*
+!/SmnticEdtn-II/src/Apps/WebApp/wwwroot/ai-packages/manifest.json
+!/SmnticEdtn-II/src/Apps/WebApp/wwwroot/ai-packages/*/
+!/SmnticEdtn-II/src/Apps/WebApp/wwwroot/ai-packages/**
+
+# Exclude changelog and unused OpenExam projects from Git changes/staging
+CHANGELOG.md

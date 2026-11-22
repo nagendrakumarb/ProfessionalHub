@@ -1,0 +1,54 @@
+<header class="site-header">
+    <a class="brand" href="/" aria-label="Professional Hub home">
+        <span>PH</span> Professional Hub
+    </a>
+    <div class="ph-nav-shell">
+        <nav aria-label="Primary navigation" @onkeydown="OnNavKeyDown">
+            <NavLink href="/" Match="NavLinkMatch.All">Resume tools</NavLink>
+            <NavLink href="/dashboard">Dashboard</NavLink>
+            <NavLink href="/applications">Applied jobs</NavLink>
+            <NavLink href="/exams">Open Exam Suite</NavLink>
+            <NavLink href="/configuration">Configuration</NavLink>
+            <div class="ph-nav-more @(moreOpen ? "open" : "")">
+                <button type="button" class="ph-nav-more-btn" aria-haspopup="true" aria-expanded="@moreOpen" @onclick="() => moreOpen = !moreOpen">More</button>
+                @if (moreOpen) { <div class="ph-nav-backdrop" @onclick="() => moreOpen = false"></div> }
+                <div class="ph-nav-menu">
+                    <a href="/resume-guide.html">Resume guide</a>
+                    <a href="/resume-format-guide.html">Resume format</a>
+                    <a href="/job-description-guide.html">Job descriptions</a>
+                    <a href="/support.html">Support</a>
+                    <a href="/privacy.html">Privacy Policy</a>
+                    <a href="/cookie-policy.html">Cookie Policy</a>
+                    <a href="/disclaimer.html">Disclaimer</a>
+                    <a href="/terms.html">Terms of Service</a>
+                </div>
+            </div>
+        </nav>
+    </div>
+    <div class="ph-nav-auth">
+        <AuthorizeView>
+            <Authorized>
+                <span class="ph-nav-user" title="@context.User.Identity?.Name">@context.User.Identity?.Name</span>
+                <button type="button" class="ph-nav-signout" @onclick="SignOutAsync">Sign out</button>
+            </Authorized>
+            <NotAuthorized><NavLink class="ph-nav-signin" href="/signin">Sign in</NavLink></NotAuthorized>
+        </AuthorizeView>
+    </div>
+</header>
+@code {
+    [Inject] private ProfessionalHub.Services.BrowserAuthenticationStateProvider Auth { get; set; } = default!;
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    private bool moreOpen;
+
+    private void OnNavKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") moreOpen = false;
+    }
+
+    private async Task SignOutAsync()
+    {
+        await Auth.SignOutAsync();
+        Navigation.NavigateTo("/", replace: true);
+    }
+}

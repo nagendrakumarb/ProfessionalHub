@@ -1,0 +1,202 @@
+@page "/dashboard"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using System.Globalization
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@inject AuthenticationStateProvider AuthProvider
+@inject BrowserExamStore ExamStore
+@inject AnalysisHistoryService History
+@inject JobApplicationStore JobApplications
+
+<PageTitle>Dashboard | Professional Hub</PageTitle>
+
+<main class="ph-dash">
+    <header class="ph-dash-head">
+        <div>
+            <div class="oes-eyebrow">YOUR PROGRESS</div>
+            <h1>@(string.IsNullOrWhiteSpace(displayName) ? "Dashboard" : $"Welcome, {displayName}")</h1>
+            <p>Live figures from your own records on this device. Nothing is sent to a server.</p>
+        </div>
+        <button type="button" class="ph-config-secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(notice)) { <div class="oes-notice error" role="alert">@notice</div> }
+
+    <section class="ph-dash-cards" aria-label="Summary">
+        <article><small>Exams taken</small><strong>@attempts.Count</strong></article>
+        <article><small>Pass rate</small><strong>@PassRate</strong></article>
+        <article><small>Average exam score</small><strong>@AverageScore</strong></article>
+        <article><small>Certificates</small><strong>@certificates.Count</strong></article>
+        <article><small>Resume analyses</small><strong>@analyses.Count</strong></article>
+        <article><small>Latest resume score</small><strong>@LatestAnalysis</strong></article>
+        <article><small>Jobs applied</small><strong>@(appliedJobsAvailable ? appliedCount.ToString() : "—")</strong></article>
+        <article><small>Applications closed</small><strong>@(appliedJobsAvailable ? completedCount.ToString() : "—")</strong></article>
+    </section>
+    @if (!appliedJobsAvailable)
+    {
+        @if (folderMapped)
+        {
+            <p class="ph-dash-hint">Your job folder is mapped, but the browser needs your permission again after a restart.
+                <button type="button" class="ph-config-secondary" @onclick="RestoreFolderAsync" disabled="@loading">Restore folder access</button></p>
+        }
+        else
+        {
+            <p class="ph-dash-hint">Job figures appear after you map a local folder in <a href="configuration">Configuration</a>.</p>
+        }
+    }
+    @if (!string.IsNullOrWhiteSpace(storageNote)) { <p class="ph-dash-hint">@storageNote</p> }
+
+    <section class="ph-config-section">
+        <div class="ph-config-section-title"><span class="ph-config-icon">01</span><div><h2>Recent exam attempts</h2><p>Latest 8 attempts.</p></div></div>
+        @if (attempts.Count == 0) { <p class="ph-config-empty">No attempts yet. Open the <a href="exams">Open Exam Suite</a> to take an exam.</p> }
+        else
+        {
+            <div class="ph-dash-table">
+                <table>
+                    <thead><tr><th>Exam</th><th>Date</th><th>Score</th><th>Result</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var attempt in attempts.OrderByDescending(a => ParseDate(a.CompletedUtc)).Take(8))
+                    {
+                        var certificate = FindCertificate(attempt);
+                        <tr>
+                            <td>@attempt.ExamTitle</td>
+                            <td>@FormatDate(attempt.CompletedUtc)</td>
+                            <td>@attempt.Percent.ToString("0.#", CultureInfo.InvariantCulture)% (@attempt.Correct/@attempt.Total)</td>
+                            <td>@(attempt.Passed ? "Passed" : "Not passed")</td>
+                            <td>
+                                @if (certificate is not null) { <button type="button" class="ph-config-secondary" @onclick="() => PrintAsync(certificate)">Print certificate</button> }
+                                else if (attempt.Passed) { <button type="button" class="ph-config-primary" @onclick="() => IssueAsync(attempt)">Issue certificate</button> }
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section class="ph-config-section">
+        <div class="ph-config-section-title"><span class="ph-config-icon">02</span><div><h2>Certificates</h2><p>Print, or choose “Save as PDF” in the print dialog.</p></div></div>
+        @if (certificates.Count == 0) { <p class="ph-config-empty">No certificates yet. Passing an exam issues one.</p> }
+        @foreach (var c in certificates.OrderByDescending(c => ParseDate(c.CompletedUtc)))
+        {
+            <article class="ph-provider-editor" @key="c.Id">
+                <div class="ph-provider-editor-head">
+                    <strong>@c.ExamTitle <small>@c.CandidateName · @FormatDate(c.CompletedUtc) · @c.Percent.ToString("0")% · @c.CertificateNumber</small></strong>
+                    <div class="ph-provider-editor-actions"><button type="button" class="ph-config-secondary" @onclick="() => PrintAsync(c)">Print / PDF</button></div>
+                </div>
+            </article>
+        }
+    </section>
+
+    <section class="ph-config-section">
+        <div class="ph-config-section-title"><span class="ph-config-icon">03</span><div><h2>Recent resume analyses</h2><p>Latest 5 saved analyses.</p></div></div>
+        @if (analyses.Count == 0) { <p class="ph-config-empty">No analyses saved yet. Run one from <a href="">Resume tools</a>.</p> }
+        @foreach (var a in analyses.OrderByDescending(a => a.CreatedAt).Take(5))
+        {
+            <article class="ph-provider-editor"><strong>@a.CreatedAt.LocalDateTime.ToString("g") <small>score @a.Score.ToString("0") · @a.MatchedTerms.Count matched · @a.MissingTerms.Count missing</small></strong></article>
+        }
+    </section>
+</main>
+
+@code {
+    private List<StoredAttempt> attempts = [];
+    private List<StoredCertificate> certificates = [];
+    private List<AnalysisRecord> analyses = [];
+    private bool appliedJobsAvailable;
+    private bool folderMapped;
+    private string ownerId = "local";
+    private string storageNote = "";
+    private int appliedCount;
+    private int completedCount;
+    private bool loading;
+    private string displayName = "";
+    private string? notice;
+
+    private string PassRate => attempts.Count == 0 ? "—" : $"{attempts.Count(a => a.Passed) * 100.0 / attempts.Count:0}%";
+    private string AverageScore => attempts.Count == 0 ? "—" : $"{attempts.Average(a => a.Percent):0}%";
+    private string LatestAnalysis => analyses.Count == 0 ? "—" : analyses.OrderByDescending(a => a.CreatedAt).First().Score.ToString("0");
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthProvider.GetAuthenticationStateAsync();
+        displayName = state.User.FindFirst(ClaimTypes.Name)?.Value ?? "";
+        ownerId = BrowserExamStore.OwnerIdFor(state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true; notice = null;
+        try
+        {
+            var allAttempts = await ExamStore.GetAttemptsAsync();
+            var allCertificates = await ExamStore.GetCertificatesAsync();
+            // Records saved before accounts were tracked have no owner: the first signed-in user claims them.
+            foreach (var attempt in allAttempts.Where(a => string.IsNullOrEmpty(a.OwnerId)))
+            { attempt.OwnerId = ownerId; await ExamStore.SaveAttemptAsync(attempt); }
+            foreach (var certificate in allCertificates.Where(c => string.IsNullOrEmpty(c.OwnerId)))
+            { certificate.OwnerId = ownerId; await ExamStore.SaveCertificateAsync(certificate); }
+            attempts = allAttempts.Where(a => a.OwnerId == ownerId).ToList();
+            certificates = allCertificates.Where(c => c.OwnerId == ownerId).ToList();
+        }
+        catch (Exception ex) { notice = $"Could not read exam records: {ex.Message}"; }
+        try { analyses = (await History.GetAllAsync()).ToList(); }
+        catch (Exception ex) { notice ??= $"Could not read resume history: {ex.Message}"; }
+        try
+        {
+            var folder = await JobApplications.GetStateAsync();
+            folderMapped = folder.Configured;
+            appliedJobsAvailable = folder.Configured && folder.PermissionGranted;
+            if (appliedJobsAvailable)
+            {
+                var jobs = await JobApplications.ListAsync();
+                appliedCount = jobs.Count(j => j.Status.Equals("Applied", StringComparison.OrdinalIgnoreCase));
+                completedCount = jobs.Count(j => j.Status.Equals("Completed", StringComparison.OrdinalIgnoreCase));
+            }
+        }
+        catch { appliedJobsAvailable = false; }
+        try
+        {
+            var storage = await ExamStore.GetStorageStatusAsync();
+            storageNote = storage.Persisted ? "" : "Your browser has not marked this site's storage as persistent, so it may clear records when disk space is low. Keep a current .phprofile backup from the exam workspace.";
+        }
+        catch { storageNote = ""; }
+        loading = false;
+    }
+
+    private async Task RestoreFolderAsync()
+    {
+        try { await JobApplications.RestoreFolderAccessAsync(); }
+        catch (Exception ex) { notice = $"Could not restore folder access: {ex.Message}"; }
+        await LoadAsync();
+    }
+
+    private StoredCertificate? FindCertificate(StoredAttempt attempt) =>
+        certificates.FirstOrDefault(c => c.ExamId == attempt.ExamId && c.CompletedUtc == attempt.CompletedUtc);
+
+    private async Task IssueAsync(StoredAttempt attempt)
+    {
+        var certificate = new StoredCertificate
+        {
+            CertificateNumber = $"PH-{DateTimeOffset.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
+            ExamId = attempt.ExamId,
+            ExamTitle = attempt.ExamTitle,
+            CandidateName = string.IsNullOrWhiteSpace(attempt.CandidateName) ? displayName : attempt.CandidateName,
+            CompletedUtc = attempt.CompletedUtc,
+            Percent = Math.Round(attempt.Percent, 1)
+        };
+        await ExamStore.SaveCertificateAsync(certificate);
+        certificates.Add(certificate);
+        await PrintAsync(certificate);
+    }
+
+    private async Task PrintAsync(StoredCertificate certificate)
+    {
+        try { await ExamStore.PrintCertificateAsync(certificate); }
+        catch (Exception ex) { notice = $"Could not open the certificate: {ex.Message}"; }
+    }
+
+    private static DateTimeOffset ParseDate(string value) => DateTimeOffset.TryParse(value, out var d) ? d : DateTimeOffset.MinValue;
+    private static string FormatDate(string value) => ParseDate(value).LocalDateTime.ToString("d", CultureInfo.CurrentCulture);
+}

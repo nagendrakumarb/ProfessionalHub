@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <!-- Cuts off parent property inheritance and disables CPM -->
+    <ImportDirectoryBuildProps>false</ImportDirectoryBuildProps>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

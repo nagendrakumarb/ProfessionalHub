@@ -1,0 +1,68 @@
+@page "/signin"
+@inject BrowserAuthenticationStateProvider Auth
+@inject IConfiguration Configuration
+@inject NavigationManager Navigation
+
+<PageTitle>Sign in | Professional Hub</PageTitle>
+
+<main class="ph-auth-page">
+    <section class="ph-auth-card">
+        <div class="ph-auth-mark">PH</div>
+        <div class="oes-eyebrow">PROFESSIONAL HUB EXAMINATION</div>
+        <h1>Sign in to continue</h1>
+        <p>Sign in with your Google account to enter the exam workspace. In this current build, exam files and results are still stored in this browser; they are not synced to a server yet.</p>
+        @if (!string.IsNullOrWhiteSpace(error))
+        {
+            <div class="oes-notice error" role="alert">@error</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(fallbackHint))
+        {
+            <div class="oes-notice info" role="status">@fallbackHint</div>
+        }
+        <button class="ph-provider-button" @onclick='() => SignInAsync("google")' disabled="@(!googleConfigured || busy)">
+            <span class="ph-provider-symbol google">G</span><span><strong>Continue with Google</strong><small>Sign in using your Google account</small></span>
+        </button><HelpTip><p>Choose this to sign in with a personal Google account. The site owner must configure the shared Google web application first.</p></HelpTip>
+        <div id="google-signin-fallback" class="ph-google-fallback" hidden></div>
+        <small class="ph-auth-config">
+            @if (!googleConfigured)
+            {
+                <span>Google sign-in is not available until the site owner configures it.</span>
+            }
+            else
+            {
+                <span>Google sign-in creates a local browser profile; this app does not create a server-side account.</span>
+            }
+        </small>
+        <a href="/" class="ph-auth-back">← Back to Professional Hub</a>
+    </section>
+</main>
+
+@code {
+    private bool busy;
+    private string? error;
+    private string? fallbackHint;
+    private bool googleConfigured => !string.IsNullOrWhiteSpace(Configuration["Authentication:Google:ClientId"]);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await Auth.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true)
+            Navigation.NavigateTo("/exams");
+    }
+
+    private async Task SignInAsync(string provider)
+    {
+        busy = true;
+        error = null;
+        fallbackHint = null;
+        try { await Auth.SignInAsync(provider); }
+        catch (Exception ex)
+        {
+            if (ex.Message.Contains("Use the Google sign-in button displayed below", StringComparison.Ordinal))
+                fallbackHint = "Google's quick sign-in prompt was suppressed. Use the Google sign-in button below to continue.";
+            else
+                error = ex.Message;
+            busy = false;
+        }
+    }
+}

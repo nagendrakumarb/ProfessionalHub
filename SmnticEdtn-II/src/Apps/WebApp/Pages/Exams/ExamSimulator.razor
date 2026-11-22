@@ -1,0 +1,928 @@
+@page "/exams"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@implements IDisposable
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Forms
+@using OpenExamSuite.Shared
+@using OpenExamSuite.Shared.Models
+@using OpenExamSuite.Shared.Utilities
+@using ProfessionalHub.Services
+@inject BrowserExamStore Store
+@inject HttpClient Http
+@inject IJSRuntime JS
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@inject AuthenticationStateProvider AuthenticationState
+
+<PageTitle>Open Exam Suite | Professional Hub</PageTitle>
+
+<div class="oes-shell @(darkMode ? "dark" : "")">
+    <header class="oes-topbar">
+        <div class="oes-brand"><span class="oes-brand-mark">OE</span><span><strong>Open Exam Suite</strong><small>Professional Hub</small></span></div>
+        <div class="oes-topbar-right"><span class="oes-local-badge"><i></i> Private · Stored on this device</span><button class="oes-button oes-quiet" @onclick="ToggleTheme">@(darkMode ? "☀ Light" : "☾ Dark")</button></div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(message))
+    {
+        <div class="oes-notice @(noticeIsError ? "error" : "success")" role="status"><span>@message</span><button @onclick="() => message = null" aria-label="Dismiss">×</button></div>
+    }
+
+    @if (screen == Screen.Library)
+    {
+        <main class="oes-main">
+            <nav class="oes-tabs" role="tablist" aria-label="Examination workspace">
+                <button type="button" role="tab" class="oes-tab @(libraryTab == "profile" ? "active" : "")" aria-selected="@(libraryTab == "profile")" @onclick='() => libraryTab = "profile"'>1. Candidate profile</button>
+                <button type="button" role="tab" class="oes-tab @(libraryTab == "exams" ? "active" : "")" aria-selected="@(libraryTab == "exams")" @onclick='() => libraryTab = "exams"'>2. Exam library <span class="oes-tab-count">@exams.Count @(exams.Count == 1 ? "exam" : "exams")</span></button>
+                <button type="button" role="tab" class="oes-tab @(libraryTab == "results" ? "active" : "")" aria-selected="@(libraryTab == "results")" @onclick='() => libraryTab = "results"'>3. Results &amp; certificates <span class="oes-tab-count">@(recentAttempts.Count + certificates.Count) records</span></button>
+            </nav>
+            @if (!HasCertificateProfile && libraryTab != "profile")
+            {
+                <div class="oes-inline-warning oes-profile-gate"><span>Complete your candidate profile to start or practise an exam. Missing: @string.Join(", ", MissingProfileFields).</span><button type="button" class="oes-button oes-primary" @onclick='() => libraryTab = "profile"'>Complete profile</button></div>
+            }
+            @if (libraryTab == "profile")
+            {
+            <section class="oes-profile-panel">
+                <div class="oes-profile-heading">
+                    <div><div class="oes-eyebrow">CANDIDATE PROFILE</div><h2>My Professional Hub</h2><p>Name, email and photograph are prefilled from sign-in when the provider supplies them. Phone and address are usually not shared; enter or correct details here. Save your profile before a real exam.</p></div>
+                    <span class="oes-local-badge"><i></i>Saved on this device</span>
+                </div>
+                <div class="oes-profile-fields">
+                    <label>Candidate name<input class="oes-input" @bind="profileName" /></label>
+                    <label>Email address<input class="oes-input" type="email" @bind="profileEmail" /></label>
+                    <label>Phone number<input class="oes-input" type="tel" @bind="profilePhone" autocomplete="tel" /></label>
+                    <label>Address<input class="oes-input" @bind="profileAddress" autocomplete="street-address" /></label>
+                    <label>Photograph (JPG or PNG)<InputFile OnChange="SelectCandidatePhotoAsync" accept="image/jpeg,image/png" /></label>
+                    @if (!string.IsNullOrWhiteSpace(profilePhotoDataUrl)) { <img class="oes-candidate-photo" src="@profilePhotoDataUrl" alt="Candidate photograph preview" /> }
+                    <button class="oes-button oes-secondary" @onclick="SaveCandidateProfileAsync">Save profile</button>
+                </div>
+                <div class="oes-profile-transfer">
+                    <div><strong>Back up my profile</strong><small>Includes candidate details, attempts and results.</small>
+                        <input class="oes-input oes-profile-password" type="password" autocomplete="new-password" @bind="exportPassword" placeholder="Choose a password (12+ characters)" />
+                        <button class="oes-button oes-primary" @onclick="ExportCandidateProfileAsync" disabled="@(exportPassword.Length < 12)">Download backup</button>
+                    </div>
+                    <div><strong>Restore from backup</strong><small>Select your backup file from Downloads, a USB drive, or any folder.</small>
+                        <InputFile OnChange="SelectCandidateProfileAsync" accept=".phprofile" class="oes-profile-file" />
+                        @if (!string.IsNullOrWhiteSpace(pendingProfileFileName))
+                        {
+                            <small class="oes-profile-selected">Selected: @pendingProfileFileName</small>
+                        }
+                        <input class="oes-input oes-profile-password" type="password" autocomplete="current-password" @bind="importPassword" placeholder="Profile password" />
+                        <button class="oes-button oes-primary" @onclick="RestoreCandidateProfileAsync" disabled="@(string.IsNullOrWhiteSpace(pendingProfileText) || string.IsNullOrWhiteSpace(importPassword))">Restore backup</button>
+                    </div>
+                </div>
+                <p class="oes-profile-security">Your backup is protected by the password you choose. Professional Hub does not store that password, so keep a copy of both the backup file and the password.</p>
+            </section>
+            }
+            else if (libraryTab == "results")
+            {
+            @if (recentAttempts.Count > 0)
+            {
+                <section class="oes-recent"><div class="oes-section-title"><h2>Recent attempts</h2><button class="oes-text-button" @onclick="ClearHistoryAsync">Clear history</button></div>
+                    <div class="oes-attempt-table"><div class="oes-attempt-head"><span>Examination</span><span>Candidate</span><span>Completed</span><span>Result</span><span>Score</span></div>
+                        @foreach (var attempt in recentAttempts.OrderByDescending(a => ParseDate(a.CompletedUtc)).Take(8))
+                        {
+                            <div class="oes-attempt-row"><strong>@attempt.ExamTitle</strong><span>@attempt.CandidateName</span><span>@FormatDate(attempt.CompletedUtc)</span><span class="@(attempt.Passed ? "text-success" : "text-danger")">@(attempt.Passed ? "Passed" : "Not passed")</span><strong>@attempt.Percent.ToString("0")%</strong></div>
+                        }
+                    </div>
+                </section>
+            }
+            @if (certificates.Count > 0)
+            {
+                <section class="oes-recent">
+                    <div class="oes-section-title"><h2>My certificates <span>@certificates.Count</span></h2><small>Personal achievement records</small></div>
+                    <div class="oes-certificate-list">
+                        @foreach (var certificate in certificates.OrderByDescending(c => ParseDate(c.CompletedUtc)))
+                        {
+                            <div class="oes-certificate-row">
+                                <div><strong>@certificate.ExamTitle</strong><small>@certificate.CandidateName · @FormatDate(certificate.CompletedUtc) · @certificate.Percent.ToString("0")%</small></div>
+                                <button class="oes-button oes-outline" @onclick="() => PrintCertificateAsync(certificate)">Print certificate</button>
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+            @if (recentAttempts.Count == 0 && certificates.Count == 0)
+            {
+                <section class="oes-empty"><div class="oes-empty-icon">✓</div><h2>No results yet</h2><p>Your attempts and certificates will appear here after you take an exam.</p></section>
+            }
+            }
+            else
+            {
+            <div class="oes-page-heading"><div><div class="oes-eyebrow">EXAMINATION WORKSPACE</div><h1>Your exam library</h1><p>Choose a published examination, configure an attempt, and review your results.</p></div></div>
+            <section class="oes-library-tools">
+                <div class="oes-search"><span>⌕</span><input placeholder="Search exams by title or code" @bind="searchText" @bind:event="oninput" /></div>
+                <select class="oes-select" @bind="filter"><option value="All">All exams</option><option value="NotAttempted">Not attempted</option><option value="Passed">Passed</option><option value="NotPassed">Not passed</option></select>
+                <select class="oes-select" @bind="sort"><option value="Recent">Recently added</option><option value="Name">Name</option><option value="LastScore">Last score</option></select>
+                <div class="oes-view-toggle"><button class="@(gridView ? "active" : "")" @onclick="() => gridView = true" title="Grid view">▦</button><button class="@(!gridView ? "active" : "")" @onclick="() => gridView = false" title="List view">☷</button></div>
+            </section>
+            @if (isLoading)
+            {
+                <div class="oes-empty"><div class="oes-spinner"></div><p>Loading your exam library…</p></div>
+            }
+            else if (VisibleExams.Count == 0)
+            {
+                <section class="oes-empty"><div class="oes-empty-icon">▤</div><h2>@(exams.Count == 0 ? "Your library is ready" : "No matching exams")</h2><p>@(exams.Count == 0 ? "No examinations have been published yet. Please check back later." : "Try changing your search or filter.")</p></section>
+            }
+            else
+            {
+                <div class="oes-section-title"><h2>Examinations <span>@VisibleExams.Count</span></h2><small>Choose an exam to configure or start an attempt</small></div>
+                <div class="@(gridView ? "oes-exam-grid" : "oes-exam-list")">
+                    @foreach (var card in VisibleExams)
+                    {
+                        <article class="oes-exam-card" @key="card.Stored.Id">
+                            <div class="oes-card-top"><div class="oes-file-icon" aria-hidden="true">▤</div><button class="oes-icon-button" title="Exam properties" @onclick="() => ShowProperties(card)">•••</button></div>
+                            <h3>@card.Exam.Properties.Title</h3>
+                            @if (!string.IsNullOrWhiteSpace(card.Exam.Properties.Code)) { <div class="oes-exam-code">@card.Exam.Properties.Code</div> }
+                            <div class="oes-exam-facts"><span>▤ @card.Exam.NumberOfQuestions questions</span><span>▦ @card.Exam.Sections.Count sections</span><span>◷ @(card.Exam.Properties.TimeLimit > 0 ? $"{card.Exam.Properties.TimeLimit} min" : "Untimed")</span><span>Pass mark @PassMark(card.Exam)%</span></div>
+                            @if (card.LastAttempt is not null)
+                            {
+                                <div class="oes-last-result @(card.LastAttempt.Passed ? "passed" : "failed")"><span>@(card.LastAttempt.Passed ? "✓ Passed" : "× Not passed")</span><strong>@card.LastAttempt.Percent.ToString("0")%</strong><small>@FormatDate(card.LastAttempt.CompletedUtc)</small></div>
+                            }
+                            else { <div class="oes-never-attempted">Not attempted yet</div> }
+                            <div class="oes-card-actions"><button class="oes-button oes-primary" @onclick="() => OpenSetup(card, false)" disabled="@(!HasCertificateProfile)" title="@(HasCertificateProfile ? "" : "Complete your candidate profile first")">Start exam</button><button class="oes-button oes-secondary" @onclick="() => OpenSetup(card, true)" disabled="@(card.Exam.Properties.HideAnswers || !HasCertificateProfile)" title="@(HasCertificateProfile ? "" : "Complete your candidate profile first")">Practice</button><button class="oes-button oes-more" title="Properties" @onclick="() => ShowProperties(card)">ⓘ</button></div>
+                        </article>
+                    }
+                </div>
+            }
+
+            }
+            <div class="oes-library-footnote"><span>🔒 Your profile, results and certificates are stored locally in this browser.</span><span>Examinations are published by the site administrator</span></div>
+        </main>
+    }
+    else if (screen == Screen.Setup && currentCard is not null)
+    {
+        <main class="oes-main oes-narrow">
+            <button class="oes-back" @onclick="BackToLibrary">← Back to exam library</button>
+            <div class="oes-page-heading compact"><div><div class="oes-eyebrow">EXAM CONFIGURATION</div><h1>@currentCard.Exam.Properties.Title</h1><p>@currentCard.Exam.Properties.Code · @currentCard.Exam.NumberOfQuestions questions · @currentCard.Exam.Sections.Count sections</p><small class="oes-muted">Candidate: <strong>@profileName</strong> · @profileEmail</small></div></div>
+            @if (!string.IsNullOrWhiteSpace(currentCard.Exam.Properties.Instructions)) { <section class="oes-panel"><h2>Instructions</h2><p class="oes-instructions">@currentCard.Exam.Properties.Instructions</p></section> }
+            <section class="oes-panel"><h2>Examination mode</h2><div class="oes-choice-grid">
+                <label class="oes-choice @(practiceMode ? "selected" : "")"><input type="radio" name="mode" checked="@practiceMode" disabled="@currentCard.Exam.Properties.HideAnswers" @onchange="() => practiceMode = true"/><span><strong>Practice mode</strong><small>Untimed. Check answers and view explanations as you go.</small></span></label>
+                <label class="oes-choice @(!practiceMode ? "selected" : "")"><input type="radio" name="mode" checked="@(!practiceMode)" @onchange="() => practiceMode = false"/><span><strong>Exam mode</strong><small>Timed assessment. Answers and explanations are revealed after submission.</small></span></label>
+            </div>@if (currentCard.Exam.Properties.HideAnswers) { <div class="oes-inline-warning">The author has hidden answers. Practice mode is unavailable for this exam.</div> }</section>
+            @if (practiceMode)
+            {
+                <section class="oes-panel"><h2>Question set</h2>
+                    <label class="oes-radio-row"><input type="radio" name="qset" checked="@(questionSet == "All")" @onchange="SetAllQuestions" /> All questions <small>@currentCard.Exam.NumberOfQuestions questions</small></label>
+                    <label class="oes-radio-row"><input type="radio" name="qset" checked="@(questionSet == "Sections")" @onchange="SetSectionQuestions" /> Selected sections</label>
+                    @if (questionSet == "Sections") { <div class="oes-section-checks">@foreach (var section in currentCard.Exam.Sections) { <label><input type="checkbox" checked="@selectedSections.Contains(section.Title)" @onchange="e => ToggleSection(section.Title, e)" /> @section.Title <small>@section.Questions.Count questions</small></label> }</div> }
+                    <label class="oes-radio-row"><input type="radio" name="qset" checked="@(questionSet == "Random")" @onchange="SetRandomQuestions" /> Random questions</label>
+                    @if (questionSet == "Random") { <div class="oes-inline-field"><label for="randomCount">Number of questions</label><input id="randomCount" type="number" min="1" max="@currentCard.Exam.NumberOfQuestions" class="oes-input small" @bind="randomCount" /></div> }
+                </section>
+                <section class="oes-panel"><h2>Question options</h2><label class="oes-check-row"><input type="checkbox" @bind="shuffleQuestions" /> Shuffle question order</label><label class="oes-check-row"><input type="checkbox" @bind="shuffleOptions" /> Shuffle answer options</label></section>
+                <section class="oes-panel"><h2>Timer</h2>
+                    <label class="oes-check-row"><input type="checkbox" @bind="practiceTimed" /> Practise against the clock</label>
+                    @if (practiceTimed)
+                    {
+                        <p class="oes-muted">Default time limit: @DefaultTimeLimit minutes</p>
+                        <label class="oes-field-label" for="timerOverride">Override time limit (minutes, optional)</label><input id="timerOverride" type="number" min="1" max="600" class="oes-input small" @bind="timerOverride" />
+                    }
+                    else { <p class="oes-muted">Practice is untimed unless you choose to practise against the clock.</p> }
+                </section>
+            }
+            else
+            {
+                <section class="oes-panel"><h2>Exam conditions</h2><p class="oes-muted">The @DefaultTimeLimit-minute timer starts as soon as you begin and cannot be paused. You can end the exam at any time, and answers and explanations are shown after you submit.</p></section>
+            }
+            <div class="oes-setup-footer"><div><strong>@SetupSummary</strong><small>@(practiceMode ? (EffectiveTimeLimit > 0 ? $"Practice mode · {EffectiveTimeLimit} minute timer" : "Practice mode · no timer") : $"Exam mode · {EffectiveTimeLimit} minute timer")</small></div><button class="oes-button oes-primary oes-large" @onclick="StartAttemptAsync" disabled="@(!CanStart)">Start @(practiceMode ? "practice" : "exam") →</button></div>
+        </main>
+    }
+    else if (screen == Screen.Attempt)
+    {
+        <main class="oes-attempt-shell">
+            <div class="oes-attempt-header"><div><div class="oes-eyebrow">@(practiceMode ? "PRACTICE SESSION" : "EXAM IN PROGRESS")</div><h1>@currentCard?.Exam.Properties.Title</h1><small>@candidateName</small></div><div class="oes-attempt-metrics"><div><small>PROGRESS</small><strong>@AnsweredCount / @_questions.Count</strong></div>@if (EffectiveTimeLimit > 0) { <div class="oes-timer @(TimeRemaining.TotalMinutes < 5 ? "warning" : "")"><small>TIME REMAINING</small><strong>@TimeRemaining.ToString(@"hh\:mm\:ss")</strong></div> }@if (practiceMode) { <button class="oes-button oes-secondary" @onclick="PauseAttempt">@(paused ? "Resume" : "Pause")</button> }<button class="oes-button @(practiceMode ? "oes-secondary" : "oes-danger")" @onclick="OpenReview">@(practiceMode ? "Finish practice" : "End exam")</button></div></div>
+            @if (paused)
+            {
+                <section class="oes-paused"><div class="oes-empty-icon">Ⅱ</div><h2>Examination paused</h2><p>Your answers are retained in this session. Resume when you are ready.</p><button class="oes-button oes-primary" @onclick="ResumeAttempt">Resume examination</button></section>
+            }
+            else if (_questions.Count > 0)
+            {
+                <div class="oes-progress-track"><span style="width:@ProgressPercent%"></span></div>
+                <div class="oes-player-layout"><section class="oes-question-panel">
+                    <div class="oes-question-meta"><span>QUESTION @(_currentIndex + 1) OF @_questions.Count</span><span>@CurrentSectionTitle</span></div>
+                    <div class="oes-question-text">@((MarkupString)SafeQuestionText(CurrentQuestion.Text))</div>
+                    @if (CurrentQuestion.ImageData is { Length: > 0 }) { <img class="oes-question-image" src="@QuestionImage(CurrentQuestion.ImageData)" alt="Question illustration" /> }
+                    <p class="oes-answer-hint">@(CurrentQuestion.IsMultipleChoice ? "Select all correct answers." : "Select one answer.")</p>
+                    <div class="oes-options">
+                        @foreach (var option in CurrentQuestion.Options)
+                        {
+                            var selected = CurrentAnswers.Contains(option.Alphabet);
+                            var showMark = practiceMode && _checkedQuestions.Contains(_currentIndex);
+                            var isCorrectOption = IsCorrectOption(CurrentQuestion, option.Alphabet);
+                            <label class="oes-option @(selected ? "selected" : "") @(showMark && isCorrectOption ? "correct" : "") @(showMark && selected && !isCorrectOption ? "incorrect" : "") @(IsCurrentLocked ? "locked" : "")">
+                                <input type="@(CurrentQuestion.IsMultipleChoice ? "checkbox" : "radio")" name="answer-@_currentIndex" checked="@selected" disabled="@IsCurrentLocked" @onchange="e => ToggleAnswer(option.Alphabet, e)" />
+                                <span class="oes-option-letter">@option.Alphabet</span><span class="oes-option-text">@option.Text</span>
+                                @if (showMark && isCorrectOption) { <span class="oes-option-mark">✓ Correct</span> }
+                                else if (showMark && selected) { <span class="oes-option-mark">× Your answer</span> }
+                            </label>
+                        }
+                    </div>
+                    @if (practiceMode && _checkedQuestions.Contains(_currentIndex))
+                    {
+                        <div class="oes-feedback @(_currentCorrect ? "good" : "bad")"><strong>@(_currentCorrect ? "Correct answer" : "Not quite — review the correct answer")</strong>@if (!string.IsNullOrWhiteSpace(CurrentQuestion.Explanation)) { <p>@CurrentQuestion.Explanation</p> }</div>
+                    }
+                    <div class="oes-question-actions"><button class="oes-button oes-secondary" @onclick="ToggleFlag">@(_flagged.Contains(_currentIndex) ? "⚑ Flagged" : "⚐ Flag for review")</button>@if (practiceMode && !_checkedQuestions.Contains(_currentIndex)) { <button class="oes-button oes-outline" @onclick="CheckPracticeAnswer" disabled="@(CurrentAnswers.Count == 0)">Check answer</button> }</div>
+                </section><aside class="oes-navigator"><div class="oes-nav-heading"><strong>Question navigator</strong><small>@AnsweredCount answered · @_flagged.Count flagged</small></div><div class="oes-question-grid">@for (var i = 0; i < _questions.Count; i++) { var index = i; <button class="@(index == _currentIndex ? "current" : "") @(IsAnswered(index) ? "answered" : "") @(_flagged.Contains(index) ? "flagged" : "")" @onclick="() => GoToQuestion(index)">@(index + 1)</button> }</div><div class="oes-legend"><span><i class="current"></i>Current</span><span><i class="answered"></i>Answered</span><span><i class="flagged"></i>Flagged</span><span><i></i>Unanswered</span></div><button class="oes-button oes-primary oes-full" @onclick="OpenReview">Review &amp; submit →</button></aside></div>
+                <footer class="oes-player-footer"><button class="oes-button oes-secondary" @onclick="PreviousQuestion" disabled="@(_currentIndex == 0)">← Previous</button><span>Question @(_currentIndex + 1) of @_questions.Count</span><button class="oes-button oes-secondary" @onclick="NextQuestion" disabled="@(_currentIndex == _questions.Count - 1)">Next →</button></footer>
+            }
+        </main>
+    }
+    else if (screen == Screen.ReviewSubmit)
+    {
+        <main class="oes-main oes-narrow"><button class="oes-back" @onclick="ReturnToAttempt">← Return to examination</button><div class="oes-page-heading compact"><div><div class="oes-eyebrow">@(practiceMode ? "FINAL CHECK" : "END EXAM")</div><h1>@(practiceMode ? "Review & submit" : "End exam")</h1><p>@(practiceMode ? "Check your progress before submitting." : "Check your progress before you end the exam. Your time keeps running until you submit.")</p>@if (EffectiveTimeLimit > 0) { <p class="oes-timer-line">Time remaining: <strong>@TimeRemaining.ToString(@"hh\:mm\:ss")</strong></p> }</div></div>
+            <section class="oes-panel oes-review-summary"><div><strong>@AnsweredCount / @_questions.Count</strong><small>Questions answered</small></div><div><strong>@(_questions.Count - AnsweredCount)</strong><small>Unanswered</small></div><div><strong>@_flagged.Count</strong><small>Flagged for review</small></div></section>
+            @if (_questions.Count - AnsweredCount > 0) { <section class="oes-panel"><h2>Unanswered questions</h2><p class="oes-muted">You can return to these questions before submitting.</p><div class="oes-review-chips">@for (var i = 0; i < _questions.Count; i++) { var index = i; if (!IsAnswered(index)) { <button @onclick="() => GoToQuestionFromReview(index)">Question @(index + 1)</button> } }</div></section> }
+            @if (_flagged.Count > 0) { <section class="oes-panel"><h2>Flagged questions</h2><div class="oes-review-chips">@foreach (var index in _flagged.Order()) { <button @onclick="() => GoToQuestionFromReview(index)">Question @(index + 1) ⚑</button> }</div></section> }
+            <section class="oes-panel oes-submit-panel"><h2>@(practiceMode ? "Ready to submit?" : "Ready to end the exam?")</h2>@if (_questions.Count - AnsweredCount > 0) { <div class="oes-inline-warning">You have @(_questions.Count - AnsweredCount) unanswered question(s). They will be marked incorrect.</div> }<p>Once submitted, your answers cannot be changed. Your result will be calculated and saved in this browser.</p><button class="oes-button oes-primary oes-large" @onclick="SubmitManuallyAsync">@(_questions.Count - AnsweredCount > 0 ? "Submit anyway" : (practiceMode ? "Submit" : "End exam and submit"))</button></section>
+        </main>
+    }
+    else if (screen == Screen.Results && result is not null)
+    {
+        <main class="oes-main oes-narrow"><section class="oes-result-hero"><div class="oes-result-icon @(result.Passed ? "pass" : "fail")">@(result.Passed ? "✓" : "×")</div><div><div class="oes-eyebrow">EXAMINATION RESULT</div><h1>@(result.Passed ? "Congratulations — you passed!" : "Examination completed")</h1><p>@result.ExamTitle · @result.ExamCode</p></div><div class="oes-result-score"><strong>@result.Percent.ToString("0")%</strong><small>@result.ScaledScore / 1000</small></div></section>
+            <section class="oes-score-track"><div class="oes-score-fill @(result.Passed ? "pass" : "fail")" style="width:@Math.Clamp(result.Percent, 0, 100)%"></div><i style="left:@Math.Clamp(result.PassMarkPercent, 0, 100)%"></i></section><div class="oes-pass-label">Pass mark: @result.PassMarkPercent.ToString("0.#")%</div>
+            <section class="oes-panel oes-result-facts"><div><small>Candidate</small><strong>@result.CandidateName</strong></div><div><small>Completed</small><strong>@FormatDate(result.CompletedUtc)</strong></div><div><small>Time used</small><strong>@TimeSpan.FromSeconds(result.TimeUsedSeconds).ToString(@"hh\:mm\:ss")</strong></div><div><small>Correct answers</small><strong>@result.Correct / @result.Total</strong></div></section>
+            <section class="oes-panel"><h2>Section breakdown</h2>@foreach (var section in result.Sections) { <div class="oes-section-result"><div><strong>@section.Title</strong><span>@section.Correct / @section.Total · @section.Percent.ToString("0")%</span></div><div class="oes-mini-track"><span style="width:@section.Percent%"></span></div></div> }</section>
+            <div class="oes-result-actions"><button class="oes-button oes-primary" @onclick="ReviewAllAnswers">Review answers</button><button class="oes-button oes-secondary" @onclick="ReviewMissedAnswers" disabled="@(MissedIndices.Count == 0)">Review missed</button>@if (MissedIndices.Count > 0 && !currentCard!.Exam.Properties.HideAnswers) { <button class="oes-button oes-secondary" @onclick="PracticeMissedAgain">Practice missed again</button> }<button class="oes-button oes-secondary" @onclick="Retake">Retake exam</button><button class="oes-button oes-outline" @onclick="PrintResults">Print / Save PDF</button>@if (!practiceMode) { <button class="oes-button oes-primary" @onclick="PrepareResultEmailAsync">Email result</button> }@if (result.Passed && !practiceMode && currentCertificate is not null) { <button class="oes-button oes-outline" @onclick="() => PrintCertificateAsync(currentCertificate)">Download / print certificate</button> }<button class="oes-button oes-quiet" @onclick="BackToLibrary">Back to library</button></div>
+        </main>
+    }
+    else if (screen == Screen.AnswerReview && result is not null)
+    {
+        <main class="oes-main oes-review-page"><button class="oes-back" @onclick="BackToResults">← Back to results</button><div class="oes-page-heading compact"><div><div class="oes-eyebrow">ANSWER REVIEW</div><h1>Review your answers</h1><p>@result.ExamTitle · @result.CandidateName</p></div></div><div class="oes-review-filter"><button class="@(reviewFilter == "All" ? "active" : "")" @onclick="FilterAllAnswers">All (@_questions.Count)</button><button class="@(reviewFilter == "Missed" ? "active" : "")" @onclick="FilterMissedAnswers">Missed (@MissedIndices.Count)</button><button class="@(reviewFilter == "Correct" ? "active" : "")" @onclick="FilterCorrectAnswers">Correct</button><button class="@(reviewFilter == "Unanswered" ? "active" : "")" @onclick="FilterUnansweredAnswers">Unanswered</button></div>
+            <div class="oes-review-layout"><aside class="oes-review-list">@foreach (var index in FilteredReviewIndices) { <button class="@(index == reviewIndex ? "active" : "")" @onclick="() => reviewIndex = index"><span class="@(IsQuestionCorrect(index) ? "text-success" : IsAnswered(index) ? "text-danger" : "")">@(IsQuestionCorrect(index) ? "✓" : IsAnswered(index) ? "×" : "–")</span><span>Question @(index + 1)<small>@(IsAnswered(index) ? "Answered" : "Unanswered")</small></span>@if (_flagged.Contains(index)) { <b>⚑</b> }</button> }</aside>
+                @if (FilteredReviewIndices.Contains(reviewIndex)) { <section class="oes-panel oes-review-detail"><div class="oes-question-meta"><span>QUESTION @(reviewIndex + 1) OF @_questions.Count</span><span class="@(IsQuestionCorrect(reviewIndex) ? "text-success" : "text-danger")">@(IsQuestionCorrect(reviewIndex) ? "Correct" : IsAnswered(reviewIndex) ? "Incorrect" : "Unanswered")</span></div><div class="oes-question-text">@((MarkupString)SafeQuestionText(_questions[reviewIndex].Text))</div>@foreach (var option in _questions[reviewIndex].Options) { var picked = _answers[reviewIndex].Contains(option.Alphabet); var correct = IsCorrectOption(_questions[reviewIndex], option.Alphabet); <div class="oes-review-option @(correct ? "correct" : picked ? "incorrect" : "")"><strong>@option.Alphabet</strong><span>@option.Text</span><small>@(correct ? "Correct answer" : picked ? "Your answer" : "")</small></div> }@if (!string.IsNullOrWhiteSpace(_questions[reviewIndex].Explanation)) { <div class="oes-feedback info"><strong>Explanation</strong><p>@_questions[reviewIndex].Explanation</p></div> }</section> }
+            </div><div class="oes-review-bottom"><button class="oes-button oes-secondary" @onclick="PreviousReview" disabled="@(FilteredReviewIndices.IndexOf(reviewIndex) <= 0)">← Previous</button><span>@(FilteredReviewIndices.IndexOf(reviewIndex) + 1) of @FilteredReviewIndices.Count</span><button class="oes-button oes-secondary" @onclick="NextReview" disabled="@(FilteredReviewIndices.IndexOf(reviewIndex) >= FilteredReviewIndices.Count - 1)">Next →</button></div>
+        </main>
+    }
+
+    @if (propertiesCard is not null)
+    {
+        <div class="oes-modal-backdrop" @onclick="() => propertiesCard = null"><section class="oes-modal" @onclick:stopPropagation="true"><div class="oes-modal-head"><h2>Exam properties</h2><button class="oes-icon-button" @onclick="() => propertiesCard = null">×</button></div><h3>@propertiesCard.Exam.Properties.Title</h3><p>@propertiesCard.Exam.Properties.Code</p><dl><dt>Questions</dt><dd>@propertiesCard.Exam.NumberOfQuestions</dd><dt>Sections</dt><dd>@propertiesCard.Exam.Sections.Count</dd><dt>Time limit</dt><dd>@(propertiesCard.Exam.Properties.TimeLimit > 0 ? $"{propertiesCard.Exam.Properties.TimeLimit} minutes" : "Untimed")</dd><dt>Pass mark</dt><dd>@PassMark(propertiesCard.Exam)%</dd><dt>Added</dt><dd>@FormatDate(propertiesCard.Stored.AddedUtc)</dd></dl><div class="oes-modal-actions"><button class="oes-button oes-primary" @onclick="() => propertiesCard = null">Close</button></div></section></div>
+    }
+
+    @if (showResultPassword)
+    {
+        <div class="oes-modal-backdrop" @onclick="CancelResultEmail"><section class="oes-modal" role="dialog" aria-modal="true" aria-labelledby="result-pw-title" @onclick:stopPropagation="true">
+            <div class="oes-modal-head"><h2 id="result-pw-title">Email your result</h2><button class="oes-icon-button" @onclick="CancelResultEmail" aria-label="Close">×</button></div>
+            <p class="oes-muted">Your result file is protected with a password. Choose one now (at least 12 characters). After it downloads, attach the file to the email that opens, and send the password to the exam organizer separately.</p>
+            <div class="oes-inline-field"><label for="resultPassword">Password</label><input id="resultPassword" class="oes-input" type="password" autocomplete="new-password" @bind="resultPassword" @bind:event="oninput" /></div>
+            <div class="oes-inline-field"><label for="resultPasswordConfirm">Confirm password</label><input id="resultPasswordConfirm" class="oes-input" type="password" autocomplete="new-password" @bind="resultPasswordConfirm" @bind:event="oninput" @onkeydown="OnResultPasswordKey" /></div>
+            @if (!string.IsNullOrEmpty(resultPasswordError)) { <div class="oes-inline-warning">@resultPasswordError</div> }
+            <div class="oes-modal-actions"><button class="oes-button oes-secondary" @onclick="CancelResultEmail">Cancel</button><button class="oes-button oes-primary" @onclick="ConfirmResultEmailAsync" disabled="@isPreparingResultEmail">Download and email</button></div>
+        </section></div>
+    }
+
+    <footer class="oes-footer"><span>Open Exam Suite · Professional Hub</span><span>Browser-based exam simulator</span></footer>
+</div>
+
+@code {
+    private enum Screen { Library, Setup, Attempt, ReviewSubmit, Results, AnswerReview }
+    private sealed class ExamCardModel(StoredExam stored, Exam exam)
+    {
+        public StoredExam Stored { get; } = stored;
+        public Exam Exam { get; } = exam;
+        public StoredAttempt? LastAttempt { get; set; }
+    }
+    private sealed record SectionScore(string Title, int Total, int Correct)
+    {
+        public double Percent => Total == 0 ? 0 : Correct * 100d / Total;
+    }
+    private sealed class AttemptResult
+    {
+        public string ExamTitle { get; set; } = "";
+        public string ExamCode { get; set; } = "";
+        public string CandidateName { get; set; } = "";
+        public string CompletedUtc { get; set; } = "";
+        public int Total { get; set; }
+        public int Correct { get; set; }
+        public double Percent { get; set; }
+        public int ScaledScore { get; set; }
+        public double PassMarkPercent { get; set; }
+        public bool Passed { get; set; }
+        public double TimeUsedSeconds { get; set; }
+        public List<SectionScore> Sections { get; set; } = [];
+    }
+
+    private readonly Reader reader = new();
+    private readonly List<ExamCardModel> exams = [];
+    private List<StoredAttempt> recentAttempts = [];
+    private List<StoredCertificate> certificates = [];
+    private StoredCertificate? currentCertificate;
+    private List<Question> _questions = [];
+    private List<Section> _sections = [];
+    private readonly List<HashSet<char>> _answers = [];
+    private readonly HashSet<int> _flagged = [];
+    private readonly HashSet<int> _checkedQuestions = [];
+    private readonly HashSet<int> _lockedQuestions = [];
+    private Screen screen = Screen.Library;
+    private ExamCardModel? currentCard;
+    private ExamCardModel? propertiesCard;
+    private AttemptResult? result;
+    private bool isLoading = true;
+    private bool gridView = true;
+    private bool darkMode;
+    private bool practiceMode;
+    private bool paused;
+    private bool shuffleQuestions;
+    private bool shuffleOptions;
+    private bool noticeIsError;
+    private bool isPreparingResultEmail;
+    private bool showResultPassword;
+    private string resultPassword = "";
+    private string resultPasswordConfirm = "";
+    private string resultPasswordError = "";
+    private bool _currentCorrect;
+    private string? message;
+    private string searchText = "";
+    private string filter = "All";
+    private string sort = "Recent";
+    private string candidateName = "";
+    private string profileName = "";
+    private string profileEmail = "";
+    private string profilePhone = "";
+    private string profileAddress = "";
+    private string profilePhotoDataUrl = "";
+    private string candidateProfileScope = "local";
+    private string exportPassword = "";
+    private string importPassword = "";
+    private string libraryTab = "exams";
+    private string pendingProfileText = "";
+    private string pendingProfileFileName = "";
+    private string questionSet = "All";
+    private string reviewFilter = "All";
+    private readonly HashSet<string> selectedSections = new(StringComparer.Ordinal);
+    private int randomCount = 10;
+    private int timerOverride;
+    private int _currentIndex;
+    private int reviewIndex;
+    private DateTimeOffset _attemptStarted;
+    private TimeSpan TimeRemaining;
+    private CancellationTokenSource? _timerCts;
+    private string SetupSummary => $"{SetupQuestionCount} questions · Pass mark {PassMark(currentCard!.Exam)}%";
+    private int SetupQuestionCount => !practiceMode ? currentCard!.Exam.NumberOfQuestions : questionSet switch { "Sections" => currentCard!.Exam.Sections.Where(s => selectedSections.Contains(s.Title)).Sum(s => s.Questions.Count), "Random" => Math.Clamp(randomCount, 0, currentCard!.Exam.NumberOfQuestions), _ => currentCard!.Exam.NumberOfQuestions };
+    private const int StandardExamMinutes = 120;
+    private bool practiceTimed;
+    private int DefaultTimeLimit => currentCard is { } c && c.Exam.Properties.TimeLimit > 0 ? c.Exam.Properties.TimeLimit : StandardExamMinutes;
+    // Exam mode always uses the exam's own limit (120 minutes when none is set); practice is untimed unless chosen.
+    private int EffectiveTimeLimit => currentCard is null ? 0 : !practiceMode ? DefaultTimeLimit : practiceTimed ? (timerOverride > 0 ? timerOverride : DefaultTimeLimit) : 0;
+    private List<string> MissingProfileFields
+    {
+        get
+        {
+            var missing = new List<string>();
+            if (string.IsNullOrWhiteSpace(profileName)) missing.Add("name");
+            if (!System.Net.Mail.MailAddress.TryCreate(profileEmail, out _)) missing.Add("email");
+            if (string.IsNullOrWhiteSpace(profilePhone)) missing.Add("phone");
+            if (string.IsNullOrWhiteSpace(profileAddress)) missing.Add("address");
+            if (string.IsNullOrWhiteSpace(profilePhotoDataUrl)) missing.Add("photograph");
+            return missing;
+        }
+    }
+    private bool HasCertificateProfile => MissingProfileFields.Count == 0;
+    private bool CanStart => currentCard is not null && HasCertificateProfile && SetupQuestionCount > 0 && (!practiceMode || ((questionSet != "Sections" || selectedSections.Count > 0) && !currentCard.Exam.Properties.HideAnswers));
+    private Question CurrentQuestion => _questions[_currentIndex];
+    private HashSet<char> CurrentAnswers => _answers[_currentIndex];
+    private bool IsCurrentLocked => _lockedQuestions.Contains(_currentIndex);
+    private int AnsweredCount => _answers.Count(a => a.Count > 0);
+    private double ProgressPercent => _questions.Count == 0 ? 0 : AnsweredCount * 100d / _questions.Count;
+    private string CurrentSectionTitle => _sections.FirstOrDefault(s => s.Questions.Contains(CurrentQuestion))?.Title ?? "";
+    private List<ExamCardModel> VisibleExams
+    {
+        get
+        {
+            IEnumerable<ExamCardModel> query = exams;
+            if (!string.IsNullOrWhiteSpace(searchText)) query = query.Where(c => c.Exam.Properties.Title.Contains(searchText, StringComparison.OrdinalIgnoreCase) || c.Exam.Properties.Code.Contains(searchText, StringComparison.OrdinalIgnoreCase));
+            query = filter switch { "NotAttempted" => query.Where(c => c.LastAttempt is null), "Passed" => query.Where(c => c.LastAttempt?.Passed == true), "NotPassed" => query.Where(c => c.LastAttempt?.Passed == false), _ => query };
+            return (sort switch { "Name" => query.OrderBy(c => c.Exam.Properties.Title), "LastScore" => query.OrderByDescending(c => c.LastAttempt?.Percent ?? -1), _ => query.OrderByDescending(c => ParseDate(c.Stored.AddedUtc)) }).ToList();
+        }
+    }
+    private List<int> MissedIndices => Enumerable.Range(0, _questions.Count).Where(i => !IsQuestionCorrect(i)).ToList();
+    private List<int> FilteredReviewIndices => reviewFilter switch { "Missed" => MissedIndices, "Correct" => Enumerable.Range(0, _questions.Count).Where(IsQuestionCorrect).ToList(), "Unanswered" => Enumerable.Range(0, _questions.Count).Where(i => !IsAnswered(i)).ToList(), _ => Enumerable.Range(0, _questions.Count).ToList() };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            darkMode = await Store.GetSettingAsync("theme") == "dark";
+            var principal = (await AuthenticationState.GetAuthenticationStateAsync()).User;
+            var subject = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (!string.IsNullOrWhiteSpace(subject))
+            {
+                var scopeBytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(subject));
+                candidateProfileScope = Convert.ToHexString(scopeBytes);
+            }
+            profileName = await Store.GetSettingAsync(ProfileSetting("name")) ?? "";
+            profileEmail = await Store.GetSettingAsync(ProfileSetting("email")) ?? "";
+            profilePhone = await Store.GetSettingAsync(ProfileSetting("phone")) ?? "";
+            profileAddress = await Store.GetSettingAsync(ProfileSetting("address")) ?? "";
+            profilePhotoDataUrl = await Store.GetSettingAsync(ProfileSetting("photo")) ?? "";
+            // Migrate a legacy browser profile only when its email matches the signed-in account.
+            var signedInEmail = principal.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value;
+            var oldEmail = await Store.GetSettingAsync("candidate-profile-email");
+            if (string.IsNullOrWhiteSpace(profileEmail) && !string.IsNullOrWhiteSpace(signedInEmail) && string.Equals(signedInEmail, oldEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                profileName = await Store.GetSettingAsync("candidate-profile-name") ?? profileName;
+                profileEmail = oldEmail;
+                profilePhone = await Store.GetSettingAsync("candidate-profile-phone") ?? profilePhone;
+                profileAddress = await Store.GetSettingAsync("candidate-profile-address") ?? profileAddress;
+                profilePhotoDataUrl = await Store.GetSettingAsync("candidate-profile-photo") ?? profilePhotoDataUrl;
+                await SaveCandidateProfileSettingsAsync();
+            }
+            await PrefillCandidateProfileFromSignInAsync();
+            candidateName = profileName;
+            await LoadLibraryAsync();
+            await SyncPublishedExamsAsync();
+        }
+        catch (Exception ex) { ShowMessage($"Could not open the local exam library: {ex.Message}", true); }
+        finally { isLoading = false; }
+    }
+
+    private async Task PrefillCandidateProfileFromSignInAsync()
+    {
+        var principal = (await AuthenticationState.GetAuthenticationStateAsync()).User;
+        if (principal.Identity?.IsAuthenticated != true) return;
+        if (string.IsNullOrWhiteSpace(profileName)) profileName = principal.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value ?? "";
+        if (string.IsNullOrWhiteSpace(profileEmail)) profileEmail = principal.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? "";
+        if (string.IsNullOrWhiteSpace(profilePhone)) profilePhone = principal.FindFirst("phone_number")?.Value ?? "";
+        if (string.IsNullOrWhiteSpace(profileAddress)) profileAddress = principal.FindFirst("address")?.Value ?? "";
+        if (string.IsNullOrWhiteSpace(profilePhotoDataUrl)) profilePhotoDataUrl = principal.FindFirst("picture")?.Value ?? "";
+    }
+
+    private async Task SaveCandidateProfileAsync()
+    {
+        profileName = profileName.Trim();
+        profileEmail = profileEmail.Trim();
+        await SaveCandidateProfileSettingsAsync();
+        candidateName = profileName;
+        ShowMessage("Candidate profile saved in this browser.");
+    }
+
+    private string ProfileSetting(string field) => $"candidate-profile:{candidateProfileScope}:{field}";
+    private async Task SaveCandidateProfileSettingsAsync()
+    {
+        await Store.SaveSettingAsync(ProfileSetting("name"), profileName.Trim());
+        await Store.SaveSettingAsync(ProfileSetting("email"), profileEmail.Trim());
+        await Store.SaveSettingAsync(ProfileSetting("phone"), profilePhone.Trim());
+        await Store.SaveSettingAsync(ProfileSetting("address"), profileAddress.Trim());
+        await Store.SaveSettingAsync(ProfileSetting("photo"), profilePhotoDataUrl);
+    }
+
+    private async Task SelectCandidatePhotoAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file.ContentType is not ("image/jpeg" or "image/png")) { ShowMessage("Choose a JPG or PNG photograph.", true); return; }
+        if (file.Size > 5 * 1024 * 1024) { ShowMessage("Photographs must be 5 MB or smaller.", true); return; }
+        await using var stream = file.OpenReadStream(5 * 1024 * 1024);
+        using var memory = new MemoryStream();
+        await stream.CopyToAsync(memory);
+        profilePhotoDataUrl = $"data:{file.ContentType};base64,{Convert.ToBase64String(memory.ToArray())}";
+        await Store.SaveSettingAsync(ProfileSetting("photo"), profilePhotoDataUrl);
+        ShowMessage("Photograph saved in this browser. Save your profile to keep the other details too.");
+    }
+
+    private async Task ExportCandidateProfileAsync()
+    {
+        try
+        {
+            if (exportPassword.Length < 12) { ShowMessage("Use a password with at least 12 characters.", true); return; }
+            await SaveCandidateProfileAsync();
+            await Store.ExportProfileAsync(exportPassword);
+            exportPassword = "";
+            ShowMessage("Your profile backup has been downloaded. Store it somewhere safe.");
+        }
+        catch (Exception ex) { ShowMessage($"Profile export failed: {ex.Message}", true); }
+    }
+
+    private async Task SelectCandidateProfileAsync(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            var file = e.File;
+            if (file.Size > 64L * 1024 * 1024) { ShowMessage("The profile file exceeds the 64 MB import limit.", true); return; }
+            await using var stream = file.OpenReadStream(64L * 1024 * 1024);
+            using var reader = new StreamReader(stream);
+            pendingProfileText = await reader.ReadToEndAsync();
+            pendingProfileFileName = file.Name;
+            ShowMessage("Profile file selected. Enter its password and choose Restore profile.");
+        }
+        catch (Exception ex) { ShowMessage($"Could not read the selected profile: {ex.Message}", true); }
+    }
+
+    private async Task RestoreCandidateProfileAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(pendingProfileText) || string.IsNullOrWhiteSpace(importPassword))
+            {
+                ShowMessage("Select a profile file and enter its password.", true);
+                return;
+            }
+            var summary = await Store.ImportProfileAsync(pendingProfileText, importPassword);
+            importPassword = "";
+            pendingProfileText = "";
+            pendingProfileFileName = "";
+            profileName = await Store.GetSettingAsync(ProfileSetting("name")) ?? profileName;
+            profileEmail = await Store.GetSettingAsync(ProfileSetting("email")) ?? profileEmail;
+            profilePhone = await Store.GetSettingAsync(ProfileSetting("phone")) ?? profilePhone;
+            profileAddress = await Store.GetSettingAsync(ProfileSetting("address")) ?? profileAddress;
+            profilePhotoDataUrl = await Store.GetSettingAsync(ProfileSetting("photo")) ?? profilePhotoDataUrl;
+            candidateName = profileName;
+            await LoadLibraryAsync();
+            ShowMessage($"Profile restored. {summary.ExamsImported} exam file(s), {summary.AttemptsImported} attempt(s), and {summary.CertificatesImported} certificate(s) were imported. Existing records with matching IDs were updated.");
+        }
+        catch (Exception ex) { ShowMessage($"Profile import failed: {ex.Message}", true); }
+    }
+
+    private async Task LoadLibraryAsync()
+    {
+        exams.Clear();
+        var attempts = await Store.GetAttemptsAsync();
+        // Only this account's records (records from older builds have no owner and stay visible).
+        recentAttempts = attempts.Where(a => string.IsNullOrEmpty(a.OwnerId) || a.OwnerId == CurrentOwnerId).OrderByDescending(a => ParseDate(a.CompletedUtc)).ToList();
+        certificates = (await Store.GetCertificatesAsync()).Where(c => string.IsNullOrEmpty(c.OwnerId) || c.OwnerId == CurrentOwnerId).ToList();
+        foreach (var stored in await Store.GetExamsAsync())
+        {
+            try
+            {
+                var bytes = Convert.FromBase64String(stored.DataBase64);
+                using var stream = new MemoryStream(bytes);
+                var read = reader.FromOef(stream);
+                if (read.Success && read.Exam is not null)
+                {
+                    var card = new ExamCardModel(stored, read.Exam);
+                    card.LastAttempt = recentAttempts.Where(a => a.ExamId == stored.Id).OrderByDescending(a => ParseDate(a.CompletedUtc)).FirstOrDefault();
+                    exams.Add(card);
+                }
+            }
+            catch { /* A damaged browser entry is skipped; other exams remain available. */ }
+        }
+    }
+
+    private string CurrentOwnerId => candidateProfileScope;
+
+    private const string PublishedIdPrefix = "pub-";
+
+    /// <summary>
+    /// Keeps the browser library identical to the exams the site administrator published
+    /// (wwwroot/exams/index.json, maintained from Windows Creator). Runs on every visit, so new exams
+    /// appear, replaced files update, and exams the administrator removed disappear. Ids are derived
+    /// from the file name, so syncing can never create duplicates. Candidates cannot add, copy or delete.
+    /// </summary>
+    private async Task SyncPublishedExamsAsync()
+    {
+        List<string>? published = null;
+        try
+        {
+            var manifest = await Http.GetFromJsonAsync<System.Text.Json.Nodes.JsonObject>($"exams/index.json?v={DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 60}");
+            if (manifest?["exams"] is System.Text.Json.Nodes.JsonArray listed)
+                published = listed.Select(x => x?.GetValue<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        catch { /* Offline or manifest unavailable: keep whatever is already in the library. */ }
+        if (published is null) return;
+
+        var stored = await Store.GetExamsAsync();
+        var changed = false;
+        var wanted = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var name in published)
+        {
+            var id = PublishedIdPrefix + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name.ToLowerInvariant())))[..16].ToLowerInvariant();
+            wanted.Add(id);
+            try
+            {
+                var bytes = await Http.GetByteArrayAsync($"exams/{Uri.EscapeDataString(name)}");
+                using var stream = new MemoryStream(bytes);
+                var parsed = reader.FromOef(stream);
+                if (!parsed.Success || parsed.Exam is null) { wanted.Remove(id); continue; }
+                var base64 = Convert.ToBase64String(bytes);
+                var existing = stored.FirstOrDefault(x => x.Id == id);
+                if (existing is not null && existing.DataBase64 == base64) continue;
+                await Store.SaveExamAsync(new StoredExam
+                {
+                    Id = id,
+                    FileName = name,
+                    DataBase64 = base64,
+                    AddedUtc = existing?.AddedUtc ?? DateTimeOffset.UtcNow.ToString("O")
+                });
+                changed = true;
+            }
+            catch
+            {
+                // Download failed (offline, or listed but not deployed yet): keep an already-stored copy.
+                if (stored.All(x => x.Id != id)) wanted.Remove(id);
+            }
+        }
+
+        // Retire published copies the administrator removed, plus entries from older builds
+        // ("sample-*" random ids and in-browser "(copy)" duplicates) that the sync now manages.
+        var idByFile = published.ToDictionary(
+            n => n,
+            n => PublishedIdPrefix + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(n.ToLowerInvariant())))[..16].ToLowerInvariant(),
+            StringComparer.OrdinalIgnoreCase);
+        var repointed = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var item in stored)
+        {
+            var managed = item.Id.StartsWith(PublishedIdPrefix, StringComparison.Ordinal) || item.Id.StartsWith("sample-", StringComparison.Ordinal);
+            if (!managed || wanted.Contains(item.Id)) continue;
+            // Keep history attached to the exam when an older build stored it under a random id.
+            if (idByFile.TryGetValue(item.FileName, out var newId) && wanted.Contains(newId)) repointed[item.Id] = newId;
+            await Store.RemoveExamAsync(item.Id);
+            changed = true;
+        }
+        if (repointed.Count > 0)
+        {
+            foreach (var attempt in await Store.GetAttemptsAsync())
+                if (repointed.TryGetValue(attempt.ExamId, out var id)) { attempt.ExamId = id; await Store.SaveAttemptAsync(attempt); }
+            foreach (var certificate in await Store.GetCertificatesAsync())
+                if (repointed.TryGetValue(certificate.ExamId, out var id)) { certificate.ExamId = id; await Store.SaveCertificateAsync(certificate); }
+        }
+        if (changed) await LoadLibraryAsync();
+    }
+
+    private async Task OpenSetup(ExamCardModel card, bool practice)
+    {
+        if (!HasCertificateProfile)
+        {
+            libraryTab = "profile";
+            ShowMessage($"Complete your candidate profile before you start or practise an exam. Missing: {string.Join(", ", MissingProfileFields)}.", true);
+            return;
+        }
+        currentCard = card;
+        practiceMode = practice && !card.Exam.Properties.HideAnswers;
+        candidateName = profileName.Trim();   // the signed-in candidate's profile name
+        practiceTimed = false;
+        questionSet = "All";
+        randomCount = Math.Min(10, card.Exam.NumberOfQuestions);
+        timerOverride = 0;
+        shuffleQuestions = false;
+        shuffleOptions = false;
+        selectedSections.Clear();
+        foreach (var section in card.Exam.Sections) selectedSections.Add(section.Title);
+        screen = Screen.Setup;
+    }
+    private void SetAllQuestions() => questionSet = "All";
+    private void SetSectionQuestions() => questionSet = "Sections";
+    private void SetRandomQuestions() => questionSet = "Random";
+    private void ToggleSection(string title, ChangeEventArgs e) { if (e.Value is bool selected && selected) selectedSections.Add(title); else selectedSections.Remove(title); }
+
+    private async Task StartAttemptAsync()
+    {
+        if (!CanStart || currentCard is null) return;
+        try
+        {
+            candidateName = profileName.Trim();
+            await SaveCandidateProfileSettingsAsync();
+            if (!practiceMode)
+            {
+                // Real exam conditions are applied internally and are not configurable by the candidate.
+                questionSet = "All";
+                shuffleQuestions = true;
+                shuffleOptions = true;
+                timerOverride = 0;
+                practiceTimed = false;
+            }
+            BuildQuestionSet();
+            if (shuffleQuestions) Shuffle(_questions, new Random());
+            for (var i = 0; i < _questions.Count; i++) _questions[i].No = i + 1;
+            _answers.Clear(); foreach (var _ in _questions) _answers.Add([]);
+            _flagged.Clear(); _checkedQuestions.Clear(); _lockedQuestions.Clear();
+            _currentIndex = 0; paused = false; result = null; currentCertificate = null; _attemptStarted = DateTimeOffset.UtcNow;
+            var minutes = EffectiveTimeLimit;
+            TimeRemaining = TimeSpan.FromMinutes(minutes);
+            screen = Screen.Attempt;
+            if (minutes > 0) StartTimer();
+        }
+        catch (Exception ex) { ShowMessage($"Could not start the examination: {ex.Message}", true); }
+    }
+
+    private void BuildQuestionSet()
+    {
+        var exam = currentCard!.Exam;
+        var selected = exam.Sections.Select((section, sectionIndex) => (section, sectionIndex)).Where(x => questionSet != "Sections" || selectedSections.Contains(x.section.Title)).ToList();
+        var random = new Random();
+        if (questionSet == "Random")
+        {
+            var pool = selected.SelectMany(x => x.section.Questions.Select(q => (x.sectionIndex, q))).OrderBy(_ => random.Next()).Take(Math.Clamp(randomCount, 1, exam.NumberOfQuestions)).ToList();
+            _sections = pool.GroupBy(x => x.sectionIndex).OrderBy(g => g.Key).Select(g => new Section { Title = exam.Sections[g.Key].Title, Questions = g.Select(x => CloneQuestion(x.q)).ToList() }).ToList();
+        }
+        else _sections = selected.Select(x => new Section { Title = x.section.Title, Questions = x.section.Questions.Select(CloneQuestion).ToList() }).ToList();
+        _questions = _sections.SelectMany(s => s.Questions).ToList();
+        if (shuffleOptions)
+        {
+            foreach (var question in _questions)
+            {
+                var originalLetters = question.Options.Select(o => o.Alphabet).ToList();
+                var shuffled = question.Options.OrderBy(_ => random.Next()).ToList();
+                var map = new Dictionary<char, char>();
+                for (var i = 0; i < shuffled.Count; i++) { map[shuffled[i].Alphabet] = originalLetters[i]; shuffled[i] = new Option { Alphabet = originalLetters[i], Text = shuffled[i].Text }; }
+                question.Options = shuffled;
+                if (question.IsMultipleChoice) question.Answers = question.Answers.Select(a => map.GetValueOrDefault(a, a)).ToArray();
+                else question.Answer = map.GetValueOrDefault(question.Answer, question.Answer);
+            }
+        }
+    }
+
+    private static Question CloneQuestion(Question q) => new() { No = q.No, Text = q.Text, ImageData = q.ImageData?.ToArray(), Answer = q.Answer, IsMultipleChoice = q.IsMultipleChoice, Answers = q.Answers?.ToArray() ?? [], Options = q.Options.Select(o => new Option { Alphabet = o.Alphabet, Text = o.Text }).ToList(), Explanation = q.Explanation };
+    private static void Shuffle<T>(IList<T> items, Random random) { for (var i = items.Count - 1; i > 0; i--) { var j = random.Next(i + 1); (items[i], items[j]) = (items[j], items[i]); } }
+
+    private void StartTimer()
+    {
+        _timerCts?.Cancel(); _timerCts?.Dispose(); _timerCts = new CancellationTokenSource();
+        _ = TimerLoopAsync(_timerCts.Token);
+    }
+    private async Task TimerLoopAsync(CancellationToken token)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        var lastTick = DateTimeOffset.UtcNow;
+        try
+        {
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                // Measure real elapsed time so a throttled background tab cannot gain extra minutes.
+                var now = DateTimeOffset.UtcNow;
+                var elapsedSinceTick = now - lastTick;
+                lastTick = now;
+                await InvokeAsync(async () =>
+                {
+                    // Practice may pause; an exam keeps counting on the question screen and on the end-exam screen.
+                    var running = (screen == Screen.Attempt && !paused) || (screen == Screen.ReviewSubmit && !practiceMode);
+                    if (!running) return;
+                    if (TimeRemaining <= elapsedSinceTick) { TimeRemaining = TimeSpan.Zero; await SubmitAttemptAsync(true); }
+                    else TimeRemaining -= elapsedSinceTick;
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+    private void StopTimer() { _timerCts?.Cancel(); _timerCts?.Dispose(); _timerCts = null; }
+    private void PauseAttempt() { if (practiceMode) paused = true; }   // the exam timer can never be paused
+    private void ResumeAttempt() { paused = false; }
+    private void ToggleAnswer(char letter, ChangeEventArgs e)
+    {
+        if (IsCurrentLocked) return;
+        var selected = CurrentQuestion.IsMultipleChoice ? e.Value is bool b && b : true;
+        if (CurrentQuestion.IsMultipleChoice) { if (selected) CurrentAnswers.Add(letter); else CurrentAnswers.Remove(letter); }
+        else { CurrentAnswers.Clear(); if (selected) CurrentAnswers.Add(letter); }
+    }
+    private void ToggleFlag() { if (!_flagged.Add(_currentIndex)) _flagged.Remove(_currentIndex); }
+    private void CheckPracticeAnswer() { _currentCorrect = IsQuestionCorrect(_currentIndex); _checkedQuestions.Add(_currentIndex); _lockedQuestions.Add(_currentIndex); }
+    private bool IsCorrectOption(Question q, char letter) => q.IsMultipleChoice ? q.Answers.Contains(letter) : q.Answer == letter;
+    private bool IsQuestionCorrect(int index)
+    {
+        if (index < 0 || index >= _questions.Count || _answers[index].Count == 0) return false;
+        var q = _questions[index];
+        return q.IsMultipleChoice ? _answers[index].Order().SequenceEqual((q.Answers ?? []).Order()) : _answers[index].Count == 1 && _answers[index].Contains(q.Answer);
+    }
+    private bool IsAnswered(int index) => index >= 0 && index < _answers.Count && _answers[index].Count > 0;
+    private void GoToQuestion(int index) { _currentIndex = Math.Clamp(index, 0, _questions.Count - 1); _currentCorrect = IsQuestionCorrect(_currentIndex); }
+    private void GoToQuestionFromReview(int index) { screen = Screen.Attempt; paused = false; GoToQuestion(index); }
+    private void PreviousQuestion() => GoToQuestion(_currentIndex - 1);
+    private void NextQuestion() => GoToQuestion(_currentIndex + 1);
+    private void OpenReview() { paused = false; screen = Screen.ReviewSubmit; }
+    private void ReturnToAttempt() { screen = Screen.Attempt; }
+
+    private Task SubmitManuallyAsync() => SubmitAttemptAsync(false);
+
+    private async Task SubmitAttemptAsync(bool timeExpired = false)
+    {
+        if (result is not null) return;
+        StopTimer();
+        var objects = new object?[_questions.Count];
+        for (var i = 0; i < _questions.Count; i++)
+        {
+            if (_answers[i].Count == 0) objects[i] = null;
+            else if (_questions[i].IsMultipleChoice) objects[i] = _answers[i].Order().ToArray();
+            else objects[i] = _answers[i].First();
+        }
+        var grading = Grader.Grade(objects, _questions, _sections);
+        var total = _questions.Count;
+        var correct = grading.NumberOfCorrectAnswers;
+        var scaled = total == 0 ? 0 : correct * 1000 / total;
+        var passmark = currentCard!.Exam.Properties.Passmark;
+        var elapsed = EffectiveTimeLimit > 0 ? TimeSpan.FromMinutes(EffectiveTimeLimit) - TimeRemaining : DateTimeOffset.UtcNow - _attemptStarted;
+        result = new AttemptResult { ExamTitle = currentCard.Exam.Properties.Title, ExamCode = currentCard.Exam.Properties.Code, CandidateName = candidateName, CompletedUtc = DateTimeOffset.UtcNow.ToString("O"), Total = total, Correct = correct, Percent = total == 0 ? 0 : correct * 100d / total, ScaledScore = scaled, PassMarkPercent = passmark / 10d, Passed = scaled >= passmark, TimeUsedSeconds = Math.Max(0, elapsed.TotalSeconds), Sections = grading.ResultSpread.Select(s => new SectionScore(s.SectionTitle, s.Total, s.Correct)).ToList() };
+        await Store.SaveAttemptAsync(new StoredAttempt { OwnerId = CurrentOwnerId, ExamId = currentCard.Stored.Id, ExamTitle = result.ExamTitle, CandidateName = result.CandidateName, CompletedUtc = result.CompletedUtc, Total = total, Correct = correct, Percent = result.Percent, ScaledScore = scaled, Passed = result.Passed, TimeUsedSeconds = result.TimeUsedSeconds });
+        if (result.Passed && !practiceMode)
+        {
+            currentCertificate = new StoredCertificate
+            {
+                OwnerId = CurrentOwnerId,
+                ExamId = currentCard.Stored.Id,
+                ExamTitle = result.ExamTitle,
+                CandidateName = result.CandidateName,
+                CandidateEmail = profileEmail,
+                CandidatePhone = profilePhone,
+                CandidateAddress = profileAddress,
+                CompletedUtc = result.CompletedUtc,
+                Percent = result.Percent,
+                PhotoDataUrl = profilePhotoDataUrl,
+                CertificateNumber = $"PH-{DateTimeOffset.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}"
+            };
+            await Store.SaveCertificateAsync(currentCertificate);
+        }
+        await LoadLibraryAsync();
+        screen = Screen.Results;
+        if (timeExpired) ShowMessage("Time is up. Your examination was submitted automatically.");
+    }
+
+    private void EnterAnswerReview(string selectedFilter) { reviewFilter = selectedFilter; reviewIndex = FilteredReviewIndices.FirstOrDefault(); screen = Screen.AnswerReview; }
+    private void ReviewAllAnswers() => EnterAnswerReview("All");
+    private void ReviewMissedAnswers() => EnterAnswerReview("Missed");
+    private void FilterAllAnswers() => SetReviewFilter("All");
+    private void FilterMissedAnswers() => SetReviewFilter("Missed");
+    private void FilterCorrectAnswers() => SetReviewFilter("Correct");
+    private void FilterUnansweredAnswers() => SetReviewFilter("Unanswered");
+    private void SetReviewFilter(string value) { reviewFilter = value; reviewIndex = FilteredReviewIndices.FirstOrDefault(); }
+    private void PreviousReview() { var i = FilteredReviewIndices.IndexOf(reviewIndex); if (i > 0) reviewIndex = FilteredReviewIndices[i - 1]; }
+    private void NextReview() { var i = FilteredReviewIndices.IndexOf(reviewIndex); if (i >= 0 && i < FilteredReviewIndices.Count - 1) reviewIndex = FilteredReviewIndices[i + 1]; }
+    private void BackToResults() => screen = Screen.Results;
+    private async Task Retake() { if (currentCard is not null) await OpenSetup(currentCard, practiceMode); }
+    private void PracticeMissedAgain()
+    {
+        if (currentCard is null) return;
+        var missed = MissedIndices.Select(i => CloneQuestion(_questions[i])).ToList();
+        _sections = [new Section { Title = "Missed questions", Questions = missed }];
+        _questions = missed;
+        for (var i = 0; i < _questions.Count; i++) _questions[i].No = i + 1;
+        _answers.Clear(); foreach (var _ in _questions) _answers.Add([]);
+        _flagged.Clear(); _checkedQuestions.Clear(); _lockedQuestions.Clear();
+        practiceMode = true; paused = false; result = null; _currentIndex = 0; _attemptStarted = DateTimeOffset.UtcNow; TimeRemaining = TimeSpan.Zero;
+        screen = Screen.Attempt;
+    }
+    private async Task BackToLibrary() { StopTimer(); screen = Screen.Library; currentCard = null; result = null; paused = false; await LoadLibraryAsync(); }
+    private async Task ClearHistoryAsync() { if (await JS.InvokeAsync<bool>("confirm", "Clear all saved exam attempt history?")) { await Store.ClearAttemptsAsync(); recentAttempts.Clear(); foreach (var card in exams) card.LastAttempt = null; ShowMessage("Attempt history cleared."); } }
+    private void ShowProperties(ExamCardModel card) => propertiesCard = card;
+    private async Task PrintResults() => await JS.InvokeVoidAsync("print");
+    private async Task PrintCertificateAsync(StoredCertificate certificate)
+    {
+        try { await Store.PrintCertificateAsync(certificate); }
+        catch (Exception ex) { ShowMessage($"Could not open the certificate for printing: {ex.Message}", true); }
+    }
+    private async Task PrepareResultEmailAsync()
+    {
+        if (result is null || isPreparingResultEmail) return;
+        profileName = string.IsNullOrWhiteSpace(profileName) ? await Store.GetSettingAsync(ProfileSetting("name")) ?? "" : profileName;
+        profileEmail = string.IsNullOrWhiteSpace(profileEmail) ? await Store.GetSettingAsync(ProfileSetting("email")) ?? "" : profileEmail;
+        profilePhone = string.IsNullOrWhiteSpace(profilePhone) ? await Store.GetSettingAsync(ProfileSetting("phone")) ?? "" : profilePhone;
+        profileAddress = string.IsNullOrWhiteSpace(profileAddress) ? await Store.GetSettingAsync(ProfileSetting("address")) ?? "" : profileAddress;
+        profilePhotoDataUrl = string.IsNullOrWhiteSpace(profilePhotoDataUrl) ? await Store.GetSettingAsync(ProfileSetting("photo")) ?? "" : profilePhotoDataUrl;
+        await PrefillCandidateProfileFromSignInAsync();
+
+        var missing = new List<string>();
+        if (string.IsNullOrWhiteSpace(profileName)) missing.Add("name");
+        if (!System.Net.Mail.MailAddress.TryCreate(profileEmail, out _)) missing.Add("valid email address");
+        if (string.IsNullOrWhiteSpace(profilePhone)) missing.Add("phone number");
+        if (string.IsNullOrWhiteSpace(profileAddress)) missing.Add("address");
+        if (string.IsNullOrWhiteSpace(profilePhotoDataUrl)) missing.Add("photograph");
+        if (missing.Count > 0)
+        {
+            ShowMessage($"Candidate Profile is missing: {string.Join(", ", missing)}. Add those fields and save your profile.", true);
+            return;
+        }
+        var recipient = Configuration["ResultSubmission:RecipientEmail"];
+        if (string.IsNullOrWhiteSpace(recipient)) { ShowMessage("Result email recipient is not configured.", true); return; }
+        // Ask for the password in the page (browser pop-ups are blocked or dismissed too often).
+        resultPassword = resultPasswordConfirm = resultPasswordError = "";
+        showResultPassword = true;
+    }
+
+    private void CancelResultEmail()
+    {
+        if (isPreparingResultEmail) return;
+        showResultPassword = false;
+        resultPassword = resultPasswordConfirm = resultPasswordError = "";
+    }
+
+    private async Task OnResultPasswordKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await ConfirmResultEmailAsync();
+        else if (e.Key == "Escape") CancelResultEmail();
+    }
+
+    private async Task ConfirmResultEmailAsync()
+    {
+        if (result is null || isPreparingResultEmail) return;
+        if (resultPassword.Length < 12) { resultPasswordError = "Use at least 12 characters. A phrase of several words is easier to remember."; return; }
+        if (resultPassword != resultPasswordConfirm) { resultPasswordError = "The two passwords do not match."; return; }
+        var recipient = Configuration["ResultSubmission:RecipientEmail"];
+        if (string.IsNullOrWhiteSpace(recipient)) { showResultPassword = false; ShowMessage("Result email recipient is not configured.", true); return; }
+        try
+        {
+            isPreparingResultEmail = true;
+            resultPasswordError = "";
+            await SaveCandidateProfileSettingsAsync();
+            var payload = new { candidateName = profileName, email = profileEmail, phone = profilePhone, address = profileAddress, photograph = profilePhotoDataUrl, result, certificate = currentCertificate, createdUtc = DateTimeOffset.UtcNow };
+            await Store.PrepareResultEmailAsync(payload, recipient, resultPassword);
+            showResultPassword = false;
+            ShowMessage("Your result file has been downloaded. Attach it to the email that opened and send it; share your password with the exam organizer separately. If you passed, your certificate link will be emailed after review.");
+        }
+        catch (Exception) { resultPasswordError = "Could not prepare the result file. Please try again."; }
+        finally { isPreparingResultEmail = false; resultPassword = resultPasswordConfirm = ""; }
+    }
+    private async Task ToggleTheme() { darkMode = !darkMode; await Store.SaveSettingAsync("theme", darkMode ? "dark" : "light"); }
+    private void ShowMessage(string text, bool error = false) { message = text; noticeIsError = error; }
+    private static double PassMark(Exam exam) => exam.Properties.Passmark / 10d;
+    private static DateTimeOffset ParseDate(string value) => DateTimeOffset.TryParse(value, out var date) ? date : DateTimeOffset.MinValue;
+    private static string FormatDate(string value) => ParseDate(value) == DateTimeOffset.MinValue ? "—" : ParseDate(value).ToLocalTime().ToString("dd MMM yyyy, HH:mm");
+    private static string SafeQuestionText(string value) => System.Net.WebUtility.HtmlEncode(value).Replace("\n", "<br>");
+    private static string QuestionImage(byte[] bytes) => $"data:{(bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 ? "image/jpeg" : "image/png")};base64,{Convert.ToBase64String(bytes)}";
+    public void Dispose() => StopTimer();
+}

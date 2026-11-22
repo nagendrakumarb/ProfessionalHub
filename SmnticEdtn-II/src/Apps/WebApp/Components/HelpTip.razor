@@ -1,0 +1,10 @@
+@using Microsoft.AspNetCore.Components
+
+<details class="ph-help-tip">
+    <summary aria-label="Help" title="Help">?</summary>
+    <div class="ph-help-popover" role="note">@ChildContent</div>
+</details>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}
