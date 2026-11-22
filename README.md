@@ -1,129 +1,178 @@
 # Professional Hub
 
-Professional Hub is a Blazor WebAssembly resume checker and job matcher.
+Professional Hub (`professionalhub.co.in`) is a **browser-only career toolkit**. Everything runs inside the visitor's browser as Blazor WebAssembly and is served as static files from GitHub Pages. There is **no backend, no API, no queue and no server-side secret**.
 
-## Run the website locally
+It combines three things that share one sign-in and one set of local storage:
 
-```powershell
-dotnet run --project src/App/ResumeTools.csproj
-```
+1. **Resume tools** – ATS-compatibility check, job match against a job description, safe DOCX corrections and templates.
+2. **Job search and tracking** – a published job catalogue plus free public feeds, and a local "applied jobs" ledger and dashboard.
+3. **Open Exam Suite (web)** – practise or take exams in the browser, keep results, and request a certificate by emailing a password-protected result file.
 
-## Understand the AI plan
+A Windows **Creator** app is the owner's admin console: it edits exams and publishes them (and a few site settings) to the repository.
 
-Start with the [beginner AI and machine-learning plan](src/App/wwwroot/docs/BEGINNER-AI-PLAN.md).
-
-It clearly separates:
-
-- features we can prepare locally and publish as small static files;
-- features that still require a hosted server;
-- the project responsible for each task;
-- simple examples and direct learning links.
-
-Use the [detailed implementation guide](src/App/wwwroot/docs/AI-IMPLEMENTATION-GUIDE.md) only after reading the beginner plan.
-
-## Simple project map
-
-| Project | Simple purpose |
-|---|---|
-| `src/App` | The Blazor website deployed to GitHub Pages |
-| `ProfessionalHub.ResumeTools.Core` | Shared resume rules used by the website |
-| `ProfessionalHub.AI.Contracts` | Common request and response language for local workers |
-| `ProfessionalHub.AI.Orchestrator` | Sends local tasks to the correct worker and approves outputs |
-| `ProfessionalHub.DotNetAI.Worker` | Builds rules and safely edits DOCX files |
-| `ProfessionalHub.MLNet.Worker` | Trains and evaluates ML.NET models locally |
-| `ProfessionalHub.PythonAI.Worker` | Tries Python models when .NET is not suitable |
-| `ProfessionalHub.AI.PortableRuntime` | Reads approved JSON/ONNX files in browser-safe .NET code |
-
-Only `src/App` is deployed. The other projects are local development tools.
-
-## Important privacy rule
-
-Never commit real resumes, API keys, raw private datasets, virtual environments, or unapproved models.
-------------
-# Open Exam Suite
-
-[![Build, Test & Coverage](https://github.com/bolorundurowb/Open-Exam-Suite/actions/workflows/build-and-test.yml/badge.svg)](https://github.com/bolorundurowb/Open-Exam-Suite/actions/workflows/build-and-test.yml)
-[![SourceForge Downloads](https://img.shields.io/sourceforge/dm/open-exam-suite)](https://sourceforge.net/projects/open-exam-suite/files/)
-[![License](https://img.shields.io/badge/license-GPLv3-orange.svg)](./LICENSE)
-[![.NET 10](https://img.shields.io/badge/.net-10.0-0066b6.svg)](https://dotnet.microsoft.com/download/dotnet/10.0)
-
-
-Open Exam Suite is an open-source alternative to Avanset's Visual CertExam Suite. It provides a platform for designing, creating, and simulating computer-based exams, offering a complete solution for anyone looking to build or take practice tests.
-
-The project includes an **Exam Creator** for designing exams in the `oef` (Open Exam Format) and an **Exam Simulator** for conducting tests.
-
-## Key Features
-
-- **Exam Creator:**
-  - Group questions into sections.
-  - Support for images in questions and multiple options.
-  - Export exams to JSON or XML.
-  - Full support for Undo/Redo, Copy/Cut/Paste operations.
-- **Exam Simulator** (cross-platform Avalonia app for Windows, macOS and Linux, light and dark themes):
-  - A library of exams with search, filter, sort, drag-and-drop and sample exams on first launch.
-  - Practice mode (untimed, Check answer and explanations) and Exam mode (timed, with a pause cover and 5-minute and 1-minute warnings).
-  - Filter questions by section or select a random set.
-  - Question navigator, flagging, and a review-and-submit screen that confirms unanswered questions.
-  - Results with the pass mark, section breakdown, answer review, retake, and PDF export or print.
-  - Keyboard-only operation: A-Z select, Left/Right move, F flag, P pause, Enter next, Ctrl+Enter review.
-  - Opening a `.oef` file while the Simulator is running shows it in the existing window.
-- **Compatibility:**
-  - Built-in converter to upgrade older v1/v2 exam files to the modern v3 format.
-
-## Project Modernisation (2026)
-
-This project has been modernised from .NET Framework 4.0 to **.NET 10**.
-
-- **Target Framework:** Upgraded all projects to `.net10.0-windows`.
-- **Project System:** Migrated to modern **SDK-style** project files.
-- **Project Structure:** Simplified the project structure.
-- **Dependency Management:** Converted to `PackageReference`.
-- **CI/CD:** Powered by **GitHub Actions**.
-- **.oef File Format:** Upgraded from deprecated `BinaryFormatter` to **Protobuf**. Legacy `.oef` files are read without modification (never written to) and upgraded to protobuf only when explicitly saved.
-
-## 🛠️ Getting Started
-
-### Prerequisites
-- [.NET 10.0 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-- The Creator and Simulator are Avalonia apps and run on Windows, macOS, and Linux.
-
-### Building from Source
-1. Clone the repository:
-   ```bash
-   git clone [https://github.com/bolorundurowb/Open-Exam-Suite.git](https://github.com/bolorundurowb/Open-Exam-Suite.git)
-   cd Open-Exam-Suite
-   ```
-2. Build the solution:
-   ```powershell
-   dotnet build
-   ```
-3. Run the applications:
-- **Creator:** `dotnet run --project src/Apps/Creator/Creator.csproj`
-  - **Simulator:** `dotnet run --project src/Apps/Simulator/Simulator.csproj`
-
-## Downloads
-
-Pre-built packages are attached to each [GitHub Release](https://github.com/bolorundurowb/Open-Exam-Suite/releases) and mirrored on [SourceForge](https://sourceforge.net/projects/open-exam-suite).
-
-| Platform | Download |
-|----------|----------|
-| Windows | `OpenExamSuite-{version}-Setup-x64.exe` — Avalonia Simulator and Creator |
-| macOS (Apple silicon) | `OpenExamSuite-{version}-macOS-arm64.dmg` |
-| macOS (Intel) | `OpenExamSuite-{version}-macOS-x64.dmg` |
-| Linux | `OpenExamSuite-{version}-Linux-x64.tar.gz`, `open-exam-suite_*_amd64.deb`, `open-exam-suite-creator_*_amd64.deb` |
-
-The Linux packages install the Simulator and samples under `/opt/open-exam-suite`, register the `.oef` file type, and add the `open-exam-suite` and `open-exam-suite-creator` commands. Install the Creator package only after the Simulator package.
-
-## Contributing
-Feel free to create an [issue](https://github.com/bolorundurowb/Open-Exam-Suite/issues) for feature requests or bug reports. Contributions are welcome via Pull Requests.
-
-If this project has been of benefit to you, please give it a ⭐ on GitHub!
-
-## Changelog
-For a detailed history of changes, see the [CHANGELOG.md](./CHANGELOG.md) file.
-
-## License
-This project is licensed under the **GPLv3** license. See the [LICENSE](./LICENSE) file for details.
+> Paths in this document are relative to the **`src`** folder of the repository (Creator's default publish folder is `src/Apps/WebApp/wwwroot/exams`). The licence and the GitHub Pages deployment workflow live at the repository root and are not part of the source archive this README was checked against.
 
 ---
-Created and maintained by [bolorundurowb](https://github.com/bolorundurowb). Twitter: [@Mr_Bolorunduro](https://twitter.com/Mr_Bolorunduro).
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    Owner["Owner (Windows)"] -->|"Creator: publish exams, sign-in client ID, resume-panel switches"| Repo[("GitHub repository")]
+    Owner -->|"JobCatalogBuilder + job-providers.json (keys stay on this PC)"| Repo
+    Repo -->|"GitHub Pages deploy"| Site["professionalhub.co.in (static files)"]
+    Visitor["Visitor's browser"] -->|"downloads the site once"| Site
+    Visitor -->|"all analysis, scoring, storage happen locally"| Visitor
+    Visitor -. "optional" .-> Google["Google sign-in"]
+    Visitor -. "optional" .-> Feeds["Public job feeds / page reader"]
+    Visitor -->|"Email result: own mail app, password-protected file"| Owner
+```
+
+Key rules that follow from this design:
+
+- **Secrets never ship.** The site is public, so API keys are never put in `appsettings.json` or any file under `wwwroot`. Provider keys live only in `Apps/WebApp/job-providers.json` on the owner's machine (git-ignored) and are used by `JobCatalogBuilder`, which publishes only the resulting `jobs.json`.
+- **Visitors cannot administer.** Adding, duplicating or removing exams, and switching optional resume panels, are owner actions done in Creator and deployed with the site.
+- **User data stays on the device** (IndexedDB, local storage, an optional mapped folder). The only thing that leaves the browser is what a user chooses to email.
+
+---
+
+## Repository map
+
+| Folder | What it is | Target |
+|---|---|---|
+| `Apps/WebApp` | **The website.** Blazor WebAssembly app deployed to GitHub Pages (`ProfessionalHub.csproj`). | net10.0 |
+| `Apps/Creator` | **Owner admin console** (Avalonia, Windows). Builds `.oef` exams and publishes to GitHub. | net10.0 |
+| `Apps/Simulator` | Desktop exam simulator (Avalonia). Independent of the website. | net10.0 |
+| `Dependencies/ProfessionalHub/ProfessionalHub.Core` | Shared, browser-safe resume logic (improvement, integrity, similarity, text sanitising). | net9.0 |
+| `Dependencies/ProfessionalHub/ProfessionalHub.AI.PortableRuntime` | Browser-safe reader for approved AI package files (JSON/ONNX contracts). | net9.0 |
+| `Dependencies/ProfessionalHub/JobCatalogBuilder` | Console tool that reads `job-providers.json` and writes `wwwroot/data/jobs.json`. | net9.0 |
+| `Dependencies/ProfessionalHub/ProfessionalHub.AI.Contracts` | Request/response contracts for the local AI workers. | net9.0 |
+| `Dependencies/ProfessionalHub/ProfessionalHub.AI.Orchestrator` | Routes local AI tasks to workers and approves outputs. | net9.0 |
+| `Dependencies/ProfessionalHub/ProfessionalHub.DotNetAI.Worker` | .NET worker for rules and safe DOCX edits. | net9.0 |
+| `Dependencies/ProfessionalHub/ProfessionalHub.MLNet.Worker` | ML.NET training/evaluation worker. | net9.0 |
+| `Dependencies/ProfessionalHub/AI.Worker` | Optional Python worker (`server.py`, `requirements.txt`). | Python |
+| `Dependencies/OpenExam/*` | Open Exam Suite libraries: `Core`, `ExamIO`, `Storage`, `Logging`, `Creator.Engine`, `Simulator.Engine`, `Shared.Avalonia`. See [its README](src/Dependencies/OpenExam/README.md). | net10.0 |
+| `Dependencies/OmniFlow/MAF.Agents` | Microsoft Agent Framework / Ollama agent foundation. **Not used by the website, Creator or Simulator.** | net11.0 |
+
+What each app actually references:
+
+- **WebApp** → `ProfessionalHub.Core`, `ProfessionalHub.AI.PortableRuntime`, `OpenExam/Core`, `OpenExam/ExamIO`
+- **Creator** → `OpenExam/{Core, ExamIO, Logging, Storage, Creator.Engine, Shared.Avalonia}`
+- **Simulator** → `OpenExam/{Core, ExamIO, Logging, Storage, Simulator.Engine, Shared.Avalonia}`
+
+Only `Apps/WebApp` is deployed. Everything else runs on the owner's computer.
+
+---
+
+## What exists today
+
+### Website (`Apps/WebApp`)
+
+| Area | Status | Notes |
+|---|---|---|
+| Resume upload and parsing (PDF, DOCX) | ✅ | Local only. Scanned PDFs need OCR and are **not** supported. English resumes only. |
+| ATS compatibility check | ✅ (basic) | Scores contact data, sections, length, impact, language and skills. See *Known gaps*. |
+| Job match against a job description | ✅ (basic) | Skill/term overlap, missing terms, truthful-evidence prompts. |
+| DOCX corrections, templates, uploaded-template conversion | ✅ | Never invents facts; every change is reviewed by the user. |
+| Optional panels: correction options, job-match improvements | ✅ | **Off by default**; switched site-wide from Creator via `appsettings.json`. |
+| Job search | ✅ | Published catalogue (`wwwroot/data/jobs.json`), free feeds (Remote OK, Remotive, We Work Remotely), URL import. Credential-based providers (TheirStack, SerpApi, Apify, RapidAPI, Parse.bot) are configured by the owner and reach visitors through the catalogue; there is no per-visitor key form. |
+| Applied-jobs ledger and Dashboard | ✅ | Stored in IndexedDB and an optional mapped folder (Chrome/Edge). |
+| Google sign-in with remembered session | ✅ | Identity kept in local storage, 30-day sliding expiry. Microsoft sign-in was removed. |
+| Open Exam Suite (web) | ✅ | Library synced from `wwwroot/exams/index.json`; tabs: Candidate profile → Exam library → Results & certificates. |
+| Practice vs exam mode | ✅ | Practice is configurable; exam mode uses fixed conditions, unpausable timer, *End exam* at any time. |
+| Certificates | ⚠️ Basic | Printable page only. A premium downloadable PDF is planned. |
+| Result file emailed to the organiser | ✅ | Password-protected file; opens the user's own mail app. |
+| Static pages | ✅ | About, Support, Privacy, Terms of Service, Cookie Policy, Disclaimer, Exam & Certificate Policy, three guides. |
+| Offline PWA | ✅ | Service worker caches site files. |
+
+### Admin console (`Apps/Creator`)
+
+| Task | Status |
+|---|---|
+| Create / edit `.oef` exams | ✅ |
+| Publish an exam to the site repository (GitHub Contents API) | ✅ |
+| List, duplicate and remove published exams | ✅ |
+| Publish the public Google sign-in client ID | ✅ |
+| Publish resume-panel switches to `appsettings.json` | ✅ |
+| Edit job-provider keys (saved only to `job-providers.json` on this PC) | ✅ |
+| Clear the shared job snapshot | ✅ |
+| Issue premium certificates from a received result file | ❌ not built |
+
+---
+
+## What does *not* exist (yet)
+
+- **No backend of any kind.** Nothing runs server-side; features that would need one are out of scope.
+- **AI/ML features.** `wwwroot/ai-packages/manifest.json` lists no packages. The workers, orchestrator and the 16-item plan in `Apps/WebApp/wwwroot/docs/AI-IMPLEMENTATION-GUIDE.md` are scaffolding; the website does not call any model today.
+- **Premium certificate PDF** and **Print/Save-as-PDF for ATS and Job-match results.**
+- **Spell-check dictionary, DOCX table/text-box/header/photo inspection, benchmark percentiles** (see below).
+- **Automated tests and CI** are not part of this source archive.
+
+### Known gaps and issues
+
+- ATS scoring matches section names by substring, so "Structure" is almost always full marks; tables, text boxes, headers, columns and photos in DOCX are not inspected; mixed date formats are not flagged; long sentences are hidden by an average; the metric counter counts years and other numbers as achievements; the skill lists use substring matching and few soft skills.
+- Job match extracts few requirement terms and ignores job title, seniority and degree; imported job HTML can leak into suggested wording.
+- `Apps/WebApp/Pages/Counter.razor`, `Weather.razor` and `wwwroot/sample-data/weather.json` are leftover Blazor template files and can be deleted.
+- `wwwroot/exams/index.json` lists `C#.oef`, but only `Dp-420.oef` is in the folder; the site skips missing files.
+- ATS scoring lives in `Apps/WebApp/Services` while `ProfessionalHub.Core` holds only the improvement logic; the Core README implies more has moved there.
+- Target frameworks are mixed (net9.0, net10.0, net11.0). There is no solution file in this archive.
+- `Parse.bot` in `job-providers.template.json` needs a real scraper id before it can run.
+
+---
+
+## Run it locally
+
+Requires the **.NET 10 SDK**. Building `Dependencies/OmniFlow/MAF.Agents` additionally needs a .NET 11 preview SDK; the website does not.
+
+```powershell
+# Website  ->  https://localhost:7001
+dotnet run --project Apps/WebApp/ProfessionalHub.csproj
+
+# Owner admin console (Windows)
+dotnet run --project Apps/Creator/Creator.csproj
+
+# Desktop simulator
+dotnet run --project Apps/Simulator/Simulator.csproj
+
+# Rebuild the job catalogue (run from this folder; reads Apps/WebApp/job-providers.json)
+dotnet run --project Dependencies/ProfessionalHub/JobCatalogBuilder
+```
+
+Without `job-providers.json` the builder leaves the checked-in empty catalogue untouched.
+
+---
+
+## Operating the site (owner workflow)
+
+1. **Exams** – open Creator → *File → Publish to GitHub...*. Publishing copies the `.oef` into `Apps/WebApp/wwwroot/exams` and lists it in `index.json`. Duplicate/remove published exams in *File → Website & sign-in settings... → Published exams*.
+2. **Sign-in** – *Website & sign-in settings* → paste the public **Google web client ID** → *Publish sign-in setup*. Never enter a client secret.
+3. **Resume panels** – *Resume tools (all visitors)* → tick the panels → *Publish resume settings*.
+4. **Job providers** – *Job providers (owner only)* → choose the local repository folder → *Load providers* → enter keys → *Save on this PC*. Then run `JobCatalogBuilder` and commit only `jobs.json`.
+5. **Deploy** – the repository's GitHub Pages workflow publishes the site when the watched branch changes. Visitors pick up changes on their next visit (service worker refresh).
+
+Make sure `.gitignore` contains `Apps/WebApp/job-providers.json`.
+
+### Configuration reference (`Apps/WebApp/wwwroot/appsettings.json`)
+
+| Key | Meaning |
+|---|---|
+| `Authentication:Google:ClientId` | Public Google web client ID (no secret). |
+| `ResultSubmission:RecipientEmail` | Where *Email result* addresses the organiser's mail. |
+| `ResumeSettings:ShowCorrectionOptionsPanel` | Show the correction-options panel (default `false`). |
+| `ResumeSettings:ShowJobMatchImprovementsPanel` | Show the job-match improvement panel (default `false`). |
+| `JobSearch:PublicProviders` | Free public job feeds shown to everyone. |
+
+---
+
+## Privacy and security rules
+
+- Never commit real resumes, API keys, `job-providers.json`, raw private datasets, virtual environments or unapproved models.
+- The site stores data in the visitor's browser only: IndexedDB (exam data is encrypted with a browser-generated key), local storage (remembered sign-in), session storage, cache storage. See `wwwroot/cookies.html` and `wwwroot/privacy.html`.
+- A signed-in local profile is a convenience, not a trusted server session.
+- Details: [`Apps/WebApp/V2-SETUP-AND-SECURITY.md`](src/Apps/WebApp/V2-SETUP-AND-SECURITY.md).
+
+---
+
+## Credits and licence
+
+The exam format, simulator and creator are built on **Open Exam Suite** by [bolorundurowb](https://github.com/bolorundurowb/Open-Exam-Suite), licensed under **GPLv3**. The licence and attribution must stay with any distribution of this code. The web simulator, owner publishing flow and resume tools are specific to Professional Hub.
