@@ -42,11 +42,6 @@ Rules that follow from this design:
 | `Dependencies/ProfessionalHub/ProfessionalHub.AI.PortableRuntime` | Browser-safe reader for approved AI package files. Used by the website. | net9.0 |
 | `Dependencies/OpenExam/Core`, `Dependencies/OpenExam/ExamIO` | Open Exam Suite model, grading and exam-file reading. Used by the website. | net10.0 |
 | `Dependencies/ProfessionalHub/JobCatalogBuilder` | Console tool that reads `job-providers.json` and writes `wwwroot/data/jobs.json`. | net9.0 |
-| `Dependencies/ProfessionalHub/ProfessionalHub.AI.Contracts` | Request/response contracts for the local AI workers. | net9.0 |
-| `Dependencies/ProfessionalHub/ProfessionalHub.AI.Orchestrator` | Routes local AI tasks to workers and approves outputs. | net9.0 |
-| `Dependencies/ProfessionalHub/ProfessionalHub.DotNetAI.Worker` | .NET worker for rules and safe DOCX edits. | net9.0 |
-| `Dependencies/ProfessionalHub/ProfessionalHub.MLNet.Worker` | ML.NET training/evaluation worker. | net9.0 |
-| `Dependencies/ProfessionalHub/AI.Worker` | Optional Python worker (`server.py`, `requirements.txt`). | Python |
 | `Dependencies/OmniFlow/MAF.Agents` | Microsoft Agent Framework / Ollama agent foundation. **Not used by the website.** | net11.0 |
 
 Only `Apps/WebApp` is deployed. The website references `ProfessionalHub.Core`, `ProfessionalHub.AI.PortableRuntime`, `OpenExam/Core` and `OpenExam/ExamIO`. Everything else runs on the owner's computer.
@@ -87,11 +82,7 @@ Only `Apps/WebApp` is deployed. The website references `ProfessionalHub.Core`, `
 
 - ATS scoring matches section names by substring, so "Structure" is almost always full marks; tables, text boxes, headers, columns and photos in DOCX are not inspected; mixed date formats are not flagged; long sentences are hidden by an average; the metric counter counts years and other numbers as achievements; the skill lists use substring matching and few soft skills.
 - Job match extracts few requirement terms and ignores job title, seniority and degree; imported job HTML can leak into suggested wording.
-- `Apps/WebApp/Pages/Counter.razor`, `Weather.razor` and `wwwroot/sample-data/weather.json` are leftover Blazor template files and can be deleted.
-- `wwwroot/exams/index.json` lists `C#.oef`, but only `Dp-420.oef` is in the folder; the site skips missing files.
-- ATS scoring lives in `Apps/WebApp/Services` while `ProfessionalHub.Core` holds only the improvement logic; the Core README implies more has moved there.
-- Target frameworks are mixed (net9.0, net10.0, net11.0). There is no solution file in this archive.
-- `Parse.bot` in `job-providers.template.json` needs a real scraper id before it can run.
+ 
 
 ---
 
