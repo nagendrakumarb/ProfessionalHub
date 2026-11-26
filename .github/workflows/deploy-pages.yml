@@ -65,6 +65,7 @@ jobs:
           cp "$PUBLISH_DIR/index.html" "$PUBLISH_DIR/404.html"
           rsync -a --delete --exclude='.git' --exclude='CNAME' --exclude='README.md' \
             "$PUBLISH_DIR/" ../pages-output/
+          cp "../README.md" "../pages-output/README.md"
           touch ../pages-output/.nojekyll
           
       - name: Push site files to publisher repository
