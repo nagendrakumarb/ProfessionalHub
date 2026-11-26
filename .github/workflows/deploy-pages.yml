@@ -38,7 +38,7 @@ jobs:
 
       - name: Copy published site
         env:
-          BASE_HREF: /Professionalhub-WebApp-Publisher/
+          BASE_HREF: /
         run: |
           PUBLISH_DIR="publish-output/wwwroot"
           test -f "$PUBLISH_DIR/index.html"
