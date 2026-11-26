@@ -31,7 +31,7 @@ jobs:
       - name: Check out public publisher repository
         uses: actions/checkout@v4
         with:
-          repository: ${{ vars.PAGES_REPOSITORY }}
+          repository: nagendrakumarb/Professionalhub-WebApp-Publisher
           ref: main
           token: ${{ secrets.PAGES_DEPLOY_TOKEN }}
           path: pages-output
