@@ -63,7 +63,7 @@ jobs:
           PY
 
           cp "$PUBLISH_DIR/index.html" "$PUBLISH_DIR/404.html"
-          rsync -a --delete --exclude='.git' --exclude='CNAME' \
+          rsync -a --delete --exclude='.git' --exclude='CNAME' --exclude='README.md' \
             "$PUBLISH_DIR/" ../pages-output/
           touch ../pages-output/.nojekyll
           
