@@ -53,7 +53,7 @@ jobs:
           html = html.replace('<base href="/" />', f'<base href="{base}" />', 1)
           index.write_text(html)
           PY
-
+          cp "$PUBLISH_DIR/index.html" "$PUBLISH_DIR/404.html"
           rsync -a --delete --exclude='.git' --exclude='CNAME' \
             "$PUBLISH_DIR/" ../pages-output/
           touch ../pages-output/.nojekyll
