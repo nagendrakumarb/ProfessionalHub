@@ -1,42 +1,69 @@
-name: Deploy Blazor PWA to GitHub Pages
+name: Publish Professional Hub
+
 on:
   push:
-    branches: [ main ]
-  schedule:
-    - cron: '30 1 * * *'
+    branches: [main]
   workflow_dispatch:
+
 permissions:
   contents: read
-  pages: write
-  id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: true
+
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  publish:
     runs-on: ubuntu-latest
+
     defaults:
       run:
         working-directory: SmnticEdtn-II
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - name: Check out source repository
+        uses: actions/checkout@v4
+
+      - name: Install .NET 11
+        uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.x
-      - run: dotnet publish src/Apps/WebApp/ProfessionalHub.csproj -c Release -o publish
-      - name: Prepare GitHub Pages artifact
-        shell: bash
+          dotnet-version: 11.0.x
+
+      - name: Publish Blazor WebAssembly
+        run: dotnet publish src/Apps/WebApp/ProfessionalHub.csproj -c Release -o publish-output
+
+      - name: Check out public publisher repository
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.PAGES_REPOSITORY }}
+          ref: main
+          token: ${{ secrets.PAGES_DEPLOY_TOKEN }}
+          path: pages-output
+
+      - name: Copy published site
+        env:
+          BASE_HREF: ${{ vars.PAGES_BASE_HREF }}
         run: |
-          cp publish/wwwroot/index.html publish/wwwroot/404.html
-          touch publish/wwwroot/.nojekyll
-          printf 'professionalhub.co.in\n' > publish/wwwroot/CNAME
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: SmnticEdtn-II/publish/wwwroot
-      - name: Deploy
-        id: deployment
-        uses: actions/deploy-pages@v4
+          PUBLISH_DIR="publish-output/wwwroot"
+          test -f "$PUBLISH_DIR/index.html"
+
+          python3 - "$PUBLISH_DIR/index.html" "${BASE_HREF:-/}" <<'PY'
+          from pathlib import Path
+          import sys
+
+          index = Path(sys.argv[1])
+          base = sys.argv[2]
+          html = index.read_text()
+          html = html.replace('<base href="/" />', f'<base href="{base}" />', 1)
+          index.write_text(html)
+          PY
+
+          rsync -a --delete --exclude='.git' --exclude='CNAME' \
+            "$PUBLISH_DIR/" ../pages-output/
+          touch ../pages-output/.nojekyll
+
+      - name: Push site files to publisher repository
+        run: |
+          git -C ../pages-output config user.name "github-actions[bot]"
+          git -C ../pages-output config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C ../pages-output add -A
+          if ! git -C ../pages-output diff --cached --quiet; then
+            git -C ../pages-output commit -m "Deploy Professional Hub"
+            git -C ../pages-output push origin main
+          fi
