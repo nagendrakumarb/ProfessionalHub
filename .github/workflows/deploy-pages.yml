@@ -38,26 +38,35 @@ jobs:
 
       - name: Copy published site
         env:
-          BASE_HREF: ${{ vars.PAGES_BASE_HREF }}
+          BASE_HREF: /Professionalhub-WebApp-Publisher/
         run: |
           PUBLISH_DIR="publish-output/wwwroot"
           test -f "$PUBLISH_DIR/index.html"
 
-          python3 - "$PUBLISH_DIR/index.html" "${BASE_HREF:-/}" <<'PY'
+          python3 - "$PUBLISH_DIR/index.html" "$BASE_HREF" <<'PY'
           from pathlib import Path
+          import re
           import sys
 
           index = Path(sys.argv[1])
           base = sys.argv[2]
           html = index.read_text()
-          html = html.replace('<base href="/" />', f'<base href="{base}" />', 1)
+          html, count = re.subn(
+              r'<base\s+href="[^"]*"\s*/>',
+              f'<base href="{base}" />',
+              html,
+              count=1
+          )
+          if count != 1:
+              raise SystemExit("Could not update the Blazor base path.")
           index.write_text(html)
           PY
+
           cp "$PUBLISH_DIR/index.html" "$PUBLISH_DIR/404.html"
           rsync -a --delete --exclude='.git' --exclude='CNAME' \
             "$PUBLISH_DIR/" ../pages-output/
           touch ../pages-output/.nojekyll
-
+          
       - name: Push site files to publisher repository
         run: |
           git -C ../pages-output config user.name "github-actions[bot]"
