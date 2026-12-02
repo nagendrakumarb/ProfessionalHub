@@ -1,0 +1,57 @@
+@implements IDisposable
+@inject IJSRuntime JS
+
+<div class="ph-page-help-anchor" @onkeydown="OnKeyDown">
+    <button type="button" class="ph-page-help-button" aria-label="Help for this screen" aria-expanded="@open" aria-controls="ph-page-help-tip" aria-describedby="@(open ? "ph-page-help-tip" : null)" title="Help for this screen" @onclick="Toggle">?</button>
+    @if (open)
+    {
+        <div class="ph-page-help-popover @PaletteClass" id="ph-page-help-tip" role="tooltip">
+            <PaperclipAssistant CssClass="ph-help-assistant-idle" />
+            <div class="ph-help-page-content">
+                <strong>@Guide.Title</strong>
+                <span>@Guide.Purpose</span>
+                <strong>How to use this screen</strong>
+                <ul>@foreach (var step in Guide.Steps) { <li>@step</li> }</ul>
+                @if (Guide.Fields.Length > 0)
+                {
+                    <strong>Fields and controls</strong>
+                    <dl>@foreach (var field in Guide.Fields) { <dt>@field.Field</dt><dd>@field.Help</dd> }</dl>
+                }
+            </div>
+            <button type="button" class="ph-help-close" aria-label="Close help" @onclick="() => open = false">×</button>
+        </div>
+    }
+</div>
+
+@code {
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+    private bool open;
+    private string PaletteClass { get; } = $"ph-help-palette-{Random.Shared.Next(4)}";
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) => _ = InvokeAsync(() => open = false);
+    private void OnKeyDown(KeyboardEventArgs args) { if (args.Key == "Escape") open = false; }
+    private HelpGuide Guide
+    {
+        get
+        {
+            var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0];
+            return HelpGuideCatalog.ForPath(path);
+        }
+    }
+    private void Toggle() => open = !open;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("professionalHub.help.setGuide", new
+            {
+                Guide.Title,
+                Guide.Purpose,
+                Fields = Guide.Fields.Select(field => new { field = field.Field, help = field.Help })
+            });
+            await JS.InvokeVoidAsync("professionalHub.help.initializeFieldIcons");
+        }
+        catch (JSException) { }
+    }
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+}

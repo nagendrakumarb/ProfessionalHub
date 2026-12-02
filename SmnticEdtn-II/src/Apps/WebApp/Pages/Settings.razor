@@ -1,0 +1,106 @@
+@page "/settings"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inject PersonalRecordsService Records
+@inject SessionYamlStore YamlStore
+@inject IJSRuntime JS
+
+<PageTitle>Settings | Professional Hub</PageTitle>
+
+<main class="ph-personal-page ph-global-settings">
+    <GlobalProgressDialog Visible="@(loading || busy)" Message="@(loading ? "Loading your settings…" : "Saving application settings…")" Label="Settings" />
+    <header class="ph-finance-hero">
+        <span class="oes-eyebrow">PROFESSIONAL HUB · PREFERENCES</span>
+        <h1>Settings</h1>
+        <p>Manage application-wide preferences in one place.</p>
+    </header>
+
+
+    <section class="ph-config-section" aria-labelledby="financial-year-heading">
+        <div class="ph-config-section-title">
+            <span class="ph-config-icon">FY</span>
+            <div><h2 id="financial-year-heading">Financial year</h2><p>Choose the start month used by financial reports. The end month and reporting year are calculated automatically.</p></div>
+        </div>
+        @if (!loading && initialLoadFailed)
+        {
+            <p>@message Open <a href="/storage-settings">Data Source Settings</a> to check the connection, then try again.</p>
+        }
+        else if (!loading && !ready)
+        {
+            <p>Connect your Data Source in <a href="/storage-settings">Data Source Settings</a> to manage your financial-year preference.</p>
+        }
+        else if (!loading)
+        {
+            <div class="ph-finance-period-controls">
+                <label for="financial-year-start">Financial year starts in
+                    <select id="financial-year-start" @bind="options.StartMonth" @bind:after="SaveAsync" disabled="@busy">
+                        @for (var m = 1; m <= 12; m++) { <option value="@m">@MonthName(m)</option> }
+                    </select>
+                </label>
+                <p>Current financial year: <strong>@MonthName(options.StartMonth) @FinancialYearStartYear – @MonthName(options.EndMonth) @options.EndYearFor(FinancialYearStartYear)</strong></p>
+                <small>This preference is shared by Income &amp; Expenditure, Insights and financial reports.</small>
+            </div>
+        }
+    </section>
+
+    <section class="ph-config-section" aria-labelledby="appearance-settings-heading">
+        <div class="ph-config-section-title"><span class="ph-config-icon">UI</span><div><h2 id="appearance-settings-heading">Appearance &amp; themes</h2><p>Choose a theme and accent in Data Source Settings. The coordinated palette applies across pages, menus, panels, tables and controls.</p></div></div>
+        <p><a class="ph-config-secondary" href="/storage-settings">Open appearance and theme settings →</a></p>
+    </section>
+    <section class="ph-config-section" aria-labelledby="data-source-settings-heading">
+        <div class="ph-config-section-title"><span class="ph-config-icon">DATA</span><div><h2 id="data-source-settings-heading">Data source &amp; feature access</h2><p>Review your selected local or Google Drive folder, enable application modules, and manage data-source access.</p></div></div>
+        <p><a class="ph-config-secondary" href="/storage-settings">Manage data source and enabled features →</a></p>
+    </section>
+    <section class="ph-config-section" aria-labelledby="connectivity-settings-heading">
+        <div class="ph-config-section-title"><span class="ph-config-icon">↯</span><div><h2 id="connectivity-settings-heading">Online / Disconnected mode</h2><p>The global switch is in the app header. Disconnected mode keeps local workflows available; online mode permits network-backed integrations. This static app cannot guarantee background work after the browser closes.</p></div></div>
+        <label class="ph-connectivity-policy">When a network becomes available
+            <select @bind="offlinePolicy" @bind:after="SaveConnectivityPolicyAsync"><option value="manual">Ask before switching Online</option><option value="automatic">Switch Online automatically</option></select>
+        </label>
+        <small>The mode preference and transition policy are saved in this browser profile, so they work without a connected Data Source.</small>
+    </section>
+</main>
+
+@code {
+    private FinancialYearOptions options = new();
+    private bool ready, busy, failed, loading = true, initialLoadFailed;
+    private string? message;
+    private string offlinePolicy = "manual";
+    private int year = DateTime.Today.Year;
+    private int month = DateTime.Today.Month;
+    private int FinancialYearStartYear => month >= options.StartMonth ? year : year - 1;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { offlinePolicy = await JS.InvokeAsync<string>("professionalHub.connectivity.getPolicy"); } catch { }
+        try
+        {
+            var status = await YamlStore.StatusAsync();
+            ready = status.Mapped && status.PermissionGranted;
+            if (ready) { options = await Records.GetFinancialYearAsync(); options.StartMonth = Math.Clamp(options.StartMonth, 1, 12); }
+        }
+        catch { failed = true; initialLoadFailed = true; message = "Settings could not be loaded."; _ = JS.InvokeVoidAsync("professionalHub.toast.show", message, "error"); }
+        finally { loading = false; }
+    }
+
+    private async Task SaveConnectivityPolicyAsync()
+    {
+        offlinePolicy = await JS.InvokeAsync<string>("professionalHub.connectivity.setPolicy", offlinePolicy);
+        _ = JS.InvokeVoidAsync("professionalHub.toast.show", "Connectivity transition preference saved.", "success");
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        try
+        {
+            options.StartMonth = Math.Clamp(options.StartMonth, 1, 12);
+            await Records.SaveFinancialYearAsync(options);
+            failed = false;
+            message = "Financial-year settings saved.";
+            _ = JS.InvokeVoidAsync("professionalHub.toast.show", message, "success");
+        }
+        catch { failed = true; message = "Could not save the financial-year setting. Check your Data Source and try again."; _ = JS.InvokeVoidAsync("professionalHub.toast.show", message, "error"); }
+        finally { busy = false; }
+    }
+
+    private static string MonthName(int month) => System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(month);
+}

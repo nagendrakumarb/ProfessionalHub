@@ -129,6 +129,17 @@ public class Properties
 
     [ProtoMember(7)]
     public bool HideAnswers { get; set; }
+
+    // Creator-authored real-exam policy. These fields travel with the published .oef file.
+    [ProtoMember(8)] public int MinimumAdvanceSchedulingHours { get; set; } = 24;
+    [ProtoMember(9)] public int FailureCooldownHours { get; set; } = 24;
+    [ProtoMember(10)] public int RequiredPracticeAttempts { get; set; } = 2;
+    [ProtoMember(11)] public double MinimumPracticePassRatePercent { get; set; } = 70;
+    [ProtoMember(12)] public int CancellationCutoffHours { get; set; } = 24;
+    [ProtoMember(13)] public int NoShowGraceMinutes { get; set; } = 15;
+    [ProtoMember(14)] public bool AllowPassedRetake { get; set; }
+    [ProtoMember(15)] public int MaximumReschedules { get; set; } = 1;
+    [ProtoMember(16)] public int MaximumFailedRetakes { get; set; } = 2;
 }
 
 [Serializable]

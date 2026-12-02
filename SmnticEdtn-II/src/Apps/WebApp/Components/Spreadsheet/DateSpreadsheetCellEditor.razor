@@ -1,0 +1,18 @@
+@using System.Globalization
+@using Radzen.Blazor.Spreadsheet
+
+<RadzenDatePicker TValue="DateTime?" Value="@selectedDate" Change="CommitDateAsync" DateFormat="yyyy-MM-dd" AllowClear="true" ShowButton="true" Style="width:100%;min-width:10rem" />
+
+@code {
+    [Parameter, EditorRequired] public SpreadsheetCellEditContext Context { get; set; } = default!;
+    private DateTime? selectedDate;
+
+    protected override void OnParametersSet()
+    {
+        selectedDate = DateTime.TryParse(Context.FormattedValue, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var date)
+            ? date.Date
+            : null;
+    }
+
+    private Task CommitDateAsync(DateTime? date) => Context.CommitAsync(date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty);
+}

@@ -1,0 +1,17 @@
+@using Radzen.Blazor
+@using Radzen.Blazor.Spreadsheet
+
+<RadzenCheckBox TValue="bool?" Value="@selectedValue" Change="CommitValueAsync" />
+
+@code {
+    [Parameter, EditorRequired] public SpreadsheetCellEditContext Context { get; set; } = default!;
+    private bool? selectedValue;
+
+    protected override void OnParametersSet()
+    {
+        var value = Context.FormattedValue?.Trim();
+        selectedValue = bool.TryParse(value, out var parsed) ? parsed : value?.Equals("Yes", StringComparison.OrdinalIgnoreCase) == true;
+    }
+
+    private Task CommitValueAsync(bool? value) => Context.CommitAsync(value);
+}

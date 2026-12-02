@@ -1,0 +1,18 @@
+@using System.Globalization
+@using Radzen.Blazor.Spreadsheet
+
+<RadzenNumeric TValue="int?" Value="@selectedNumber" Change="CommitNumberAsync" ShowUpDown="false" Style="width:100%;min-width:7rem" />
+
+@code {
+    [Parameter, EditorRequired] public SpreadsheetCellEditContext Context { get; set; } = default!;
+    private int? selectedNumber;
+
+    protected override void OnParametersSet()
+    {
+        selectedNumber = int.TryParse(Context.FormattedValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+            ? value
+            : null;
+    }
+
+    private Task CommitNumberAsync(int? value) => Context.CommitAsync(value);
+}

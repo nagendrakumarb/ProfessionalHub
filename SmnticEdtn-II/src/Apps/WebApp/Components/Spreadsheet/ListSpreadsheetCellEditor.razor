@@ -1,0 +1,53 @@
+@using Radzen.Blazor
+@using Radzen.Blazor.Spreadsheet
+@using Radzen.Documents.Spreadsheet
+
+@if (customEntry)
+{
+    <div class="ph-sheet-list-custom">
+        <RadzenTextBox @bind-Value="selectedValue" Placeholder="Enter a custom value" Style="width:100%;min-width:10rem" />
+        <div><RadzenButton Text="Save value" Icon="check" Size="ButtonSize.Small" Click="CommitCustomAsync" /><button type="button" class="ph-sheet-list-back" @onclick="() => customEntry = false">Choose from list</button></div>
+    </div>
+}
+else
+{
+    <div class="ph-sheet-list-picker">
+        <RadzenDropDown TValue="string" Data="@options" Value="@selectedValue" Change="CommitSelectionAsync"
+                        AllowFiltering="true" AllowClear="true" FilterPlaceholder="Type to filter"
+                        Placeholder="Select a value" Style="width:100%;min-width:10rem" />
+        <button type="button" class="ph-sheet-list-custom-link" @onclick="() => customEntry = true">Enter custom value</button>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public SpreadsheetCellEditContext Context { get; set; } = default!;
+
+    private string selectedValue = string.Empty;
+    private string[] options = [];
+    private bool customEntry;
+
+    protected override void OnParametersSet()
+    {
+        selectedValue = Context.FormattedValue?.Trim() ?? string.Empty;
+        var cellRef = Context.Cell.Address;
+        options = Context.Worksheet.Validation.GetValidatorsForCell(cellRef)
+            .OfType<DataValidationRule>()
+            .Where(rule => rule.Type == DataValidationType.List)
+            .SelectMany(rule => rule.GetListItems(Context.Worksheet))
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        // Keep historical/custom values selectable when opening an existing row.
+        if (!string.IsNullOrWhiteSpace(selectedValue) && !options.Contains(selectedValue, StringComparer.Ordinal))
+            options = [selectedValue, .. options];
+    }
+
+    private Task CommitSelectionAsync(object? value)
+    {
+        selectedValue = value?.ToString() ?? string.Empty;
+        return Context.CommitAsync(selectedValue);
+    }
+
+    private Task CommitCustomAsync() => Context.CommitAsync(selectedValue.Trim());
+}

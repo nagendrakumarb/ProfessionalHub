@@ -29,7 +29,7 @@
 
 ### Personal records
 
-- **Income and expenditure:** record income, cash transactions, household bills, vehicle expenses, and imported statement data. Use monthly CSV templates and exports, and configure a financial-year start month.
+- **Income and expenditure:** record income, cash transactions, household bills, vehicle expenses, and imported statement data. Create contributors, drag single or multiple records onto a person, or assign receipt line items across contributors. Review extracted bill items against the printed total and see mismatches before reconciling. Use monthly CSV templates and exports, and configure a financial-year start month.
 - **Personal Health Journal:** organize care visits, dated lab measurements such as blood sugar, thyroid, urine tests, urine cultures, and blood pressure, plus notes and reference ranges. Import supported text and CSV data. These records are for personal tracking, not diagnosis.
 - Personal records are organized by month and are available only when the user is signed in, has connected a Data Source, and enabled the relevant feature.
 

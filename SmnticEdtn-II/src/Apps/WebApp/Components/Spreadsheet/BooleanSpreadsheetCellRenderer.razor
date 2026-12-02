@@ -1,0 +1,7 @@
+@using Radzen.Blazor.Spreadsheet
+
+<span>@(bool.TryParse(Context.FormattedValue, out var enabled) ? enabled ? "Yes" : "No" : Context.FormattedValue)</span>
+
+@code {
+    [Parameter, EditorRequired] public SpreadsheetCellRenderContext Context { get; set; } = default!;
+}

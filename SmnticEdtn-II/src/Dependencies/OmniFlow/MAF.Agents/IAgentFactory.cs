@@ -14,4 +14,10 @@ public interface IAgentFactory
      string name,
      string instructions,
      IEnumerable<AITool>? tools = null);
+
+    IAgentRuntime CreateRuntime(
+        string name,
+        string instructions,
+        AgentOptions connection,
+        IEnumerable<AITool>? tools = null);
 }

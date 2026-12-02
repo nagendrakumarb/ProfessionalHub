@@ -1,4 +1,5 @@
 @page "/applications"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject JobApplicationStore JobApplications
 @inject IJSRuntime JS
 
@@ -6,14 +7,15 @@
 
 <main class="applications-page">
     <header class="applications-hero">
-        <p class="eyebrow">Private · encrypted · local</p>
+        <p class="eyebrow">Private · Your data source</p>
         <h1>Applied jobs and resumes</h1>
-        <p>Review jobs and download the exact tailored resume stored in your mapped local folder.</p>
+        <p>Review jobs and download the tailored resumes saved to your selected Data Source.</p>
     </header>
+    <GlobalProgressDialog Visible="@busy" Message="Loading your saved applications…" Label="Applied jobs" />
 
     <section class="applications-toolbar">
-        <div><strong>Local folder</strong><small>@folderMessage</small></div>
-        <button @onclick="MapFolderAsync" disabled="@(!folderSupported || busy)">Map local folder</button>
+        <div><strong>Data Source</strong><small>@folderMessage</small></div>
+        <a class="applications-map-link" href="/storage-settings">Open Data Source Settings</a>
         <button @onclick="LoadAsync" disabled="@(!folderReady || busy)">Refresh</button>
         <input @bind="filter" @bind:event="oninput" placeholder="Filter jobs, companies, locations, skills" />
         <select @bind="statusFilter" aria-label="Filter by application status">
@@ -27,15 +29,11 @@
     {
         <p class="alert alert-danger">@error</p>
     }
-    else if (busy)
+    else if (!busy && !VisibleJobs.Any())
     {
-        <p class="applications-empty">Reading and decrypting the selected folder…</p>
+        <p class="applications-empty">@(folderReady ? "No saved applications match this view." : "Choose or reconnect your Data Source in Settings to view saved applications.")</p>
     }
-    else if (!VisibleJobs.Any())
-    {
-        <p class="applications-empty">No saved applications match this view. Map the same folder used on the Job Match page.</p>
-    }
-    else
+    else if (!busy)
     {
         <section class="application-grid">
             @foreach (var job in VisibleJobs)
@@ -77,10 +75,9 @@
     private AppliedJobReview[] jobs = [];
     private string filter = "";
     private string statusFilter = "";
-    private string folderMessage = "Map the folder used for applied jobs.";
+    private string folderMessage = "Choose a Data Source to view your saved applications.";
     private string? error;
-    private bool busy;
-    private bool folderSupported = true;
+    private bool busy = true;
     private bool folderReady;
 
     private IEnumerable<AppliedJobReview> VisibleJobs => jobs
@@ -97,25 +94,15 @@
             ApplyState(await JobApplications.GetStateAsync());
             if (folderReady) await LoadAsync();
         }
-        catch (Exception ex) { error = $"Could not access the local application folder: {ex.Message}"; }
-    }
-
-    private async Task MapFolderAsync()
-    {
-        error = null;
-        try
-        {
-            ApplyState(await JobApplications.ChooseFolderAsync());
-            if (folderReady) await LoadAsync();
-        }
-        catch (JSException ex) { error = $"Could not map the folder: {ex.Message}"; }
+        catch (Exception) { error = "Could not access your saved applications. Reconnect your Data Source in Settings, then refresh."; }
+        finally { busy = false; }
     }
 
     private async Task LoadAsync()
     {
         busy = true; error = null;
         try { jobs = await JobApplications.ListAsync(); }
-        catch (JSException ex) { error = $"Could not read the encrypted application ledger: {ex.Message}"; }
+        catch (JSException) { error = "Could not load your saved applications. Check your Data Source connection in Settings and try again."; }
         finally { busy = false; }
     }
 
@@ -129,15 +116,17 @@
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document", resume.Base64);
             if (!downloaded) throw new InvalidOperationException("The browser could not create the resume download.");
         }
-        catch (Exception ex) { error = $"Could not download this tailored resume: {ex.Message}"; }
+        catch { error = "Could not download this tailored resume. Check your browser's download settings and Data Source connection, then try again."; }
         finally { busy = false; }
     }
 
     private void ApplyState(JobFolderState state)
     {
-        folderSupported = state.Supported;
         folderReady = state.Configured && state.PermissionGranted;
-        folderMessage = state.Message;
+        folderMessage = !state.Supported ? "Data Sources are not supported by this browser." :
+            !state.Configured ? "Choose a Data Source to view your saved applications." :
+            !state.PermissionGranted ? "Reconnect your Data Source to continue." :
+            "Connected and ready.";
     }
 
     private static bool ValidUrl(string value) =>

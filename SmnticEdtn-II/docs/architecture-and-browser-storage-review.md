@@ -1,0 +1,49 @@
+# Architecture and Browser Storage Review
+
+Date: 2026-11-30
+
+## Canonical Return Architecture specification
+
+The specification proposes one durable canonical home per entity, stable entity IDs and versions, explicit checkout/return leases, module contracts, and interchangeable local-folder/Google-Drive adapters. The app already has a selected YAML data source through `SessionYamlStore`, but many established Blazor pages load and save whole module collections directly. Converting every record to a per-entity lease now would touch most pages, existing YAML layouts, autosave and offline flows. That is not a clean, low-risk refactor. Keep the selected YAML source as the canonical home for feature records and adopt the spec incrementally when a feature is next changed: introduce module-level repositories behind existing page contracts, then migrate one entity family at a time with backward-compatible readers. Do not dual-write or rewrite existing files as part of this review.
+
+## Browser storage inventory
+
+### Authentication and access metadata
+
+- `sessionStorage`: active Google identity, short-lived Google credential during sign-in, and OAuth nonce. These are sign-in/session values and should remain short-lived.
+- `localStorage`: remembered identity and the automatic sign-in preference. These are persistent sign-in conveniences and should be cleared on sign-out.
+- `localStorage`: a browser-local account list/verifier used by the optional local-only sign-in screen. This is authentication data, but it is separate from Google sign-in and does not provide server-backed identity.
+- IndexedDB `professionalhub-folder-access`: a per-account File System Access handle/access mapping. This stores no feature records, but is necessary to reconnect the chosen folder after refresh. It is access metadata, not login state.
+
+### User content and operational state currently in browser storage
+
+- IndexedDB `professionalhub-vault-media`: encrypted personal-vault proof file bytes plus metadata. These do not sync across browsers and are not in the selected source.
+- `localStorage` `ph.background-tasks.v1`: OCR task progress, interrupted-task history, and the latest extracted OCR results for reopen/review. OCR is browser-worker work and cannot resume after the tab closes; its final/interrupted status and result can be saved as task history.
+- `localStorage` `ph.reminder-history.v1`: missed reminder occurrences; this is durable user history and should follow the selected YAML source.
+- `localStorage` `ph.reminder-history.*`: memory-cue threshold/gap, cue last-shown timestamp, and history retention. These are user preferences/state and should be part of the selected configuration/data source.
+- `localStorage` scheduler checkpoint (`ph.scheduler.lastRunUtc`): runtime reconciliation marker. It can be recomputed from scheduled entities and should not be a second source of truth.
+- `localStorage` reminder/vault/stock alert deduplication keys (`ph.vault.alert:*`, `ph.stock.alert:*`): notification delivery markers. Keep transient per-browser only if duplicate suppression is intentionally device-scoped; otherwise move to durable occurrence state with the reminder entity.
+- `localStorage` weather region/location and forecast cache (`ph.weather.*`): region is a preference; forecast is disposable cache. Store the region in the user configuration and keep forecast in memory/cache only.
+- `localStorage` connectivity policy/mode/network state (`ph.connectivity.*`): preference plus ephemeral network status. Persist only the policy; derive current connectivity from the browser.
+
+## Migration recommendation
+
+1. Keep Google sign-in session material in session storage and its explicit remember-me identity preference in local storage. Do not put feature data or OAuth tokens in the selected data source.
+2. Move reminders, missed occurrences, task history, weather region, reminder-cue preferences, and alert occurrence state to the selected YAML source. Derive scheduler checkpoints and live connectivity rather than persisting them as independent records.
+3. Move vault proof bytes to files in the selected local folder or Google Drive, with only a file reference and metadata in YAML. Provide an export/migration path before deleting existing IndexedDB records.
+4. Retain the folder handle mapping in IndexedDB because browsers do not provide a durable filesystem handle through ordinary YAML. Explain that it is a browser access pointer and may require permission again.
+5. Migrate one storage family at a time with dual-read/import, explicit success verification, and rollback; do not silently erase user data. Google Drive and local-folder capabilities differ, so binary migration requires provider-specific handling.
+
+This audit is not a migration: changing persistence without an import/rollback path could lose local-only reminder history and vault attachments.
+
+## KrunchBox report patterns adapted to this app
+
+The legacy specification is a retail reporting suite. Store ranking, sales-versus-budget, sell-through, supply-chain, product/store Pareto, and sales winner/loser reports require store, product hierarchy, inventory movement, sales, and budget facts that Professional Hub does not collect. Those reports are not copied literally. The transferable patterns are top-N ranking, time trends, contribution/share, threshold exceptions, and comparison over time. Insights now exposes domain-specific report focus choices using data actually present:
+
+- Income & expenditure: net by category, monthly income versus expenditure, top expense categories, and outstanding contributor balances.
+- Household stock: current quantity/low-stock gap and quantities by category.
+- Personal Health Journal: recorded measurements and monthly visit/record counts.
+- Resume analysis: recent ATS scores.
+
+These reports reuse the app's selected YAML data source and existing chart/table presentation. They do not synthesize retail concepts such as sales or stock turnover from unrelated personal data.
+

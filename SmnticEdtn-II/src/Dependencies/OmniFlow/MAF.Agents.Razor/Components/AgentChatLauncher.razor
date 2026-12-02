@@ -1,0 +1,63 @@
+@implements IAsyncDisposable
+@inject Microsoft.JSInterop.IJSRuntime JS
+@using Microsoft.JSInterop
+
+<div class="agent-chat-launcher">
+    @if (isOpen)
+    {
+        <div class="agent-chat-backdrop" @onclick="Close" aria-hidden="true"></div>
+    }
+    <aside @ref="drawerElement" class="agent-chat-drawer @(isOpen ? "is-open" : "is-closed")" role="dialog" aria-modal="@isOpen"
+           aria-hidden="@(!isOpen)" inert="@(!isOpen)" aria-label="Professional Hub Agent Chat">
+        <div @ref="resizeHandle" class="agent-chat-drawer__resize" role="separator" aria-orientation="vertical"
+             aria-label="Resize assistant panel" aria-valuemin="360" aria-valuemax="900" aria-valuenow="496" tabindex="0"></div>
+        <div class="agent-chat-drawer__topbar">
+            <div><span class="agent-chat-drawer__spark" aria-hidden="true">✦</span><strong>Professional Hub Assistant</strong></div>
+            <button type="button" class="agent-chat-drawer__close" @onclick="Close" aria-label="Close Agent Chat">×</button>
+        </div>
+        <AgentChatWindow @ref="chatWindow" OnConfigure="OpenConfigurationAsync" />
+    </aside>
+    @if (!isOpen)
+    {
+        <button type="button" class="agent-chat-launcher__button" @onclick="Toggle"
+                aria-label="Open Agent Chat" aria-expanded="false">
+            <span class="agent-chat-launcher__icon" aria-hidden="true">✦</span><span>Ask AI</span>
+        </button>
+    }
+</div>
+
+@code {
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+    private bool isOpen;
+    private AgentChatWindow? chatWindow;
+    private ElementReference drawerElement;
+    private ElementReference resizeHandle;
+    private Microsoft.JSInterop.IJSObjectReference? resizeModule;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        resizeModule = await JS.InvokeAsync<Microsoft.JSInterop.IJSObjectReference>("import", "./_content/OmniFlow.MAF.Agents.Razor/agent-chat-resize.js");
+        await resizeModule.InvokeVoidAsync("attach", drawerElement, resizeHandle);
+    }
+
+    private async Task Toggle()
+    {
+        isOpen = !isOpen;
+        if (isOpen && chatWindow is not null) await chatWindow.ReloadConnectionAsync();
+    }
+    private void Close() => isOpen = false;
+    private Task OpenConfigurationAsync()
+    {
+        isOpen = false;
+        Navigation.NavigateTo("/configuration");
+        return Task.CompletedTask;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (resizeModule is null) return;
+        try { await resizeModule.InvokeVoidAsync("detach", drawerElement, resizeHandle); await resizeModule.DisposeAsync(); }
+        catch (Microsoft.JSInterop.JSDisconnectedException) { }
+    }
+}

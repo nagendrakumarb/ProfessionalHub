@@ -2,6 +2,7 @@
 @code {
     protected override void OnInitialized()
     {
-        Navigation.NavigateTo($"signin?returnUrl={Uri.EscapeDataString("/exams")}", replace: true);
+        var returnUrl = Navigation.ToBaseRelativePath(Navigation.Uri).Split('#')[0];
+        Navigation.NavigateTo($"/signin?returnUrl={Uri.EscapeDataString("/" + returnUrl)}", replace: true);
     }
 }

@@ -11,22 +11,18 @@
 @inject ResumeImprovementService Improver
 @inject IJSRuntime JS
 @inject ResumeCorrectionService CorrectionService
+@inject ResumeOwnershipValidator OwnershipValidator
+@inject ExamRecommendationService ExamRecommendations
+@inject BrowserExamStore ExamStore
+@inject SessionYamlStore YamlStore
+@inject ResumeArchiveStore ResumeArchive
+@inject ResumeHeadingStyleService ResumeHeadingStyles
 @inject IConfiguration Configuration
 @inject AuthenticationStateProvider AuthState
 @inject NavigationManager Navigation
 <PageTitle>ATS Resume Checker & Job Match | Professional Hub</PageTitle>
 
-@if (isBusy && !showCachedWhileRefreshing)
-{
-    <div class="processing-mask" role="dialog" aria-modal="true" aria-live="assertive" aria-label="Processing resume">
-        <div class="processing-card">
-            <div class="processing-animation" aria-hidden="true"><i></i><i></i><i></i></div>
-            <h2>@busyTitle</h2><p>@busyDetail</p>
-            <div class="processing-track"><span></span></div>
-            <small>Please keep this page open. Your resume remains on this device.</small>
-        </div>
-    </div>
-}
+<GlobalProgressDialog Visible="@(isBusy && !showCachedWhileRefreshing)" Message="@($"{busyTitle}: {busyDetail}")" Label="Processing resume" />
 
 <section class="hero"><span class="eyebrow">Private • Offline resume analysis</span><h1>Make your resume ATS-ready.</h1><p>Check ATS compatibility first, then compare your resume with any job posting.</p></section>
 
@@ -37,14 +33,46 @@
 
 <main class="workspace">
     <section class="panel">
-        <label class="field-label" for="resume">1. Choose your resume</label>
-        <InputFile id="resume" OnChange="ReadResumeAsync" accept=".pdf,.docx" class="form-control" />
-        <div class="file-status">@fileStatus</div>
+        <div class="ph-resume-section-heading"><span class="ph-step-index">01</span><div><label class="field-label" for="resume">Choose your resume</label><p>Upload a PDF or DOCX. Your signed-in resume is saved to your selected Data Source.</p></div></div>
+        <InputFile id="resume" OnChange="ReadResumeAsync" accept=".pdf,.docx" class="form-control ph-resume-upload" disabled="@(!CanUploadResume)" />
+        <div class="file-status ph-resume-file-status">@fileStatus</div>
+        @if (!string.IsNullOrWhiteSpace(resumeArchivePath))
+        {
+            <p class="ph-archive-detail">Your previous resume copy has been archived safely.</p>
+        }
+        @if (signedInForResume && !resumeFolderReady)
+        {
+            <div class="oes-notice info" role="status">Choose a Data Source to save your resume and use your personal resume tools. <a href="/storage-settings?returnUrl=%2F">Set up my Data Source</a></div>
+        }
+        @if (signedInForResume && resumeFolderReady)
+        {
+            <div class="ph-current-resume"><span class="ph-current-resume-icon" aria-hidden="true">✓</span><div><strong>Current resume</strong><p>@(savedResumeName ?? "No resume saved yet")</p><small>Upload a replacement anytime. Professional Hub archives the current copy first.</small></div></div>
+            @if (resume?.FileType == "DOCX")
+            {
+                <details class="ph-resume-style-card">
+                    <summary><span class="ph-style-summary-icon" aria-hidden="true">Aa</span><span><strong>Refine resume headings</strong><small>Apply a recruiter-friendly accent to key sections</small></span><span class="ph-style-chevron" aria-hidden="true">⌄</span></summary>
+                    <div class="ph-resume-style-content">
+                        <p>Styles Skills, Experience, Projects, and Education headings. Your current document is archived before it is updated.</p>
+                        <div class="ph-resume-style-options">
+                            <label>Style <select @bind="headingStyleMode"><option value="solid">Solid color</option><option value="gradient">Subtle gradient</option></select></label>
+                            <label>Heading color <select @bind="headingStartColor"><option value="#1F4E79">Navy blue</option><option value="#2F6B5F">Muted teal</option><option value="#4F648B">Slate blue</option><option value="#6B5B4D">Warm charcoal</option></select></label>
+                            @if (headingStyleMode == "gradient") { <label>Gradient end <select @bind="headingEndColor"><option value="#4F81BD">Soft blue</option><option value="#68A99C">Soft teal</option><option value="#8496B8">Muted slate</option><option value="#A18C78">Warm gray</option></select></label> }
+                        </div>
+                        <button type="button" class="ph-style-apply" @onclick="ApplyResumeHeadingStyleAsync" disabled="@isBusy">@(isBusy ? "Applying style…" : "Archive and apply style")</button>
+                    </div>
+                </details>
+            }
+            else if (resume?.FileType == "PDF") { <p class="action-hint">To style headings, upload a DOCX copy. The PDF remains unchanged.</p> }
+        }
+        @if (!string.IsNullOrWhiteSpace(ownershipMessage))
+        {
+            <p class="@(ownershipAllowed ? "metric-complete" : "alert alert-danger")" role="status">@ownershipMessage</p>
+        }
 
         @if (mode == ToolMode.Ats)
         {
             <div class="feature-copy"><h2>ATS compatibility scan</h2><p>Checks contact details, standard sections, measurable achievements, resume length, and text readability. No job description is required.</p></div>
-            <button class="score-button" @onclick="AnalyzeAtsAsync" disabled="@(!HasResume || isBusy)">Check ATS compatibility</button>
+            <button class="score-button" @onclick="AnalyzeAtsAsync" disabled="@(!HasResume || isBusy || !ResumeActionsAllowed)">Check ATS compatibility</button>
             @if (!HasResume && string.IsNullOrWhiteSpace(error))
             {
                 <p class="action-hint">Choose a PDF or DOCX resume to begin.</p>
@@ -138,7 +166,7 @@
                         @liveSearchStatus
                     </small>
                 }
-                <button class="api-search-button" @onclick="SearchJobsAsync" disabled="@(!CanSearchJobs || isBusy)">Search jobs</button>
+                <button class="api-search-button" @onclick="SearchJobsAsync" disabled="@(!CanSearchJobs || isBusy || !ResumeActionsAllowed)">Search jobs</button>
                 @if (!CanSearchJobs)
                 {
                     <small class="api-key-hint">@JobSearchHint</small>
@@ -212,10 +240,6 @@
         {
             <p class="action-hint">@MatchHint</p>
         }
-    }
-    @if (!string.IsNullOrWhiteSpace(error))
-    {
-        <p class="alert alert-danger" role="alert">@error</p>
     }
 </section>
 
@@ -428,6 +452,28 @@
         </div>
     }
 }
+    @if (atsResult is not null || matchResult is not null)
+    {
+        <section class="ph-config-section" aria-live="polite">
+            <div class="ph-config-section-title"><span class="ph-config-icon">↗</span><div><h2>Exam recommendations</h2><p>Suggestions are matched to skills found in this resume and, during job match, gaps for the selected job. For a signed-in user, exams already passed are filtered using that user’s saved exam history when storage is connected. Failed attempts remain recommended for further preparation. Recommendations do not change your ATS or job-match score.</p></div></div>
+            @if (recommendationsLoading) { <p>Finding related published exams…</p> }
+            else
+            {
+                @if (examRecommendations.Count == 0) { <p class="ph-dash-hint">No published exam in the skill map matched these resume/job skills, or every matching exam was already attempted.</p> }
+                @foreach (var recommendation in examRecommendations)
+                {
+                    <article class="ph-provider-editor ph-exam-recommendation">
+                        <div class="ph-provider-editor-head"><strong>@recommendation.ExamTitle <small>· @recommendation.ExamCode</small></strong>
+                            <a class="ph-config-primary ph-exam-recommendation-link" href="@ExamPracticeLink(recommendation.ExamCode)">View exam</a>
+                        </div>
+                        <p>Matched skills: <strong>@string.Join(", ", recommendation.MatchedSkills)</strong></p>
+                    </article>
+                }
+                @if (!string.IsNullOrWhiteSpace(recommendationsMessage)) { <p class="ph-dash-hint" role="status">@recommendationsMessage</p> }
+                @if (!signedInForResume) { <div class="oes-notice info" role="status">These suggestions are based on this resume and are available without an account. <a href="/signin?returnUrl=%2F">Sign in</a> to connect your storage and have exams you have already passed filtered from future suggestions.</div> }
+            }
+        </section>
+    }
 </section>
 </main>
 
@@ -486,12 +532,28 @@
     private string? downloadStatus;
     private string? error;
     private bool isBusy;
+    private string? lastToastError;
     private string busyTitle = "Processing resume";
     private string busyDetail = "Preparing your document...";
     private AtsResult? atsResult;
     private MatchResult? matchResult;
+    private bool signedInForResume;
+    private bool resumeFolderReady;
+    private bool resumeAuthReady;
+    private string? savedResumeName;
+    private string? resumeArchivePath;
+    private string headingStyleMode = "solid";
+    private string headingStartColor = "#1F4E79";
+    private string headingEndColor = "#4F81BD";
+    private bool CanUploadResume => resumeAuthReady && (!signedInForResume || resumeFolderReady);
+    private bool ownershipAllowed = true;
+    private string? ownershipMessage;
+    private bool recommendationsLoading;
+    private string? recommendationsMessage;
+    private List<ExamRecommendation> examRecommendations = [];
     private bool HasResume => resume is not null && !string.IsNullOrWhiteSpace(resume.Text);
-    private bool CanMatch => HasResume && !string.IsNullOrWhiteSpace(jobDescription);
+    private bool ResumeActionsAllowed => !signedInForResume || !HasResume || ownershipAllowed;
+    private bool CanMatch => HasResume && ResumeActionsAllowed && !string.IsNullOrWhiteSpace(jobDescription);
     private bool CanOpenJobUrl => Uri.TryCreate(jobUrl, UriKind.Absolute, out var uri) &&
                                   uri.Scheme is "http" or "https";
     private void EnableSafeForceCorrections()
@@ -523,6 +585,37 @@
 
     protected override async Task OnInitializedAsync()
     {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        signedInForResume = user.Identity?.IsAuthenticated == true;
+        resumeAuthReady = true;
+        if (signedInForResume)
+        {
+            var folderAccess = await YamlStore.StatusAsync();
+            resumeFolderReady = folderAccess.Mapped && folderAccess.PermissionGranted;
+            if (!resumeFolderReady)
+            {
+                fileStatus = "Choose a Data Source to save and use your signed-in resume.";
+                if (folderAccess.Mapped) fileStatus = "Reconnect your Data Source in Settings to continue.";
+            }
+            else
+            {
+                var stored = await ResumeArchive.GetCurrentAsync();
+                if (stored is not null)
+                {
+                    savedResumeName = stored.FileName;
+                    var bytes = Convert.FromBase64String(stored.Base64);
+                    await using var resumeStream = new MemoryStream(bytes);
+                    resume = await Parser.ParseAsync(resumeStream, stored.FileName);
+                    var candidateName = OwnershipValidator.ExtractCandidateName(resume.Text);
+                    var profileName = user.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value;
+                    ownershipAllowed = OwnershipValidator.NamesMatch(profileName, candidateName);
+                    ownershipMessage = ownershipAllowed
+                        ? $"Your saved resume '{stored.FileName}' is ready."
+                        : "Your saved resume does not match your Google profile name. It is not opened for analysis; replace it with your own resume or sign out to analyze another person's resume.";
+                    fileStatus = $"{stored.FileName} / {resume.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length:N0} words / {resume.PageCount} page{(resume.PageCount == 1 ? "" : "s")}";
+                }
+            }
+        }
         if (Navigation.ToAbsoluteUri(Navigation.Uri).Query.Contains("mode=job-match", StringComparison.OrdinalIgnoreCase))
             mode = ToolMode.JobMatch;
         JobCatalogInfo? info = null;
@@ -548,20 +641,10 @@
             if (jobFolderReady)
             {
                 personalOptions = await JS.InvokeAsync<string?>("professionalHub.secureStore.readSearchOptions");
-                if (string.IsNullOrWhiteSpace(personalOptions))
-                {
-                    personalOptions = await JS.InvokeAsync<string?>("localStorage.getItem", await PreferenceKeyAsync("searchOptions"));
-                    if (!string.IsNullOrWhiteSpace(personalOptions))
-                    {
-                        await JS.InvokeAsync<bool>("professionalHub.secureStore.writeSearchOptions", personalOptions);
-                        await JS.InvokeVoidAsync("localStorage.removeItem", await PreferenceKeyAsync("searchOptions"));
-                    }
-                }
             }
             if (!string.IsNullOrWhiteSpace(personalOptions))
             {
                 options = System.Text.Json.JsonSerializer.Deserialize<JobSearchOptions>(personalOptions) ?? options;
-                await JS.InvokeVoidAsync("localStorage.removeItem", await PreferenceKeyAsync("searchOptions"));
             }
         }
         catch { /* Custom entries remain available even if the packaged option list is unavailable. */ }
@@ -644,15 +727,91 @@
     }
     private string MatchHint => !HasResume ? "Choose a resume to continue." : "Import a job URL or paste the description.";
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (string.IsNullOrWhiteSpace(error)) { lastToastError = null; return; }
+        if (!string.Equals(error, lastToastError, StringComparison.Ordinal))
+        {
+            lastToastError = error;
+            await JS.InvokeVoidAsync("professionalHub.toast.show", error, "error");
+        }
+    }
+
     private void SetMode(ToolMode selected) { mode = selected; error = null; atsResult = null; matchResult = null; }
 
     private async Task ReadResumeAsync(InputFileChangeEventArgs args)
     {
-        error = null; atsResult = null; matchResult = null; resume = null;
+        if (!CanUploadResume)
+        {
+            error = "Choose or reconnect your Data Source before uploading a resume while signed in.";
+            return;
+        }
+        error = null; atsResult = null; matchResult = null; resume = null; ownershipMessage = null; ownershipAllowed = true; examRecommendations.Clear();
         isBusy = true; busyTitle = "Extracting resume"; busyDetail = "Reading text, pages, fonts, and document structure...";
         await InvokeAsync(StateHasChanged); await Task.Yield();
-        try { var file = args.File; await using var stream = file.OpenReadStream(MaxFileSize); resume = await Parser.ParseAsync(stream, file.Name); fileStatus = $"{file.Name} / {resume.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length:N0} words / {resume.PageCount} page{(resume.PageCount == 1 ? "" : "s")}"; }
+        try
+        {
+            var file = args.File;
+            await using var stream = file.OpenReadStream(MaxFileSize);
+            resume = await Parser.ParseAsync(stream, file.Name);
+            fileStatus = $"{file.Name} / {resume.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length:N0} words / {resume.PageCount} page{(resume.PageCount == 1 ? "" : "s")}";
+            var principal = (await AuthState.GetAuthenticationStateAsync()).User;
+            signedInForResume = principal.Identity?.IsAuthenticated == true;
+            if (signedInForResume)
+            {
+                var profileName = principal.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value;
+                var candidateName = OwnershipValidator.ExtractCandidateName(resume.Text);
+                ownershipAllowed = OwnershipValidator.NamesMatch(profileName, candidateName);
+                ownershipMessage = candidateName is null
+                    ? "Upload rejected: we could not identify a candidate name in this resume. While signed in, the resume must match your Google profile name. The file was not saved and ATS/job actions are unavailable. Sign out to analyze someone else's resume."
+                    : ownershipAllowed
+                        ? $"Resume name matched your signed-in profile: {candidateName}."
+                        : $"Upload rejected: the detected resume name ({candidateName}) does not match your Google profile name ({profileName ?? "name unavailable"}). The file was not saved and ATS/job actions are unavailable. Sign out to analyze someone else's resume.";
+            }
+            else { signedInForResume = false; ownershipAllowed = true; }
+            if (signedInForResume)
+            {
+                var access = await YamlStore.StatusAsync();
+                resumeFolderReady = access.Mapped && access.PermissionGranted;
+                if (!resumeFolderReady) throw new InvalidOperationException("Choose a Data Source before uploading a resume while signed in.");
+                if (ownershipAllowed)
+                {
+                    var saved = await ResumeArchive.SaveAsync(file.Name, resume.OriginalBytes, archiveCurrent: true);
+                    savedResumeName = saved.FileName;
+                    fileStatus += saved.ArchivePath is null
+                        ? " Saved to your Data Source."
+                        : " Saved. Your previous resume was archived safely.";
+                    resumeArchivePath = saved.ArchivePath;
+                    ownershipMessage += " The uploaded resume is saved to your Data Source.";
+                }
+                else
+                {
+                    fileStatus = "Resume rejected. Choose a resume whose candidate name matches your signed-in Google profile.";
+                }
+            }
+        }
         catch (Exception ex) { resume = null; error = ex.Message; fileStatus = "Choose a valid PDF or DOCX file"; }
+        finally { isBusy = false; }
+    }
+
+    private async Task ApplyResumeHeadingStyleAsync()
+    {
+        if (resume is null || !signedInForResume || !resumeFolderReady || !resume.FileType.Equals("DOCX", StringComparison.OrdinalIgnoreCase)) return;
+        isBusy = true; error = null; busyTitle = "Styling resume headings"; busyDetail = "Archiving the current resume, then applying the selected heading colors...";
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var styledBytes = ResumeHeadingStyles.Apply(resume.OriginalBytes, headingStyleMode, headingStartColor.TrimStart('#'), headingEndColor.TrimStart('#'));
+            var saved = await ResumeArchive.SaveAsync(resume.OriginalFileName, styledBytes, archiveCurrent: true);
+            await using var stream = new MemoryStream(styledBytes);
+            resume = await Parser.ParseAsync(stream, resume.OriginalFileName);
+            savedResumeName = saved.FileName;
+            fileStatus = "Resume style applied and saved.";
+            resumeArchivePath = saved.ArchivePath;
+            if (atsResult is not null) atsResult = Ats.Analyze(resume);
+            if (matchResult is not null) matchResult = SimilarityService.Compare(resume.Text, jobDescription);
+        }
+        catch (Exception ex) { error = $"Could not style the resume: {ex.Message}"; }
         finally { isBusy = false; }
     }
 
@@ -664,11 +823,19 @@
 
     private async Task AnalyzeAtsAsync()
     {
-        if (resume is null) return;
+        if (resume is null || !ResumeActionsAllowed) return;
         error = null; matchResult = null; atsResult = null;
         isBusy = true; busyTitle = "Calculating ATS compatibility"; busyDetail = "Scoring document, formatting, identity, structure, language, impact, and skills...";
         await InvokeAsync(StateHasChanged); await Task.Delay(150);
-        try { atsResult = Ats.Analyze(resume); }
+        try
+        {
+            atsResult = Ats.Analyze(resume);
+            var principal = (await AuthState.GetAuthenticationStateAsync()).User;
+            var storage = await YamlStore.StatusAsync();
+            if (principal.Identity?.IsAuthenticated == true && storage.Mapped && storage.PermissionGranted)
+                await History.SaveAsync(new AnalysisRecord(DateTimeOffset.UtcNow, atsResult.Score, atsResult.Skills.HardSkills.Concat(atsResult.Skills.SoftSkills).ToArray(), []));
+            await LoadExamRecommendationsAsync(atsResult.Skills.HardSkills.Concat(atsResult.Skills.SoftSkills), []);
+        }
         catch (Exception ex) { error = $"Could not scan this resume: {ex.Message}"; }
         finally { isBusy = false; }
     }
@@ -684,6 +851,11 @@
 
     private async Task SearchJobsAsync()
     {
+        if (!ResumeActionsAllowed)
+        {
+            error = "Job search is blocked because the uploaded resume name does not match your signed-in profile. Sign out to search using another person's resume.";
+            return;
+        }
         if (selectedSources.Count == 0)
         {
             error = "Select at least one job source before searching.";
@@ -766,7 +938,7 @@
                 }
                 catch (Exception cacheError)
                 {
-                    liveSearchStatus += $" Results were not saved to your folder: {cacheError.Message}";
+                    liveSearchStatus += " Results could not be saved to your Data Source. Reconnect it in Settings and try again.";
                 }
             }
             if (jobFolderReady)
@@ -993,12 +1165,15 @@
 
     private async Task AnalyzeMatchAsync()
     {
-        if (!CanMatch) return; isBusy = true; error = null; atsResult = null; matchResult = null;
+        if (!CanMatch) return; isBusy = true; error = null; atsResult = null; matchResult = null; examRecommendations.Clear();
         busyTitle = "Calculating job match"; busyDetail = "Comparing weighted resume and job-description terms...";
         await InvokeAsync(StateHasChanged); await Task.Delay(150);
         try
         {
             matchResult = SimilarityService.Compare(resume!.Text, jobDescription);
+            await LoadExamRecommendationsAsync(
+                matchResult.MatchedTerms,
+                FilteredMissingTerms);
             selectedMatchTerms = FilteredMissingTerms.ToHashSet(StringComparer.OrdinalIgnoreCase);
             matchTermEvidence.Clear();
             confirmedMatchTermEvidence.Clear();
@@ -1006,11 +1181,64 @@
                 matchTermEvidence[term] = DefaultEvidenceDraft(term);
             matchFixReport = [];
             matchDownloadStatus = null;
-            await History.SaveAsync(new AnalysisRecord(DateTimeOffset.UtcNow, matchResult.Score, matchResult.MatchedTerms, FilteredMissingTerms.ToList()));
+            var signedIn = (await AuthState.GetAuthenticationStateAsync()).User.Identity?.IsAuthenticated == true;
+            var folder = await YamlStore.StatusAsync();
+            if (signedIn && folder.Mapped && folder.PermissionGranted)
+                await History.SaveAsync(new AnalysisRecord(DateTimeOffset.UtcNow, matchResult.Score, matchResult.MatchedTerms, FilteredMissingTerms.ToList()));
         }
         catch (Exception ex) { error = $"Could not analyze this resume: {ex.Message}"; }
         finally { isBusy = false; }
     }
+
+    private async Task LoadExamRecommendationsAsync(IEnumerable<string> resumeSkills, IEnumerable<string> jobGaps)
+    {
+        if (resume is null) return;
+        recommendationsLoading = true;
+        recommendationsMessage = null;
+        try
+        {
+            var state = await AuthState.GetAuthenticationStateAsync();
+            IReadOnlyCollection<StoredCertificate> certificates = [];
+            IEnumerable<string> attemptedExamCodes = [];
+            if (state.User.Identity?.IsAuthenticated == true)
+            {
+                try
+                {
+                    var folder = await YamlStore.StatusAsync();
+                    if (folder.Mapped && folder.PermissionGranted)
+                    {
+                        var subject = state.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                        var ownerId = BrowserExamStore.OwnerIdFor(subject);
+                        var attempts = await ExamStore.GetAttemptsAsync();
+                        attemptedExamCodes = attempts
+                            .Where(attempt => attempt.OwnerId == ownerId && attempt.AttemptMode == "Exam" && attempt.Passed)
+                            .Select(attempt => attempt.ExamCode)
+                            .Where(code => !string.IsNullOrWhiteSpace(code))
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .ToArray();
+                        certificates = (await ExamStore.GetCertificatesAsync())
+                            .Where(certificate => certificate.OwnerId == ownerId)
+                            .ToArray();
+                    }
+                    else recommendationsMessage = "Resume-based suggestions are shown. Choose your Data Source in Settings to filter exams you have already passed.";
+                }
+                catch (Exception historyError)
+                {
+                    recommendationsMessage = "Resume-based suggestions are shown, but saved exam history could not be read. Check your Data Source connection in Settings.";
+                }
+            }
+            examRecommendations = (await ExamRecommendations.RecommendAsync(
+                resumeSkills, jobGaps, resume.Text, certificates, attemptedExamCodes)).ToList();
+        }
+        catch (Exception ex)
+        {
+            examRecommendations = [];
+            recommendationsMessage = $"Exam recommendations are unavailable: {ex.Message}";
+        }
+        finally { recommendationsLoading = false; }
+    }
+
+    private static string ExamPracticeLink(string code) => $"/exams?exam={Uri.EscapeDataString(code)}&mode=practice";
 
     private IReadOnlyList<string> FilteredMissingTerms => matchResult?.MissingTerms?.Where(IsValidProfessionalTerm).ToList() ?? [];
 
@@ -1260,9 +1488,13 @@
         try
         {
             EnableSafeForceCorrections();
+            if (signedInForResume && resumeFolderReady)
+                await ResumeArchive.SaveAsync(resume.OriginalFileName, resume.OriginalBytes, archiveCurrent: true);
             var result = Improver.ImproveOriginalWithReport(resume, fixOptions);
             var workingName = $"Rechecked-{Path.GetFileNameWithoutExtension(resume.OriginalFileName)}.docx";
             resume = await CaptureCorrectionVerificationAsync(resume, result, workingName);
+            if (signedInForResume && resumeFolderReady)
+                await ResumeArchive.SaveAsync(workingName, result.Bytes, archiveCurrent: false);
             atsResult = Ats.Analyze(resume);
             matchResult = null;
             fixReport = result.Outcomes;

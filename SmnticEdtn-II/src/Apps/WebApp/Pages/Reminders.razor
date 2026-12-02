@@ -1,0 +1,245 @@
+@page "/reminders"
+@implements IDisposable
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inject SessionYamlStore YamlStore
+@inject IJSRuntime JS
+@inject AuthenticationStateProvider AuthState
+@inject ILogger<Reminders> Logger
+
+<PageTitle>Reminders | Professional Hub</PageTitle>
+<main class="ph-sticky-workspace">
+    <GlobalProgressDialog Visible="@loading" Message="Loading your reminders…" Label="Reminders" />
+    <header class="ph-sticky-toolbar"><div><span class="oes-eyebrow">PERSONAL WORKSPACE · PH-31</span><h1>Reminders</h1><p>Write, organize, and schedule reminders. Changes save automatically to your selected data source. Browser alerts are optional; scheduled reminders are saved even when alerts are off.</p></div><div class="ph-sticky-toolbar-actions"><button type="button" class="ph-config-secondary" @onclick="RequestPermissionAsync">@(notificationsEnabled ? "Browser alerts enabled" : "Enable optional alerts")</button><button type="button" class="ph-config-primary" @onclick="AddNote" disabled="@(!ready)">+ New reminder</button></div></header>
+    @if (!string.IsNullOrWhiteSpace(message)) { <p class="ph-sticky-status" role="status">@message</p> }
+    @if(!loading && loadFailed){<section class="ph-config-section"><p>Reminders could not load. Check your <a href="/storage-settings">Data Source Settings</a> and try again.</p></section>}else if(!loading && !ready){<section class="ph-config-section"><p>@ReadinessMessage<a href="/storage-settings">Data Source Settings</a>.</p></section>}else if(!loading){
+    <section class="ph-sticky-board" aria-label="Reminders board">
+        @foreach (var note in notes.OrderByDescending(x => x.CreatedUtc))
+        {
+            <article class="ph-live-sticky color-@note.Color @(note.IsFinanceBalanceReminder ? "finance-balance" : "")" id="reminder-@note.Id" @key="note.Id">
+                @if (activeMemoryCueId == note.Id) { <ReminderMemoryCue CssClass="ph-memory-cue-reminder" Message="@(string.IsNullOrWhiteSpace(note.Title) ? "Keep your future reminder in mind." : $"Keep this in mind: {note.Title}")" /> }
+                @if (note.IsFinanceBalanceReminder) { <div class="ph-finance-reminder-badge">FINANCE BALANCE · LINKED</div> }
+                <div class="ph-sticky-card-toolbar">@if (!note.IsFinanceBalanceReminder) { <div class="ph-sticky-swatches" role="group" aria-label="Note color">
+                    @foreach (var color in Colors) { <button type="button" class="ph-swatch @(note.Color == color.Id ? "selected" : "")" style="--note-color:@color.Hex;background-color:@(color.Hex) !important" aria-label="@color.Name" aria-pressed="@(note.Color == color.Id)" @onclick="() => ChangeColorAsync(note, color.Id)"></button> }
+                </div><button type="button" class="ph-sticky-delete" aria-label="Delete note" title="Delete note" @onclick="() => DeleteAsync(note)">×</button> }</div>
+                @if (note.IsFinanceBalanceReminder) { <h2 class="ph-live-sticky-title">@note.Title</h2> }
+                else { <input class="ph-live-sticky-title" aria-label="Note title" placeholder="Title" maxlength="100" @bind="note.Title" @bind:event="oninput" @bind:after="() => QueueSave(note)" @onblur="() => SaveNoteAsync(note)" /> }
+                <div class="ph-sticky-format-tools" aria-label="Text formatting"><button type="button" title="Insert a bulleted list" aria-label="Insert bulleted list" @onclick="() => InsertListAsync(note.Id, false)">• Bullets</button><button type="button" title="Insert a numbered list" aria-label="Insert a numbered list" @onclick="() => InsertListAsync(note.Id, true)">1. Numbered</button><button type="button" title="Insert a date and time link" aria-label="Insert a date and time link" @onclick="() => InsertDateLinkAsync(note.Id)">↗ Insert date/time</button></div>
+                <div id="body-@note.Id" class="ph-live-sticky-body" role="textbox" aria-label="Note body" aria-multiline="true" contenteditable="@(note.IsFinanceBalanceReminder ? "false" : "true")" data-placeholder="Write a note… Use the list buttons for bullets and numbering; Tab indents." @onblur="() => SaveNoteAsync(note)">@((MarkupString)BodyMarkup(note))</div>
+                <div class="ph-sticky-card-footer">
+                    @if (note.IsFinanceBalanceReminder) { <a class="ph-sticky-schedule-link" href="/income-expenses">Due @note.ScheduledAtLocal?.ToString("dd MMM yyyy") · Open finance entry</a> }
+                    else if (note.IsScheduled) { <button type="button" class="ph-sticky-schedule-link" @onclick="() => OpenSchedule(note)">◷ @ScheduleSummary(note)</button> }
+                    else { <button type="button" class="ph-sticky-calendar" title="Schedule this note" aria-label="Schedule this note" @onclick="() => OpenSchedule(note)">▦</button> }
+                    <small>@(note.IsFinanceBalanceReminder ? "Auto-updated from the open finance balance" : note.IsScheduled ? "Scheduled · browser must be open for live alerts" : "Saved automatically")</small>
+                </div>
+            </article>
+        }
+        @if (notes.Count == 0) { <button type="button" class="ph-sticky-empty" @onclick="AddNote"><span>＋</span><strong>Create your first reminder</strong><small>Pick a color and start writing</small></button> }
+    </section>
+
+    @if (scheduleNote is not null)
+    {
+        <div class="ph-calendar-backdrop" @onclick="CloseSchedule"></div>
+        <section class="ph-calendar-dialog" role="dialog" aria-modal="true" aria-labelledby="schedule-title">
+            <header><div><span class="oes-eyebrow">NOTE SCHEDULE</span><h2 id="schedule-title">Schedule “@(string.IsNullOrWhiteSpace(scheduleNote.Title) ? "Untitled note" : scheduleNote.Title)”</h2></div><button type="button" class="ph-sticky-delete" aria-label="Close" @onclick="CloseSchedule">×</button></header>
+            <label class="ph-reminder-check"><input type="checkbox" @bind="scheduleNote.IsScheduled" /> Enable reminder</label>
+            @if (scheduleNote.IsScheduled)
+            {
+                <label>First reminder date and time<input type="datetime-local" min="@MinimumScheduleDateTime" @bind="scheduleDateTime" @bind:after="UpdateScheduleDate" /><small>Move the date forward or backward as needed. The earliest allowed date is tomorrow.</small></label>
+                <label>Repeat<select @bind="repeat" @bind:after="UpdateCronFromRepeat"><option value="once">One time</option><option value="daily">Every day</option><option value="weekdays">Weekdays</option><option value="weekly">Every week</option><option value="monthly">Every month</option><option value="custom">Custom cron</option></select></label>
+                @if (repeat == "custom") { <label>Five-field cron expression<input @bind="scheduleNote.Cron" placeholder="0 9 * * 1" /></label> }
+                @if (repeat != "once")
+                {
+                    <div class="ph-cron-dates"><label>Begin date<input type="date" min="@MinimumScheduleDate" @bind="scheduleNote.StartDate" /></label><label>End date<input type="date" min="@MinimumScheduleDate" @bind="scheduleNote.EndDate" disabled="@scheduleNote.NoExpiry" /><small>Editable so you can extend or shorten the recurring schedule; the end date must be tomorrow or later.</small></label><label class="ph-reminder-check"><input type="checkbox" @bind="scheduleNote.NoExpiry" @bind:after="OnNoExpiryChanged" /> No end date</label></div>
+                    <p class="ph-cron-preview"><strong>Schedule preview</strong><br />@CronDescription(scheduleNote.Cron)<br /><code>@scheduleNote.Cron</code> · Starts @scheduleNote.StartDate.ToString("dd MMM yyyy") · @(scheduleNote.NoExpiry ? "No end date" : "Ends " + scheduleNote.EndDate?.ToString("dd MMM yyyy"))</p>
+                }
+            }
+            <footer><span>@(scheduleNote.IsScheduled ? ScheduleSummary(scheduleNote) : "No reminder scheduled")</span><div><button type="button" class="ph-config-secondary" @onclick="CloseSchedule">Cancel</button><button type="button" class="ph-config-primary" @onclick="SaveScheduleAsync">Save schedule</button></div></footer>
+        </section>
+    }
+}
+</main>
+
+@code {
+    private sealed record StickyColor(string Id, string Name, string Hex);
+    private static readonly StickyColor[] Colors = [new("yellow", "Sunshine", "#f8e79a"), new("mint", "Mint", "#b9ead4"), new("sky", "Sky blue", "#b9def5"), new("lavender", "Lavender", "#d9c9f4")];
+    private List<StickyReminderSchedule> notes = [];
+    private StickyReminderSchedule? scheduleNote;
+    private string message = "", repeat = "daily";
+    private DateTime scheduleDateTime = DateTime.Now.AddHours(1);
+    private DateOnly scheduleStartDateWhenOpened;
+    private bool scheduleWasActiveWhenOpened;
+    private DateTime MinimumDateTime => DateTime.Today.AddDays(1);
+    private DateOnly MinimumDate => DateOnly.FromDateTime(MinimumDateTime);
+    private string MinimumScheduleDate => MinimumDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    private string MinimumScheduleDateTime => MinimumDateTime.ToString("yyyy-MM-dd'T'HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+    private bool ready, loading = true, loadFailed;
+    private int longTermCueDays=30;
+    private string? activeMemoryCueId;
+    private bool cueClaimed, disposed;
+    private bool sourceMapped, sourcePermission, featureEnabled, notificationsEnabled;
+    private string ReadinessMessage => !sourceMapped ? "Sign in and choose a Data Source in " : !sourcePermission ? "Your Data Source is selected, but access needs to be restored in " : !featureEnabled ? "Enable Reminders in " : "Reminders are unavailable. Review ";
+    private readonly Dictionary<string, CancellationTokenSource> pendingSaves = new();
+    private DotNetObjectReference<Reminders>? bodyBridge;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _ = await AuthState.GetAuthenticationStateAsync();
+            var status = await YamlStore.StatusAsync();
+            sourceMapped = status.Mapped;
+            sourcePermission = status.PermissionGranted;
+            if (!sourceMapped || !sourcePermission) return;
+            var config = UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));
+            featureEnabled = config.Features.GetValueOrDefault("Sticky notes and reminders");
+            ready = featureEnabled;
+            if (!ready) return;
+            notes = await YamlStore.ReadAsync<List<StickyReminderSchedule>>("sticky-reminders.yaml") ?? [];
+            try { longTermCueDays=await JS.InvokeAsync<int>("professionalHub.reminderHistory.cueDays"); } catch { }
+            try { await ConfigureAsync(); }
+            catch (Exception ex) { Logger.LogWarning(ex, "Notes loaded, but browser reminder scheduling could not initialize."); }
+        }
+        catch (Exception ex) { ready=false; loadFailed=true; Logger.LogError(ex, "Could not initialize sticky notes for the active data source."); message = "Reminders could not load."; }
+        finally { loading = false; }
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !ready) return;
+        bodyBridge = DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync("professionalHub.stickyNotes.attach", bodyBridge); }
+        catch (Exception ex) { Logger.LogWarning(ex, "Sticky note editing could not attach its browser input handlers."); message = "The reminders loaded, but rich text editing is unavailable. Refresh the page and try again."; }
+        try { notificationsEnabled = await JS.InvokeAsync<string>("professionalHub.reminders.permissionStatus") == "granted"; }
+        catch (Exception ex) { Logger.LogDebug(ex, "Notification permission status is unavailable in this browser."); }
+        await TryShowMemoryCueAsync();
+    }
+    private async Task TryShowMemoryCueAsync()
+    {
+        if (cueClaimed) return;
+        var candidates = notes.Where(IsLongTerm).Select(x => x.Id).ToArray();
+        if (candidates.Length == 0) return;
+        cueClaimed = true;
+        try
+        {
+            var cue = await JS.InvokeAsync<MemoryCueClaim?>("professionalHub.reminderHistory.claimCue", candidates, "reminder");
+            if (cue is null || disposed) return;
+            await Task.Delay(Math.Clamp(cue.DelayMs, 1000, 2000));
+            if (disposed) return;
+            activeMemoryCueId = cue.Id;
+            await InvokeAsync(StateHasChanged);
+            await Task.Delay(2200);
+            if (!disposed && activeMemoryCueId == cue.Id) { activeMemoryCueId = null; await InvokeAsync(StateHasChanged); }
+        }
+        catch (Exception ex) { Logger.LogDebug(ex, "The quiet long-term reminder cue could not be shown."); }
+    }
+    [JSInvokable]
+    public Task OnStickyBodyInput(string noteId, string body)
+    {
+        var note = notes.FirstOrDefault(x => x.Id == noteId);
+        if (note is not null && body.Length <= 6000) { note.Body = body; QueueSave(note); }
+        return Task.CompletedTask;
+    }
+    [JSInvokable]
+    public Task OpenStickyDateLink(string noteId, string stamp)
+    {
+        var note = notes.FirstOrDefault(x => x.Id == noteId);
+        if (note is not null) OpenDateLink(note, stamp);
+        return InvokeAsync(StateHasChanged);
+    }
+    private async Task AddNote()
+    {
+        var note = new StickyReminderSchedule { Title = "", Color = Colors[Random.Shared.Next(Colors.Length)].Id };
+        notes.Insert(0, note);
+        if (await PersistAsync()) message = "New note created. It saves as you edit.";
+    }
+    private void QueueSave(StickyReminderSchedule note)
+    {
+        if (pendingSaves.Remove(note.Id, out var old)) { old.Cancel(); old.Dispose(); }
+        var next = new CancellationTokenSource(); pendingSaves[note.Id] = next;
+        _ = DebouncedSaveAsync(note, next);
+    }
+    private async Task DebouncedSaveAsync(StickyReminderSchedule note, CancellationTokenSource token)
+    {
+        try { await Task.Delay(650, token.Token); await PersistAsync(); }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { Logger.LogError(ex, "Could not autosave sticky note {NoteId}.", note.Id); await InvokeAsync(() => message = "Could not save this note. Check Data Source access and try again."); }
+        finally { if (pendingSaves.GetValueOrDefault(note.Id) == token) pendingSaves.Remove(note.Id); token.Dispose(); }
+    }
+    private async Task SaveNoteAsync(StickyReminderSchedule note) { note.Title = note.Title.Trim(); if (pendingSaves.Remove(note.Id, out var pending)) { pending.Cancel(); pending.Dispose(); } await PersistAsync(); }
+    private async Task ChangeColorAsync(StickyReminderSchedule note, string color) { note.Color = color; await PersistAsync(); }
+    private async Task DeleteAsync(StickyReminderSchedule note) { notes.Remove(note); if (await PersistAsync()) message = "Note deleted."; }
+    private async Task<bool> PersistAsync()
+    {
+        try
+        {
+            await YamlStore.WriteAsync("sticky-reminders.yaml", notes);
+            try { await ConfigureAsync(); }
+            catch (Exception ex) { Logger.LogWarning(ex, "Sticky notes saved, but the browser reminder scheduler could not be refreshed."); }
+            _ = TryShowMemoryCueAsync();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not save sticky notes to the active data source.");
+            message = "Could not save notes. Check Data Source access and try again.";
+            return false;
+        }
+    }
+    private async Task ConfigureAsync() => await JS.InvokeVoidAsync("professionalHub.reminders.configure", notes.Select(x => new { id=x.Id, title=x.Title, body=x.Body, isScheduled=x.IsScheduled, repeatMode=x.RepeatMode, cron=x.Cron, startDate=x.StartDate.ToString("yyyy-MM-dd"), endDate=x.EndDate?.ToString("yyyy-MM-dd"), noExpiry=x.NoExpiry, scheduledAtLocal=x.ScheduledAtLocal?.ToString("O") }).ToArray());
+    private async Task RequestPermissionAsync() { try { message = await JS.InvokeAsync<string>("professionalHub.reminders.requestPermission"); notificationsEnabled = message == "Browser notifications enabled."; } catch (Exception ex) { Logger.LogWarning(ex, "Browser notification permission is unavailable."); message = "Browser notifications are unavailable. Notes and saved schedules continue to work."; } }
+    private void OpenSchedule(StickyReminderSchedule note)
+    {
+        scheduleNote = note;
+        repeat = note.RepeatMode;
+        scheduleWasActiveWhenOpened = note.IsScheduled;
+        if (!scheduleWasActiveWhenOpened && note.StartDate < MinimumDate) note.StartDate = MinimumDate;
+        scheduleStartDateWhenOpened = note.StartDate;
+        scheduleDateTime = note.ScheduledAtLocal ?? MinimumDateTime.AddHours(9);
+    }
+    private void CloseSchedule() => scheduleNote = null;
+    private void UpdateScheduleDate() { if (scheduleNote is not null) scheduleNote.ScheduledAtLocal = scheduleDateTime; }
+    private void OnNoExpiryChanged()
+    {
+        if (scheduleNote is null) return;
+        if (scheduleNote.NoExpiry) scheduleNote.EndDate = null;
+        else scheduleNote.EndDate ??= DateOnly.FromDateTime(DateTime.Today.AddMonths(1));
+    }
+    private void UpdateCronFromRepeat() { if (scheduleNote is null) return; scheduleNote.Cron = repeat switch { "daily" => "0 9 * * *", "weekdays" => "0 9 * * 1-5", "weekly" => "0 9 * * 1", "monthly" => "0 9 1 * *", _ => scheduleNote.Cron }; }
+    private async Task SaveScheduleAsync()
+    {
+        if (scheduleNote is not null && scheduleNote.IsScheduled)
+        {
+            UpdateScheduleDate();
+            if (repeat == "once" && scheduleDateTime < MinimumDateTime) { message = "Choose an appointment date and time no earlier than tomorrow."; return; }
+            if (repeat != "once" && !await JS.InvokeAsync<bool>("professionalHub.reminders.validate", scheduleNote.Cron)) { message = "Enter a valid five-field cron expression."; return; }
+            if (repeat != "once" && scheduleNote.StartDate < MinimumDate && !(scheduleWasActiveWhenOpened && scheduleNote.StartDate == scheduleStartDateWhenOpened)) { message = "Choose a begin date no earlier than tomorrow."; return; }
+            if (repeat != "once" && !scheduleNote.NoExpiry && (scheduleNote.EndDate is null || scheduleNote.EndDate < MinimumDate || scheduleNote.EndDate < scheduleNote.StartDate)) { message = "Choose an end date tomorrow or later, and on or after the begin date."; return; }
+            scheduleNote.IsScheduled = true; scheduleNote.RepeatMode = repeat;
+        }
+        if (await PersistAsync()) { scheduleNote = null; message = "Schedule saved."; }
+    }
+    private string ScheduleSummary(StickyReminderSchedule note) => note.ScheduledAtLocal is DateTime due ? $"{due:ddd, dd MMM · HH:mm}" : CronDescription(note.Cron);
+    private bool IsLongTerm(StickyReminderSchedule note)
+    {
+        if (!note.IsScheduled) return false;
+        var threshold = DateTime.Now.AddDays(longTermCueDays);
+        if (string.Equals(note.RepeatMode, "once", StringComparison.OrdinalIgnoreCase))
+            return note.ScheduledAtLocal is DateTime once && once > threshold;
+        var localTime = note.ScheduledAtLocal?.TimeOfDay ?? new TimeSpan(9, 0, 0);
+        var firstCronDate = note.StartDate.ToDateTime(TimeOnly.FromTimeSpan(localTime));
+        return firstCronDate > threshold;
+    }
+    private sealed class MemoryCueClaim { public string Id { get; set; } = ""; public int DelayMs { get; set; } = 1500; }
+    private static string BodyMarkup(StickyReminderSchedule note)
+    {
+        var html=System.Net.WebUtility.HtmlEncode(note.Body??"");
+        html=System.Text.RegularExpressions.Regex.Replace(html,@"\[\[datetime:(?<stamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2})\]\]",m=>$"<a href=\"#\" class=\"ph-sticky-inline-date\" data-stamp=\"{m.Groups["stamp"].Value}\">↗ {m.Groups["stamp"].Value}</a>");
+        html=System.Text.RegularExpressions.Regex.Replace(html,@"(?m)^\s*•\s+(.+)$","<ul><li>$1</li></ul>");
+        html=System.Text.RegularExpressions.Regex.Replace(html,@"(?m)^\s*(\d+)[.)]\s+(.+)$","<ol start=\"$1\"><li>$2</li></ol>");
+        return html.Replace("\n","<br>");
+    }
+    private void OpenDateLink(StickyReminderSchedule note,string stamp){OpenSchedule(note);if(DateTime.TryParseExact(stamp,"yyyy-MM-dd HH:mm",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out var parsed)){scheduleDateTime=parsed;note.ScheduledAtLocal=parsed;note.IsScheduled=true;repeat="once";note.RepeatMode="once";}}
+    private static string CronDescription(string cron) => cron switch { "0 9 * * *" => "Daily at 9:00 AM", "0 9 * * 1-5" => "Weekdays at 9:00 AM", "0 9 * * 1" => "Weekly on Monday at 9:00 AM", "0 9 1 * *" => "Monthly on day 1 at 9:00 AM", _ => "Custom recurring schedule" };
+    private async Task InsertListAsync(string id, bool numbered) => await JS.InvokeVoidAsync("professionalHub.stickyNotes.insertList", "body-" + id, numbered);
+    private async Task InsertDateLinkAsync(string id) => await JS.InvokeVoidAsync("professionalHub.stickyNotes.insertDateTime", "body-" + id);
+    public void Dispose() { disposed=true; bodyBridge?.Dispose(); foreach(var pending in pendingSaves.Values){pending.Cancel();pending.Dispose();} }
+}

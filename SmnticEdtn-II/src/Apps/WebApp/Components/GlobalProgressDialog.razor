@@ -1,0 +1,19 @@
+@implements IDisposable
+@inject ProfessionalHub.Services.GlobalProgressService Progress
+
+@* Compatibility adapter for existing page-level busy flags. The visible overlay is rendered once by MainLayout. *@
+@code {
+    [Parameter] public bool Visible { get; set; }
+    [Parameter] public string Message { get; set; } = "Processing your request…";
+    [Parameter] public string Label { get; set; } = "Processing";
+    private bool _wasVisible;
+
+    protected override void OnParametersSet()
+    {
+        if (Visible) Progress.Show(Message, Label);
+        else if (_wasVisible) Progress.Hide();
+        _wasVisible = Visible;
+    }
+
+    public void Dispose() { if (_wasVisible) Progress.Hide(); }
+}

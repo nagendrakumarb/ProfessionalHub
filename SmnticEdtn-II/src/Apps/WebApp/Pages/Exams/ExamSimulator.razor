@@ -12,8 +12,12 @@
 @inject IJSRuntime JS
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @inject AuthenticationStateProvider AuthenticationState
+@inject NavigationManager Navigation
+@inject ExamEligibilityService EligibilityService
+@inject ILogger<ExamSimulator> Logger
 
 <PageTitle>Open Exam Suite | Professional Hub</PageTitle>
+<GlobalProgressDialog Visible="@isLoading" Message="Loading your exam library…" Label="Exam library" />
 
 <div class="oes-shell @(darkMode ? "dark" : "")">
     <header class="oes-topbar">
@@ -21,10 +25,6 @@
         <div class="oes-topbar-right"><span class="oes-local-badge"><i></i> Private · Stored on this device</span><button class="oes-button oes-quiet" @onclick="ToggleTheme">@(darkMode ? "☀ Light" : "☾ Dark")</button></div>
     </header>
 
-    @if (!string.IsNullOrWhiteSpace(message))
-    {
-        <div class="oes-notice @(noticeIsError ? "error" : "success")" role="status"><span>@message</span><button @onclick="() => message = null" aria-label="Dismiss">×</button></div>
-    }
 
     @if (screen == Screen.Library)
     {
@@ -54,22 +54,7 @@
                     @if (!string.IsNullOrWhiteSpace(profilePhotoDataUrl)) { <img class="oes-candidate-photo" src="@profilePhotoDataUrl" alt="Candidate photograph preview" /> }
                     <button class="oes-button oes-secondary" @onclick="SaveCandidateProfileAsync">Save profile</button>
                 </div>
-                <div class="oes-profile-transfer">
-                    <div><strong>Back up my profile</strong><small>Includes candidate details, attempts and results.</small>
-                        <input class="oes-input oes-profile-password" type="password" autocomplete="new-password" @bind="exportPassword" placeholder="Choose a password (12+ characters)" />
-                        <button class="oes-button oes-primary" @onclick="ExportCandidateProfileAsync" disabled="@(exportPassword.Length < 12)">Download backup</button>
-                    </div>
-                    <div><strong>Restore from backup</strong><small>Select your backup file from Downloads, a USB drive, or any folder.</small>
-                        <InputFile OnChange="SelectCandidateProfileAsync" accept=".phprofile" class="oes-profile-file" />
-                        @if (!string.IsNullOrWhiteSpace(pendingProfileFileName))
-                        {
-                            <small class="oes-profile-selected">Selected: @pendingProfileFileName</small>
-                        }
-                        <input class="oes-input oes-profile-password" type="password" autocomplete="current-password" @bind="importPassword" placeholder="Profile password" />
-                        <button class="oes-button oes-primary" @onclick="RestoreCandidateProfileAsync" disabled="@(string.IsNullOrWhiteSpace(pendingProfileText) || string.IsNullOrWhiteSpace(importPassword))">Restore backup</button>
-                    </div>
-                </div>
-                <p class="oes-profile-security">Your backup is protected by the password you choose. Professional Hub does not store that password, so keep a copy of both the backup file and the password.</p>
+                <p class="oes-profile-security">Your profile, exam history and certificates are saved to your selected Data Source. After a browser refresh, reconnect if prompted.</p>
             </section>
             }
             else if (libraryTab == "results")
@@ -94,7 +79,8 @@
                         {
                             <div class="oes-certificate-row">
                                 <div><strong>@certificate.ExamTitle</strong><small>@certificate.CandidateName · @FormatDate(certificate.CompletedUtc) · @certificate.Percent.ToString("0")%</small></div>
-                                <button class="oes-button oes-outline" @onclick="() => PrintCertificateAsync(certificate)">Print certificate</button>
+                                <a class="oes-button oes-outline" href="@CertificateHref(certificate.CertificateNumber)">View achievement</a>
+                                <button class="oes-button oes-outline" @onclick="() => PrintCertificateAsync(certificate)">Download / print</button>
                             </div>
                         }
                     </div>
@@ -114,15 +100,33 @@
                 <select class="oes-select" @bind="sort"><option value="Recent">Recently added</option><option value="Name">Name</option><option value="LastScore">Last score</option></select>
                 <div class="oes-view-toggle"><button class="@(gridView ? "active" : "")" @onclick="() => gridView = true" title="Grid view">▦</button><button class="@(!gridView ? "active" : "")" @onclick="() => gridView = false" title="List view">☷</button></div>
             </section>
-            @if (isLoading)
+            @if (scheduleCard is not null)
             {
-                <div class="oes-empty"><div class="oes-spinner"></div><p>Loading your exam library…</p></div>
+                <section class="oes-panel oes-schedule-editor">
+                    <div class="oes-section-title"><h2>Schedule a real examination</h2><button class="oes-text-button" @onclick="CloseScheduleEditor">Close</button></div>
+                    <p class="oes-muted">@scheduleCard.Exam.Properties.Title · Minimum advance notice: @Math.Max(24, scheduleCard.Exam.Properties.MinimumAdvanceSchedulingHours) hours. Your configured eligibility must also be satisfied.</p>
+                    <label class="oes-field-label" for="scheduledExamDate">Choose local date and time</label>
+                    <input id="scheduledExamDate" class="oes-input" type="datetime-local" min="@ScheduleMinimumLocal" value="@scheduleLocalValue" @onchange="OnScheduleLocalValueChanged" />
+                    <div class="oes-modal-actions"><button class="oes-button oes-secondary" @onclick="CloseScheduleEditor">Cancel</button><button class="oes-button oes-primary" @onclick="SaveScheduleAsync">Confirm schedule</button></div>
+                </section>
             }
-            else if (VisibleExams.Count == 0)
+            @if (activeSchedules.Count > 0)
+            {
+                <section class="oes-recent oes-scheduled-list">
+                    <div class="oes-section-title"><h2>My scheduled examinations</h2><label class="oes-reminder-setting">Reminder interval <select class="oes-select" @bind="reminderIntervalMinutes" @bind:after="SaveReminderIntervalAsync"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="360">6 hours</option><option value="1440">24 hours</option></select></label></div>
+                    @foreach (var scheduled in activeSchedules.Where(x => x.Status == "Scheduled").OrderBy(x => ParseDate(x.ScheduledUtc)))
+                    {
+                        <div class="oes-scheduled-row"><div class="ph-exam-schedule-cue-anchor" id="exam-schedule-@scheduled.Id"><strong>@scheduled.ExamTitle</strong>@if (activeExamCueId == scheduled.Id) { <ReminderMemoryCue CssClass="ph-memory-cue-exam" Message="@ExamCueMessage(scheduled)" /> }<small>@FormatDate(scheduled.ScheduledUtc) · @scheduled.Status · Reschedules @scheduled.RescheduleCount</small></div><div class="oes-scheduled-actions"><button class="oes-button oes-outline" @onclick="() => BeginReschedule(scheduled)">Reschedule</button><button class="oes-button oes-danger" @onclick="() => CancelScheduleAsync(scheduled)">Cancel</button></div></div>
+                    }
+                    @foreach (var closed in activeSchedules.Where(x => x.Status is "NoShow" or "Cancelled" or "Completed"))
+                    { <div class="oes-scheduled-row closed"><div><strong>@closed.ExamTitle</strong><small>@closed.Status · @FormatDate(closed.ScheduledUtc) @closed.CancellationReason</small></div></div> }
+                </section>
+            }
+            @if (!isLoading && VisibleExams.Count == 0)
             {
                 <section class="oes-empty"><div class="oes-empty-icon">▤</div><h2>@(exams.Count == 0 ? "Your library is ready" : "No matching exams")</h2><p>@(exams.Count == 0 ? "No examinations have been published yet. Please check back later." : "Try changing your search or filter.")</p></section>
             }
-            else
+            else if (!isLoading)
             {
                 <div class="oes-section-title"><h2>Examinations <span>@VisibleExams.Count</span></h2><small>Choose an exam to configure or start an attempt</small></div>
                 <div class="@(gridView ? "oes-exam-grid" : "oes-exam-list")">
@@ -138,14 +142,14 @@
                                 <div class="oes-last-result @(card.LastAttempt.Passed ? "passed" : "failed")"><span>@(card.LastAttempt.Passed ? "✓ Passed" : "× Not passed")</span><strong>@card.LastAttempt.Percent.ToString("0")%</strong><small>@FormatDate(card.LastAttempt.CompletedUtc)</small></div>
                             }
                             else { <div class="oes-never-attempted">Not attempted yet</div> }
-                            <div class="oes-card-actions"><button class="oes-button oes-primary" @onclick="() => OpenSetup(card, false)" disabled="@(!HasCertificateProfile)" title="@(HasCertificateProfile ? "" : "Complete your candidate profile first")">Start exam</button><button class="oes-button oes-secondary" @onclick="() => OpenSetup(card, true)" disabled="@(card.Exam.Properties.HideAnswers || !HasCertificateProfile)" title="@(HasCertificateProfile ? "" : "Complete your candidate profile first")">Practice</button><button class="oes-button oes-more" title="Properties" @onclick="() => ShowProperties(card)">ⓘ</button></div>
+                            <div class="oes-card-actions"><button class="oes-button oes-primary" @onclick="() => OpenSetup(card, false)" disabled="@(!HasCertificateProfile || !HasScheduledStartWindow(card))" title="@(HasScheduledStartWindow(card) ? "" : "Schedule first and return at the scheduled time")">Start scheduled exam</button><button class="oes-button oes-outline" @onclick="() => OpenScheduleEditor(card)" disabled="@(!HasCertificateProfile || HasActiveSchedule(card))">Schedule real exam</button><button class="oes-button oes-secondary" @onclick="() => OpenSetup(card, true)" disabled="@(card.Exam.Properties.HideAnswers || !HasCertificateProfile)" title="@(HasCertificateProfile ? "" : "Complete your candidate profile first")">Practice</button><button class="oes-button oes-more" title="Properties" @onclick="() => ShowProperties(card)">ⓘ</button></div>
                         </article>
                     }
                 </div>
             }
 
             }
-            <div class="oes-library-footnote"><span>🔒 Your profile, results and certificates are stored locally in this browser.</span><span>Examinations are published by the site administrator</span></div>
+            <div class="oes-library-footnote"><span>🔒 Your profile, results and certificates use your selected Data Source.</span><span>Examinations are published by the site administrator</span></div>
         </main>
     }
     else if (screen == Screen.Setup && currentCard is not null)
@@ -180,6 +184,11 @@
             }
             else
             {
+                <section class="oes-panel">
+                    <h2>Exam eligibility</h2>
+                    <p class="oes-muted">@CurrentExamEligibility.Message</p>
+                    <small>Practice attempts: @CurrentExamEligibility.PracticeAttempts · Practice pass rate: @CurrentExamEligibility.PracticePassRate.ToString("0")%</small>
+                </section>
                 <section class="oes-panel"><h2>Exam conditions</h2><p class="oes-muted">The @DefaultTimeLimit-minute timer starts as soon as you begin and cannot be paused. You can end the exam at any time, and answers and explanations are shown after you submit.</p></section>
             }
             <div class="oes-setup-footer"><div><strong>@SetupSummary</strong><small>@(practiceMode ? (EffectiveTimeLimit > 0 ? $"Practice mode · {EffectiveTimeLimit} minute timer" : "Practice mode · no timer") : $"Exam mode · {EffectiveTimeLimit} minute timer")</small></div><button class="oes-button oes-primary oes-large" @onclick="StartAttemptAsync" disabled="@(!CanStart)">Start @(practiceMode ? "practice" : "exam") →</button></div>
@@ -240,7 +249,7 @@
             <section class="oes-score-track"><div class="oes-score-fill @(result.Passed ? "pass" : "fail")" style="width:@Math.Clamp(result.Percent, 0, 100)%"></div><i style="left:@Math.Clamp(result.PassMarkPercent, 0, 100)%"></i></section><div class="oes-pass-label">Pass mark: @result.PassMarkPercent.ToString("0.#")%</div>
             <section class="oes-panel oes-result-facts"><div><small>Candidate</small><strong>@result.CandidateName</strong></div><div><small>Completed</small><strong>@FormatDate(result.CompletedUtc)</strong></div><div><small>Time used</small><strong>@TimeSpan.FromSeconds(result.TimeUsedSeconds).ToString(@"hh\:mm\:ss")</strong></div><div><small>Correct answers</small><strong>@result.Correct / @result.Total</strong></div></section>
             <section class="oes-panel"><h2>Section breakdown</h2>@foreach (var section in result.Sections) { <div class="oes-section-result"><div><strong>@section.Title</strong><span>@section.Correct / @section.Total · @section.Percent.ToString("0")%</span></div><div class="oes-mini-track"><span style="width:@section.Percent%"></span></div></div> }</section>
-            <div class="oes-result-actions"><button class="oes-button oes-primary" @onclick="ReviewAllAnswers">Review answers</button><button class="oes-button oes-secondary" @onclick="ReviewMissedAnswers" disabled="@(MissedIndices.Count == 0)">Review missed</button>@if (MissedIndices.Count > 0 && !currentCard!.Exam.Properties.HideAnswers) { <button class="oes-button oes-secondary" @onclick="PracticeMissedAgain">Practice missed again</button> }<button class="oes-button oes-secondary" @onclick="Retake">Retake exam</button><button class="oes-button oes-outline" @onclick="PrintResults">Print / Save PDF</button>@if (!practiceMode) { <button class="oes-button oes-primary" @onclick="PrepareResultEmailAsync">Email result</button> }@if (result.Passed && !practiceMode && currentCertificate is not null) { <button class="oes-button oes-outline" @onclick="() => PrintCertificateAsync(currentCertificate)">Download / print certificate</button> }<button class="oes-button oes-quiet" @onclick="BackToLibrary">Back to library</button></div>
+            <div class="oes-result-actions"><button class="oes-button oes-primary" @onclick="ReviewAllAnswers">Review answers</button><button class="oes-button oes-secondary" @onclick="ReviewMissedAnswers" disabled="@(MissedIndices.Count == 0)">Review missed</button>@if (MissedIndices.Count > 0 && !currentCard!.Exam.Properties.HideAnswers) { <button class="oes-button oes-secondary" @onclick="PracticeMissedAgain">Practice missed again</button> }<button class="oes-button oes-secondary" @onclick="Retake">Retake exam</button><button class="oes-button oes-outline" @onclick="PrintResults">Print / Save PDF</button>@if (!practiceMode) { <button class="oes-button oes-primary" @onclick="PrepareResultEmailAsync">Email result</button> }@if (result.Passed && !practiceMode && currentCertificate is not null) { <a class="oes-button oes-primary" href="@CertificateHref(currentCertificate.CertificateNumber)">View achievement page</a><button class="oes-button oes-outline" @onclick="() => PrintCertificateAsync(currentCertificate)">Download / print certificate</button> }<button class="oes-button oes-quiet" @onclick="BackToLibrary">Back to library</button></div>
         </main>
     }
     else if (screen == Screen.AnswerReview && result is not null)
@@ -260,12 +269,13 @@
     @if (showResultPassword)
     {
         <div class="oes-modal-backdrop" @onclick="CancelResultEmail"><section class="oes-modal" role="dialog" aria-modal="true" aria-labelledby="result-pw-title" @onclick:stopPropagation="true">
-            <div class="oes-modal-head"><h2 id="result-pw-title">Email your result</h2><button class="oes-icon-button" @onclick="CancelResultEmail" aria-label="Close">×</button></div>
+            <div class="oes-modal-head"><h2 id="result-pw-title">Prepare result email</h2><button class="oes-icon-button" @onclick="CancelResultEmail" aria-label="Close">×</button></div>
             <p class="oes-muted">Your result file is protected with a password. Choose one now (at least 12 characters). After it downloads, attach the file to the email that opens, and send the password to the exam organizer separately.</p>
             <div class="oes-inline-field"><label for="resultPassword">Password</label><input id="resultPassword" class="oes-input" type="password" autocomplete="new-password" @bind="resultPassword" @bind:event="oninput" /></div>
             <div class="oes-inline-field"><label for="resultPasswordConfirm">Confirm password</label><input id="resultPasswordConfirm" class="oes-input" type="password" autocomplete="new-password" @bind="resultPasswordConfirm" @bind:event="oninput" @onkeydown="OnResultPasswordKey" /></div>
             @if (!string.IsNullOrEmpty(resultPasswordError)) { <div class="oes-inline-warning">@resultPasswordError</div> }
-            <div class="oes-modal-actions"><button class="oes-button oes-secondary" @onclick="CancelResultEmail">Cancel</button><button class="oes-button oes-primary" @onclick="ConfirmResultEmailAsync" disabled="@isPreparingResultEmail">Download and email</button></div>
+            <p class="oes-muted">Professional Hub downloads the encrypted result and opens an email draft. You review and send the email yourself. A passing result also has a profile-protected achievement page.</p>
+            <div class="oes-modal-actions"><button class="oes-button oes-secondary" @onclick="CancelResultEmail">Cancel</button><button class="oes-button oes-primary" @onclick="ConfirmResultEmailAsync" disabled="@isPreparingResultEmail">Download and open email</button></div>
         </section></div>
     }
 
@@ -304,6 +314,14 @@
     private readonly List<ExamCardModel> exams = [];
     private List<StoredAttempt> recentAttempts = [];
     private List<StoredCertificate> certificates = [];
+    private List<StoredScheduledExam> activeSchedules = [];
+    private ExamCardModel? scheduleCard;
+    private string scheduleLocalValue = DateTime.Now.AddDays(2).ToString("yyyy-MM-ddTHH:mm");
+    private string ScheduleMinimumLocal => DateTime.Now.AddHours(Math.Max(24, scheduleCard?.Exam.Properties.MinimumAdvanceSchedulingHours ?? 24)).AddMinutes(1).ToString("yyyy-MM-ddTHH:mm");
+    private int reminderIntervalMinutes = 60;
+    private string? activeExamCueId;
+    private bool examCueClaimed, disposed;
+    private string? scheduleEditingId;
     private StoredCertificate? currentCertificate;
     private List<Question> _questions = [];
     private List<Section> _sections = [];
@@ -340,11 +358,7 @@
     private string profileAddress = "";
     private string profilePhotoDataUrl = "";
     private string candidateProfileScope = "local";
-    private string exportPassword = "";
-    private string importPassword = "";
     private string libraryTab = "exams";
-    private string pendingProfileText = "";
-    private string pendingProfileFileName = "";
     private string questionSet = "All";
     private string reviewFilter = "All";
     private readonly HashSet<string> selectedSections = new(StringComparer.Ordinal);
@@ -376,7 +390,15 @@
         }
     }
     private bool HasCertificateProfile => MissingProfileFields.Count == 0;
-    private bool CanStart => currentCard is not null && HasCertificateProfile && SetupQuestionCount > 0 && (!practiceMode || ((questionSet != "Sections" || selectedSections.Count > 0) && !currentCard.Exam.Properties.HideAnswers));
+    private ExamEligibilityResult CurrentExamEligibility => currentCard is null
+        ? new(false, "Select an exam first.", 0, 0, null, false)
+        : EligibilityService.Evaluate(currentCard.Exam.Properties.Code, currentCard.Exam.Properties.Version, recentAttempts, DateTimeOffset.UtcNow,
+            currentCard.Exam.Properties.RequiredPracticeAttempts, currentCard.Exam.Properties.MinimumPracticePassRatePercent,
+            currentCard.Exam.Properties.FailureCooldownHours, currentCard.Exam.Properties.AllowPassedRetake, currentCard.Exam.Properties.MaximumFailedRetakes);
+    private bool CanStart => currentCard is not null && HasCertificateProfile && SetupQuestionCount > 0 &&
+        (practiceMode
+            ? ((questionSet != "Sections" || selectedSections.Count > 0) && !currentCard.Exam.Properties.HideAnswers)
+            : CurrentExamEligibility.IsEligible && HasScheduledStartWindow(currentCard));
     private Question CurrentQuestion => _questions[_currentIndex];
     private HashSet<char> CurrentAnswers => _answers[_currentIndex];
     private bool IsCurrentLocked => _lockedQuestions.Contains(_currentIndex);
@@ -400,8 +422,17 @@
     {
         try
         {
-            darkMode = await Store.GetSettingAsync("theme") == "dark";
+            // Resolve the browser identity first. It activates the account-scoped
+            // folder mapping; checking storage before this may see an empty session
+            // on the first navigation after sign-in.
             var principal = (await AuthenticationState.GetAuthenticationStateAsync()).User;
+            var folderStatus = await Store.GetStorageStatusAsync();
+            if (!folderStatus.Persisted)
+            {
+                Navigation.NavigateTo("/storage-settings?returnUrl=%2Fexams", replace: true);
+                return;
+            }
+            darkMode = await Store.GetSettingAsync("theme") == "dark";
             var subject = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
             if (!string.IsNullOrWhiteSpace(subject))
             {
@@ -428,10 +459,57 @@
             await PrefillCandidateProfileFromSignInAsync();
             candidateName = profileName;
             await LoadLibraryAsync();
+            activeSchedules = (await Store.GetScheduledExamsAsync()).Where(x => x.OwnerId == CurrentOwnerId).ToList();
+            if (int.TryParse(await Store.GetSettingAsync(ProfileSetting("exam-reminder-minutes")), out var savedInterval)) reminderIntervalMinutes = Math.Clamp(savedInterval, 15, 1440);
+            await ReconcileSchedulesAsync();
             await SyncPublishedExamsAsync();
+            await OpenPracticeFromQueryAsync();
         }
-        catch (Exception ex) { ShowMessage($"Could not open the local exam library: {ex.Message}", true); }
+        catch (Exception ex) { Logger.LogError(ex, "Could not initialize the exam library."); ShowMessage("Could not load the exam library. Check Data Source access in Data Source Settings and try again.", true); }
         finally { isLoading = false; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (isLoading || screen != Screen.Library || examCueClaimed || disposed) return;
+        try
+        {
+            var threshold = await JS.InvokeAsync<int>("professionalHub.reminderHistory.cueDays");
+            var candidates = activeSchedules.Where(x => x.Status == "Scheduled" && DateTimeOffset.TryParse(x.ScheduledUtc, out var when) && when > DateTimeOffset.UtcNow.AddDays(threshold)).Select(x => x.Id).ToArray();
+            if (candidates.Length == 0) return;
+            examCueClaimed = true;
+            var cue = await JS.InvokeAsync<MemoryCueClaim?>("professionalHub.reminderHistory.claimCue", candidates, "exam-schedule");
+            if (cue is null || disposed) return;
+            await Task.Delay(Math.Clamp(cue.DelayMs, 1000, 2000));
+            if (disposed || screen != Screen.Library) return;
+            activeExamCueId = cue.Id;
+            await InvokeAsync(StateHasChanged);
+            await Task.Delay(2200);
+            if (!disposed && activeExamCueId == cue.Id) { activeExamCueId = null; await InvokeAsync(StateHasChanged); }
+        }
+        catch (Exception ex) { Logger.LogDebug(ex, "The quiet exam schedule memory cue could not be shown."); }
+    }
+
+    private sealed class MemoryCueClaim { public string Id { get; set; } = ""; public int DelayMs { get; set; } = 1500; }
+    private static string ExamCueMessage(StoredScheduledExam scheduled) => $"Keep this exam in mind: {scheduled.ExamTitle}";
+
+    private async Task OpenPracticeFromQueryAsync()
+    {
+        var query = Navigation.ToAbsoluteUri(Navigation.Uri).Query.TrimStart('?');
+        var examCode = query.Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.Split('=', 2))
+            .Where(parts => parts.Length == 2 && Uri.UnescapeDataString(parts[0]) == "exam")
+            .Select(parts => Uri.UnescapeDataString(parts[1].Replace('+', ' ')))
+            .FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(examCode)) return;
+
+        var card = exams.FirstOrDefault(item => string.Equals(item.Exam.Properties.Code, examCode, StringComparison.OrdinalIgnoreCase));
+        if (card is null)
+        {
+            ShowMessage($"The recommended exam '{examCode}' is not currently published.", true);
+            return;
+        }
+        await OpenSetup(card, practice: true);
     }
 
     private async Task PrefillCandidateProfileFromSignInAsync()
@@ -475,59 +553,6 @@
         profilePhotoDataUrl = $"data:{file.ContentType};base64,{Convert.ToBase64String(memory.ToArray())}";
         await Store.SaveSettingAsync(ProfileSetting("photo"), profilePhotoDataUrl);
         ShowMessage("Photograph saved in this browser. Save your profile to keep the other details too.");
-    }
-
-    private async Task ExportCandidateProfileAsync()
-    {
-        try
-        {
-            if (exportPassword.Length < 12) { ShowMessage("Use a password with at least 12 characters.", true); return; }
-            await SaveCandidateProfileAsync();
-            await Store.ExportProfileAsync(exportPassword);
-            exportPassword = "";
-            ShowMessage("Your profile backup has been downloaded. Store it somewhere safe.");
-        }
-        catch (Exception ex) { ShowMessage($"Profile export failed: {ex.Message}", true); }
-    }
-
-    private async Task SelectCandidateProfileAsync(InputFileChangeEventArgs e)
-    {
-        try
-        {
-            var file = e.File;
-            if (file.Size > 64L * 1024 * 1024) { ShowMessage("The profile file exceeds the 64 MB import limit.", true); return; }
-            await using var stream = file.OpenReadStream(64L * 1024 * 1024);
-            using var reader = new StreamReader(stream);
-            pendingProfileText = await reader.ReadToEndAsync();
-            pendingProfileFileName = file.Name;
-            ShowMessage("Profile file selected. Enter its password and choose Restore profile.");
-        }
-        catch (Exception ex) { ShowMessage($"Could not read the selected profile: {ex.Message}", true); }
-    }
-
-    private async Task RestoreCandidateProfileAsync()
-    {
-        try
-        {
-            if (string.IsNullOrWhiteSpace(pendingProfileText) || string.IsNullOrWhiteSpace(importPassword))
-            {
-                ShowMessage("Select a profile file and enter its password.", true);
-                return;
-            }
-            var summary = await Store.ImportProfileAsync(pendingProfileText, importPassword);
-            importPassword = "";
-            pendingProfileText = "";
-            pendingProfileFileName = "";
-            profileName = await Store.GetSettingAsync(ProfileSetting("name")) ?? profileName;
-            profileEmail = await Store.GetSettingAsync(ProfileSetting("email")) ?? profileEmail;
-            profilePhone = await Store.GetSettingAsync(ProfileSetting("phone")) ?? profilePhone;
-            profileAddress = await Store.GetSettingAsync(ProfileSetting("address")) ?? profileAddress;
-            profilePhotoDataUrl = await Store.GetSettingAsync(ProfileSetting("photo")) ?? profilePhotoDataUrl;
-            candidateName = profileName;
-            await LoadLibraryAsync();
-            ShowMessage($"Profile restored. {summary.ExamsImported} exam file(s), {summary.AttemptsImported} attempt(s), and {summary.CertificatesImported} certificate(s) were imported. Existing records with matching IDs were updated.");
-        }
-        catch (Exception ex) { ShowMessage($"Profile import failed: {ex.Message}", true); }
     }
 
     private async Task LoadLibraryAsync()
@@ -636,8 +661,112 @@
         if (changed) await LoadLibraryAsync();
     }
 
+    private bool HasActiveSchedule(ExamCardModel card) => activeSchedules.Any(x => x.OwnerId == CurrentOwnerId && x.ExamId == card.Stored.Id && (x.Status is "Scheduled" or "Started"));
+    private StoredScheduledExam? ActiveSchedule(ExamCardModel card) => activeSchedules.FirstOrDefault(x => x.OwnerId == CurrentOwnerId && x.ExamId == card.Stored.Id && x.Status == "Scheduled");
+    private bool HasScheduledStartWindow(ExamCardModel card)
+    {
+        var item = ActiveSchedule(card); if (item is null) return false;
+        var start = ParseDate(item.ScheduledUtc); var now = DateTimeOffset.UtcNow;
+        return start <= now && now <= start.AddMinutes(Math.Clamp(card.Exam.Properties.NoShowGraceMinutes, 0, 1440));
+    }
+    private void OpenScheduleEditor(ExamCardModel card)
+    {
+        if (!HasCertificateProfile) { libraryTab = "profile"; ShowMessage("Complete your candidate profile before scheduling a real exam.", true); return; }
+        if (HasActiveSchedule(card)) { ShowMessage("An active schedule already exists for this exam. Reschedule or cancel it first.", true); return; }
+        var eligibility = EligibilityService.Evaluate(card.Exam.Properties.Code, card.Exam.Properties.Version, recentAttempts, DateTimeOffset.UtcNow,
+            card.Exam.Properties.RequiredPracticeAttempts, card.Exam.Properties.MinimumPracticePassRatePercent,
+            card.Exam.Properties.FailureCooldownHours, card.Exam.Properties.AllowPassedRetake, card.Exam.Properties.MaximumFailedRetakes);
+        if (!eligibility.IsEligible) { ShowMessage(eligibility.Message, true); return; }
+        scheduleEditingId = null;
+        scheduleCard = card;
+        var earliest = DateTime.Now.AddHours(Math.Max(24, card.Exam.Properties.MinimumAdvanceSchedulingHours)).AddMinutes(1);
+        scheduleLocalValue = earliest.ToString("yyyy-MM-ddTHH:mm");
+    }
+    private void OnScheduleLocalValueChanged(ChangeEventArgs args)
+    {
+        scheduleLocalValue = args.Value?.ToString() ?? string.Empty;
+    }
+
+    private void CloseScheduleEditor() { scheduleCard = null; scheduleEditingId = null; }
+    private async Task SaveScheduleAsync()
+    {
+        if (scheduleCard is null) return;
+        if (!DateTime.TryParse(scheduleLocalValue, out var local)) { ShowMessage("Choose a valid date and time.", true); return; }
+        var start = new DateTimeOffset(DateTime.SpecifyKind(local, DateTimeKind.Local)).ToUniversalTime();
+        var required = Math.Max(24, scheduleCard.Exam.Properties.MinimumAdvanceSchedulingHours);
+        if (start < DateTimeOffset.UtcNow.AddHours(required)) { ShowMessage($"Real exams must be scheduled at least {required} hours in advance.", true); return; }
+        if (string.IsNullOrWhiteSpace(scheduleEditingId) && HasActiveSchedule(scheduleCard)) { ShowMessage("An active schedule already exists for this exam.", true); return; }
+        var eligibility = EligibilityService.Evaluate(scheduleCard.Exam.Properties.Code, scheduleCard.Exam.Properties.Version, recentAttempts, DateTimeOffset.UtcNow,
+            scheduleCard.Exam.Properties.RequiredPracticeAttempts, scheduleCard.Exam.Properties.MinimumPracticePassRatePercent,
+            scheduleCard.Exam.Properties.FailureCooldownHours, scheduleCard.Exam.Properties.AllowPassedRetake, scheduleCard.Exam.Properties.MaximumFailedRetakes);
+        if (!eligibility.IsEligible) { ShowMessage(eligibility.Message, true); return; }
+        if (!string.IsNullOrWhiteSpace(scheduleEditingId))
+        {
+            var existing = activeSchedules.FirstOrDefault(x => x.Id == scheduleEditingId && x.Status == "Scheduled");
+            if (existing is null) { ShowMessage("The schedule could not be found.", true); return; }
+            var cutoff = Math.Max(0, scheduleCard.Exam.Properties.CancellationCutoffHours);
+            if (DateTimeOffset.UtcNow >= ParseDate(existing.ScheduledUtc).AddHours(-cutoff)) { ShowMessage("The rescheduling window has closed.", true); return; }
+            if (existing.RescheduleCount >= Math.Max(0, scheduleCard.Exam.Properties.MaximumReschedules)) { ShowMessage("The maximum number of reschedules has been reached.", true); return; }
+            existing.ScheduledUtc = start.ToString("O"); existing.RescheduleCount++; existing.LastReminderUtc = DateTimeOffset.UtcNow.ToString("O"); existing.CancellationCutoffHours = Math.Max(0, scheduleCard.Exam.Properties.CancellationCutoffHours); existing.NoShowGraceMinutes = Math.Clamp(scheduleCard.Exam.Properties.NoShowGraceMinutes, 0, 1440); existing.ExamDurationMinutes = DefaultExamDuration(scheduleCard); await Store.SaveScheduledExamAsync(existing);
+            scheduleEditingId = null;
+        }
+        else
+        {
+            var scheduled = new StoredScheduledExam { OwnerId = CurrentOwnerId, ExamId = scheduleCard.Stored.Id, ExamTitle = scheduleCard.Exam.Properties.Title, ExamCode = scheduleCard.Exam.Properties.Code, ScheduledUtc = start.ToString("O"), LastReminderUtc = DateTimeOffset.UtcNow.ToString("O"), CancellationCutoffHours = Math.Max(0, scheduleCard.Exam.Properties.CancellationCutoffHours), NoShowGraceMinutes = Math.Clamp(scheduleCard.Exam.Properties.NoShowGraceMinutes, 0, 1440), ExamDurationMinutes = DefaultExamDuration(scheduleCard) };
+            activeSchedules.Add(scheduled); await Store.SaveScheduledExamAsync(scheduled);
+        }
+        scheduleCard = null; ShowMessage($"Exam scheduled for {start.ToLocalTime():f}. Reminders are enabled.");
+    }
+    private void BeginReschedule(StoredScheduledExam scheduled)
+    {
+        var card = exams.FirstOrDefault(x => x.Stored.Id == scheduled.ExamId); if (card is null) return;
+        var cutoff = Math.Max(0, card.Exam.Properties.CancellationCutoffHours);
+        if (DateTimeOffset.UtcNow >= ParseDate(scheduled.ScheduledUtc).AddHours(-cutoff)) { ShowMessage("The rescheduling window has closed for this exam.", true); return; }
+        if (scheduled.RescheduleCount >= Math.Max(0, card.Exam.Properties.MaximumReschedules)) { ShowMessage("The maximum number of reschedules has been reached.", true); return; }
+        scheduleCard = card; scheduleEditingId = scheduled.Id;
+        var earliest = DateTime.Now.AddHours(Math.Max(24, card.Exam.Properties.MinimumAdvanceSchedulingHours)).AddMinutes(1);
+        // Rescheduling can move either direction; the guard is based on now and the configured advance window.
+        scheduleLocalValue = earliest.ToString("yyyy-MM-ddTHH:mm");
+    }
+    private async Task CancelScheduleAsync(StoredScheduledExam scheduled)
+    {
+        var card = exams.FirstOrDefault(x => x.Stored.Id == scheduled.ExamId); if (card is null) return;
+        var cutoff = Math.Max(0, card.Exam.Properties.CancellationCutoffHours);
+        if (DateTimeOffset.UtcNow >= ParseDate(scheduled.ScheduledUtc).AddHours(-cutoff)) { ShowMessage("The cancellation cutoff has passed. This exam can no longer be cancelled.", true); return; }
+        scheduled.Status = "Cancelled"; scheduled.CancellationReason = "Cancelled by candidate"; await Store.SaveScheduledExamAsync(scheduled); ShowMessage("Scheduled exam cancelled.");
+    }
+    private async Task SaveReminderIntervalAsync() => await Store.SaveSettingAsync(ProfileSetting("exam-reminder-minutes"), reminderIntervalMinutes.ToString());
+    private static int DefaultExamDuration(ExamCardModel card) => card.Exam.Properties.TimeLimit > 0 ? card.Exam.Properties.TimeLimit : StandardExamMinutes;
+    private async Task ReconcileSchedulesAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        foreach (var item in activeSchedules.Where(x => x.Status == "Scheduled" || x.Status == "Started"))
+        {
+            var card = exams.FirstOrDefault(x => x.Stored.Id == item.ExamId);
+            var start = ParseDate(item.ScheduledUtc); var grace = Math.Clamp(item.NoShowGraceMinutes, 0, 1440);
+            if (item.Status == "Started")
+            {
+                if (now > start.AddMinutes(Math.Max(1, item.ExamDurationMinutes) + grace))
+                { item.Status = "Cancelled"; item.CancellationReason = "Automatically closed after an interrupted exam session"; await Store.SaveScheduledExamAsync(item); ShowMessage($"The interrupted {item.ExamTitle} session was closed.", true); }
+                continue;
+            }
+            if (card is null) continue;
+            if (now > start.AddMinutes(grace))
+            {
+                item.Status = "NoShow"; item.CancellationReason = "Automatically cancelled after the no-show grace period"; await Store.SaveScheduledExamAsync(item);
+                ShowMessage($"{item.ExamTitle} was automatically cancelled because you did not attend.", true); continue;
+            }
+            if (now < start)
+            {
+                var last = ParseDate(item.LastReminderUtc); if (last == DateTimeOffset.MinValue || now - last >= TimeSpan.FromMinutes(Math.Clamp(reminderIntervalMinutes, 15, 1440)))
+                { item.LastReminderUtc = now.ToString("O"); await Store.SaveScheduledExamAsync(item); ShowMessage($"Reminder: {item.ExamTitle} is scheduled for {start.ToLocalTime():f}."); }
+            }
+        }
+    }
+
     private async Task OpenSetup(ExamCardModel card, bool practice)
     {
+        if (!practice && !HasScheduledStartWindow(card)) { ShowMessage("A real exam must be scheduled at least 24 hours in advance and started during its appointment window.", true); return; }
         if (!HasCertificateProfile)
         {
             libraryTab = "profile";
@@ -665,6 +794,12 @@
     private async Task StartAttemptAsync()
     {
         if (!CanStart || currentCard is null) return;
+        if (!practiceMode)
+        {
+            var scheduled = ActiveSchedule(currentCard);
+            if (scheduled is null || !HasScheduledStartWindow(currentCard)) { ShowMessage("The scheduled exam is not currently available. Check its appointment time.", true); return; }
+            scheduled.Status = "Started"; await Store.SaveScheduledExamAsync(scheduled);
+        }
         try
         {
             candidateName = profileName.Trim();
@@ -689,7 +824,7 @@
             screen = Screen.Attempt;
             if (minutes > 0) StartTimer();
         }
-        catch (Exception ex) { ShowMessage($"Could not start the examination: {ex.Message}", true); }
+        catch { ShowMessage("Could not start this examination. Refresh the exam list and try again.", true); }
     }
 
     private void BuildQuestionSet()
@@ -799,13 +934,20 @@
         var passmark = currentCard!.Exam.Properties.Passmark;
         var elapsed = EffectiveTimeLimit > 0 ? TimeSpan.FromMinutes(EffectiveTimeLimit) - TimeRemaining : DateTimeOffset.UtcNow - _attemptStarted;
         result = new AttemptResult { ExamTitle = currentCard.Exam.Properties.Title, ExamCode = currentCard.Exam.Properties.Code, CandidateName = candidateName, CompletedUtc = DateTimeOffset.UtcNow.ToString("O"), Total = total, Correct = correct, Percent = total == 0 ? 0 : correct * 100d / total, ScaledScore = scaled, PassMarkPercent = passmark / 10d, Passed = scaled >= passmark, TimeUsedSeconds = Math.Max(0, elapsed.TotalSeconds), Sections = grading.ResultSpread.Select(s => new SectionScore(s.SectionTitle, s.Total, s.Correct)).ToList() };
-        await Store.SaveAttemptAsync(new StoredAttempt { OwnerId = CurrentOwnerId, ExamId = currentCard.Stored.Id, ExamTitle = result.ExamTitle, CandidateName = result.CandidateName, CompletedUtc = result.CompletedUtc, Total = total, Correct = correct, Percent = result.Percent, ScaledScore = scaled, Passed = result.Passed, TimeUsedSeconds = result.TimeUsedSeconds });
+        await Store.SaveAttemptAsync(new StoredAttempt { OwnerId = CurrentOwnerId, ExamId = currentCard.Stored.Id, ExamCode = currentCard.Exam.Properties.Code, ExamVersion = currentCard.Exam.Properties.Version, AttemptMode = practiceMode ? "Practice" : "Exam", ExamTitle = result.ExamTitle, CandidateName = result.CandidateName, CompletedUtc = result.CompletedUtc, Total = total, Correct = correct, Percent = result.Percent, ScaledScore = scaled, Passed = result.Passed, TimeUsedSeconds = result.TimeUsedSeconds });
+        if (!practiceMode)
+        {
+            var active = activeSchedules.FirstOrDefault(x => x.ExamId == currentCard.Stored.Id && x.Status == "Started");
+            if (active is not null) { active.Status = "Completed"; await Store.SaveScheduledExamAsync(active); }
+        }
         if (result.Passed && !practiceMode)
         {
             currentCertificate = new StoredCertificate
             {
                 OwnerId = CurrentOwnerId,
                 ExamId = currentCard.Stored.Id,
+                ExamCode = currentCard.Exam.Properties.Code,
+                ExamVersion = currentCard.Exam.Properties.Version,
                 ExamTitle = result.ExamTitle,
                 CandidateName = result.CandidateName,
                 CandidateEmail = profileEmail,
@@ -854,8 +996,9 @@
     private async Task PrintCertificateAsync(StoredCertificate certificate)
     {
         try { await Store.PrintCertificateAsync(certificate); }
-        catch (Exception ex) { ShowMessage($"Could not open the certificate for printing: {ex.Message}", true); }
+        catch { ShowMessage("Could not open the certificate print view. Check your browser's print settings and try again.", true); }
     }
+    private static string CertificateHref(string number) => $"/exams/certificate/{Uri.EscapeDataString(number)}";
     private async Task PrepareResultEmailAsync()
     {
         if (result is null || isPreparingResultEmail) return;
@@ -912,17 +1055,19 @@
             var payload = new { candidateName = profileName, email = profileEmail, phone = profilePhone, address = profileAddress, photograph = profilePhotoDataUrl, result, certificate = currentCertificate, createdUtc = DateTimeOffset.UtcNow };
             await Store.PrepareResultEmailAsync(payload, recipient, resultPassword);
             showResultPassword = false;
-            ShowMessage("Your result file has been downloaded. Attach it to the email that opened and send it; share your password with the exam organizer separately. If you passed, your certificate link will be emailed after review.");
+            ShowMessage(result.Passed && currentCertificate is not null
+                ? "Your encrypted result file is downloaded and an email draft is open. Attach the file, send your password separately, and review the achievement page link in the draft. The page remains private to your signed-in profile."
+                : "Your encrypted result file is downloaded and an email draft is open. Attach the file and send your password separately. Review and send the email yourself.");
         }
         catch (Exception) { resultPasswordError = "Could not prepare the result file. Please try again."; }
         finally { isPreparingResultEmail = false; resultPassword = resultPasswordConfirm = ""; }
     }
     private async Task ToggleTheme() { darkMode = !darkMode; await Store.SaveSettingAsync("theme", darkMode ? "dark" : "light"); }
-    private void ShowMessage(string text, bool error = false) { message = text; noticeIsError = error; }
+    private void ShowMessage(string text, bool error = false) { message = text; noticeIsError = error; _ = JS.InvokeVoidAsync("professionalHub.toast.show", text, error ? "error" : "info"); }
     private static double PassMark(Exam exam) => exam.Properties.Passmark / 10d;
     private static DateTimeOffset ParseDate(string value) => DateTimeOffset.TryParse(value, out var date) ? date : DateTimeOffset.MinValue;
     private static string FormatDate(string value) => ParseDate(value) == DateTimeOffset.MinValue ? "—" : ParseDate(value).ToLocalTime().ToString("dd MMM yyyy, HH:mm");
     private static string SafeQuestionText(string value) => System.Net.WebUtility.HtmlEncode(value).Replace("\n", "<br>");
     private static string QuestionImage(byte[] bytes) => $"data:{(bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 ? "image/jpeg" : "image/png")};base64,{Convert.ToBase64String(bytes)}";
-    public void Dispose() => StopTimer();
+    public void Dispose() { disposed = true; StopTimer(); }
 }

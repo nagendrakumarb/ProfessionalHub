@@ -1,10 +1,18 @@
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
-using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.Extensions.Options;
+using OmniFlow.MAF.Agents;
+using OmniFlow.MAF.Agents.Extensions;
+using OmniFlow.MAF.Agents.Razor.Extensions;
 using ProfessionalHub;
 using ProfessionalHub.Services;
+using Radzen;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
+
+builder.Services.AddRadzenComponents();
+
 
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
@@ -14,7 +22,18 @@ builder.Services.AddAuthorizationCore();
 builder.Services.AddScoped<BrowserAuthenticationStateProvider>();
 builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<BrowserAuthenticationStateProvider>());
 builder.Services.AddScoped<BrowserExamStore>();
+builder.Services.AddScoped<GlobalProgressService>();
+builder.Services.AddScoped<GlobalToastService>();
+builder.Services.AddScoped<SessionYamlStore>();
+builder.Services.AddScoped<ResumeArchiveStore>();
+builder.Services.AddScoped<ResumeHeadingStyleService>();
+builder.Services.AddScoped<PersonalRecordsService>();
+builder.Services.AddScoped<FinanceBalanceReminderService>();
 builder.Services.AddScoped<ResumeParserService>();
+builder.Services.AddScoped<ResumeOwnershipValidator>();
+builder.Services.AddScoped<ExamRecommendationService>();
+builder.Services.AddScoped<ExamEligibilityService>();
+builder.Services.AddScoped<LocalActivityStore>();
 builder.Services.AddScoped<SimilarityService>();
 builder.Services.AddScoped<AtsCompatibilityService>();
 builder.Services.AddScoped<JobDescriptionService>();
@@ -26,8 +45,25 @@ builder.Services.AddSingleton<JobSessionState>();
 builder.Services.AddScoped<ResumeImprovementService>();
 builder.Services.AddScoped<AnalysisHistoryService>();
 builder.Services.AddScoped<ResumeIntegrityService>();
+builder.Services.AddOmniFlowAgentChat();
+builder.Services.AddScoped<OmniFlow.MAF.Agents.Razor.Contracts.IAgentAttachmentProcessor, ProfessionalHubAgentAttachmentProcessor>();
+builder.Services.AddScoped<OmniFlow.MAF.Agents.Razor.Contracts.IAgentConnectionSettingsProvider, AgentConnectionSettingsStore>();
+builder.Services.AddScoped<AgentConnectionSettingsStore>();
 
 // Register your grammar and spell correction service here
 builder.Services.AddScoped<ResumeCorrectionService>();
+// Add before builder.Build()
+builder.Services.AddOmniFlowMAFAgents(builder.Configuration);
+
+builder.Services.AddSingleton<IAgentRuntime>(sp =>
+{
+    var factory = sp.GetRequiredService<IAgentFactory>();
+    var options = sp.GetRequiredService<IOptions<AgentOptions>>().Value;
+
+    // Keep this RAG runtime without tools for now.
+    return factory.CreateRuntime(
+        name: "ProfessionalHub.Rag",
+        instructions: options.SystemPrompt);
+});
 
 await builder.Build().RunAsync();

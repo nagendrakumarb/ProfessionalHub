@@ -1,0 +1,16 @@
+{
+  "exams": [
+    {
+      "code": "C#",
+      "title": "C# Examination",
+      "skills": ["C#", "C Sharp", ".NET", "DotNet", "C# programming"],
+      "certificationAliases": ["C#", "C Sharp"]
+    },
+    {
+      "code": "DP-420",
+      "title": "DP-420 Examination",
+      "skills": ["Azure Cosmos DB", "Cosmos DB", "NoSQL", "partition keys", "change feed"],
+      "certificationAliases": ["DP-420", "Azure Cosmos DB Developer"]
+    }
+  ]
+}

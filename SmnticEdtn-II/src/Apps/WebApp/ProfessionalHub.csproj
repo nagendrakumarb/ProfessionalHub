@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
   <PropertyGroup>
 	  <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <AssemblyName>ProfessionalHub</AssemblyName>
     <RootNamespace>ProfessionalHub</RootNamespace>
     <Nullable>enable</Nullable>
@@ -9,6 +9,11 @@
     <ServiceWorkerAssetsManifest>service-worker-assets.js</ServiceWorkerAssetsManifest>
     <BlazorEnableCompression>true</BlazorEnableCompression>
     <StaticWebAssetsFingerprint>false</StaticWebAssetsFingerprint>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
   </PropertyGroup>
       
 
@@ -18,13 +23,20 @@
 		<PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.15" PrivateAssets="all" />
 		<PackageReference Include="DocumentFormat.OpenXml" Version="3.3.0" />
 		<PackageReference Include="PdfPig" Version="0.1.11" />
+		<PackageReference Include="Radzen.Blazor" Version="11.2.6" />
 	</ItemGroup>
 
 	<ItemGroup>
     <ServiceWorker Include="wwwroot\service-worker.js" PublishedContent="wwwroot\service-worker.published.js" />
   </ItemGroup>
 
+  <Target Name="BuildRustOcrWasm" BeforeTargets="PrepareForBuild" Condition="'$(BuildRustOcrWasm)' == 'true'">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\build-ocr-wasm.ps1&quot;" />
+  </Target>
+
   <ItemGroup>
+    <ProjectReference Include="..\..\Dependencies\OmniFlow\MAF.Agents\OmniFlow.MAF.Agents.csproj" />
+    <ProjectReference Include="..\..\Dependencies\OmniFlow\MAF.Agents.Razor\OmniFlow.MAF.Agents.Razor.csproj" />
     <ProjectReference Include="..\..\Dependencies\ProfessionalHub\ProfessionalHub.Core\ProfessionalHub.Core.csproj" />
     <ProjectReference Include="..\..\Dependencies\ProfessionalHub\ProfessionalHub.AI.PortableRuntime\ProfessionalHub.AI.PortableRuntime.csproj" />
     <ProjectReference Include="..\..\Dependencies\OpenExam\Core\Core.csproj" />

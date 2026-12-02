@@ -1,0 +1,1107 @@
+@page "/income-expenses"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@implements IDisposable
+@using System.Globalization
+@inject PersonalRecordsService Records
+@inject FinanceBalanceReminderService BalanceReminders
+@inject SessionYamlStore YamlStore
+@inject ResumeParserService ResumeParser
+@inject IJSRuntime JS
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthenticationStateProvider
+@inject ILogger<IncomeExpenses> Logger
+@inject NavigationManager Navigation
+
+<PageTitle>Income &amp; expenditure | Professional Hub</PageTitle>
+<main class="ph-personal-page ph-finance-page">
+    <header class="ph-finance-hero">
+        <span class="oes-eyebrow">PRIVATE · YOUR DATA SOURCE</span>
+        <h1>Income &amp; expenditure</h1>
+        <p>Bring household money into one clear view. Organize contributions, sort bill items, and reconcile what the receipt says with what the items add up to.</p>
+    </header>
+    <GlobalProgressDialog Visible="@(busy || loading)" Message="@(loading ? "Loading your financial workspace…" : progressMessage)" Label="Income and expenditure" />
+    @if (!loading && !ready)
+    {
+        <section class="ph-config-section">
+            @if (!sourceMapped) { <p>Sign in and choose a Data Source in <a href="/storage-settings">Data Source Settings</a>.</p> }
+            else if (!sourcePermission) { <p>Your Data Source is selected, but access needs to be restored. Reconnect it in <a href="/storage-settings">Data Source Settings</a>.</p> }
+            else { <p>Enable <strong>Income and expenditure</strong> in <a href="/storage-settings">Data Source Settings</a> to use this module.</p> }
+        </section>
+    }
+    else if (!loading)
+    {
+        <section class="ph-finance-summary" aria-label="Current month totals">
+            <article class="ph-finance-total income"><span>Income · @MonthName(month) @year</span><strong>@Money(MonthIncome)</strong></article>
+            <article class="ph-finance-total expense"><span>Expenditure · @MonthName(month) @year</span><strong>@Money(MonthExpense)</strong></article>
+            <article class="ph-finance-total net"><span>Monthly balance</span><strong>@Money(MonthIncome - MonthExpense)</strong></article>
+            <article class="ph-finance-total unassigned"><span>Not assigned to a contributor</span><strong>@Money(UnassignedTotal)</strong></article>
+        </section>
+
+        <RadzenTabs class="ph-workspace-tabs" @bind-SelectedIndex="FinanceTabIndex"><Tabs><RadzenTabsItem Text="Contributors">
+        <section class="ph-finance-contributors">
+            <div class="ph-finance-section-heading"><div><span class="ph-finance-kicker">SHARED VIEW</span><h2>Contributors</h2><p>Add the people involved, then drag a transaction or bill item onto a person. Select several transactions to assign them together.</p></div>
+                <div class="ph-finance-add-contributor"><label class="visually-hidden" for="finance-contributor-name">Contributor name</label><input id="finance-contributor-name" @bind="contributorName" @bind:event="oninput" placeholder="Add a contributor" maxlength="80" @onkeydown="OnContributorKeyDown" /><button type="button" class="ph-config-primary" @onclick="AddContributorAsync" disabled="@busy">Add person</button></div>
+            </div>
+            @if (contributors.Count == 0) { <div class="ph-finance-empty-contributors">Create your first contributor to start sorting the month together.</div> }
+            <div class="ph-finance-drop-board">
+                @foreach (var contributor in ActiveContributors)
+                {
+                    <article @key="contributor.Id" class="ph-finance-contributor-card tone-@contributor.Color" @ondragover:preventDefault @ondrop:preventDefault @ondrop="() => DropOnContributorAsync(contributor.Id)">
+                        <div class="ph-finance-person-head"><span class="ph-finance-avatar">@Initials(contributor.Name)</span><div><h3>@contributor.Name</h3><small>Drop items here to assign</small></div><details class="ph-contributor-actions"><summary aria-label="More actions for @contributor.Name">More</summary><button type="button" @onclick="() => ArchiveContributorAsync(contributor)">Archive contributor</button></details></div>
+                        <div class="ph-finance-person-totals"><span><small>Income</small><strong>@Money(ContributorIncome(contributor.Id))</strong></span><span><small>Paid</small><strong>@Money(ContributorExpense(contributor.Id))</strong></span></div>
+                        <div class="ph-finance-person-net">Net contribution <strong>@Money(ContributorIncome(contributor.Id) - ContributorExpense(contributor.Id))</strong></div>
+                        @if (PendingFromContributor(contributor.Id) > 0 || PendingToContributor(contributor.Id) > 0) { <div class="ph-finance-balance-due"><span>Contributor owes you <strong>@Money(PendingFromContributor(contributor.Id))</strong></span><span>You owe contributor <strong>@Money(PendingToContributor(contributor.Id))</strong></span></div> }
+                        <details class="ph-finance-upi"><summary>Payment links</summary><label>Payee UPI ID<input @bind="contributor.UpiId" @bind:event="oninput" @onblur="() => SaveContributorPaymentAsync(contributor)" placeholder="name@bank" /></label><label>Amount (INR)<input type="number" min="1" step="0.01" @bind="contributor.UpiAmount" @onblur="() => SaveContributorPaymentAsync(contributor)" /></label>@if(IsValidUpi(contributor.UpiId)&&contributor.UpiAmount>0){<a href="@UpiIntentUrl(contributor)" class="ph-config-secondary">Open UPI app</a>}<label>Hosted checkout URL<input type="url" @bind="contributor.HostedCheckoutUrl" @bind:event="oninput" @onblur="() => SaveContributorPaymentAsync(contributor)" placeholder="https://…" /></label>@if(IsHttpsUrl(contributor.HostedCheckoutUrl)){<a href="@contributor.HostedCheckoutUrl" class="ph-config-secondary" target="_blank" rel="noopener noreferrer">Open hosted checkout</a>}<small>Opens an external payment flow with details prefilled. Professional Hub cannot verify or confirm payment without a trusted backend.</small></details>
+                        <button type="button" class="ph-finance-assign-selected" @onclick="() => AssignSelectionAsync(contributor.Id)" disabled="@(selectedRecordIds.Count == 0 && selectedBillLineId is null)">Assign selected item(s)</button>
+                    </article>
+                }
+                <article class="ph-finance-unassigned-drop" @ondragover:preventDefault @ondrop:preventDefault @ondrop="DropUnassignedAsync"><span class="ph-finance-unassigned-icon">↺</span><strong>@(string.IsNullOrWhiteSpace(currentUserName) ? "Your items" : currentUserName + " (You)")</strong><small>Your unassigned items · drop here to clear a contributor</small><b>@Money(UnassignedTotal)</b><button type="button" class="ph-finance-assign-selected" @onclick="ClearSelectedAssignmentsAsync" disabled="@(selectedRecordIds.Count == 0 && selectedBillLineId is null)">Clear selected assignment</button></article>
+            </div>
+            @if (ArchivedContributors.Any())
+            {
+                <details class="ph-finance-archived"><summary>Archived contributors (@ArchivedContributors.Count())</summary><div>@foreach (var contributor in ArchivedContributors) { <span>@contributor.Name <b>Income @Money(ContributorIncome(contributor.Id)) · Paid @Money(ContributorExpense(contributor.Id))</b><button type="button" @onclick="() => RestoreContributorAsync(contributor)">Restore</button></span> }</div></details>
+            }
+            <div class="ph-finance-drag-hint"><span aria-hidden="true">↗</span> Drag transactions or bill items to assign them. On touch screens, select items and tap <strong>Assign selected item(s)</strong>. Totals update as soon as the assignment is saved.</div>
+        </section>
+
+        </RadzenTabsItem><RadzenTabsItem Text="Spreadsheet entry">
+        <RadzenTabs class="ph-workspace-tabs" @bind-SelectedIndex="FinanceSpreadsheetTabIndex"><Tabs><RadzenTabsItem Text="Manual entry &amp; standard template"><section class="ph-config-section ph-finance-entry ph-finance-grid-entry">
+            <div class="ph-config-section-title"><span class="ph-config-icon">GRID</span><div><h2>Spreadsheet entry</h2><p>Add or edit income and expense records in the grid. Download and upload the standard template, or map a source file into the existing grid.</p></div></div>
+            <div class="ph-config-actions" style="align-items:center;margin-bottom:.75rem;">
+                <button type="button" class="ph-config-secondary" @onclick="DownloadTemplateAsync" disabled="@busy">Download template</button>
+                <label class="ph-finance-upload">Upload standard template<InputFile OnChange="ImportAsync" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled="@busy" /></label>
+            </div>
+            <SpreadsheetImportStudio Module="Income &amp; Expenditure" MapperOnly="true" TargetHeaders="@FinanceGridHeaders" TargetWorkbook="@financeWorkbook" WorkbookImported="OnFinanceWorkbookChanged" />
+            <p class="ph-autosave-status" role="status">@autoSave.Status</p><div class="ph-radzen-sheet"><RadzenSpreadsheet Workbook="@financeWorkbook" WorkbookChanged="@OnFinanceWorkbookChanged" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Income and expenditure entry spreadsheet" ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowDataValidation="true" AllowConditionalFormatting="true" AllowCharts="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div>
+        </section></RadzenTabsItem><RadzenTabsItem Text="Template match"><SpreadsheetImportStudio Module="Income &amp; Expenditure" ReturnTaskId="@OcrTaskId" /></RadzenTabsItem></Tabs></RadzenTabs>
+
+        </RadzenTabsItem><RadzenTabsItem Text="Statements &amp; bills">
+        <section class="ph-config-section ph-finance-import">
+                    <div class="ph-config-section-title"><span class="ph-config-icon">CSV</span><div><h2>Statements, bills, and monthly CSV</h2><p>Review statement and bill details here. Upload files from the Template match subtab in Spreadsheet entry; only files matching a saved template are loaded.</p></div></div>
+            <div class="ph-config-actions"><button class="ph-config-secondary" @onclick="ExportCsvAsync">Export this month</button></div>
+            @if (!string.IsNullOrWhiteSpace(message))
+            {
+                <p class="ph-finance-import-status @(failed ? "error" : "")" role="@(failed ? "alert" : "status")">@message</p>
+            }
+            <p class="ph-dash-hint">Choose a saved mapper for renamed or rearranged source fields, or match an existing standard template. A file with no match stays unprocessed.</p>
+            <p class="ph-dash-hint">Categories include D-Mart, Apollo/Medwin/medical shops, retail, hardware, stationery, puja, water tank services, bakery, vegetables, tea/snacks, pocket money, tiffin, car/bike fuel and service, PhonePe/bank, utilities, municipal tax, repairs, and miscellaneous items.</p>
+            @if (draft.Source == "Bill" || draft.BillItems.Count > 0)
+            {
+                <section class="ph-finance-reconcile-editor ph-finance-import-review">
+                    <div class="ph-finance-reconcile-head"><div><span class="ph-finance-kicker">IMPORTED BILL · REVIEW REQUIRED</span><h3>Review extracted bill</h3><p>Confirm the date, merchant, each line, taxes, discounts and printed total before saving.</p></div></div>
+                    <div class="ph-personal-grid">
+                        <label>Date <input type="date" @bind="draft.TransactionDate" /></label>
+                        <label>Merchant / provider <input @bind="draft.Merchant" /></label>
+                        <label>Category <input list="finance-categories-grid" @bind="draft.Category" /></label>
+                        <label>Printed bill total <input type="number" min="0" step="0.01" @bind="draft.BillPrintedTotal" @bind:after="SyncDraftBillAmount" /></label>
+                    </div>
+                    @foreach (var line in draft.BillItems)
+                    {
+                        <div class="ph-finance-edit-line" @key="line.Id"><input @bind="line.Description" placeholder="Item / tax / discount" /><input type="number" step="0.01" @bind="line.Amount" aria-label="Line amount" /><button type="button" class="ph-finance-remove-line" @onclick="() => RemoveDraftBillLine(line)">×</button></div>
+                    }
+                    <div class="ph-finance-line-actions"><button type="button" class="ph-config-secondary" @onclick="AddDraftBillLine">Add line</button><span>Items total <strong>@Money(DraftBillItemsTotal)</strong></span><span class="@(DraftBillDifference == 0 ? "balanced" : "out-of-balance")">@(DraftBillDifference == 0 ? "Reconciled" : $"Difference {Money(DraftBillDifference)}")</span></div>
+                    @if (!string.IsNullOrWhiteSpace(draft.PastedSourceText)) { <details><summary>View extracted source text</summary><pre>@draft.PastedSourceText</pre></details> }
+                    <button type="button" class="ph-config-primary" @onclick="SaveRecordAsync" disabled="@busy">Save reviewed bill to ledger</button>
+                </section>
+            }
+            @if (financeGridRows.Any(row => row.Amount > 0 || !string.IsNullOrWhiteSpace(row.Category) || !string.IsNullOrWhiteSpace(row.Merchant)))
+            {
+                <section class="ph-finance-import-review">
+                    <h3>Review imported statement rows</h3>
+                    <p>Imported rows are loaded into the Spreadsheet entry tab so there is one place to review and save transactions.</p>
+                    <div class="ph-config-actions"><button type="button" class="ph-config-primary" @onclick="() => FinanceTabIndex = 1">Review in Spreadsheet entry</button></div>
+                </section>
+            }
+        </section>
+
+        </RadzenTabsItem><RadzenTabsItem Text="Monthly ledger"><section class="ph-config-section ph-finance-ledger">
+            <div class="ph-config-section-title"><span class="ph-config-icon">02</span><div><h2>Monthly ledger</h2><p>@MonthName(month) @year · @items.Count record(s) · drag and group as your household needs</p></div></div>
+            <div class="ph-finance-ledger-toolbar"><div class="ph-finance-month-nav"><button type="button" class="ph-config-secondary" @onclick="PreviousMonthAsync" disabled="@busy">← Previous</button><strong>@MonthName(month) @year</strong><button type="button" class="ph-config-secondary" @onclick="NextMonthAsync" disabled="@busy">Next →</button></div><div class="ph-personal-grid"><label>Month <select @bind="month" @bind:after="LoadMonthAsync" disabled="@busy">@for (var m=1;m<=12;m++) { <option value="@m">@MonthName(m)</option> }</select></label><label>Year <input type="number" min="2000" max="2200" @bind="year" @bind:after="LoadMonthAsync" disabled="@busy" /></label></div><div class="ph-finance-selection"><label><input type="checkbox" checked="@(items.Count > 0 && selectedRecordIds.Count == items.Count)" @onchange="ToggleFinanceSelectAll" disabled="@busy" /> Select all</label><button type="button" class="ph-config-secondary" @onclick="DeleteSelectedFinanceAsync" disabled="@(busy || selectedRecordIds.Count == 0)">Delete selected (@selectedRecordIds.Count)</button>@if (selectedBillLineId is not null) { <strong>1 bill item selected</strong><button type="button" class="ph-config-secondary" @onclick="ClearSelection">Clear selection</button> } else if (selectedRecordIds.Count > 0) { <strong>@selectedRecordIds.Count selected</strong><button type="button" class="ph-config-secondary" @onclick="ClearSelection">Clear selection</button> } else { <span>Select several records, then drag one to assign them together.</span> }</div></div>
+            @if (items.Count == 0) { <div class="ph-finance-ledger-empty"><span>◎</span><h3>Your monthly view is ready</h3><p>Add a cash entry, import a statement, or upload a bill to start building your ledger.</p></div> }
+            else
+            {
+                <div class="ph-finance-ledger-list">
+                    @foreach (var record in items.OrderByDescending(x => x.TransactionDate))
+                    {
+                        <article @key="record.Id" class="ph-finance-record-card @(selectedRecordIds.Contains(record.Id) ? "selected" : "")" data-finance-drag="record" data-finance-drag-id="@record.Id" draggable="true" @ondragstart="() => StartRecordDrag(record)">
+                            <div class="ph-finance-record-main">
+                                <label class="ph-finance-select-record"><input type="checkbox" checked="@selectedRecordIds.Contains(record.Id)" @onchange="e => ToggleRecordSelection(record.Id, e)" aria-label="Select @record.Category record" /></label>
+                                <span class="ph-finance-record-grip" aria-hidden="true">⠿</span>
+                                <div class="ph-finance-record-copy"><span class="ph-finance-record-meta">@record.TransactionDate.ToString("dd MMM yyyy") · @record.Type · @record.Category</span><h3>@(string.IsNullOrWhiteSpace(record.Merchant) ? record.Category : record.Merchant)</h3><p>@(string.IsNullOrWhiteSpace(record.Reference) ? record.Source : $"{record.Source} · {record.Reference}")</p>
+                                    @if (record.BillItems.Count > 0) { <small>@record.BillItems.Count receipt item(s) · @BillReconciliationLabel(record)</small> }
+                                    <div class="ph-finance-assigned-labels">@AssignedLabels(record)</div>
+                                </div>
+                                <strong class="ph-finance-record-amount @(record.Type == "Income" ? "positive" : "")">@(record.Type == "Expense" ? "−" : "+")@Money(record.Amount)</strong>
+                                <button class="ph-config-remove" @onclick="() => DeleteAsync(record)">Delete</button>
+                            </div>
+                            @if (record.BillItems.Count == 0)
+                            {
+                                <details class="ph-finance-split-details"><summary>Split this amount across contributors</summary>
+                                    <div class="ph-finance-split-toolbar"><button type="button" class="ph-config-secondary" @onclick="() => SplitEvenly(record)" disabled="@(ActiveContributors.Count() < 2)">Split evenly across active contributors</button><button type="button" class="ph-config-secondary" @onclick="() => AddContributionShare(record)">Add a contributor share</button><span>Assigned @Money(record.Contributions.Sum(x => x.Amount)) · Remaining @Money(Math.Max(0, record.Amount - record.Contributions.Sum(x => x.Amount)))</span></div>
+                                    @if (record.Contributions.Count == 0) { <p class="ph-finance-split-hint">Use the drag-and-drop board to assign this whole record, or add shares and set the amounts here. Choose who paid upfront and a due date to create a linked Reminder; regular allocations do not create balances.</p> }
+                                    <div class="ph-finance-share-list">@foreach (var share in record.Contributions)
+                                    {
+                                        <div @key="share.Id" class="ph-finance-share-row ph-finance-balance-share"><strong>@ContributorName(share.ContributorId)</strong><label><span>Share amount</span><input type="number" min="0" max="@record.Amount" step="0.01" @bind="share.Amount" /></label><label><span>Who paid upfront?</span><select @bind="share.PaidBy"><option value="Shared">Regular allocation · no balance</option><option value="You">I paid · contributor owes me</option><option value="Contributor">Contributor paid · I owe them</option></select></label>@if (share.PaidBy != "Shared") { <label><span>Transfer due date</span><input type="date" @bind="share.DueDate" /></label><span class="ph-finance-share-balance">Remaining @Money(Outstanding(share))</span>@if (Outstanding(share) > 0 && share.DueDate is not null) { <button type="button" class="ph-config-secondary" @onclick="() => StartShareSettlementAsync(record, share)">Record transfer</button> } }<button type="button" class="ph-finance-remove-line" @onclick="() => RemoveContributionShare(record, share)" aria-label="Remove @ContributorName(share.ContributorId) share">×</button></div>
+                                    }</div>
+                                    @if (record.Contributions.Count > 0) { <button type="button" class="ph-config-secondary" @onclick="() => SaveContributionSharesAsync(record)">Save contributor split</button> }
+                                </details>
+                            }
+                            @if (record.BillItems.Count > 0)
+                            {
+                                <details class="ph-finance-bill-details"><summary>Review and assign bill items</summary>
+                                    <div class="ph-finance-bill-toolbar"><label>Printed total <input type="number" min="0" step="0.01" @bind="record.BillPrintedTotal" /></label><span>Itemized total <strong>@Money(record.BillItems.Sum(x => x.Amount))</strong></span><span class="@(BillDifference(record) == 0 ? "balanced" : "out-of-balance")">@(BillDifference(record) == 0 ? "Reconciled" : $"Difference {Money(BillDifference(record))}")</span><button type="button" class="ph-config-secondary" @onclick="() => SaveRecordDetailsAsync(record)">Save bill details</button><button type="button" class="ph-config-secondary" @onclick="() => AddSavedBillLine(record)">Add line</button></div>
+                                    <div class="ph-finance-saved-lines">@foreach (var line in record.BillItems)
+                                    {
+                                        <div @key="line.Id" class="ph-finance-saved-line @(selectedBillLineId == line.Id ? "selected" : "")" data-finance-drag="line" data-finance-drag-id="@line.Id" draggable="true" @ondragstart="() => StartBillLineDrag(record, line)" @onclick="() => SelectBillLine(record, line)"><span class="ph-finance-record-grip" aria-hidden="true">⠿</span><input @bind="line.Description" aria-label="Bill item description" @onclick:stopPropagation="true" /><input type="number" step="0.01" @bind="line.Amount" aria-label="Bill item amount" @onclick:stopPropagation="true" /><small>@ContributorName(line.ContributorId)</small><label class="ph-finance-line-payer"><span>Paid upfront by</span><select @bind="line.PaidBy" @onclick:stopPropagation="true"><option value="Shared">Regular</option><option value="You">You</option><option value="Contributor">Contributor</option></select></label>@if (line.PaidBy != "Shared") { <label class="ph-finance-line-due"><span>Due date</span><input type="date" @bind="line.DueDate" @onclick:stopPropagation="true" /></label><small>Remaining @Money(Outstanding(line))</small>@if (Outstanding(line) > 0 && line.DueDate is not null) { <button type="button" class="ph-config-secondary" @onclick="() => StartBillLineSettlementAsync(record, line)" @onclick:stopPropagation="true">Record transfer</button> } }<button type="button" class="ph-finance-remove-line" @onclick="() => RemoveSavedBillLine(record, line)" @onclick:stopPropagation="true" aria-label="Remove bill item">×</button></div>
+                                    }</div>
+                                </details>
+                            }
+                        </article>
+                    }
+                </div>
+            }
+        </section></RadzenTabsItem></Tabs></RadzenTabs>
+        }
+    }
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "ocrTask")] public string? OcrTaskId { get; set; }
+    private static readonly string[] Categories = ["D-Mart supermarket", "Apollo pharmacy", "Medwin pharmacy", "Medical shop", "Retail shop", "Hardware shop", "Stationery", "Puja items", "Water tank can", "Lower tank cleaning", "Upper tank cleaning", "Bakery - samosa", "Bakery - curry puff", "Bakery - ice cream cone", "Vegetables", "Tea and snacks", "Pocket money", "Weekend/outside tiffin", "Car petrol", "Bike petrol", "Car service", "Bike service", "PhonePe", "Bank statement", "Electricity bill", "Water bill", "Municipal tax", "Home electrical repair", "Miscellaneous purchase/repair"];
+    private static readonly string[] ContributorTones = ["teal", "blue", "violet", "amber", "rose", "green"];
+    private bool ready, busy, failed, loading = true, sourceMapped, sourcePermission, useExcelTemplateForImports;
+    private int FinanceTabIndex { get; set; }
+    private int FinanceSpreadsheetTabIndex { get; set; }
+    private string currentUserName = "Your account";
+    private string pastedImportText = "";
+    private string progressMessage = "Processing your financial records…";
+    private string? message;
+    private string contributorName = "";
+    private string? draggedRecordId, draggedBillRecordId, draggedBillLineId;
+    private string? selectedBillRecordId, selectedBillLineId;
+    private int year = DateTime.Today.Year, month = DateTime.Today.Month;
+    private FinanceRecord draft = new();
+    private List<FinanceRecord> financeGridRows = [new FinanceRecord()];
+    private Workbook financeWorkbook = new();
+    private static readonly string[] FinanceGridHeaders=["Date","Type","Category","Amount (INR)","Shop / person","Reference","Source","Notes","Record ID (keep unchanged)"];
+    private readonly SpreadsheetAutoSaveCoordinator autoSave = new();
+    private List<string> deletedFinanceGridIds = [];
+    private List<FinanceRecord> items = [];
+    private List<FinanceContributor> contributors = [];
+    private HashSet<string> selectedRecordIds = [];
+    private IEnumerable<FinanceContributor> ActiveContributors => contributors.Where(x => !x.IsArchived).OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase);
+    private IEnumerable<FinanceContributor> ArchivedContributors => contributors.Where(x => x.IsArchived).OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase);
+    private decimal MonthIncome => items.Where(x => x.Type == "Income").Sum(x => x.Amount);
+    private decimal MonthExpense => items.Where(x => x.Type != "Income").Sum(x => x.Amount);
+    private decimal UnassignedTotal => items.Sum(x => Math.Max(0, x.Amount - AttributedAmount(x)));
+    private decimal DraftBillItemsTotal => draft.BillItems.Sum(x => x.Amount);
+    private decimal DraftBillDifference => DraftBillItemsTotal - (draft.BillPrintedTotal ?? draft.Amount);
+
+    protected override async Task OnInitializedAsync()
+    {
+        autoSave.StatusChanged+=OnAutoSaveStatusChanged;
+        try
+        {
+            var auth = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var displayName = auth.User.FindFirst("name")?.Value
+                ?? auth.User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value;
+            if (string.IsNullOrWhiteSpace(displayName))
+                displayName = string.Join(" ", new[] { auth.User.FindFirst("given_name")?.Value, auth.User.FindFirst("family_name")?.Value }.Where(value => !string.IsNullOrWhiteSpace(value)));
+            currentUserName = !string.IsNullOrWhiteSpace(displayName) ? displayName : auth.User.Identity?.Name ?? "Your account";
+            var status = await YamlStore.StatusAsync();
+            sourceMapped = status.Mapped;
+            sourcePermission = status.PermissionGranted;
+            if (!sourceMapped || !sourcePermission) return;
+            var config = UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));
+            ready = config.Features.GetValueOrDefault("Income and expenditure");
+            if (!ready) return;
+            contributors = await Records.GetFinanceContributorsAsync();
+            await SyncDirectoryAsync(contributors.Where(x => !x.IsArchived).Select(x => x.Name));
+            await LoadMonthAsync();
+            BuildFinanceWorkbook();
+            await RestoreOcrResultAsync();
+        }
+        catch (Exception) { SetMessage("Could not load your financial workspace. Check your Data Source connection and try again.", true); }
+        finally { loading = false; }
+    }
+
+    private async Task LoadMonthAsync()
+    {
+        if (!ready) return;
+        try { items = await Records.GetFinanceMonthAsync(year, month); selectedRecordIds.Clear(); }
+        catch (Exception) { SetMessage("Could not load this month from your Data Source. Reconnect in Settings and try again.", true); }
+    }
+
+    private async Task RestoreOcrResultAsync()
+    {
+        if (string.IsNullOrWhiteSpace(OcrTaskId)) return;
+        try
+        {
+            var task = await JS.InvokeAsync<SavedOcrTask?>("professionalHub.tasks.get", OcrTaskId);
+            if (task is null || task.Status != "Completed" || string.IsNullOrWhiteSpace(task.ResultText)) { message = "This OCR result is not available. Check its status in Task Center."; failed = true; return; }
+            if (task.Kind == "Spreadsheet Import") { FinanceTabIndex = 1; FinanceSpreadsheetTabIndex = 1; message = "Task Center returned the completed result. The matching template spreadsheet is loading below."; failed = false; return; }
+            useExcelTemplateForImports = task.UseTemplate;
+            HandleBillImportText(task.ResultText, task.FileName);
+            FinanceTabIndex = task.UseTemplate ? 1 : 2;
+            message = task.UseTemplate ? "Extracted text was mapped into Spreadsheet entry. Review it against the original." : "Extracted text restored to the bill review draft. Enter transaction details and add any bill lines manually.";
+            failed = false;
+        }
+        catch { message = "Could not restore this OCR result. Reopen Task Center and try again."; failed = true; }
+    }
+
+    private sealed class SavedOcrTask { public string Kind { get; set; } = ""; public string Status { get; set; } = ""; public string FileName { get; set; } = ""; public string ResultText { get; set; } = ""; public bool UseTemplate { get; set; } }
+
+    private async Task PreviousMonthAsync()
+    {
+        var date = new DateTime(year, month, 1).AddMonths(-1);
+        year = date.Year; month = date.Month;
+        await LoadMonthAsync();
+    }
+
+    private async Task NextMonthAsync()
+    {
+        var date = new DateTime(year, month, 1).AddMonths(1);
+        year = date.Year; month = date.Month;
+        await LoadMonthAsync();
+    }
+
+    private void ToggleFinanceSelectAll(ChangeEventArgs e)
+    {
+        if (e.Value is bool selected && selected) selectedRecordIds = items.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        else selectedRecordIds.Clear();
+    }
+
+    private async Task DeleteSelectedFinanceAsync()
+    {
+        if (selectedRecordIds.Count == 0) return;
+        busy = true; progressMessage = $"Deleting {selectedRecordIds.Count} financial record(s)…";
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var ids = selectedRecordIds.ToHashSet(StringComparer.Ordinal);
+            var remaining = items.Where(x => !ids.Contains(x.Id)).ToList();
+            await Records.SaveFinanceMonthAsync(year, month, remaining);
+            await SyncBalanceRemindersAsync(remaining, year, month);
+            items = remaining; selectedRecordIds.Clear();
+            SetMessage($"Deleted {ids.Count} financial record(s).");
+        }
+        catch (Exception) { SetMessage("Could not delete the selected records. Check your Data Source and try again.", true); }
+        finally { busy = false; }
+    }
+
+    private async Task AddContributorAsync()
+    {
+        var name = contributorName.Trim();
+        if (name.Length == 0) { SetMessage("Enter a name for the contributor.", true); return; }
+        if (contributors.Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase))) { SetMessage("That contributor is already in your list.", true); return; }
+        var contributor = new FinanceContributor { Name = name, Color = ContributorTones[contributors.Count % ContributorTones.Length] };
+        contributors.Add(contributor);
+        busy = true; progressMessage = "Adding contributor…";
+        await InvokeAsync(StateHasChanged);
+        try { await Records.SaveFinanceContributorsAsync(contributors); await SyncDirectoryAsync([name]); contributorName = ""; SetMessage($"{name} is ready. Drag a record or bill item onto their card to assign it."); }
+        catch (Exception) { contributors.Remove(contributor); SetMessage("Could not save this contributor. Check your Data Source and try again.", true); }
+        finally { busy = false; }
+    }
+
+    private async Task SyncDirectoryAsync(IEnumerable<string> names)
+    {
+        try { var directory=await YamlStore.ReadAsync<List<DirectoryPerson>>("people-directory.yaml")??[];var changed=false;foreach(var name in names){if(string.IsNullOrWhiteSpace(name))continue;var person=directory.FirstOrDefault(x=>x.Name.Equals(name,StringComparison.OrdinalIgnoreCase));if(person is null){directory.Add(new DirectoryPerson{Name=name,EntityType="Contributor"});changed=true;}else if(person.EntityType=="Family Member"){person.EntityType="Contributor & Family Member";changed=true;}}if(changed)await YamlStore.WriteAsync("people-directory.yaml",directory); } catch { /* Directory is optional and can be enabled independently. */ }
+    }
+
+    private async Task OnContributorKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await AddContributorAsync();
+    }
+
+    private async Task ArchiveContributorAsync(FinanceContributor contributor)
+    {
+        contributor.IsArchived = true;
+        await SaveContributorsAsync($"{contributor.Name} moved to archived contributors. Their past assignments are preserved.");
+    }
+
+    private async Task RestoreContributorAsync(FinanceContributor contributor)
+    {
+        contributor.IsArchived = false;
+        await SaveContributorsAsync($"{contributor.Name} is active again.");
+    }
+
+    private async Task SaveContributorsAsync(string success)
+    {
+        busy = true; progressMessage = "Saving contributor changes…";
+        await InvokeAsync(StateHasChanged);
+        try { await Records.SaveFinanceContributorsAsync(contributors); SetMessage(success); }
+        catch (Exception) { SetMessage("Could not update contributors. Check your Data Source and try again.", true); }
+        finally { busy = false; }
+    }
+
+    private async Task SaveContributorPaymentAsync(FinanceContributor contributor)
+    {
+        contributor.UpiId = contributor.UpiId.Trim();
+        try { await Records.SaveFinanceContributorsAsync(contributors); }
+        catch { SetMessage("Could not save contributor payment details.", true); }
+    }
+
+    private static bool IsValidUpi(string value) => System.Text.RegularExpressions.Regex.IsMatch(value ?? "", @"^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$");
+    private static bool IsHttpsUrl(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
+    private static string UpiIntentUrl(FinanceContributor contributor) => "upi://pay?pa=" + Uri.EscapeDataString(contributor.UpiId) + "&pn=" + Uri.EscapeDataString(contributor.Name) + "&am=" + contributor.UpiAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "&cu=INR&tn=" + Uri.EscapeDataString("Professional Hub transfer");
+
+    private void BuildFinanceWorkbook()
+    {
+        financeWorkbook = new Workbook();
+        var sheet = financeWorkbook.AddSheet("Transactions", Math.Max(120, financeGridRows.Count + 20), 9);
+        var headers = new[] { "Date", "Type", "Category", "Amount (INR)", "Shop / person", "Reference", "Source", "Notes", "Record ID (keep unchanged)" };
+        for (var column = 0; column < headers.Length; column++) sheet.Cells[0, column].Value = headers[column];
+        for (var index = 0; index < financeGridRows.Count; index++)
+        {
+            var row = financeGridRows[index]; var sheetRow = index + 1;
+            sheet.Cells[sheetRow, 0].Value = row.TransactionDate.ToDateTime(TimeOnly.MinValue);
+            sheet.Cells[sheetRow, 1].Value = row.Type;
+            sheet.Cells[sheetRow, 2].Value = row.Category;
+            sheet.Cells[sheetRow, 3].Value = row.Amount;
+            sheet.Cells[sheetRow, 4].Value = row.Merchant;
+            sheet.Cells[sheetRow, 5].Value = row.Reference;
+            sheet.Cells[sheetRow, 6].Value = row.Source;
+            sheet.Cells[sheetRow, 7].Value = row.Notes;
+            sheet.Cells[sheetRow, 8].Value = row.Id;
+        }
+        SpreadsheetWorkbookSetup.SetDateColumn(sheet, 0);
+        SpreadsheetWorkbookSetup.SetNumberColumn(sheet, 3, "#,##0.00");
+        SpreadsheetWorkbookSetup.SetDropdownColumn(sheet, 1, ["Expense", "Income"], "Choose Income or Expense.");
+        SpreadsheetWorkbookSetup.SetDropdownColumn(sheet, 2, Categories, "Choose a category or enter a custom category.");
+        SpreadsheetWorkbookSetup.SetDropdownColumn(sheet, 6, ["Manual cash", "Bill", "PhonePe statement", "Bank statement", "CSV import", "Other"], "Choose the transaction source.");
+    }
+
+    private List<FinanceRecord> ReadFinanceWorkbookRows()
+    {
+        if (financeWorkbook.Sheets.Count == 0) return [new FinanceRecord()];
+        var sheet = financeWorkbook.Sheets[0]; var updated = new List<FinanceRecord>(); var existingRows = financeGridRows.ToDictionary(x => x.Id, StringComparer.Ordinal);
+        for (var rowIndex = 1; rowIndex < sheet.RowCount; rowIndex++)
+        {
+            string Value(int column) => SpreadsheetWorkbookSetup.CellText(sheet.Cells[rowIndex, column]);
+            var dateText = Value(0); var type = Value(1); var category = Value(2); var amountText = Value(3);
+            var merchant = Value(4); var reference = Value(5); var source = Value(6); var notes = Value(7); var id = Value(8);
+            if (new[] { dateText, type, category, amountText, merchant, reference, source, notes }.All(string.IsNullOrWhiteSpace)) { if (!string.IsNullOrWhiteSpace(id)) deletedFinanceGridIds.Add(id); continue; }
+            var date = DateOnly.TryParse(dateText, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate) ? parsedDate : DateOnly.FromDateTime(DateTime.Today);
+            decimal.TryParse(amountText, NumberStyles.Number, CultureInfo.CurrentCulture, out var amount);
+            if (amount == 0) decimal.TryParse(amountText, NumberStyles.Number, CultureInfo.InvariantCulture, out amount);
+            existingRows.TryGetValue(id, out var previous);
+            var record = new FinanceRecord { Id = string.IsNullOrWhiteSpace(id) ? Guid.NewGuid().ToString("N") : id, TransactionDate = date, Type = type is "Income" ? "Income" : "Expense", Category = category, Amount = Math.Max(0, amount), Merchant = merchant, Reference = reference, Source = string.IsNullOrWhiteSpace(source) ? "Manual cash" : source, Notes = notes, BillItems = previous?.BillItems ?? [], BillPrintedTotal = previous?.BillPrintedTotal, PastedSourceText = previous?.PastedSourceText ?? "", CreatedUtc = previous?.CreatedUtc ?? DateTimeOffset.UtcNow };
+            updated.Add(record); sheet.Cells[rowIndex, 8].Value = record.Id;
+        }
+        return updated.Count > 0 ? updated : [new FinanceRecord()];
+    }
+
+    private void HandleBillImportText(string text, string fileName)
+    {
+        if (useExcelTemplateForImports)
+        {
+            var total = TryGetImportedBillTotal(text);
+            var dateMatch = System.Text.RegularExpressions.Regex.Match(text, @"\b(?<date>\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})\b");
+            var dateFormats = new[] { "d/M/yyyy", "dd/MM/yyyy", "d-M-yyyy", "dd-MM-yyyy", "yyyy-MM-dd", "M/d/yyyy", "MM/dd/yyyy" };
+            var date = DateOnly.TryParseExact(dateMatch.Groups["date"].Value, dateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate)
+                ? parsedDate : DateOnly.FromDateTime(DateTime.Today);
+            financeGridRows = [new FinanceRecord
+            {
+                TransactionDate = date,
+                Type = "Expense",
+                Category = GuessFinanceCategory(text),
+                Amount = total ?? 0m,
+                Merchant = GuessMerchant(text, fileName),
+                Reference = Path.GetFileName(fileName),
+                Source = "Bill",
+                Notes = "Imported source text; verify the transaction details against the original.",
+                PastedSourceText = text,
+                BillPrintedTotal = total
+            }];
+            BuildFinanceWorkbook();
+            FinanceTabIndex = 1;
+            if (total is > 0)
+            {
+                autoSave.Queue(SaveFinanceGridAsync);
+                message = "One transaction was mapped into Spreadsheet entry and queued to save. Review it against the source.";
+            }
+            else
+            {
+                message = "A transaction row is ready in Spreadsheet entry, but no total was recognized. Enter the amount; it will save after review.";
+            }
+            return;
+        }
+
+        PrepareBillDraft(text, Path.GetFileNameWithoutExtension(fileName));
+        message = "Text loaded into the review draft. No transaction rows, bill lines, or totals were guessed; enter those details manually before saving.";
+    }
+
+    private static string GuessMerchant(string text, string fileName)
+    {
+        var known = new[] { "D-Mart", "DMart", "Apollo Pharmacy", "Medwin", "PhonePe", "Airtel", "Jio", "ACT Fibernet", "Amazon", "Flipkart" };
+        return known.FirstOrDefault(name => text.Contains(name, StringComparison.OrdinalIgnoreCase))
+            ?? Path.GetFileNameWithoutExtension(fileName);
+    }
+
+    private static string GuessFinanceCategory(string text)
+    {
+        if (text.Contains("pharmacy", StringComparison.OrdinalIgnoreCase) || text.Contains("medicine", StringComparison.OrdinalIgnoreCase) || text.Contains("tablet", StringComparison.OrdinalIgnoreCase)) return "Medical shop";
+        if (text.Contains("electricity", StringComparison.OrdinalIgnoreCase) || text.Contains("power bill", StringComparison.OrdinalIgnoreCase)) return "Electricity bill";
+        if (text.Contains("water bill", StringComparison.OrdinalIgnoreCase)) return "Water bill";
+        if (text.Contains("fuel", StringComparison.OrdinalIgnoreCase) || text.Contains("petrol", StringComparison.OrdinalIgnoreCase)) return "Car petrol";
+        if (text.Contains("d-mart", StringComparison.OrdinalIgnoreCase) || text.Contains("dmart", StringComparison.OrdinalIgnoreCase) || text.Contains("grocery", StringComparison.OrdinalIgnoreCase)) return "D-Mart supermarket";
+        return "Miscellaneous purchase/repair";
+    }
+
+    private static decimal? TryGetImportedBillTotal(string text)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(text, @"(?i)\b(?:invoice|receipt|tax\s+invoice|grand\s+total|bill\s+total|gst|cgst|sgst|items?\s*:\s*\d+)\b")) return null;
+        foreach (var line in text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Reverse())
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(line, @"(?i)\b(grand\s+total|bill\s+total|amount\s+due|total|items?\s*:)")) continue;
+            var matches = System.Text.RegularExpressions.Regex.Matches(line, @"(?:₹\s*|Rs\.?\s*)?\d[\d,]*(?:\.\d{1,2})?", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (matches.Count == 0) continue;
+            var value = matches[matches.Count - 1].Value.Replace(",", "").Replace("₹", "").Replace("Rs", "", StringComparison.OrdinalIgnoreCase).Trim();
+            if (decimal.TryParse(value, System.Globalization.NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) && amount > 0) return amount;
+        }
+        return null;
+    }
+
+    private async Task SaveFinanceGridAsync()
+    {
+        var priorRows = financeGridRows.ToDictionary(x => x.Id, StringComparer.Ordinal);
+        deletedFinanceGridIds = [];
+        financeGridRows = ReadFinanceWorkbookRows();
+        var valid = financeGridRows.Where(x => x.Amount > 0 && (!string.IsNullOrWhiteSpace(x.Category) || !string.IsNullOrWhiteSpace(x.Merchant))).ToList();
+        var rowsToDelete=deletedFinanceGridIds.Concat(financeGridRows.Where(x=>x.Amount<=0||string.IsNullOrWhiteSpace(x.Category)&&string.IsNullOrWhiteSpace(x.Merchant)).Select(x=>x.Id)).Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal);
+        foreach (var id in rowsToDelete) if (priorRows.TryGetValue(id, out var deleted)) { var monthRecords = await Records.GetFinanceMonthAsync(deleted.TransactionDate.Year, deleted.TransactionDate.Month); monthRecords.RemoveAll(x => x.Id == id); await Records.SaveFinanceMonthAsync(deleted.TransactionDate.Year, deleted.TransactionDate.Month, monthRecords); await SyncBalanceRemindersAsync(monthRecords, deleted.TransactionDate.Year, deleted.TransactionDate.Month); }
+        try
+        {
+            foreach (var group in valid.GroupBy(x => (x.TransactionDate.Year, x.TransactionDate.Month)))
+            {
+                var records = await Records.GetFinanceMonthAsync(group.Key.Year, group.Key.Month);
+                foreach (var record in group) { var index = records.FindIndex(x => x.Id == record.Id); if (index >= 0) { var old = records[index]; record.BillItems = old.BillItems; record.BillPrintedTotal = old.BillPrintedTotal; record.Contributions = old.Contributions; record.PastedSourceText = old.PastedSourceText; record.CreatedUtc = old.CreatedUtc; records[index] = record; } else records.Add(record); }
+                await Records.SaveFinanceMonthAsync(group.Key.Year, group.Key.Month, records);
+                await SyncBalanceRemindersAsync(records, group.Key.Year, group.Key.Month);
+            }
+            if (valid.Count > 0) { year = valid[^1].TransactionDate.Year; month = valid[^1].TransactionDate.Month; await LoadMonthAsync(); }
+        }
+        catch { throw new IOException("Could not save the spreadsheet rows. Your entries remain in the grid so you can retry."); }
+    }
+
+    private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
+    private Task OnFinanceWorkbookChanged(Workbook _) { autoSave.Queue(SaveFinanceGridAsync); return Task.CompletedTask; }
+    public void Dispose(){autoSave.StatusChanged-=OnAutoSaveStatusChanged;autoSave.Dispose();}
+
+    private async Task SaveRecordAsync()
+    {
+        if (draft.Source == "Bill" && draft.BillPrintedTotal is decimal printed) draft.Amount = printed;
+        if (draft.Amount <= 0) { SetMessage("Enter an amount greater than zero. For a bill, use the printed total.", true); return; }
+        if (draft.Source == "Bill" && draft.BillItems.Count > 0 && draft.BillPrintedTotal is null)
+        { SetMessage("Enter the total printed on the bill so we can show its reconciliation difference.", true); return; }
+        busy = true; progressMessage = "Saving financial record…";
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var y = draft.TransactionDate.Year; var m = draft.TransactionDate.Month;
+            var list = await Records.GetFinanceMonthAsync(y, m); list.Add(draft);
+            await Records.SaveFinanceMonthAsync(y, m, list);
+            var saved = draft; draft = new FinanceRecord();
+            if (y == year && m == month) items = list;
+            SetMessage(saved.BillItems.Count > 0 && saved.BillPrintedTotal != saved.BillItems.Sum(x => x.Amount)
+                ? "Record saved. The bill still has a difference; reopen its itemization to review missing tax, discount, or rounding lines."
+                : "Record saved to this month.");
+        }
+        catch (Exception) { SetMessage("Could not save this record. Check your Data Source connection and try again.", true); }
+        finally { busy = false; }
+    }
+
+    private async Task DeleteAsync(FinanceRecord record)
+    {
+        busy = true; progressMessage = "Deleting financial record…";
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var remaining = items.Where(x => x.Id != record.Id).ToList();
+            await Records.SaveFinanceMonthAsync(year, month, remaining);
+            await SyncBalanceRemindersAsync(remaining, year, month);
+            items = remaining; selectedRecordIds.Remove(record.Id);
+            SetMessage("Record deleted.");
+        }
+        catch (Exception) { SetMessage("Could not delete this record. Check your Data Source and try again.", true); }
+        finally { busy = false; }
+    }
+
+    private async Task ImportAsync(InputFileChangeEventArgs e)
+    {
+        message = null;
+        busy = true; progressMessage = "Reading and preparing your import…";
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var extension = Path.GetExtension(e.File.Name).ToLowerInvariant();
+            var isImage = extension is ".png" or ".jpg" or ".jpeg" or ".webp";
+            const long maxImageBytes = 25 * 1024 * 1024;
+            const long maxOtherFileBytes = 10 * 1024 * 1024;
+            var maxAllowedBytes = isImage ? maxImageBytes : maxOtherFileBytes;
+            if (e.File.Size > maxAllowedBytes)
+            {
+                SetMessage(isImage ? "This image is over 25 MB. Resize it and upload again." : "This file is over 10 MB. Choose a smaller file and upload again.", true);
+                return;
+            }
+            await using var stream = e.File.OpenReadStream(maxAllowedBytes);
+            if (extension is ".xls" or ".doc")
+            {
+                SetMessage("Legacy .xls and .doc files are not supported yet. Save the workbook as .xlsx or the document as .docx, then upload again.", true);
+                return;
+            }
+            if (extension.Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
+            {
+                var parsedRows = PersonalRecordsService.ParseFinanceExcel(stream, year, month);
+                financeGridRows = parsedRows.Count > 0 ? parsedRows : [new FinanceRecord()];
+                BuildFinanceWorkbook();
+                autoSave.Queue(SaveFinanceGridAsync);
+                SetMessage(parsedRows.Count == 0 ? "No transaction rows were recognized in this workbook." : $"Loaded {parsedRows.Count} row(s) into the spreadsheet. Review them; changes save automatically.", parsedRows.Count == 0);
+                return;
+            }
+            if (extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) || extension.Equals(".docx", StringComparison.OrdinalIgnoreCase))
+            {
+                using var copy = new MemoryStream(); await stream.CopyToAsync(copy); var bytes = copy.ToArray();
+                var parsed = await ResumeParser.ParseAsync(new MemoryStream(bytes), e.File.Name); var extracted = parsed.Text;
+                if (extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(extracted))
+                {
+                    extracted = await RecognizeWithRustAsync(bytes, extension, e.File.Name);
+                }
+                HandleBillImportText(extracted, e.File.Name);
+                return;
+            }
+            if (extension is ".png" or ".jpg" or ".jpeg" or ".webp")
+            {
+                using var copy = new MemoryStream(); await stream.CopyToAsync(copy); var bytes = copy.ToArray();
+                var extracted = await RecognizeWithRustAsync(bytes, extension, e.File.Name);
+                if (string.IsNullOrWhiteSpace(extracted)) { SetMessage("No readable text was detected in this image. Try a sharper, well-lit image.", true); return; }
+                HandleBillImportText(extracted, e.File.Name);
+                return;
+            }
+            using var reader = new StreamReader(stream);
+            var text = await reader.ReadToEndAsync();
+            var firstLine = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+            if (extension.Equals(".csv", StringComparison.OrdinalIgnoreCase) || firstLine.Contains("Amount", StringComparison.OrdinalIgnoreCase) && firstLine.Contains("Date", StringComparison.OrdinalIgnoreCase))
+            {
+                var parsedRows = PersonalRecordsService.ParseFinanceCsv(text, year, month);
+                financeGridRows = parsedRows.Count > 0 ? parsedRows : [new FinanceRecord()];
+                BuildFinanceWorkbook();
+                autoSave.Queue(SaveFinanceGridAsync);
+                SetMessage(parsedRows.Count == 0 ? "No transaction rows were recognized in this CSV." : $"Loaded {parsedRows.Count} row(s) into the spreadsheet. Review them; changes save automatically.", parsedRows.Count == 0);
+                return;
+            }
+            if (extension is ".json" or ".yaml" or ".yml" or ".xml" or ".rss")
+            {
+                var structuredRows = ParseStructuredFinanceRows(text, extension);
+                if (structuredRows.Count > 0)
+                {
+                    financeGridRows = structuredRows;
+                    BuildFinanceWorkbook();
+                    autoSave.Queue(SaveFinanceGridAsync);
+                    SetMessage($"Loaded {structuredRows.Count} transaction row(s) from {extension}. Review and correct the grid; changes save automatically.");
+                    return;
+                }
+                text = System.Text.RegularExpressions.Regex.Replace(text, "<[^>]+>", " ");
+                text = System.Net.WebUtility.HtmlDecode(text);
+                text = text.Replace("\\", " ").Replace("\"", " ").Replace(",", " ");
+            }
+            HandleBillImportText(text, e.File.Name);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not import financial file {FileName} ({ContentType}, {Size} bytes).", e.File.Name, e.File.ContentType, e.File.Size);
+            SetMessage($"Could not process {e.File.Name}: {ex.Message}", true);
+        }
+        finally { busy = false; }
+    }
+
+    private async Task<string> RecognizeWithRustAsync(byte[] bytes, string extension, string fileName)
+    {
+        busy = false;
+        message = "Image sent to the background Rust/WASM OCR worker in this browser. Keep working or open Task Center; progress and the extracted result will be available there. Keep this browser open while it runs."; failed = false;
+        await InvokeAsync(StateHasChanged);
+        return await JS.InvokeAsync<string>("professionalHub.ocr.recognizeBytes", bytes, extension, null, "Income & expenditure · bill OCR", fileName, new { destination = "income-expenses", useTemplate = useExcelTemplateForImports });
+    }
+
+    private List<FinanceRecord> ParseStructuredFinanceRows(string content, string extension)
+    {
+        var result = new List<FinanceRecord>();
+        var blocks = new List<Dictionary<string, string>>();
+        try
+        {
+            if (extension == ".json")
+            {
+                using var document = System.Text.Json.JsonDocument.Parse(content);
+                var candidates = new List<System.Text.Json.JsonElement>();
+                void Collect(System.Text.Json.JsonElement element)
+                {
+                    if (element.ValueKind == System.Text.Json.JsonValueKind.Array)
+                    {
+                        candidates.AddRange(element.EnumerateArray().Where(x => x.ValueKind == System.Text.Json.JsonValueKind.Object));
+                    }
+                    else if (element.ValueKind == System.Text.Json.JsonValueKind.Object)
+                    {
+                        foreach (var property in element.EnumerateObject())
+                        {
+                            if (property.Value.ValueKind == System.Text.Json.JsonValueKind.Array) Collect(property.Value);
+                        }
+                        if (candidates.Count == 0 && element.EnumerateObject().Any()) candidates.Add(element);
+                    }
+                }
+                Collect(document.RootElement);
+                foreach (var item in candidates)
+                {
+                    var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var property in item.EnumerateObject())
+                        values[property.Name] = property.Value.ValueKind == System.Text.Json.JsonValueKind.String
+                            ? property.Value.GetString() ?? ""
+                            : property.Value.ToString();
+                    blocks.Add(values);
+                }
+            }
+            else if (extension is ".xml" or ".rss")
+            {
+                var xml = System.Xml.Linq.XDocument.Parse(content);
+                var entries = xml.Descendants().Where(x => x.Name.LocalName.Equals("item", StringComparison.OrdinalIgnoreCase)
+                    || x.Name.LocalName.Equals("transaction", StringComparison.OrdinalIgnoreCase)
+                    || x.Name.LocalName.Equals("record", StringComparison.OrdinalIgnoreCase)
+                    || x.Name.LocalName.Equals("row", StringComparison.OrdinalIgnoreCase)).ToList();
+                if (entries.Count == 0) entries = xml.Root?.Elements().ToList() ?? [];
+                foreach (var entry in entries)
+                {
+                    var values = entry.Elements().GroupBy(x => x.Name.LocalName, StringComparer.OrdinalIgnoreCase)
+                        .ToDictionary(g => g.Key, g => string.Join(" ", g.Select(x => x.Value)), StringComparer.OrdinalIgnoreCase);
+                    if (entry.HasAttributes)
+                        foreach (var attribute in entry.Attributes()) values[attribute.Name.LocalName] = attribute.Value;
+                    blocks.Add(values);
+                }
+            }
+            else
+            {
+                Dictionary<string, string>? current = null;
+                foreach (var rawLine in content.Split('\n'))
+                {
+                    if (rawLine.TrimStart().StartsWith("- ", StringComparison.Ordinal) && current is { Count: > 0 })
+                    {
+                        blocks.Add(current);
+                        current = null;
+                    }
+                    var line = rawLine.Trim().TrimStart('-').Trim();
+                    if (line.Length == 0 || line == "---")
+                    {
+                        if (current is { Count: > 0 }) blocks.Add(current);
+                        current = null;
+                        continue;
+                    }
+                    var separator = line.IndexOf(':');
+                    if (separator <= 0) continue;
+                    current ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    current[line[..separator].Trim().Trim('"', '\'')] = line[(separator + 1)..].Trim().Trim('"', '\'');
+                }
+                if (current is { Count: > 0 }) blocks.Add(current);
+            }
+
+            foreach (var values in blocks)
+            {
+                string Get(params string[] names)
+                {
+                    foreach (var name in names)
+                        if (values.TryGetValue(name, out var value) && !string.IsNullOrWhiteSpace(value)) return value;
+                    return "";
+                }
+                var amountText = Get("amount", "total", "value", "debit", "credit", "price");
+                var amountMatch = System.Text.RegularExpressions.Regex.Match(amountText, @"-?\d[\d,]*(?:\.\d{1,2})?");
+                if (!amountMatch.Success) continue;
+                var normalized = amountMatch.Value.Replace(",", "");
+                if (!decimal.TryParse(normalized, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) || amount <= 0) continue;
+                var dateText = Get("date", "transactiondate", "transaction_date", "pubdate", "timestamp");
+                var date = DateOnly.TryParse(dateText, CultureInfo.CurrentCulture, DateTimeStyles.None, out var parsedDate)
+                    ? parsedDate : DateOnly.FromDateTime(DateTime.Today);
+                var typeValue = Get("type", "transactiontype");
+                var type = typeValue.Contains("income", StringComparison.OrdinalIgnoreCase)
+                    || typeValue.Contains("credit", StringComparison.OrdinalIgnoreCase)
+                    || (!string.IsNullOrWhiteSpace(Get("credit")) && string.IsNullOrWhiteSpace(Get("debit")))
+                    ? "Income" : "Expense";
+                var record = new FinanceRecord
+                {
+                    TransactionDate = date,
+                    Type = type,
+                    Category = Get("category", "description", "title", "name") is { Length: > 0 } category ? category : "Miscellaneous",
+                    Amount = amount,
+                    Merchant = Get("merchant", "shop", "person", "provider", "payee", "title"),
+                    Reference = Get("reference", "ref", "transactionid", "id"),
+                    Source = extension.TrimStart('.').ToUpperInvariant() + " import",
+                    Notes = Get("notes", "memo", "details", "description")
+                };
+                result.Add(record);
+            }
+        }
+        catch { return []; }
+        return result;
+    }
+
+    private void ParsePastedFinanceText()
+    {
+        if (string.IsNullOrWhiteSpace(pastedImportText))
+        {
+            SetMessage("Paste statement or bill text first.", true);
+            return;
+        }
+        var firstLine = pastedImportText.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+        if (firstLine.Contains("Date", StringComparison.OrdinalIgnoreCase) && firstLine.Contains("Amount", StringComparison.OrdinalIgnoreCase))
+        {
+            var rows = PersonalRecordsService.ParseFinanceCsv(pastedImportText, year, month);
+            if (rows.Count > 0)
+            {
+                financeGridRows = rows;
+                BuildFinanceWorkbook();
+                SetMessage($"Loaded {rows.Count} transaction row(s). Review and correct the grid; changes save automatically.");
+                return;
+            }
+        }
+        HandleBillImportText(pastedImportText, "Imported bill / statement");
+    }
+
+    private void PrepareBillDraft(string text, string merchant)
+    {
+        // A new paste replaces the previous unsaved import draft completely. This
+        // prevents old totals or guessed lines from surviving when the new text is
+        // ordinary prose rather than a receipt.
+        draft = new FinanceRecord { Source = "Bill", Merchant = merchant, PastedSourceText = text };
+    }
+
+    private void SyncDraftBillAmount()
+    {
+        if (draft.BillPrintedTotal is decimal total) draft.Amount = total;
+    }
+
+    private void AddDraftBillLine() => draft.BillItems.Add(new FinanceBillLine { Description = "", Amount = 0 });
+    private void RemoveDraftBillLine(FinanceBillLine line) => draft.BillItems.Remove(line);
+    private void AddSavedBillLine(FinanceRecord record) => record.BillItems.Add(new FinanceBillLine());
+    private void RemoveSavedBillLine(FinanceRecord record, FinanceBillLine line) => record.BillItems.Remove(line);
+
+    private async Task SaveRecordDetailsAsync(FinanceRecord record)
+    {
+        if (record.BillPrintedTotal is decimal total) record.Amount = total;
+        if (record.BillItems.Any(line => line.PaidBy != "Shared" && line.Amount > line.SettledAmount && line.DueDate is null)) { SetMessage("Add a transfer due date for every bill item with an open upfront balance.", true); return; }
+        busy = true; progressMessage = "Saving bill reconciliation…";
+        await InvokeAsync(StateHasChanged);
+        try { await Records.SaveFinanceMonthAsync(year, month, items); var remindersSaved = await SyncBalanceRemindersAsync(items, year, month); SetMessage(!remindersSaved ? "Bill saved, but its linked balance reminder could not be updated." : BillDifference(record) == 0 ? "Bill details and linked balance reminders saved and reconciled." : "Bill details and linked balance reminders saved. Review the displayed difference against the printed receipt.", !remindersSaved); }
+        catch (Exception) { SetMessage("Could not save these bill details. Check your Data Source and try again.", true); }
+        finally { busy = false; }
+    }
+
+    private void ToggleRecordSelection(string id, ChangeEventArgs e)
+    {
+        selectedBillRecordId = selectedBillLineId = null;
+        if (e.Value is bool selected && selected) selectedRecordIds.Add(id); else selectedRecordIds.Remove(id);
+    }
+
+    private void ClearSelection() { selectedRecordIds.Clear(); selectedBillRecordId = selectedBillLineId = null; }
+
+    private void SelectBillLine(FinanceRecord record, FinanceBillLine line)
+    {
+        selectedRecordIds.Clear();
+        selectedBillRecordId = record.Id;
+        selectedBillLineId = line.Id;
+    }
+
+    private async Task AssignSelectionAsync(string contributorId)
+    {
+        if (selectedBillRecordId is not null && selectedBillLineId is not null)
+        {
+            var record = items.FirstOrDefault(x => x.Id == selectedBillRecordId);
+            var line = record?.BillItems.FirstOrDefault(x => x.Id == selectedBillLineId);
+            if (line is not null) { line.ContributorId = contributorId; line.ContributorName = ContributorName(contributorId); }
+        }
+        else foreach (var record in items.Where(x => selectedRecordIds.Contains(x.Id))) AssignRecord(record, contributorId);
+        await PersistAssignmentsAsync();
+    }
+
+    private async Task ClearSelectedAssignmentsAsync()
+    {
+        if (selectedBillRecordId is not null && selectedBillLineId is not null)
+        {
+            var record = items.FirstOrDefault(x => x.Id == selectedBillRecordId);
+            var line = record?.BillItems.FirstOrDefault(x => x.Id == selectedBillLineId);
+            if (line is not null) { line.ContributorId = ""; line.ContributorName = ""; }
+        }
+        foreach (var record in items.Where(x => selectedRecordIds.Contains(x.Id)))
+        {
+            if (record.BillItems.Count > 0) foreach (var line in record.BillItems) { line.ContributorId = ""; line.ContributorName = ""; }
+            record.Contributions.Clear();
+        }
+        await PersistAssignmentsAsync();
+    }
+
+    private void StartRecordDrag(FinanceRecord record)
+    {
+        draggedBillRecordId = null; draggedBillLineId = null; draggedRecordId = record.Id;
+        if (!selectedRecordIds.Contains(record.Id)) { selectedRecordIds.Clear(); selectedRecordIds.Add(record.Id); }
+    }
+
+    private void StartBillLineDrag(FinanceRecord record, FinanceBillLine line)
+    {
+        selectedRecordIds.Clear();
+        draggedRecordId = null; draggedBillRecordId = record.Id; draggedBillLineId = line.Id;
+    }
+
+    private async Task DropOnContributorAsync(string contributorId)
+    {
+        if (draggedBillRecordId is not null && draggedBillLineId is not null)
+        {
+            var record = items.FirstOrDefault(x => x.Id == draggedBillRecordId);
+            var line = record?.BillItems.FirstOrDefault(x => x.Id == draggedBillLineId);
+            if (line is not null) { line.ContributorId = contributorId; line.ContributorName = ContributorName(contributorId); }
+        }
+        else
+        {
+            string[] ids = selectedRecordIds.Count > 0 ? selectedRecordIds.ToArray() : draggedRecordId is not null ? new[] { draggedRecordId } : [];
+            foreach (var record in items.Where(x => ids.Contains(x.Id))) AssignRecord(record, contributorId);
+        }
+        await PersistAssignmentsAsync();
+    }
+
+    private async Task DropUnassignedAsync()
+    {
+        if (draggedBillRecordId is not null && draggedBillLineId is not null)
+        {
+            var record = items.FirstOrDefault(x => x.Id == draggedBillRecordId);
+            var line = record?.BillItems.FirstOrDefault(x => x.Id == draggedBillLineId);
+            if (line is not null) { line.ContributorId = ""; line.ContributorName = ""; }
+        }
+        else
+        {
+            string[] ids = selectedRecordIds.Count > 0 ? selectedRecordIds.ToArray() : draggedRecordId is not null ? new[] { draggedRecordId } : [];
+            foreach (var record in items.Where(x => ids.Contains(x.Id)))
+            {
+            if (record.BillItems.Count > 0) foreach (var line in record.BillItems) { line.ContributorId = ""; line.ContributorName = ""; }
+                record.Contributions.Clear();
+            }
+        }
+        await PersistAssignmentsAsync();
+    }
+
+    private void AssignRecord(FinanceRecord record, string contributorId)
+    {
+        if (record.BillItems.Count > 0)
+        {
+            foreach (var line in record.BillItems) { line.ContributorId = contributorId; line.ContributorName = ContributorName(contributorId); }
+            record.Contributions.Clear();
+        }
+        else record.Contributions = [new FinanceContribution { ContributorId = contributorId, ContributorName = ContributorName(contributorId), Amount = record.Amount }];
+    }
+
+    private async Task PersistAssignmentsAsync()
+    {
+        busy = true; progressMessage = "Saving contributor assignments…";
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            await Records.SaveFinanceMonthAsync(year, month, items);
+            await SyncBalanceRemindersAsync(items, year, month);
+            var changed = selectedRecordIds.Count > 1 ? $"{selectedRecordIds.Count} records" : "Assignment";
+            SetMessage($"{changed} updated. Contributor and household totals are current.");
+        }
+        catch (Exception) { SetMessage("The assignment could not be saved. Reconnect your Data Source and try again.", true); }
+        finally { draggedRecordId = draggedBillRecordId = draggedBillLineId = null; ClearSelection(); busy = false; }
+    }
+
+    private void SplitEvenly(FinanceRecord record)
+    {
+        var people = ActiveContributors.ToArray();
+        if (people.Length < 2) { SetMessage("Add at least two active contributors to split this amount.", true); return; }
+        var cents = decimal.ToInt64(decimal.Round(record.Amount * 100m, 0, MidpointRounding.AwayFromZero));
+        var each = cents / people.Length;
+        var remainder = cents % people.Length;
+        record.Contributions = people.Select((person, index) => new FinanceContribution
+        {
+            ContributorId = person.Id,
+            ContributorName = person.Name,
+            Amount = (each + (index == people.Length - 1 ? remainder : 0)) / 100m
+        }).ToList();
+        SetMessage("Amount split evenly. Save the contributor split to keep these shares.");
+    }
+
+    private void AddContributionShare(FinanceRecord record)
+    {
+        var available = ActiveContributors.FirstOrDefault(person => record.Contributions.All(share => share.ContributorId != person.Id));
+        if (available is null) { SetMessage("Add another contributor, or remove a share, before adding another person to this split.", true); return; }
+        record.Contributions.Add(new FinanceContribution { ContributorId = available.Id, ContributorName = available.Name, Amount = 0m });
+    }
+
+    private void RemoveContributionShare(FinanceRecord record, FinanceContribution share) => record.Contributions.Remove(share);
+
+    private async Task SaveContributionSharesAsync(FinanceRecord record)
+    {
+        foreach (var share in record.Contributions)
+        {
+            share.Amount = decimal.Round(share.Amount, 2, MidpointRounding.AwayFromZero);
+            share.ContributorName = ContributorName(share.ContributorId);
+        }
+        if (record.Contributions.Any(share => share.Amount < 0))
+        { SetMessage("Contributor shares cannot be negative.", true); return; }
+        if (record.Contributions.Any(share => share.PaidBy != "Shared" && share.Amount > share.SettledAmount && share.DueDate is null))
+        { SetMessage("Add a transfer due date for each upfront payment with a remaining balance.", true); return; }
+        var allocated = record.Contributions.Sum(share => share.Amount);
+        if (allocated > record.Amount)
+        { SetMessage($"Contributor shares total {Money(allocated)}, more than this record's {Money(record.Amount)}. Adjust the shares before saving.", true); return; }
+        busy = true; progressMessage = "Saving contributor shares…";
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            await Records.SaveFinanceMonthAsync(year, month, items);
+            var remindersSaved = await SyncBalanceRemindersAsync(items, year, month);
+            var remaining = record.Amount - allocated;
+            SetMessage(remindersSaved
+                ? remaining == 0 ? "Contributor split and linked balance reminders saved. The full record amount is assigned." : $"Contributor split and linked balance reminders saved. {Money(remaining)} remains unassigned."
+                : "Contributor split saved, but its linked reminder could not be updated. Reopen the entry and save it again.", !remindersSaved);
+        }
+        catch (Exception) { SetMessage("Could not save this contributor split. Check your Data Source and try again.", true); }
+        finally { busy = false; }
+    }
+
+    private async Task<bool> SyncBalanceRemindersAsync(IReadOnlyCollection<FinanceRecord> records, int recordYear, int recordMonth) =>
+        await BalanceReminders.SyncMonthAsync(records, contributors, recordYear, recordMonth);
+
+    private decimal Outstanding(FinanceContribution share) => Math.Max(0m, share.Amount - share.SettledAmount);
+    private decimal Outstanding(FinanceBillLine line) => Math.Max(0m, line.Amount - line.SettledAmount);
+    private decimal PendingFromContributor(string contributorId) => items.Sum(record => record.Contributions.Where(x => x.ContributorId == contributorId && x.PaidBy == "You" && x.DueDate.HasValue).Sum(Outstanding) + record.BillItems.Where(x => x.ContributorId == contributorId && x.PaidBy == "You" && x.DueDate.HasValue).Sum(Outstanding));
+    private decimal PendingToContributor(string contributorId) => items.Sum(record => record.Contributions.Where(x => x.ContributorId == contributorId && x.PaidBy == "Contributor" && x.DueDate.HasValue).Sum(Outstanding) + record.BillItems.Where(x => x.ContributorId == contributorId && x.PaidBy == "Contributor" && x.DueDate.HasValue).Sum(Outstanding));
+
+    private async Task StartShareSettlementAsync(FinanceRecord record, FinanceContribution share)
+    {
+        var outstanding = Outstanding(share);
+        if (share.DueDate is null || outstanding <= 0) { SetMessage("Save an upfront balance and its due date before recording a transfer.", true); return; }
+        if (record.Contributions.Any(x => x.PaidBy != "Shared" && x.Amount > x.SettledAmount && x.DueDate is null) || record.Contributions.Any(x => x.Amount < 0) || record.Contributions.Sum(x => x.Amount) > record.Amount)
+        { SetMessage("Save valid contributor shares and add due dates for each open upfront balance before recording this transfer.", true); return; }
+        try
+        {
+            await Records.SaveFinanceMonthAsync(year, month, items);
+            await SyncBalanceRemindersAsync(items, year, month);
+            var contributor = contributors.FirstOrDefault(x => x.Id == share.ContributorId);
+            var settlement = new PaymentSettlement
+            {
+                SourceModule = "Income & expenditure",
+                SourceRecordId = record.Id,
+                SourceRecordDate = record.TransactionDate,
+                FinanceContributionId = share.Id,
+                ContributorId = share.ContributorId,
+                CounterpartyName = ContributorName(share.ContributorId),
+                Description = $"Contributor balance · {ContributorName(share.ContributorId)}",
+                Direction = share.PaidBy == "You" ? "Incoming" : "Outgoing",
+                ExpectedAmount = outstanding,
+                PayeeUpiId = contributor?.UpiId ?? "",
+                HostedCheckoutUrl = contributor?.HostedCheckoutUrl ?? ""
+            };
+            var pending = await Records.GetPaymentSettlementsAsync();
+            pending.Add(settlement);
+            await Records.SavePaymentSettlementsAsync(pending);
+            Navigation.NavigateTo($"/payments?id={Uri.EscapeDataString(settlement.Id)}");
+        }
+        catch (Exception) { SetMessage("Could not start the transfer. Check your Data Source and try again.", true); }
+    }
+
+    private async Task StartBillLineSettlementAsync(FinanceRecord record, FinanceBillLine line)
+    {
+        var outstanding = Outstanding(line);
+        if (line.DueDate is null || outstanding <= 0) { SetMessage("Save an upfront bill balance and its due date before recording a transfer.", true); return; }
+        if (record.BillItems.Any(x => x.PaidBy != "Shared" && x.Amount > x.SettledAmount && x.DueDate is null)) { SetMessage("Add due dates for the other open bill balances before recording a transfer.", true); return; }
+        try
+        {
+            await Records.SaveFinanceMonthAsync(year, month, items);
+            await SyncBalanceRemindersAsync(items, year, month);
+            var contributor = contributors.FirstOrDefault(x => x.Id == line.ContributorId);
+            var settlement = new PaymentSettlement
+            {
+                SourceModule = "Income & expenditure",
+                SourceRecordId = record.Id,
+                SourceRecordDate = record.TransactionDate,
+                FinanceBillLineId = line.Id,
+                ContributorId = line.ContributorId,
+                CounterpartyName = ContributorName(line.ContributorId),
+                Description = $"Bill balance · {line.Description} · {ContributorName(line.ContributorId)}",
+                Direction = line.PaidBy == "You" ? "Incoming" : "Outgoing",
+                ExpectedAmount = outstanding,
+                PayeeUpiId = contributor?.UpiId ?? "",
+                HostedCheckoutUrl = contributor?.HostedCheckoutUrl ?? ""
+            };
+            var pending = await Records.GetPaymentSettlementsAsync();
+            pending.Add(settlement);
+            await Records.SavePaymentSettlementsAsync(pending);
+            Navigation.NavigateTo($"/payments?id={Uri.EscapeDataString(settlement.Id)}");
+        }
+        catch (Exception) { SetMessage("Could not start the bill transfer. Check your Data Source and try again.", true); }
+    }
+
+    private decimal AttributedAmount(FinanceRecord record) => record.BillItems.Count > 0
+        ? record.BillItems.Where(x => !string.IsNullOrWhiteSpace(x.ContributorId)).Sum(x => x.Amount)
+        : record.Contributions.Sum(x => x.Amount);
+
+    private decimal ContributorAmount(FinanceRecord record, string contributorId) => record.BillItems.Count > 0
+        ? record.BillItems.Where(x => x.ContributorId == contributorId).Sum(x => x.Amount)
+        : record.Contributions.Where(x => x.ContributorId == contributorId).Sum(x => x.Amount);
+
+    private decimal ContributorIncome(string contributorId) => items.Where(x => x.Type == "Income").Sum(x => ContributorAmount(x, contributorId));
+    private decimal ContributorExpense(string contributorId) => items.Where(x => x.Type != "Income").Sum(x => ContributorAmount(x, contributorId));
+    private decimal BillDifference(FinanceRecord record) => record.BillItems.Sum(x => x.Amount) - (record.BillPrintedTotal ?? record.Amount);
+    private string BillReconciliationLabel(FinanceRecord record) => BillDifference(record) == 0 ? "receipt reconciled" : $"receipt difference {Money(BillDifference(record))}";
+    private string AssignedLabels(FinanceRecord record)
+    {
+        var labels = record.BillItems.Count > 0
+            ? record.BillItems.Where(x => !string.IsNullOrWhiteSpace(x.ContributorId)).GroupBy(x => x.ContributorId).Select(g => (Id: g.Key, Amount: g.Sum(x => x.Amount)))
+            : record.Contributions.GroupBy(x => x.ContributorId).Select(g => (Id: g.Key, Amount: g.Sum(x => x.Amount)));
+        var values = labels.Select(x => $"{ContributorName(x.Id)} · {Money(x.Amount)}").ToArray();
+        return values.Length == 0 ? "Not assigned" : string.Join("  ·  ", values);
+    }
+    private string ContributorName(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return "Not assigned";
+        var saved = contributors.FirstOrDefault(x => x.Id == id)?.Name;
+        if (!string.IsNullOrWhiteSpace(saved)) return saved;
+        var storedName = items.SelectMany(x => x.BillItems.Select(line => (line.ContributorId, line.ContributorName)).Concat(x.Contributions.Select(part => (part.ContributorId, part.ContributorName))))
+            .FirstOrDefault(x => x.ContributorId == id).ContributorName;
+        return string.IsNullOrWhiteSpace(storedName) ? "Archived contributor" : storedName;
+    }
+
+    private async Task ReconcileImportedContributorsAsync(IEnumerable<FinanceRecord> records)
+    {
+        var changed = false;
+        foreach (var contributorUse in records.SelectMany(record => record.BillItems.Select(line => (line.ContributorId, line.ContributorName))
+                     .Concat(record.Contributions.Select(part => (part.ContributorId, part.ContributorName))))
+                     .Where(use => !string.IsNullOrWhiteSpace(use.ContributorName)))
+        {
+            var match = contributors.FirstOrDefault(x => x.Id == contributorUse.ContributorId)
+                ?? contributors.FirstOrDefault(x => x.Name.Equals(contributorUse.ContributorName, StringComparison.OrdinalIgnoreCase));
+            if (match is null)
+            {
+                match = new FinanceContributor { Id = contributorUse.ContributorId, Name = contributorUse.ContributorName, Color = ContributorTones[contributors.Count % ContributorTones.Length] };
+                if (string.IsNullOrWhiteSpace(match.Id) || contributors.Any(x => x.Id == match.Id)) match.Id = Guid.NewGuid().ToString("N");
+                contributors.Add(match); changed = true;
+            }
+            foreach (var record in records)
+            {
+                foreach (var line in record.BillItems.Where(x => x.ContributorId == contributorUse.ContributorId || x.ContributorName.Equals(contributorUse.ContributorName, StringComparison.OrdinalIgnoreCase)))
+                { line.ContributorId = match.Id; line.ContributorName = match.Name; }
+                foreach (var part in record.Contributions.Where(x => x.ContributorId == contributorUse.ContributorId || x.ContributorName.Equals(contributorUse.ContributorName, StringComparison.OrdinalIgnoreCase)))
+                { part.ContributorId = match.Id; part.ContributorName = match.Name; }
+            }
+        }
+        if (changed) await Records.SaveFinanceContributorsAsync(contributors);
+    }
+    private static string Initials(string name) => string.Join("", name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => char.ToUpperInvariant(x[0])));
+    private static string Money(decimal amount) => "₹" + amount.ToString("N2", CultureInfo.GetCultureInfo("en-IN"));
+    private async Task DownloadTemplateAsync()
+    {
+        var bytes = PersonalRecordsService.ExcelTemplate(["Date", "Type", "Category", "Amount", "Merchant", "Reference", "Source", "Notes"]);
+        var encoded = Convert.ToBase64String(bytes);
+        await JS.InvokeVoidAsync("professionalHub.files.downloadBase64", "income-expenses-template.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", encoded);
+    }
+    private Task ExportCsvAsync() => DownloadAsync($"finance-{year}-{month:00}.csv", PersonalRecordsService.ToFinanceCsv(items));
+    private async Task DownloadAsync(string name, string text)
+    {
+        var encoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(text));
+        await JS.InvokeVoidAsync("professionalHub.files.downloadBase64", name, "text/csv", encoded);
+    }
+    private static string MonthName(int value) => new DateTime(2000, value, 1).ToString("MMMM");
+    private void SetMessage(string text, bool error = false) { message = text; failed = error; var type = error ? "error" : (text.StartsWith("Saved", StringComparison.OrdinalIgnoreCase) || text.StartsWith("Deleted", StringComparison.OrdinalIgnoreCase) || text.Contains("saved", StringComparison.OrdinalIgnoreCase) ? "success" : "info"); _ = JS.InvokeVoidAsync("professionalHub.toast.show", text, type); }
+}

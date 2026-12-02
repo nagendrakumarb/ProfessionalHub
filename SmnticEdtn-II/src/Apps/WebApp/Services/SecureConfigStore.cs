@@ -5,10 +5,8 @@ using Microsoft.JSInterop;
 namespace ProfessionalHub.Services;
 
 /// <summary>
-/// Reads and writes sensitive configuration (provider API keys, publishing token) as AES-GCM encrypted
-/// files in the user-mapped local folder (see wwwroot/js/secure-store.js). Nothing sensitive is kept in
-/// appsettings.json, wwwroot/data or the repository. The AES key is a non-extractable WebCrypto key held
-/// in this browser profile's IndexedDB, so the encrypted files are unreadable without that profile.
+/// Reads and writes configuration as YAML files in the user's selected storage provider.
+/// Files are human-readable YAML and are not encrypted; do not store provider credentials in a shared location.
 /// </summary>
 public sealed class SecureConfigStore(IJSRuntime js)
 {
@@ -27,7 +25,7 @@ public sealed class SecureConfigStore(IJSRuntime js)
     public async Task<bool> RemoveAsync(string name) =>
         await js.InvokeAsync<bool>("professionalHub.secureStore.remove", name);
 
-    /// <summary>Provider JSON in the shape JobSearchService expects ({ "providers": [...] }), or null.</summary>
+    /// <summary>Provider settings in the shape JobSearchService expects ({ "providers": [...] }), or null.</summary>
     public async Task<string?> LoadProviderJsonAsync()
     {
         var json = await ReadAsync(ProviderFile);

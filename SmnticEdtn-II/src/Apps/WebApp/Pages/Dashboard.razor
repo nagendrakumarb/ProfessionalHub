@@ -7,10 +7,13 @@
 @inject BrowserExamStore ExamStore
 @inject AnalysisHistoryService History
 @inject JobApplicationStore JobApplications
+@inject LocalActivityStore LocalActivity
+@inject IJSRuntime JS
 
 <PageTitle>Dashboard | Professional Hub</PageTitle>
 
 <main class="ph-dash">
+    <GlobalProgressDialog Visible="@loading" Message="Loading your dashboard…" Label="Dashboard" />
     <header class="ph-dash-head">
         <div>
             <div class="oes-eyebrow">YOUR PROGRESS</div>
@@ -20,7 +23,17 @@
         <button type="button" class="ph-config-secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
     </header>
 
-    @if (!string.IsNullOrWhiteSpace(notice)) { <div class="oes-notice error" role="alert">@notice</div> }
+    @if (!string.IsNullOrWhiteSpace(storageNote))
+    {
+        <div class="oes-notice" role="status">@storageNote <a href="/storage-settings">Open Data Source Settings</a></div>
+    }
+
+    <section class="ph-config-section ph-dashboard-insights-entry" aria-label="Insights">
+        <div class="ph-config-section-title"><span class="ph-config-icon">✦</span><div><h2>Insights dashboard</h2><p>Open your personal insights for resume progress, applications, learning, income and health tracking.</p></div></div>
+        <div class="ph-config-actions"><a class="ph-config-primary" href="/insights">Explore insights</a></div>
+    </section>
+
+    <WeatherSummary />
 
     <section class="ph-dash-cards" aria-label="Summary">
         <article><small>Exams taken</small><strong>@attempts.Count</strong></article>
@@ -32,16 +45,32 @@
         <article><small>Jobs applied</small><strong>@(appliedJobsAvailable ? appliedCount.ToString() : "—")</strong></article>
         <article><small>Applications closed</small><strong>@(appliedJobsAvailable ? completedCount.ToString() : "—")</strong></article>
     </section>
-    @if (!appliedJobsAvailable)
+
+    <section class="ph-config-section">
+        <div class="ph-config-section-title"><span class="ph-config-icon">04</span><div><h2>Local site activity</h2><p>This browser/device only. It is not a site-wide visitor or user count.</p></div></div>
+        <div class="ph-dash-cards" aria-label="Local activity summary">
+            <article><small>Page visits on this device</small><strong>@activity.TotalVisits</strong></article>
+            <article><small>Visits while signed in</small><strong>@activity.SignedInVisits</strong></article>
+            <article><small>Local signed-in profiles seen</small><strong>@activity.LocalSignedInProfiles</strong></article>
+            <article><small>Your visits on this device</small><strong>@activity.CurrentUserVisits</strong></article>
+        </div>
+        <p class="ph-dash-hint">Only hashed local profile keys and visit counts are stored. Nothing is sent to a server.</p>
+        <div class="ph-config-actions">
+            <button type="button" class="ph-config-secondary" @onclick="ExportActivityAsync">Download activity backup</button>
+            <InputFile OnChange="ImportActivityAsync" />
+            <button type="button" class="ph-config-remove" @onclick="ClearActivityAsync">Clear local activity</button>
+        </div>
+    </section>
+    @if (!appliedJobsAvailable && string.IsNullOrWhiteSpace(storageNote))
     {
         @if (folderMapped)
         {
-            <p class="ph-dash-hint">Your job folder is mapped, but the browser needs your permission again after a restart.
-                <button type="button" class="ph-config-secondary" @onclick="RestoreFolderAsync" disabled="@loading">Restore folder access</button></p>
+            <p class="ph-dash-hint">Your local Data Source is selected, but the browser needs permission again after a restart.
+                <a class="ph-config-secondary" href="/storage-settings">Reconnect Data Source</a></p>
         }
         else
         {
-            <p class="ph-dash-hint">Job figures appear after you map a local folder in <a href="configuration">Configuration</a>.</p>
+            <p class="ph-dash-hint">Job figures appear after you choose a Data Source in <a href="/storage-settings">Data Source Settings</a>.</p>
         }
     }
     @if (!string.IsNullOrWhiteSpace(storageNote)) { <p class="ph-dash-hint">@storageNote</p> }
@@ -64,8 +93,8 @@
                             <td>@attempt.Percent.ToString("0.#", CultureInfo.InvariantCulture)% (@attempt.Correct/@attempt.Total)</td>
                             <td>@(attempt.Passed ? "Passed" : "Not passed")</td>
                             <td>
-                                @if (certificate is not null) { <button type="button" class="ph-config-secondary" @onclick="() => PrintAsync(certificate)">Print certificate</button> }
-                                else if (attempt.Passed) { <button type="button" class="ph-config-primary" @onclick="() => IssueAsync(attempt)">Issue certificate</button> }
+                                @if (certificate is not null) { <a class="ph-config-secondary" href="@CertificateHref(certificate.CertificateNumber)">View achievement</a><button type="button" class="ph-config-secondary" @onclick="() => PrintAsync(certificate)">Download / print</button> }
+                                else if (attempt.Passed && attempt.AttemptMode == "Exam") { <button type="button" class="ph-config-primary" @onclick="() => IssueAsync(attempt)">Issue certificate</button> }
                             </td>
                         </tr>
                     }
@@ -83,7 +112,7 @@
             <article class="ph-provider-editor" @key="c.Id">
                 <div class="ph-provider-editor-head">
                     <strong>@c.ExamTitle <small>@c.CandidateName · @FormatDate(c.CompletedUtc) · @c.Percent.ToString("0")% · @c.CertificateNumber</small></strong>
-                    <div class="ph-provider-editor-actions"><button type="button" class="ph-config-secondary" @onclick="() => PrintAsync(c)">Print / PDF</button></div>
+                    <div class="ph-provider-editor-actions"><a class="ph-config-secondary" href="@CertificateHref(c.CertificateNumber)">View achievement page</a><button type="button" class="ph-config-secondary" @onclick="() => PrintAsync(c)">Download / print PDF</button></div>
                 </div>
             </article>
         }
@@ -109,9 +138,10 @@
     private string storageNote = "";
     private int appliedCount;
     private int completedCount;
-    private bool loading;
+    private bool loading = true;
     private string displayName = "";
     private string? notice;
+    private LocalActivitySummary activity = new();
 
     private string PassRate => attempts.Count == 0 ? "—" : $"{attempts.Count(a => a.Passed) * 100.0 / attempts.Count:0}%";
     private string AverageScore => attempts.Count == 0 ? "—" : $"{attempts.Average(a => a.Percent):0}%";
@@ -119,15 +149,48 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var state = await AuthProvider.GetAuthenticationStateAsync();
-        displayName = state.User.FindFirst(ClaimTypes.Name)?.Value ?? "";
-        ownerId = BrowserExamStore.OwnerIdFor(state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value);
-        await LoadAsync();
+        loading = true;
+        try
+        {
+            var state = await AuthProvider.GetAuthenticationStateAsync();
+            displayName = state.User.FindFirst(ClaimTypes.Name)?.Value ?? "";
+            ownerId = BrowserExamStore.OwnerIdFor(state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value);
+            await LoadAsync();
+        }
+        catch { storageNote = "Could not load your dashboard data. Check Data Source access in Settings, then try again."; }
+        finally { loading = false; }
     }
 
     private async Task LoadAsync()
     {
         loading = true; notice = null;
+        try
+        {
+            var storage = await ExamStore.GetStorageStatusAsync();
+            folderMapped = storage.Mapped;
+            appliedJobsAvailable = storage.Persisted;
+            if (!storage.Persisted)
+            {
+                attempts.Clear(); certificates.Clear(); analyses.Clear();
+                appliedCount = 0; completedCount = 0; activity = new LocalActivitySummary();
+                storageNote = storage.Mapped
+                    ? $"Your Data Source '{storage.FolderName}' is saved for this account, but needs to be reconnected before records can be read."
+                    : "No Data Source is selected for this account yet. Choose a local source or connect Google Drive in Settings to load and save your exams, resume history, activity, and applications.";
+                loading = false;
+                return;
+            }
+            storageNote = "";
+        }
+        catch
+        {
+            attempts.Clear(); certificates.Clear(); analyses.Clear();
+            appliedCount = 0; completedCount = 0; activity = new LocalActivitySummary();
+            storageNote = "Could not check your local Data Source. Open Settings to reconnect or choose a location.";
+            loading = false;
+            return;
+        }
+        try { activity = await LocalActivity.GetSummaryAsync(ownerId); }
+        catch { activity = new LocalActivitySummary(); }
         try
         {
             var allAttempts = await ExamStore.GetAttemptsAsync();
@@ -140,9 +203,9 @@
             attempts = allAttempts.Where(a => a.OwnerId == ownerId).ToList();
             certificates = allCertificates.Where(c => c.OwnerId == ownerId).ToList();
         }
-        catch (Exception ex) { notice = $"Could not read exam records: {ex.Message}"; }
+        catch { SetNotice("Could not load exam records. Check your Data Source connection in Settings, then refresh."); }
         try { analyses = (await History.GetAllAsync()).ToList(); }
-        catch (Exception ex) { notice ??= $"Could not read resume history: {ex.Message}"; }
+        catch { if (string.IsNullOrWhiteSpace(notice)) SetNotice("Could not load resume history. Check your Data Source connection in Settings, then refresh."); }
         try
         {
             var folder = await JobApplications.GetStateAsync();
@@ -159,17 +222,10 @@
         try
         {
             var storage = await ExamStore.GetStorageStatusAsync();
-            storageNote = storage.Persisted ? "" : "Your browser has not marked this site's storage as persistent, so it may clear records when disk space is low. Keep a current .phprofile backup from the exam workspace.";
+            storageNote = storage.Persisted ? "" : "Your Data Source needs attention. Open Data Source Settings to reconnect it.";
         }
         catch { storageNote = ""; }
         loading = false;
-    }
-
-    private async Task RestoreFolderAsync()
-    {
-        try { await JobApplications.RestoreFolderAccessAsync(); }
-        catch (Exception ex) { notice = $"Could not restore folder access: {ex.Message}"; }
-        await LoadAsync();
     }
 
     private StoredCertificate? FindCertificate(StoredAttempt attempt) =>
@@ -177,10 +233,14 @@
 
     private async Task IssueAsync(StoredAttempt attempt)
     {
+        if (!attempt.Passed || attempt.AttemptMode != "Exam") return;
         var certificate = new StoredCertificate
         {
+            OwnerId = ownerId,
             CertificateNumber = $"PH-{DateTimeOffset.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
             ExamId = attempt.ExamId,
+            ExamCode = attempt.ExamCode,
+            ExamVersion = attempt.ExamVersion,
             ExamTitle = attempt.ExamTitle,
             CandidateName = string.IsNullOrWhiteSpace(attempt.CandidateName) ? displayName : attempt.CandidateName,
             CompletedUtc = attempt.CompletedUtc,
@@ -194,9 +254,50 @@
     private async Task PrintAsync(StoredCertificate certificate)
     {
         try { await ExamStore.PrintCertificateAsync(certificate); }
-        catch (Exception ex) { notice = $"Could not open the certificate: {ex.Message}"; }
+        catch (Exception ex) { SetNotice($"Could not open the certificate: {ex.Message}"); }
+    }
+
+    private static string CertificateHref(string number) => $"/exams/certificate/{Uri.EscapeDataString(number)}";
+
+    private async Task ExportActivityAsync()
+    {
+        try
+        {
+            var activityBackup = await LocalActivity.ExportYamlAsync();
+            var base64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(activityBackup));
+            await JS.InvokeVoidAsync("professionalHub.files.downloadBase64", "professionalhub-activity-backup.phbackup", "application/octet-stream", base64);
+        }
+        catch (Exception ex) { SetNotice($"Could not export local activity: {ex.Message}"); }
+    }
+
+    private async Task ImportActivityAsync(InputFileChangeEventArgs args)
+    {
+        try
+        {
+            await using var stream = args.File.OpenReadStream(1_000_000);
+            using var reader = new StreamReader(stream);
+            var json = await reader.ReadToEndAsync();
+            await LocalActivity.ImportYamlAsync(json);
+            activity = await LocalActivity.GetSummaryAsync(ownerId);
+            notice = "Local activity backup restored in this browser."; _ = JS.InvokeVoidAsync("professionalHub.toast.show", notice, "success");
+        }
+        catch (Exception ex) { SetNotice($"Could not restore local activity: {ex.Message}"); }
+    }
+
+    private async Task ClearActivityAsync()
+    {
+        try
+        {
+            if (!await JS.InvokeAsync<bool>("confirm", "Clear local activity counts from this browser?")) return;
+            await LocalActivity.ClearAsync();
+            activity = await LocalActivity.GetSummaryAsync(ownerId);
+            notice = "Local activity cleared from this browser."; _ = JS.InvokeVoidAsync("professionalHub.toast.show", notice, "success");
+        }
+        catch (Exception ex) { SetNotice($"Could not clear local activity: {ex.Message}"); }
     }
 
     private static DateTimeOffset ParseDate(string value) => DateTimeOffset.TryParse(value, out var d) ? d : DateTimeOffset.MinValue;
     private static string FormatDate(string value) => ParseDate(value).LocalDateTime.ToString("d", CultureInfo.CurrentCulture);
+    private void SetNotice(string text) { notice = text; _ = JS.InvokeVoidAsync("professionalHub.toast.show", text, "error"); }
+
 }

@@ -14,40 +14,50 @@ internal sealed class OllamaAgentFactory(
     public AIAgent CreateAgent(
         string name,
         string instructions,
-        IEnumerable<AITool>? tools = null)
+        IEnumerable<AITool>? tools = null) => CreateAgent(name, instructions, options, tools);
+
+    private static AIAgent CreateAgent(
+        string name,
+        string instructions,
+        AgentOptions connection,
+        IEnumerable<AITool>? tools)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(instructions);
 
         if (!string.Equals(
-                options.Provider,
+                connection.Provider,
                 "Ollama",
                 StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException(
-                $"Unsupported agent provider: '{options.Provider}'.");
+                $"Unsupported agent provider: '{connection.Provider}'.");
         }
 
         if (!Uri.TryCreate(
-                options.Endpoint,
+                connection.Endpoint,
                 UriKind.Absolute,
                 out Uri? endpoint)
             || (endpoint.Scheme != Uri.UriSchemeHttp
                 && endpoint.Scheme != Uri.UriSchemeHttps))
         {
             throw new InvalidOperationException(
-                $"Invalid Ollama endpoint: '{options.Endpoint}'.");
+                $"Invalid model endpoint: '{connection.Endpoint}'.");
         }
 
-        if (string.IsNullOrWhiteSpace(options.Model))
+        if (string.IsNullOrWhiteSpace(connection.Model))
         {
             throw new InvalidOperationException(
                 "Agent model is not configured.");
         }
 
+        var httpClient = new HttpClient { BaseAddress = EnsureTrailingSlash(endpoint) };
+        if (!string.IsNullOrWhiteSpace(connection.ApiKey))
+            httpClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", connection.ApiKey.Trim());
+
         IChatClient chatClient =
             new ChatClientBuilder(
-                new OllamaApiClient(endpoint, options.Model))
+                new OllamaApiClient(httpClient, connection.Model))
             .UseFunctionInvocation()
             .Build();
 
@@ -69,4 +79,18 @@ internal sealed class OllamaAgentFactory(
 
         return new AgentRuntime(agent);
     }
+
+    public IAgentRuntime CreateRuntime(
+        string name,
+        string instructions,
+        AgentOptions connection,
+        IEnumerable<AITool>? tools = null)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        AIAgent agent = CreateAgent(name, instructions, connection, tools);
+        return new AgentRuntime(agent);
+    }
+
+    private static Uri EnsureTrailingSlash(Uri endpoint) =>
+        endpoint.AbsoluteUri.EndsWith('/', StringComparison.Ordinal) ? endpoint : new Uri(endpoint.AbsoluteUri + "/");
 }

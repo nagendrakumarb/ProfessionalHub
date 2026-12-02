@@ -1,0 +1,239 @@
+@page "/vault"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@implements IDisposable
+@inject SessionYamlStore YamlStore
+@inject IJSRuntime JS
+@inject AuthenticationStateProvider AuthState
+
+<PageTitle>Personal vault | Professional Hub</PageTitle>
+<main class="ph-personal-page ph-vault-page">
+    <GlobalProgressDialog Visible="@loading" Message="Loading your personal vault…" Label="Personal vault" />
+    <header class="ph-finance-hero"><span class="oes-eyebrow">PERSONAL WORKSPACE · PRIVATE DATA</span><h1>Personal vault</h1><p>Keep identity, career, financial, household, vehicle, appliance and access records linked to you or a directory member.</p></header>
+    @if (!loading && !ready) { <section class="ph-config-section"><p>@readinessMessage <a href="/storage-settings">Data Source Settings</a>.</p></section> }
+    else if (!loading)
+    {
+        @if (!string.IsNullOrWhiteSpace(message)) { <p class="ph-action-feedback" role="status">@message</p> }
+        <div class="ph-vault-lockbar"><div><strong>@(unlocked ? "Protected details unlocked in this tab" : "Protected details are encrypted")</strong><small>The passphrase is held only in memory and is never saved.</small></div>@if (!unlocked){<input type="password" @bind="passphrase" autocomplete="current-password" placeholder="Vault passphrase" aria-label="Vault passphrase" /><button type="button" class="ph-config-primary" @onclick="UnlockAsync">Unlock</button>}else{<button type="button" class="ph-config-secondary" @onclick="LockVault">Lock vault</button>}</div>
+        <p class="ph-vault-storage-note">Records, metadata, and proof files use your selected data source and synchronize with it. Protected details and credential proofs use AES-GCM with PBKDF2-derived keys. If you forget the passphrase, they cannot be recovered.</p>
+        <RadzenTabs class="ph-workspace-tabs" @bind-SelectedIndex="VaultTabIndex"><Tabs><RadzenTabsItem Text="Vault records">
+        <section class="ph-config-section"><h2>Upcoming maturity, expiry &amp; renewal (@milestones.Count)</h2><p>30-day, 7-day, 1-day, due-date and overdue milestones. The shared worker surfaces alerts while the app is open.</p>@foreach(var m in milestones.OrderBy(x=>x.Days)){<article class="ph-vault-milestone"><span><strong>@m.Record.Name · @m.Kind</strong><small>@(m.Days<0?$"Overdue by {-m.Days} days":m.Days==0?"Due today":$"Due in {m.Days} days") · @m.Date.ToString("dd MMM yyyy")</small></span><button type="button" @onclick="()=>SnoozeAsync(m)">Snooze 1 day</button><button type="button" @onclick="()=>AcknowledgeAsync(m)">Acknowledge</button></article>}</section>
+        <section class="ph-config-section">
+            <h2>Vault records (@records.Count)</h2>
+            <StandardGridTemplateTools Module="Personal Vault" Headers="@VaultHeaders" GridWorkbook="@vaultWorkbook" WorkbookImported="OnVaultWorkbookChanged" />
+            <SpreadsheetImportStudio Module="Personal Vault" MapperOnly="true" TargetHeaders="@VaultHeaders" TargetWorkbook="@vaultWorkbook" WorkbookImported="OnVaultWorkbookChanged" />
+            <div class="ph-vault-filters">
+                <input @bind="search" @bind:event="oninput" placeholder="Search records…" />
+                <select @bind="categoryFilter"><option value="">All categories</option>@foreach(var c in Categories){<option>@c</option>}</select>
+                <select @bind="personFilter"><option value="">All people</option><option>@CurrentUserLabel</option>@foreach(var p in people){<option>@p.Name</option>}</select>
+            </div>
+            <p class="ph-autosave-status" role="status">@autoSave.Status</p><div class="ph-radzen-sheet"><RadzenSpreadsheet Workbook="@vaultWorkbook" WorkbookChanged="@OnVaultWorkbookChanged" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Personal vault register spreadsheet" ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowDataValidation="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div>
+            <div class="ph-vault-record-grid">
+                @foreach(var r in FilteredRecords)
+                {
+                    <article class="ph-vault-record" @key="r.Id">
+                        <div class="ph-vault-record-head"><span>@r.Category</span><strong>@(r.PersonName.Equals("YOU",StringComparison.OrdinalIgnoreCase)?CurrentUserLabel:r.PersonName)</strong></div>
+                        <h3>@r.Name</h3>
+                        @if(!string.IsNullOrWhiteSpace(r.Details)){<p class="ph-vault-details">@r.Details</p>}
+                        @if(r.ProtectDetails)
+                        {
+                            if(unlocked&&revealed.TryGetValue(r.Id,out var secret)){<details><summary>Protected details</summary><pre>@secret</pre></details>}
+                            else{<p>🔒 Protected details · unlock to view</p>}
+                        }
+                        <p>@if(r.MaturityDate is not null){<span>Maturity @r.MaturityDate · </span>}@if(r.ExpiryDate is not null){<span>Expiry @r.ExpiryDate · </span>}@if(r.RenewalDate is not null){<span>Renewal @r.RenewalDate</span>}</p>
+                        @if(r.Proofs.Count>0)
+                        {
+                            <div class="ph-vault-proofs"><strong>Proofs (@r.Proofs.Count)</strong>
+                                @foreach(var proof in r.Proofs){<div><span>@proof.Label · @proof.FileName · @FormatSize(proof.Size)</span><button type="button" @onclick="()=>OpenProofAsync(r,proof)">Preview</button><button type="button" @onclick="()=>DownloadProofAsync(r,proof)">Download</button><button type="button" @onclick="()=>RemoveProofAsync(r,proof)">Remove</button></div>}
+                            </div>
+                        }
+                        <div class="ph-stock-actions"><button type="button" @onclick="()=>PrepareProof(r)">+ Attach proof</button><button type="button" class="ph-config-remove" @onclick="()=>DeleteRecordAsync(r)">Delete</button></div>
+                        @if(proofTargetId==r.Id)
+                        {
+                            <div class="ph-vault-proof-upload"><label>Proof label<input @bind="proofLabel" /></label><label class="ph-finance-upload">Choose file<InputFile OnChange="e=>UploadProofAsync(r,e)" accept=".jpg,.jpeg,.png,.webp,.txt,.md,.csv,.pdf,.doc,.docx,image/*,text/plain,text/csv,application/pdf" /></label><small>Images, TXT, MD, CSV, PDF, DOC, DOCX · 15 MB maximum</small><button type="button" @onclick="()=>proofTargetId=null">Cancel</button></div>
+                        }
+                    </article>
+                }
+            </div>
+        </section>
+        </RadzenTabsItem><RadzenTabsItem Text="Import"><SpreadsheetImportStudio Module="Personal Vault" ReturnTaskId="@OcrTaskId" /></RadzenTabsItem><RadzenTabsItem Text="Audit trail">
+        <section class="ph-config-section">
+            <h2>Audit trail &amp; integrity (@audit.Count)</h2>
+            <p>SHA-256 chain detects local edits but is not a trusted signature. Filter by record, category, person, date or action.</p>
+            <div class="ph-vault-filters">
+                <input @bind="auditSearch" @bind:event="oninput" placeholder="Search audit / record…" />
+                <select @bind="auditCategory"><option value="">All categories</option>@foreach (var c in Categories) { <option>@c</option> }</select>
+                <select @bind="auditPerson"><option value="">All people</option><option>YOU</option>@foreach (var p in people) { <option>@p.Name</option> }</select>
+                <label>From<input type="date" @bind="auditFrom" /></label><label>To<input type="date" @bind="auditTo" /></label>
+                <select @bind="auditAction"><option value="">All actions</option>@foreach (var action in audit.Select(x => x.ActionType).Distinct()) { <option>@action</option> }</select>
+                <button type="button" @onclick="VerifyAudit">Verify integrity hash chain</button><strong>@integrityMessage</strong>
+            </div>
+            @foreach (var entry in FilteredAudit.Take(200))
+            {
+                <article class="ph-vault-audit"><time>@entry.TimestampUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</time><strong>@entry.ActionType · @RecordName(entry.VaultItemId)</strong><span>@entry.FieldOrProofChanged · @entry.OldValueSummary → @entry.NewValueSummary</span></article>
+            }
+        </section>
+        </RadzenTabsItem></Tabs></RadzenTabs>
+    }
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "ocrTask")] public string? OcrTaskId { get; set; }
+    private int VaultTabIndex { get; set; }
+    private static readonly string[] Categories = ["Identity & Personal","Education & Career","Financial, Income & Tax","Utility & Household Bills","Vehicles & Transit","Appliances, Electronics & Warranties","Credentials & Access Security","Insurance","Health & Medical","Subscriptions & Licenses","Other"];
+    private static readonly string[] VaultHeaders=["Record name","Category","Person","Details (protected values require unlock)","Maturity date","Expiry date","Renewal date","Protect details?","Record ID (keep unchanged)"];
+    private sealed record Milestone(VaultRecord Record,string Kind,DateOnly Date,int Days);
+    private sealed class ProtectedPayload { public string Value{get;set;}="";public string Iv{get;set;}="";public string Salt{get;set;}=""; }
+    private List<DirectoryPerson> people=[];private List<VaultRecord> records=[];private List<VaultAuditEntry> audit=[];private List<Milestone> milestones=[];private List<VaultReminderState> reminderStates=[];private Workbook vaultWorkbook=new();
+    private readonly SpreadsheetAutoSaveCoordinator autoSave=new();
+    private readonly Dictionary<string,string> revealed=[];
+    private string message="",passphrase="",proofLabel="",proofTargetId="",search="",categoryFilter="",personFilter="",auditSearch="",auditCategory="",auditPerson="",auditAction="",integrityMessage="Not checked",storageOwnerId="local";
+    private DateOnly? auditFrom,auditTo;
+    private bool ready,unlocked,loading=true;
+    private string readinessMessage="";
+    private string signedInUserName="You";
+    private string CurrentUserLabel=>$"{(string.IsNullOrWhiteSpace(signedInUserName)?"You":signedInUserName)} (YOU)";
+    private IEnumerable<VaultRecord> FilteredRecords=>records.Where(r=>(string.IsNullOrWhiteSpace(search)||$"{r.Name} {r.Details} {r.Category} {r.PersonName}".Contains(search,StringComparison.OrdinalIgnoreCase))&&(string.IsNullOrWhiteSpace(categoryFilter)||r.Category==categoryFilter)&&(string.IsNullOrWhiteSpace(personFilter)||r.PersonName==personFilter||personFilter==CurrentUserLabel&&r.PersonName.Equals("YOU",StringComparison.OrdinalIgnoreCase))).OrderBy(r=>r.Category).ThenBy(r=>r.Name);
+    private IEnumerable<VaultAuditEntry> FilteredAudit=>audit.Where(a=>{var r=records.FirstOrDefault(x=>x.Id==a.VaultItemId);var date=DateOnly.FromDateTime(a.TimestampUtc.ToLocalTime().DateTime);return (string.IsNullOrWhiteSpace(auditSearch)||$"{RecordName(a.VaultItemId)} {a.ActorId} {a.FieldOrProofChanged} {a.ActionType}".Contains(auditSearch,StringComparison.OrdinalIgnoreCase))&&(string.IsNullOrWhiteSpace(auditCategory)||r?.Category==auditCategory)&&(string.IsNullOrWhiteSpace(auditPerson)||r?.PersonName==auditPerson)&&(string.IsNullOrWhiteSpace(auditAction)||a.ActionType==auditAction)&&(!auditFrom.HasValue||date>=auditFrom.Value)&&(!auditTo.HasValue||date<=auditTo.Value);}).OrderByDescending(a=>a.TimestampUtc);
+    private void BuildVaultWorkbook()
+    {
+        vaultWorkbook = new Workbook();
+        var sheet = vaultWorkbook.AddSheet("Vault register", Math.Max(120, records.Count + 20), 9);
+        var headers = new[] { "Record name", "Category", "Person", "Details (protected values require unlock)", "Maturity date", "Expiry date", "Renewal date", "Protect details?", "Record ID (keep unchanged)" };
+        for (var column = 0; column < headers.Length; column++) sheet.Cells[0, column].Value = headers[column];
+        for (var index = 0; index < records.Count; index++)
+        {
+            var record = records[index]; var row = index + 1;
+            sheet.Cells[row, 0].Value = record.Name; sheet.Cells[row, 1].Value = record.Category; sheet.Cells[row, 2].Value = record.PersonName.Equals("YOU", StringComparison.OrdinalIgnoreCase) ? CurrentUserLabel : record.PersonName;
+            sheet.Cells[row, 3].Value = record.ProtectDetails ? unlocked && revealed.TryGetValue(record.Id, out var secret) ? secret : "Unlock vault to view or edit protected details." : record.Details;
+            sheet.Cells[row, 4].Value = record.MaturityDate?.ToDateTime(TimeOnly.MinValue); sheet.Cells[row, 5].Value = record.ExpiryDate?.ToDateTime(TimeOnly.MinValue); sheet.Cells[row, 6].Value = record.RenewalDate?.ToDateTime(TimeOnly.MinValue);
+            sheet.Cells[row, 7].Value = record.ProtectDetails; sheet.Cells[row, 8].Value = record.Id;
+        }
+        foreach (var column in new[] { 4, 5, 6 }) SpreadsheetWorkbookSetup.SetDateColumn(sheet, column);
+        SpreadsheetWorkbookSetup.SetDropdownColumn(sheet, 1, Categories, "Choose a vault category from the list.");
+        SpreadsheetWorkbookSetup.SetDropdownColumn(sheet, 2, [CurrentUserLabel, .. people.Select(x => x.Name)], "Choose the person linked to this record.");
+        SpreadsheetWorkbookSetup.SetBooleanColumn(sheet, 7);
+    }
+
+    private async Task SaveVaultSheetAsync()
+    {
+        var sheet = vaultWorkbook.Sheets[0]; var existing = records.ToDictionary(x => x.Id, StringComparer.Ordinal); var updated = new List<VaultRecord>();
+        for (var rowIndex = 1; rowIndex < sheet.RowCount; rowIndex++)
+        {
+            string Cell(int column) => SpreadsheetWorkbookSetup.CellText(sheet.Cells[rowIndex, column]);
+            var name = Cell(0); var category = Cell(1); var personName = Cell(2); var details = Cell(3); var maturity = Cell(4); var expiry = Cell(5); var renewal = Cell(6); var protect = Cell(7).Equals("Yes", StringComparison.OrdinalIgnoreCase); var id = Cell(8);
+            if (new[] { name, category, personName, details, maturity, expiry, renewal, id }.All(string.IsNullOrWhiteSpace)) continue;
+            if (string.IsNullOrWhiteSpace(name)) { if (!string.IsNullOrWhiteSpace(id)) continue; else continue; }
+            existing.TryGetValue(id, out var old); var row = old is null ? new VaultRecord() : Clone(old);
+            row.Id = old?.Id ?? (string.IsNullOrWhiteSpace(id) ? Guid.NewGuid().ToString("N") : id); row.Name = name; row.Category = string.IsNullOrWhiteSpace(category) ? "Other" : category;
+            var isSelf = string.IsNullOrWhiteSpace(personName) || personName.Equals("YOU", StringComparison.OrdinalIgnoreCase) || personName.Equals(CurrentUserLabel, StringComparison.OrdinalIgnoreCase);
+            row.PersonName = isSelf ? CurrentUserLabel : personName; row.PersonId = isSelf ? "" : people.FirstOrDefault(x => x.Name.Equals(row.PersonName, StringComparison.OrdinalIgnoreCase))?.Id ?? old?.PersonId ?? "";
+            var placeholder = details.StartsWith("Unlock vault to view", StringComparison.Ordinal);
+            if (old?.ProtectDetails == true && !protect)
+            {
+                if (!unlocked) { message = "Unlock the vault before removing protection from a record."; return; }
+                row.Details = placeholder ? revealed.GetValueOrDefault(old.Id, "") : details; row.ProtectDetails = false; row.EncryptedSecret = row.SecretIv = row.SecretSalt = null; revealed.Remove(old.Id);
+            }
+            else if (protect)
+            {
+                if (old?.ProtectDetails == true && (placeholder || string.IsNullOrEmpty(details))) { row.ProtectDetails = true; }
+                else if (!string.IsNullOrWhiteSpace(details))
+                {
+                    if (!unlocked) { message = "Unlock the vault before saving protected details."; return; }
+                    try
+                    {
+                        var encrypted = await JS.InvokeAsync<ProtectedPayload>("professionalHub.vaultFiles.encrypt", details);
+                        row.EncryptedSecret = encrypted.Value; row.SecretIv = encrypted.Iv; row.SecretSalt = encrypted.Salt; row.Details = ""; row.ProtectDetails = true; revealed[row.Id] = details;
+                    }
+                    catch { message = "Could not encrypt the protected details. Unlock the vault and try again."; return; }
+                }
+                else row.ProtectDetails = true;
+            }
+            else { row.ProtectDetails = false; row.Details = details; }
+            row.MaturityDate = DateOnly.TryParse(Cell(4), System.Globalization.CultureInfo.InvariantCulture, out var mat) ? mat : null;
+            row.ExpiryDate = DateOnly.TryParse(Cell(5), System.Globalization.CultureInfo.InvariantCulture, out var exp) ? exp : null;
+            row.RenewalDate = DateOnly.TryParse(Cell(6), System.Globalization.CultureInfo.InvariantCulture, out var renewalDate) ? renewalDate : null;
+            row.UpdatedUtc = DateTimeOffset.UtcNow; updated.Add(row); sheet.Cells[rowIndex, 8].Value = row.Id;
+        }
+        records = updated; await SaveRecordsAsync(false); await ScanMilestonesAsync(); await PublishMilestonesAsync();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(OcrTaskId)) VaultTabIndex = 1;
+        autoSave.StatusChanged += OnAutoSaveStatusChanged;
+        try
+        {
+            var user = (await AuthState.GetAuthenticationStateAsync()).User;
+            signedInUserName = user.Identity?.Name?.Trim() ?? "You";
+            var subject = user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "local";
+            storageOwnerId = BrowserExamStore.OwnerIdFor(subject);
+            var status = await YamlStore.StatusAsync();
+            var config = UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));
+            readinessMessage = !status.Mapped ? "Sign in and choose a Data Source."
+                : !status.PermissionGranted ? "Your selected Data Source needs access restored."
+                : !config.Features.GetValueOrDefault("People directory and personal vault") ? "Enable People directory and personal vault to continue."
+                : "The personal vault is unavailable.";
+            ready = status.Mapped && status.PermissionGranted && config.Features.GetValueOrDefault("People directory and personal vault");
+            if (!ready) return;
+            people = await YamlStore.ReadAsync<List<DirectoryPerson>>("people-directory.yaml") ?? [];
+            records = await YamlStore.ReadAsync<List<VaultRecord>>("personal-vault.yaml") ?? [];
+            audit = await YamlStore.ReadAsync<List<VaultAuditEntry>>("vault-audit.yaml") ?? [];
+            reminderStates = await YamlStore.ReadAsync<List<VaultReminderState>>("vault-reminder-state.yaml") ?? [];
+            BuildVaultWorkbook();
+            await ScanMilestonesAsync();
+            await PublishMilestonesAsync();
+        }
+        catch { readinessMessage = "Could not load your personal vault. Check Data Source access in"; message = "Vault data could not be loaded."; }
+        finally { loading = false; }
+    }
+    private async Task UnlockAsync(){try{await JS.InvokeVoidAsync("professionalHub.vaultFiles.unlock",passphrase);foreach(var r in records.Where(x=>x.ProtectDetails&&x.EncryptedSecret is not null))revealed[r.Id]=await JS.InvokeAsync<string>("professionalHub.vaultFiles.decrypt",r.EncryptedSecret!,r.SecretIv!,r.SecretSalt!);unlocked=true;passphrase="";BuildVaultWorkbook();message="Vault unlocked for this browser tab.";}catch{unlocked=false;revealed.Clear();BuildVaultWorkbook();message="Could not unlock. Check the passphrase; protected data cannot be recovered if it is forgotten.";}}
+    private void LockVault(){_ = JS.InvokeVoidAsync("professionalHub.vaultFiles.lock");unlocked=false;revealed.Clear();BuildVaultWorkbook();message="Vault locked.";}
+    private async Task SaveRecordsAsync(bool rebuildWorkbook=true){await YamlStore.WriteAsync("personal-vault.yaml",records);if(rebuildWorkbook)BuildVaultWorkbook();}
+    private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
+    private Task OnVaultWorkbookChanged(Workbook _) { autoSave.Queue(SaveVaultSheetAsync); return Task.CompletedTask; }
+    private static VaultRecord Clone(VaultRecord r)=>new(){Id=r.Id,Name=r.Name,Category=r.Category,PersonId=r.PersonId,PersonName=r.PersonName,Details=r.Details,ProtectDetails=r.ProtectDetails,EncryptedSecret=r.EncryptedSecret,SecretIv=r.SecretIv,SecretSalt=r.SecretSalt,MaturityDate=r.MaturityDate,ExpiryDate=r.ExpiryDate,RenewalDate=r.RenewalDate,Proofs=r.Proofs.ToList(),CreatedUtc=r.CreatedUtc,UpdatedUtc=r.UpdatedUtc};
+    private string ProofOwner(string recordId)=>$"{storageOwnerId}:{recordId}";
+    private async Task DeleteRecordAsync(VaultRecord r){records.Remove(r);foreach(var p in r.Proofs)await JS.InvokeVoidAsync("professionalHub.vaultFiles.remove",ProofOwner(r.Id),p.Id);revealed.Remove(r.Id);await SaveRecordsAsync();await AppendAuditAsync(r.Id,"Deleted","Record",r.Name,"");await ScanMilestonesAsync();await PublishMilestonesAsync();message="Record and proof files deleted.";}
+    private void PrepareProof(VaultRecord r){proofTargetId=r.Id;proofLabel="";}
+    private async Task UploadProofAsync(VaultRecord r,InputFileChangeEventArgs e)
+    {
+        var f=e.File;if(f.Size>15*1024*1024||!SupportedFile(f.Name)){message="Choose an image, TXT, MD, CSV, PDF, DOC or DOCX file up to 15 MB.";return;}if(r.ProtectDetails&&!unlocked){message="Unlock the vault before attaching a credential proof.";return;}
+        try{using var stream=f.OpenReadStream(15*1024*1024);using var ms=new MemoryStream();await stream.CopyToAsync(ms);var p=new VaultProof{Label=string.IsNullOrWhiteSpace(proofLabel)?f.Name:proofLabel.Trim(),FileName=f.Name,ContentType=string.IsNullOrWhiteSpace(f.ContentType)?MimeFor(f.Name):f.ContentType,Size=f.Size};await JS.InvokeVoidAsync("professionalHub.vaultFiles.put",ProofOwner(r.Id),p.Id,new{fileName=p.FileName,contentType=p.ContentType,size=p.Size,label=p.Label},Convert.ToBase64String(ms.ToArray()),r.ProtectDetails);r.Proofs.Add(p);r.UpdatedUtc=DateTimeOffset.UtcNow;await SaveRecordsAsync();await AppendAuditAsync(r.Id,"Proof attached",p.Label,"",p.FileName);proofTargetId="";message="Proof attached to your selected data source.";}catch{message="Could not store the proof. Check the selected data source and available space.";}
+    }
+    private async Task OpenProofAsync(VaultRecord r,VaultProof p){try{var url=await JS.InvokeAsync<string>("professionalHub.vaultFiles.url",ProofOwner(r.Id),p.Id);await JS.InvokeVoidAsync("professionalHub.files.openUrl",url,p.FileName);}catch{message="Could not open the proof. Unlock the vault if it is encrypted.";}}
+    private async Task DownloadProofAsync(VaultRecord r,VaultProof p){try{var url=await JS.InvokeAsync<string>("professionalHub.vaultFiles.url",ProofOwner(r.Id),p.Id);await JS.InvokeVoidAsync("professionalHub.files.downloadUrl",url,p.FileName);}catch{message="Could not download the proof. Unlock the vault if it is encrypted.";}}
+    private async Task RemoveProofAsync(VaultRecord r,VaultProof p){r.Proofs.Remove(p);await JS.InvokeVoidAsync("professionalHub.vaultFiles.remove",ProofOwner(r.Id),p.Id);await SaveRecordsAsync();await AppendAuditAsync(r.Id,"Proof removed",p.Label,p.FileName,"");message="Proof removed.";}
+    public void Dispose(){autoSave.StatusChanged-=OnAutoSaveStatusChanged;autoSave.Dispose();}
+    private static bool SupportedFile(string n)=>new[]{".jpg",".jpeg",".png",".webp",".txt",".md",".csv",".pdf",".doc",".docx"}.Contains(Path.GetExtension(n),StringComparer.OrdinalIgnoreCase);
+    private static string MimeFor(string n)=>Path.GetExtension(n).ToLowerInvariant() switch{".jpg" or ".jpeg"=>"image/jpeg",".png"=>"image/png",".webp"=>"image/webp",".txt"=>"text/plain",".md"=>"text/markdown",".csv"=>"text/csv",".pdf"=>"application/pdf",".doc"=>"application/msword",".docx"=>"application/vnd.openxmlformats-officedocument.wordprocessingml.document",_=>"application/octet-stream"};
+    private static string FormatSize(long n)=>n<1024?$"{n} B":n<1048576?$"{n/1024d:0.#} KB":$"{n/1048576d:0.#} MB";
+    private string RecordName(string id)=>records.FirstOrDefault(x=>x.Id==id)?.Name??id;
+    private async Task AppendAuditAsync(string itemId,string action,string field,string oldSummary,string newSummary)
+    {
+        var row=new VaultAuditEntry{VaultItemId=itemId,ActionType=action,FieldOrProofChanged=field,OldValueSummary=oldSummary,NewValueSummary=newSummary,PreviousHash=audit.LastOrDefault()?.IntegrityHash??"",ActorId=(await AuthState.GetAuthenticationStateAsync()).User.Identity?.Name??"local-user"};
+        var bytes=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new{row.AuditId,row.VaultItemId,row.TimestampUtc,row.ActorId,row.ActionType,row.FieldOrProofChanged,row.OldValueSummary,row.NewValueSummary,row.PreviousHash});row.IntegrityHash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));audit.Add(row);await YamlStore.WriteAsync("vault-audit.yaml",audit);
+    }
+    private void VerifyAudit()
+    {
+        var previous="";var valid=true;foreach(var row in audit){if(row.PreviousHash!=previous){valid=false;break;}var bytes=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new{row.AuditId,row.VaultItemId,row.TimestampUtc,row.ActorId,row.ActionType,row.FieldOrProofChanged,row.OldValueSummary,row.NewValueSummary,row.PreviousHash});var hash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));if(hash!=row.IntegrityHash){valid=false;break;}previous=row.IntegrityHash;}integrityMessage=valid?"Hash chain valid":"Integrity check failed";
+    }
+    private async Task ScanMilestonesAsync()
+    {
+        milestones.Clear();var today=DateOnly.FromDateTime(DateTime.Today);
+        foreach(var r in records)foreach(var(kind,date)in new[]{("Maturity",r.MaturityDate),("Expiry",r.ExpiryDate),("Renewal",r.RenewalDate)})
+        {
+            if(date is null)continue;var days=date.Value.DayNumber-today.DayNumber;if(days>30)continue;milestones.Add(new(r,kind,date.Value,days));
+            var reminderKey=$"{r.Id}:{kind}:{date:yyyy-MM-dd}";var state=reminderStates.FirstOrDefault(x=>x.Key==reminderKey);if(state?.AcknowledgedUtc is not null||state?.SnoozedUntilUtc> DateTimeOffset.UtcNow)continue;
+            var stage=days<0?"Overdue":days==0?"Due":days==1?"1 day":days<=7?"7 days":"30 days";var key=$"{kind}:{date:yyyy-MM-dd}:{stage}";
+            if(audit.Any(a=>a.VaultItemId==r.Id&&a.ActionType=="Reminder triggered"&&a.FieldOrProofChanged==key))continue;
+            await AppendAuditAsync(r.Id,"Reminder triggered",key,"",stage);_ = JS.InvokeVoidAsync("professionalHub.reminders.showVaultReminder",new{recordId=r.Id,name=r.Name,kind,date=date.Value.ToString("yyyy-MM-dd"),days,stage});
+        }
+    }
+    private async Task PublishMilestonesAsync()
+    {
+        try{var payload=records.SelectMany(r=>new[]{new{recordId=r.Id,name=r.Name,kind="Maturity",date=r.MaturityDate?.ToString("yyyy-MM-dd")},new{recordId=r.Id,name=r.Name,kind="Expiry",date=r.ExpiryDate?.ToString("yyyy-MM-dd")},new{recordId=r.Id,name=r.Name,kind="Renewal",date=r.RenewalDate?.ToString("yyyy-MM-dd")}}).Where(x=>x.date is not null).Select(x=>{var state=reminderStates.FirstOrDefault(s=>s.Key==$"{x.recordId}:{x.kind}:{x.date}");return new{recordId=x.recordId,name=x.name,kind=x.kind,date=x.date,acknowledged=state?.AcknowledgedUtc is not null,snoozedUntilUtc=state?.SnoozedUntilUtc?.ToString("O")};}).ToArray();await JS.InvokeVoidAsync("professionalHub.reminders.setVaultDates",payload);}catch{}
+    }
+    private async Task SnoozeAsync(Milestone m){await SetReminderStateAsync(m,snooze:true);await AppendAuditAsync(m.Record.Id,"Reminder snoozed",$"{m.Kind}:{m.Date:yyyy-MM-dd}","active","24 hours");await PublishMilestonesAsync();milestones.Remove(m);message=$"{m.Record.Name} reminder snoozed for one day.";}
+    private async Task AcknowledgeAsync(Milestone m){await SetReminderStateAsync(m,snooze:false);await AppendAuditAsync(m.Record.Id,"Reminder acknowledged",$"{m.Kind}:{m.Date:yyyy-MM-dd}","active","acknowledged");await PublishMilestonesAsync();milestones.Remove(m);message="Reminder acknowledged.";}
+    private async Task SetReminderStateAsync(Milestone m,bool snooze){var key=$"{m.Record.Id}:{m.Kind}:{m.Date:yyyy-MM-dd}";var state=reminderStates.FirstOrDefault(x=>x.Key==key);if(state is null){state=new(){Key=key};reminderStates.Add(state);}state.SnoozedUntilUtc=snooze?DateTimeOffset.UtcNow.AddDays(1):null;state.AcknowledgedUtc=snooze?null:DateTimeOffset.UtcNow;await YamlStore.WriteAsync("vault-reminder-state.yaml",reminderStates);}
+}

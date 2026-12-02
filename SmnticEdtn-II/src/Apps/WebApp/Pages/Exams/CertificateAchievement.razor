@@ -1,0 +1,217 @@
+@page "/exams/certificate/{CertificateNumber}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using ProfessionalHub.Services
+@inject AuthenticationStateProvider AuthProvider
+@inject BrowserExamStore Store
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>@(certificate?.ExamTitle ?? "Achievement") | Professional Hub</PageTitle>
+
+<main class="ph-achievement-page">
+    @if (loading)
+    {
+        <section class="ph-achievement-state"><span class="ph-achievement-spinner" aria-hidden="true"></span><p>Loading your achievement…</p></section>
+    }
+    else if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <section class="ph-achievement-state" role="status">
+            <span class="ph-achievement-state-icon" aria-hidden="true">!</span>
+            <h1>@stateTitle</h1><p>@errorMessage</p>
+            @if (needsDataSource) { <a class="ph-achievement-primary" href="/storage-settings">Open Data Source Settings</a> }
+            else { <a class="ph-achievement-secondary" href="/exams">Return to Open Exam Suite</a> }
+        </section>
+    }
+    else if (certificate is not null)
+    {
+        <header class="ph-achievement-topline">
+            <a class="ph-achievement-back" href="/exams">← Open Exam Suite</a>
+            <div class="ph-achievement-account"><span class="ph-achievement-check" aria-hidden="true">✓</span><span>Private achievement page<br /><strong>Signed-in profile matched</strong></span></div>
+        </header>
+
+        <section class="ph-achievement-card" aria-labelledby="achievement-title">
+            <div class="ph-achievement-badge-column">
+                <div class="ph-achievement-badge" role="img" aria-label="Professional Hub examination achievement badge">
+                    <svg viewBox="0 0 260 300" aria-hidden="true">
+                        <defs>
+                            <linearGradient id="badge-face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0e8278"/><stop offset="1" stop-color="#17405c"/></linearGradient>
+                            <linearGradient id="badge-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f2d394"/><stop offset="1" stop-color="#d5a950"/></linearGradient>
+                        </defs>
+                        <path d="M130 8 240 48v98c0 62-43 113-110 146C63 259 20 208 20 146V48Z" fill="url(#badge-rim)"/>
+                        <path d="M130 20 228 55v91c0 54-37 99-98 130-61-31-98-76-98-130V55Z" fill="url(#badge-face)" stroke="#fff" stroke-opacity=".72" stroke-width="2"/>
+                        <circle cx="130" cy="91" r="33" fill="#fff" fill-opacity=".12" stroke="#e9cf92" stroke-width="2"/>
+                        <path d="m115 91 10 10 21-23" fill="none" stroke="#f4d99e" stroke-linecap="round" stroke-linejoin="round" stroke-width="7"/>
+                        <text x="130" y="157" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="12" font-weight="700" letter-spacing="2">PROFESSIONAL HUB</text>
+                        <text x="130" y="184" text-anchor="middle" fill="#f6e5bf" font-family="Georgia,serif" font-size="18" font-weight="700">EXAM ACHIEVEMENT</text>
+                        <text x="130" y="209" text-anchor="middle" fill="#d7e8ed" font-family="Arial,sans-serif" font-size="11" letter-spacing="1.5">PERSONAL RECORD</text>
+                    </svg>
+                </div>
+                <div class="ph-achievement-badge-caption"><span>OPEN EXAM SUITE</span><small>Issued by Professional Hub</small></div>
+            </div>
+
+            <div class="ph-achievement-details">
+                <div class="ph-achievement-issued-row">
+                    @if (!string.IsNullOrWhiteSpace(certificate.PhotoDataUrl))
+                    {
+                        <img class="ph-achievement-avatar" src="@certificate.PhotoDataUrl" alt="Candidate profile photo" />
+                    }
+                    else
+                    {
+                        <span class="ph-achievement-avatar ph-achievement-initials" aria-hidden="true">@Initials(certificate.CandidateName)</span>
+                    }
+                    <div><small>ACHIEVEMENT RECORDED FOR</small><strong>@certificate.CandidateName</strong><span>@FormatDate(certificate.CompletedUtc)</span></div>
+                    <span class="ph-achievement-status"><i></i> Profile matched</span>
+                </div>
+
+                <div class="ph-achievement-title-block">
+                    <p class="ph-achievement-eyebrow">PERSONAL EXAM ACHIEVEMENT</p>
+                    <h1 id="achievement-title">@certificate.ExamTitle</h1>
+                    <p class="ph-achievement-issuer">Issued by <strong>Professional Hub · Open Exam Suite</strong></p>
+                    <div class="ph-achievement-tags"><span>✓ Exam passed</span><span>Version @certificate.ExamVersion</span><span>@certificate.ExamCode</span></div>
+                </div>
+
+                <p class="ph-achievement-summary">This achievement records a passing result for the examination completed by <strong>@certificate.CandidateName</strong>.</p>
+
+                <div class="ph-achievement-metrics">
+                    <div><small>RESULT</small><strong>@certificate.Percent.ToString("0.#")%</strong><span>Passing score</span></div>
+                    <div><small>COMPLETED</small><strong>@FormatDate(certificate.CompletedUtc)</strong><span>Recorded in your Data Source</span></div>
+                    <div><small>CERTIFICATE NUMBER</small><strong class="ph-achievement-number">@certificate.CertificateNumber</strong><span>Personal record reference</span></div>
+                </div>
+
+                @if (relatedCertificates.Count > 0)
+                {
+                    <section class="ph-achievement-related"><h2>Related achievements</h2>
+                        @foreach (var item in relatedCertificates)
+                        {
+                            <a href="@CertificateHref(item.CertificateNumber)" class="ph-achievement-related-item"><span aria-hidden="true">✓</span><span><strong>@item.ExamTitle</strong><small>@FormatDate(item.CompletedUtc) · @item.Percent.ToString("0.#")%</small></span><b aria-hidden="true">→</b></a>
+                        }
+                    </section>
+                }
+            </div>
+        </section>
+
+        @if (examSections.Count > 0)
+        {
+            <section class="ph-achievement-sections"><h2>Exam sections</h2><p>Topics covered in this examination.</p><div>@foreach (var section in examSections) { <span>@section</span> }</div></section>
+        }
+
+        <section class="ph-achievement-actions">
+            <button type="button" class="ph-achievement-primary" @onclick="DownloadCertificateAsync">Download / print certificate</button>
+            <button type="button" class="ph-achievement-secondary" @onclick="CopyLinkAsync">Copy achievement page link</button>
+            @if (!string.IsNullOrWhiteSpace(actionMessage)) { <span role="status">@actionMessage</span> }
+        </section>
+
+        <aside class="ph-achievement-disclosure"><strong>About this record</strong><p>Professional Hub creates this personal record from its exam result. It is not a third-party certification or an independently verified public credential. This page is available only to the signed-in profile that owns the saved record and its Data Source.</p></aside>
+    }
+</main>
+
+@code {
+    [Parameter] public string CertificateNumber { get; set; } = string.Empty;
+    private StoredCertificate? certificate;
+    private List<StoredCertificate> relatedCertificates = [];
+    private List<string> examSections = [];
+    private bool loading = true;
+    private bool needsDataSource;
+    private string stateTitle = "Achievement unavailable";
+    private string? errorMessage;
+    private string? actionMessage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        loading = true; errorMessage = null; needsDataSource = false;
+        var principal = (await AuthProvider.GetAuthenticationStateAsync()).User;
+        if (principal.Identity?.IsAuthenticated != true)
+        {
+            var relative = new Uri(Navigation.Uri).PathAndQuery;
+            Navigation.NavigateTo($"/signin?returnUrl={Uri.EscapeDataString(relative)}");
+            return;
+        }
+
+        string ownerId = BrowserExamStore.OwnerIdFor(principal.FindFirst(ClaimTypes.NameIdentifier)?.Value);
+        try
+        {
+            var storage = await Store.GetStorageStatusAsync();
+            if (!storage.Persisted)
+            {
+                stateTitle = "Reconnect your Data Source";
+                errorMessage = "Sign in with the profile that earned this result, then reconnect the Data Source where your exam records are saved.";
+                needsDataSource = true;
+                return;
+            }
+
+            var certificates = await Store.GetCertificatesAsync();
+            certificate = certificates.FirstOrDefault(item =>
+                string.Equals(item.CertificateNumber, CertificateNumber, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(item.OwnerId, ownerId, StringComparison.Ordinal));
+            if (certificate is null)
+            {
+                string? signedInEmail = principal.FindFirst(ClaimTypes.Email)?.Value;
+                var legacyCertificate = certificates.FirstOrDefault(item =>
+                    string.Equals(item.CertificateNumber, CertificateNumber, StringComparison.OrdinalIgnoreCase)
+                    && string.IsNullOrWhiteSpace(item.OwnerId)
+                    && !string.IsNullOrWhiteSpace(signedInEmail)
+                    && string.Equals(item.CandidateEmail, signedInEmail, StringComparison.OrdinalIgnoreCase));
+                if (legacyCertificate is not null)
+                {
+                    legacyCertificate.OwnerId = ownerId;
+                    await Store.SaveCertificateAsync(legacyCertificate);
+                    certificate = legacyCertificate;
+                }
+            }
+            if (certificate is null)
+            {
+                stateTitle = "This achievement is not available for this profile";
+                errorMessage = "Sign in with the candidate profile that earned this result and connect its saved Data Source. Achievement records are private to their owner.";
+                return;
+            }
+
+            relatedCertificates = certificates.Where(item => item.OwnerId == ownerId && item.Id != certificate.Id)
+                .OrderByDescending(item => ParseDate(item.CompletedUtc)).Take(3).ToList();
+            var storedExam = (await Store.GetExamsAsync()).FirstOrDefault(item => item.Id == certificate.ExamId);
+            if (storedExam is not null)
+            {
+                try
+                {
+                    using var stream = new MemoryStream(Convert.FromBase64String(storedExam.DataBase64));
+                    var read = new OpenExamSuite.Shared.Utilities.Reader().FromOef(stream);
+                    if (read.Success && read.Exam is not null)
+                        examSections = read.Exam.Sections.Select(section => section.Title).Where(title => !string.IsNullOrWhiteSpace(title)).Distinct().ToList();
+                }
+                catch { examSections = []; }
+            }
+        }
+        catch
+        {
+            stateTitle = "Could not load this achievement";
+            errorMessage = "Check your Data Source connection in Settings, then open this page again.";
+            needsDataSource = true;
+        }
+        finally { loading = false; }
+    }
+
+    private async Task DownloadCertificateAsync()
+    {
+        if (certificate is null) return;
+        try { await Store.PrintCertificateAsync(certificate); }
+        catch { actionMessage = "Could not open the print view. Check your browser's pop-up and print settings."; }
+    }
+
+    private async Task CopyLinkAsync()
+    {
+        try
+        {
+            bool copied = await JS.InvokeAsync<bool>("professionalHub.feedback.copy", Navigation.Uri);
+            actionMessage = copied
+                ? "Page link copied. The page requires the matching signed-in profile and Data Source."
+                : "Copy was unavailable. You can copy the page address from your browser.";
+        }
+        catch { actionMessage = "Copy was unavailable. You can copy the page address from your browser."; }
+    }
+
+    private string CertificateHref(string number) => $"/exams/certificate/{Uri.EscapeDataString(number)}";
+    private static string FormatDate(string value) => DateTimeOffset.TryParse(value, out var date) ? date.ToLocalTime().ToString("dd MMM yyyy") : "Date unavailable";
+    private static DateTimeOffset ParseDate(string value) => DateTimeOffset.TryParse(value, out var date) ? date : DateTimeOffset.MinValue;
+    private static string Initials(string? name) => string.Join("", (name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
+}

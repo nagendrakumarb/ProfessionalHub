@@ -1,11 +1,24 @@
 <CascadingAuthenticationState>
     <Router AppAssembly="@typeof(App).Assembly">
         <Found Context="routeData">
-            <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)">
-                <NotAuthorized>
-                    <RedirectToLogin />
-                </NotAuthorized>
-            </AuthorizeRouteView>
+            <ErrorBoundary>
+                <ChildContent>
+                    <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)">
+                        <NotAuthorized>
+                            <RedirectToLogin />
+                        </NotAuthorized>
+                    </AuthorizeRouteView>
+                </ChildContent>
+                <ErrorContent Context="exception">
+                    <LayoutView Layout="@typeof(MainLayout)">
+                        <section class="ph-route-error" role="alert">
+                            <h2>This page could not finish loading</h2>
+                            <p>A page action failed. Your saved data has not been removed. Reload the page to try again.</p>
+                            <button type="button" @onclick="ReloadPage">Reload page</button>
+                        </section>
+                    </LayoutView>
+                </ErrorContent>
+            </ErrorBoundary>
             <FocusOnNavigate RouteData="@routeData" Selector="h1" />
         </Found>
         <NotFound>
@@ -16,3 +29,9 @@
         </NotFound>
     </Router>
 </CascadingAuthenticationState>
+
+@code {
+    [Inject] private Microsoft.JSInterop.IJSRuntime JS { get; set; } = default!;
+
+    private Task ReloadPage() => JS.InvokeVoidAsync("location.reload").AsTask();
+}

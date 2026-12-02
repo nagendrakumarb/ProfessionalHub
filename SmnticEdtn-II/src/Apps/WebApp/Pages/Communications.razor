@@ -1,0 +1,105 @@
+@page "/communications"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inject SessionYamlStore YamlStore
+@inject IJSRuntime JS
+@inject AuthenticationStateProvider AuthState
+@inject IConfiguration Configuration
+
+<PageTitle>Communications | Professional Hub</PageTitle>
+<main class="ph-personal-page ph-communications-page">
+    <GlobalProgressDialog Visible="@loading" Message="Checking your Data Source…" Label="Communications" />
+    <header class="ph-finance-hero"><span class="oes-eyebrow">PERSONAL WORKSPACE</span><h1>Communications</h1><p>Compose Gmail messages and prepare LinkedIn posts in focused workspaces.</p></header>
+    @if (!string.IsNullOrWhiteSpace(message)) { <p role="status" class="ph-action-feedback">@message</p> }
+    @if (!loading && !ready) { <section class="ph-config-section"><p>@readinessMessage <a href="/storage-settings">Data Source Settings</a>.</p></section> }
+    else if (!loading)
+    {
+        <RadzenTabs class="ph-workspace-tabs"><Tabs>
+            <RadzenTabsItem Text="Email">
+                <section class="ph-config-section ph-gmail-compose">
+                    <div class="ph-config-section-title"><span class="ph-config-icon">GMAIL</span><div><h2>Compose with Gmail</h2><p>Google sign-in account: <strong>@(authenticatedEmail.Length > 0 ? authenticatedEmail : "not identified")</strong>. Sending asks you to grant Gmail permission the first time; access is checked against this signed-in account before the message is sent.</p></div></div>
+                    @if (string.IsNullOrWhiteSpace(GoogleClientId)) { <div class="ph-config-notice"><strong>Gmail sending needs site setup.</strong> Add a Web OAuth client ID as <code>Authentication:Google:ClientId</code>, enable the Gmail API, add this app’s local and deployed origins to Authorized JavaScript origins, and configure the OAuth consent screen for the Gmail send scope. Then Google will ask each user to authorize sending when they press Send.</div> }
+                    <div class="ph-communications-form">
+                        <label>From name<RadzenTextBox @bind-Value="settings.SenderName" Name="senderName" Placeholder="Your name" /></label>
+                        <label>From email<input name="senderEmail" value="@authenticatedEmail" readonly aria-readonly="true" /></label>
+                        <label>To<RadzenTextBox @bind-Value="to" Name="emailTo" Placeholder="name@example.com" /></label>
+                        <label>Subject<RadzenTextBox @bind-Value="subject" Name="emailSubject" Placeholder="Subject" /></label>
+                        <label class="wide">Message<RadzenTextArea @bind-Value="body" Name="emailBody" Rows="10" Placeholder="Write your message…" /></label>
+                        <label class="wide">Signature<RadzenTextArea @bind-Value="settings.Signature" Name="emailSignature" Rows="3" Placeholder="Your name and contact details" /></label>
+                    </div>
+                    <div class="ph-config-actions"><RadzenButton Text="Send with Gmail" Icon="send" ButtonStyle="ButtonStyle.Primary" Disabled="@(string.IsNullOrWhiteSpace(GoogleClientId) || sending || string.IsNullOrWhiteSpace(authenticatedEmail) || string.IsNullOrWhiteSpace(to) || string.IsNullOrWhiteSpace(subject))" Click="SendGmailAsync" /><RadzenButton Text="Save sender and signature" Icon="save" ButtonStyle="ButtonStyle.Light" Click="SaveSettingsAsync" /></div>
+                    <p class="ph-dash-hint">Messages are sent directly through Gmail using the selected Google account. Professional Hub does not store the temporary send token or read your mailbox. Use a sender address authorized by that Gmail account.</p>
+                </section>
+            </RadzenTabsItem>
+            <RadzenTabsItem Text="LinkedIn">
+                <section class="ph-config-section">
+                    <div class="ph-config-section-title"><span class="ph-config-icon">LINKEDIN</span><div><h2>Draft a LinkedIn post</h2><p>Prepare and copy a post here. Configure the app details in <a href="/configuration">Configuration → LinkedIn Publishing</a>.</p></div></div>
+                    <div class="ph-config-notice"><strong>Direct publishing is not available yet.</strong> LinkedIn requires app approval and an OAuth callback that keeps the Client Secret on a secure server. Those settings must be in place before the app can safely publish.</div>
+                    <div class="ph-communications-form"><label class="wide">Post text<RadzenTextArea @bind-Value="postText" Rows="9" MaxLength="3000" Placeholder="Write your post…" /></label></div>
+                    <div class="ph-config-actions"><RadzenButton Text="Copy post" Icon="content_copy" ButtonStyle="ButtonStyle.Primary" Click="CopyPostAsync" /><a class="ph-config-secondary" href="https://www.linkedin.com/feed/" target="_blank" rel="noopener noreferrer">Open LinkedIn</a></div>
+                </section>
+            </RadzenTabsItem>
+        </Tabs></RadzenTabs>
+    }
+</main>
+
+@code {
+    private CommunicationSettings settings = new();
+    private bool ready, sending, loading = true;
+    private string message = "", readinessMessage = "Sign in and choose a Data Source in ", to = "", subject = "", body = "", postText = "", authenticatedEmail = "";
+    private string GoogleClientId => Configuration["Authentication:Google:ClientId"] ?? "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var user = (await AuthState.GetAuthenticationStateAsync()).User;
+            authenticatedEmail = user.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? user.FindFirst("email")?.Value ?? "";
+            var status = await YamlStore.StatusAsync();
+            if (!status.Mapped) { readinessMessage = "Sign in and choose a Data Source in "; return; }
+            if (!status.PermissionGranted) { readinessMessage = "Restore access to your selected Data Source in "; return; }
+            var config = UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));
+            if (!config.Features.GetValueOrDefault("Communications and publishing")) { readinessMessage = "Enable Communications and publishing in "; return; }
+            settings = await YamlStore.ReadAsync<CommunicationSettings>("communication-settings.yaml") ?? new();
+            settings.SenderEmail = authenticatedEmail;
+            settings.SenderName = user.FindFirst("name")?.Value ?? user.Identity?.Name ?? settings.SenderName;
+            ready = true;
+        }
+        catch { readinessMessage = "Could not load Communications settings. Check your Data Source in "; message = "Communications could not finish loading."; }
+        finally { loading = false; }
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        try { await YamlStore.WriteAsync("communication-settings.yaml", settings); message = "Communications settings saved to your Data Source."; }
+        catch { message = "Could not save communication settings. Check Data Source access."; }
+    }
+
+    private async Task SendGmailAsync()
+    {
+        if (string.IsNullOrWhiteSpace(GoogleClientId)) { message = "Gmail sending is not configured for this site yet."; return; }
+        sending = true;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(authenticatedEmail)) { message = "Professional Hub could not identify the signed-in Google email. Sign in again and retry."; return; }
+            var fullBody = string.IsNullOrWhiteSpace(settings.Signature) ? body : $"{body}\n\n{settings.Signature}";
+            message = await JS.InvokeAsync<string>("professionalHub.gmail.send", GoogleClientId, authenticatedEmail, settings.SenderName, authenticatedEmail, to, subject, fullBody);
+        }
+        catch (JSException ex)
+        {
+            message = ex.Message.Contains("does not match", StringComparison.OrdinalIgnoreCase)
+                ? "The Google account chosen for Gmail is different from the account signed into Professional Hub. Retry and choose the same Google account."
+                : ex.Message.Contains("From email", StringComparison.OrdinalIgnoreCase)
+                    ? "The From email must match the signed-in Gmail account."
+                    : "Gmail could not verify or authorize the signed-in Google account. Choose that same account in Google's prompt and allow Gmail send access, then retry.";
+        }
+        catch { message = "Gmail could not send this message. Check the Google permission prompt and try again."; }
+        finally { sending = false; }
+    }
+
+    private async Task CopyPostAsync()
+    {
+        if (string.IsNullOrWhiteSpace(postText)) { message = "Write your post first."; return; }
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", postText); message = "Post copied. Direct publishing will be available after the secure LinkedIn service and app approval are configured."; }
+        catch { message = "Clipboard access is unavailable. Select the post text and copy it."; }
+    }
+}

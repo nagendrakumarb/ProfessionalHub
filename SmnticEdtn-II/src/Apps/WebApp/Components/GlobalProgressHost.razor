@@ -1,0 +1,21 @@
+@implements IDisposable
+@inject ProfessionalHub.Services.GlobalProgressService Progress
+
+@if (Progress.IsVisible)
+{
+    <div class="ph-progress-mask" role="alertdialog" aria-modal="true" aria-label="@Progress.Label">
+        <div class="ph-progress-dialog">
+            <svg class="ph-progress-chair-svg" viewBox="0 0 120 110" aria-hidden="true"><g class="ph-lockup-chair"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M13 24 43 67q3 4 8 4h31M21 35l24 34M48 71l-9 19m35-18 9 17M29 91q31 13 63 0" stroke-width="4.8"/><path d="M43 68q17-6 40 0M34 55l13 16" stroke-width="3.7"/></g><circle cx="25" cy="20" r="9" fill="currentColor"/><path d="M30 30q10-7 18 2l17 21q4 5 11 5h12q6 0 6 5t-7 5H72q-9 0-15-7L37 43M49 64q12-4 25 2l16 8q5 3 10 0l5-3q5-3 8 1t-1 7l-8 6q-7 5-15 1L64 77q-8-3-15-8M47 41q10 7 19 10l15 2q5 1 5 5t-6 4l-17-1q-6 0-12-4l-9-7" fill="currentColor"/></g></svg>
+            <span class="ph-action-spinner" aria-hidden="true"></span>
+            <strong aria-live="polite" aria-atomic="true">@Progress.Message</strong><span>Please wait. Keep this page open.</span>
+            @if (Progress.Percent is double percent) { <div class="ph-progress-track"><span style="width:@PercentWidth(percent)"></span></div><small>@percent.ToString("0")%</small> }
+        </div>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized() => Progress.Changed += Refresh;
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
+    private static string PercentWidth(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+    public void Dispose() => Progress.Changed -= Refresh;
+}

@@ -1,0 +1,96 @@
+@page "/scheduler"
+@page "/task-center"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@implements IDisposable
+@inject IJSRuntime JS
+
+<PageTitle>Task Center | Professional Hub</PageTitle>
+<main class="ph-personal-page ph-task-page">
+    <header>
+        <span class="oes-eyebrow">BACKGROUND WORK</span>
+        <h1>Task Center</h1>
+        <p>File uploads and pasted text are processed here in the browser. You can move to another screen while a task runs, then return its completed result to the originating spreadsheet.</p>
+    </header>
+    <section class="ph-task-summary" aria-live="polite">
+        <strong>@tasks.Count(x => x.Status == "Running") running</strong><span>@tasks.Count(x => x.Status != "Running") in history</span>
+        <button class="ph-config-secondary" type="button" @onclick="RefreshAsync">Refresh</button>
+        <button class="ph-config-secondary" type="button" disabled="@(!tasks.Any(x => x.Status != "Running"))" @onclick="ClearHistoryAsync">Clear history</button>
+    </section>
+    @if (error is not null) { <p class="ph-finance-import-status error" role="alert">@error</p> }
+    @if (tasks.Count == 0)
+    {
+        <section class="ph-config-section ph-task-empty"><h2>No recent tasks</h2><p>Submitted file and text processing tasks will appear here with progress and a link back to their spreadsheet.</p></section>
+    }
+    else
+    {
+        @if (tasks.Any(x => x.Status == "Running")) { @TaskGroup("In progress", tasks.Where(x => x.Status == "Running"), true) }
+        @if (tasks.Any(x => x.Status == "Completed")) { @TaskGroup("Completed", tasks.Where(x => x.Status == "Completed"), false) }
+        @if (tasks.Any(x => x.Status is "Failed" or "Interrupted")) { @TaskGroup("Needs attention", tasks.Where(x => x.Status is "Failed" or "Interrupted"), false) }
+    }
+    <p class="ph-task-retention-note">Task history is kept in this browser for @retentionDays day(s). Processing runs locally; closing or reloading the app stops active work and records it as interrupted when you return.</p>
+</main>
+
+@code {
+    private List<TaskEntry> tasks = [];
+    private string? error;
+    private int retentionDays = 7;
+    private PeriodicTimer? timer;
+    private CancellationTokenSource? cancellation;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { tasks = await JS.InvokeAsync<List<TaskEntry>>("professionalHub.tasks.initialize"); retentionDays = await JS.InvokeAsync<int>("professionalHub.tasks.retentionDays"); }
+        catch (Exception ex) { error = $"Could not load task history: {ex.Message}"; }
+        cancellation = new CancellationTokenSource();
+        _ = PollAsync(cancellation.Token);
+    }
+
+    private async Task PollAsync(CancellationToken token)
+    {
+        timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        try { while (await timer.WaitForNextTickAsync(token)) await RefreshAsync(); }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task RefreshAsync()
+    {
+        try { tasks = await JS.InvokeAsync<List<TaskEntry>>("professionalHub.tasks.list"); await InvokeAsync(StateHasChanged); }
+        catch { }
+    }
+
+    private async Task ClearHistoryAsync()
+    {
+        try { await JS.InvokeVoidAsync("professionalHub.tasks.clearHistory"); tasks = await JS.InvokeAsync<List<TaskEntry>>("professionalHub.tasks.list"); }
+        catch { error = "Could not clear task history in this browser."; }
+    }
+
+    private static string StatusClass(string status) => status.ToLowerInvariant();
+    private static string FormatTime(string value) => DateTimeOffset.TryParse(value, out var time) ? time.ToLocalTime().ToString("dd MMM yyyy, HH:mm:ss") : "—";
+    private static string Elapsed(string value)
+    {
+        if (!DateTimeOffset.TryParse(value, out var start)) return "—";
+        var elapsed = DateTimeOffset.UtcNow - start;
+        return $"{(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}";
+    }
+    public void Dispose() { cancellation?.Cancel(); cancellation?.Dispose(); timer?.Dispose(); }
+
+    public sealed class TaskEntry { public string Id { get; set; } = ""; public string Kind { get; set; } = ""; public string Title { get; set; } = ""; public string FileName { get; set; } = ""; public string Destination { get; set; } = "income-expenses"; public bool HasResult { get; set; } public string Status { get; set; } = ""; public string Message { get; set; } = ""; public double Progress { get; set; } public string StartedUtc { get; set; } = ""; public string UpdatedUtc { get; set; } = ""; }
+
+    private RenderFragment TaskGroup(string title, IEnumerable<TaskEntry> group, bool showProgress) => @<section class="ph-task-group">
+        <h2>@title <span>@group.Count()</span></h2>
+        <div class="ph-task-grid">
+            @foreach (var task in group)
+            {
+                <article class="ph-task-row" @key="task.Id">
+                    <div class="ph-task-main"><span class="ph-task-type">@task.Kind</span><strong>@task.Title</strong><small>@task.FileName · Started @FormatTime(task.StartedUtc)</small></div>
+                    <div class="ph-task-detail"><span class="ph-task-status @StatusClass(task.Status)">@task.Status</span><p>@task.Message</p>@if (task.Status == "Running") { <small>Elapsed @Elapsed(task.StartedUtc) · updates appear here</small> }</div>
+                    <div class="ph-task-trailing">
+                        @if (showProgress) { <div class="ph-task-progress" role="progressbar" aria-label="Task is running" aria-valuenow="@task.Progress"><span style="width:@($"{Math.Clamp(task.Progress, 0, 100)}%")"></span></div> }
+                        @if (task.Status == "Completed" && task.HasResult) { <NavLink class="ph-config-primary" href="@($"/{task.Destination}?ocrTask={Uri.EscapeDataString(task.Id)}")">Return to spreadsheet</NavLink> }
+                        else if (task.Status != "Running") { <NavLink class="ph-task-open-link" href="@($"/{task.Destination}")">Open feature</NavLink> }
+                    </div>
+                </article>
+            }
+        </div>
+    </section>;
+}

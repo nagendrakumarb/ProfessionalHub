@@ -2,12 +2,12 @@
 
 ## What is implemented
 
-- Resume Tools remain anonymous; the home page and applied-jobs area are not protected by authentication.
-- The Examination route (`/exams`) requires a personal Microsoft or Google browser identity.
+- Sign-in is required before accessing personal feature data or storage settings.
 - Microsoft sign-in uses OpenID Connect authorization-code flow with PKCE through `oidc-client-ts`. Google sign-in uses Google Identity Services browser credentials; the app verifies the returned signed identity credential in the browser for local profile identity.
 - Microsoft uses the `consumers` authority, which is intended for personal Microsoft accounts. A Gmail address can be used if that address is registered as a Microsoft account.
-- Examination records continue to use the existing browser IndexedDB database. The app encrypts exam files, attempts and settings transparently with AES-GCM and a non-exportable browser-held key. Existing version-1 records are migrated to encrypted records when read.
-- Candidate profile details and exam records are stored locally.
+- Personal feature data and preferences are YAML files in the selected local folder or connected Google Drive.
+- The selected folder handle is stored in IndexedDB as browser access metadata, keyed to the signed-in account. Feature data and preferences are not stored in IndexedDB. Authentication session state and temporary OAuth callback state remain in browser authentication storage. After a refresh, the browser may ask the user to authorize the saved folder again.
+- A verified migration imports legacy browser feature data into YAML, keeps a recovery snapshot and integrity manifest, and removes the old feature keys only after the destination files verify successfully.
 - Passed attempts create a printable personal achievement certificate, which is stored with the candidate records and included in profile export/import.
 - Export creates a password-encrypted `.phprofile` file using AES-256-GCM and PBKDF2-SHA-256 for exam records. Configuration also creates a password-encrypted `.phbackup` file containing search/resume preferences, provider keys, applied-job records, and tailored resumes.
 - Existing exam `.oef` import, exam runner, grading, attempt history and Resume Tools code are retained.
@@ -54,7 +54,7 @@ The password is not saved. Losing it means the encrypted export cannot be restor
 
 ## Storage and trust boundaries
 
-- Exam records and the generated browser encryption key are held in browser-managed IndexedDB. Provider keys and applied-job records are encrypted into the mapped folder. Search roles and locations are written as readable non-sensitive text in that folder and mirrored in browser storage; a folder under OneDrive can sync these preferences.
+- Feature files in the mapped folder are ordinary JSON. Provider keys in this client-only implementation are therefore readable by anyone with access to that folder; do not store valuable credentials in a shared folder.
 - Browser-held encryption keys protect records at rest against casual inspection. They are not a security boundary against malicious same-origin JavaScript, browser-profile compromise, or a user controlling their own browser.
 - Browser data can be cleared or evicted. Keep current `.phprofile` and `.phbackup` files and store each password separately.
 - The `.phbackup` passphrase derives a portable AES-GCM key with PBKDF2-SHA-256; it is requested by the user and is never stored. Restoring re-encrypts provider keys and applied-job data for the destination browser profile.
@@ -74,12 +74,12 @@ The WebApp is a static Blazor WebAssembly application. Its OAuth client IDs are 
 
 `/configuration` provides candidate-facing settings:
 
-1. **Job Providers & API Keys** – keyless sources (Remote OK, Remotive, We Work Remotely) are active by default; credential-based providers (TheirStack, SerpApi, Apify, RapidAPI, Parse.bot) take a key and are saved **encrypted** to the mapped folder (`<folder>/config/job-providers.phcfg`).
-2. **Search Options & Job Data** – starts with the published role and location defaults and lets each candidate add options in a grid or paste/import plain text. Personal choices are stored in the mapped folder as readable text and mirrored in browser storage when a folder is mapped; otherwise they stay in that browser.
-3. **Local Folder & Encrypted Storage** – map the folder, mark selected jobs Applied / Completed, review encrypted applied-job records.
+1. **Job Providers & API Keys** – keyless sources (Remote OK, Remotive, We Work Remotely) are active by default; credential-based providers (TheirStack, SerpApi, Apify, RapidAPI, Parse.bot) take a key and are saved as JSON in the mapped folder (`provider-configuration.json`).
+2. **Search Options & Job Data** – starts with the published role and location defaults and lets each candidate add options in a grid or paste/import plain text. Personal choices are stored in YAML files in the mapped data source; there is no browser-storage fallback.
+3. **Local Folder & Feature Data** – access the single user-selected folder and manage feature-specific JSON storage through `/storage-settings`.
 4. **Resume preferences** – candidate-side display preferences.
 
-Provider keys and applied-job records use AES-GCM-256 via WebCrypto with a non-extractable key automatically generated and kept in the browser profile (Windows DPAPI is not available to WebAssembly). The user does not create this everyday key. The portable `.phbackup` uses a separate password chosen during export. The Job Search screen no longer has the "Private API configuration" or "Applied-job folder" boxes; it loads decrypted provider config automatically when the folder is mapped.
+Provider keys and feature records are stored as ordinary JSON. They are not encrypted at rest by this application. The portable `.phbackup` uses a separate password chosen during export. The Job Search screen no longer has the "Private API configuration" or "Applied-job folder" boxes; it loads decrypted provider config automatically when the folder is mapped.
 
 All advertising (AdSense scripts, `AdBanner`, `ads.txt`, third-party ad script) has been removed.
 
@@ -92,9 +92,9 @@ All advertising (AdSense scripts, `AdBanner`, `ads.txt`, third-party ad script) 
 - **Windows Creator → GitHub** – File → *Publish to GitHub...* writes the exam to a temporary `.oef`, uploads it with `PUT /repos/{owner}/{repo}/contents/{path}` and adds it to `exams/index.json`. Create a fine-grained token limited to that single repository with **Contents: read & write**. The token is stored encrypted with Windows DPAPI in `%APPDATA%\OpenExamSuite\github-publish.json`.
 - **Identity** – the app builds a `ClaimsPrincipal` (`NameIdentifier`, `Name`, `Email`, `identity_provider`) from sign-in and uses claims for identity. The owner configures shared public client IDs through Windows Creator; candidates do not configure authentication.
 
-## Remembered sign-in, admin-only exam management, persistent dashboard
+## Authentication session and local feature data
 
-- **Remembered sign-in** – after Google's credential is verified once, the verified identity (not the Google token) is kept in `localStorage` (`professionalhub.session.v1`) with a 30-day sliding expiry. Signing out clears it. This is a convenience for the local profile, not a trusted server session.
+- **Same-tab sign-in** – the verified Google identity is held in `sessionStorage` so a refresh in the same tab preserves sign-in. Signing out clears it. This is a browser-side identity convenience, not a trusted server session.
 - **Exam library is read-only for candidates** – `/exams` no longer offers Add exam, Duplicate or Remove. On every visit the library syncs with `wwwroot/exams/index.json`: new exams appear, changed files update, removed exams disappear. Ids are derived from the file name (`pub-<hash>`), so syncing cannot create duplicates. Older random `sample-*` entries are migrated and their attempts/certificates re-linked.
 - **Administration lives in Windows Creator** – File → Website & sign-in settings → *Published exams*: Refresh, Duplicate selected, Remove selected (GitHub Contents API; deployment then updates the site). Publishing a new exam is unchanged.
-- **Dashboard persistence** – the resume-analysis history and the job-folder ledger shared one IndexedDB (`professional-hub`) but each created only some of its stores; whichever opened first broke the other. Both now use one opener (schema v3, repairs existing databases). Storage persistence is requested from the browser, one unreadable record no longer hides the rest, and exam attempts/certificates are stamped with the signed-in account (records from older builds are claimed by the first user to open the Dashboard). After a browser restart the job-folder permission must be re-granted from a click: use *Restore folder access* on the Dashboard.
+- **Folder access** – after sign-in, the app restores the folder handle associated with that Google account. If browser permission is no longer granted, authorize the saved folder in `/storage-settings`; choosing another folder replaces that user’s mapping.

@@ -2,8 +2,8 @@
 
 public interface ITextChunker
 {
-    IReadOnlyList<string> Chunk(
-        string text,
+    IReadOnlyList<DocumentChunk> Chunk(
+        DocumentContent document,
         int chunkSize,
         int chunkOverlap);
 }

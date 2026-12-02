@@ -1,15 +1,42 @@
 const googleCredentialKey = 'professionalhub.google.credential';
 const googleNonceKey = 'professionalhub.google.nonce';
-// Remembered sign-in. Google's ID token only lives ~1 hour and sessionStorage dies with the tab, so the
-// verified identity (never the raw token) is kept in localStorage for a sliding window.
-const sessionKey = 'professionalhub.session.v1';
-const SESSION_DAYS = 30;
-const SESSION_REFRESH_MS = 24 * 60 * 60 * 1000;
+const authSessionKey = 'professionalhub.auth.session';
+const automaticSignInKey = 'professionalhub.google.automatic-sign-in';
+const rememberedIdentityKey = 'professionalhub.auth.remembered-identity';
+// sessionStorage is reserved for the active authentication session and temporary callback state.
+// Feature data, preferences, history, and caches belong in mapped-folder JSON files.
+let sessionIdentity = null;
 let googleSigningKeysPromise;
+let googleSigningKeysFetchedAt = 0;
+let automaticSignInAttempted = false;
+let activeSignInNonce = null;
+let activeSignInFlow = 'manual';
+let activeReturnUrl = '/storage-settings';
+let automaticSignInReceiver = null;
+let crossTabSignOutReceiver = null;
 
-function callbackUri() {
+// If the user explicitly signs out in another tab, remove its cached profile
+// from this tab as well. The storage event is intentionally cross-tab only.
+window.addEventListener('storage', event => {
+    if (event.key !== rememberedIdentityKey || event.newValue !== null) return;
+    clearSession();
+    window.professionalHub?.sessionFolder?.clearActive();
+    window.dispatchEvent(new Event('professionalhub:external-signout'));
+    void crossTabSignOutReceiver?.invokeMethodAsync('OnExternalSignOut');
+});
+
+async function activateUserFolder(identity, clientId) {
+    if (identity?.subject && window.professionalHub?.sessionFolder) {
+        try { await window.professionalHub.sessionFolder.activate(identity.subject, clientId, identity.emailVerified ? identity.email : ""); }
+        catch (error) { console.warn('The saved folder mapping could not be restored.', error); window.professionalHub.sessionFolder.clearActive(); }
+    }
+}
+
+function callbackUri(returnUrl) {
     const base = new URL(document.querySelector('base')?.getAttribute('href') || '/', window.location.origin);
-    return new URL('auth/callback/google', base).toString();
+    const uri = new URL('auth/callback/google', base);
+    if (typeof returnUrl === 'string' && returnUrl.startsWith('/') && !returnUrl.startsWith('//')) uri.searchParams.set('returnUrl', returnUrl);
+    return uri.toString();
 }
 
 function loadGoogleIdentity() {
@@ -32,75 +59,78 @@ function loadGoogleIdentity() {
     });
 }
 
-async function signInWithGoogle(config) {
+async function signInWithGoogle(config, returnUrl) {
     if (!config?.clientId) throw new Error('Google sign-in is not set up for this site yet. Contact the site owner.');
     await loadGoogleIdentity();
-    const fallbackHost = document.getElementById('google-signin-fallback');
-    if (fallbackHost) { fallbackHost.hidden = true; fallbackHost.replaceChildren(); }
-    const nonce = crypto.randomUUID();
-    sessionStorage.setItem(googleNonceKey, nonce);
-    return new Promise((resolve, reject) => {
-        window.google.accounts.id.initialize({
-            client_id: config.clientId,
-            nonce,
-            auto_select: false,
-            cancel_on_tap_outside: false,
-            callback: response => {
-                if (!response?.credential) {
-                    reject(new Error('Google did not return a sign-in credential.'));
-                    return;
-                }
-                sessionStorage.setItem(googleCredentialKey, response.credential);
-                window.location.assign(callbackUri());
-                resolve();
-            }
-        });
-        window.google.accounts.id.prompt(notification => {
-            if (notification.isNotDisplayed?.() || notification.isSkippedMoment?.()) {
-                const host = fallbackHost;
-                if (host) {
-                    host.hidden = false;
-                    host.replaceChildren();
-                    window.google.accounts.id.renderButton(host, {
-                        type: 'standard', theme: 'outline', size: 'large',
-                        text: 'continue_with', shape: 'rectangular', width: 320
-                    });
-                }
-                reject(new Error('Google did not show its quick sign-in prompt. Use the Google sign-in button displayed below.'));
-            }
-        });
+    const buttonHost = document.getElementById('google-signin-button-host');
+    if (!buttonHost) throw new Error('The Google sign-in button could not be displayed. Reload the page and try again.');
+    buttonHost.hidden = false;
+    buttonHost.replaceChildren();
+    activeSignInNonce = crypto.randomUUID();
+    activeSignInFlow = 'manual';
+    activeReturnUrl = returnUrl;
+    automaticSignInReceiver = null;
+    // If the return-sign-in prompt is still open, dismiss it before rendering the explicit button.
+    try { window.google.accounts.id.cancel(); } catch { }
+    sessionStorage.setItem(googleNonceKey, activeSignInNonce);
+    window.google.accounts.id.initialize({
+        client_id: config.clientId,
+        nonce: activeSignInNonce,
+        auto_select: false,
+        // Keep the explicit sign-in flow on Google's account chooser. Returning
+        // users must be able to select a different Google identity.
+        use_fedcm_for_button: false,
+        button_auto_select: false,
+        callback: handleGoogleCredential
+    });
+    // A narrow generic button avoids suggesting the current browser account as
+    // the only option. Google opens its account chooser after the user clicks.
+    window.google.accounts.id.renderButton(buttonHost, {
+        type: 'standard', theme: 'outline', size: 'large',
+        text: 'signin_with', shape: 'rectangular', width: 180
     });
 }
 
-function readSession() {
-    try {
-        const raw = localStorage.getItem(sessionKey);
-        return raw ? JSON.parse(raw) : null;
-    } catch { return null; }
+function handleGoogleCredential(response) {
+    if (!response?.credential || !activeSignInNonce) return;
+    if (activeSignInFlow === 'automatic') {
+        void completeAutomaticSignIn(response.credential, activeSignInNonce);
+        return;
+    }
+    sessionStorage.setItem(googleCredentialKey, response.credential);
+    sessionStorage.setItem(googleNonceKey, activeSignInNonce);
+    window.location.assign(callbackUri(activeReturnUrl));
 }
 
-function writeSession(identity, clientId, previous) {
-    const now = Date.now();
-    const session = {
-        identity,
-        clientId,
-        issuedAt: previous?.issuedAt ?? now,
-        refreshedAt: now,
-        expiresAt: now + SESSION_DAYS * 24 * 60 * 60 * 1000
-    };
-    try { localStorage.setItem(sessionKey, JSON.stringify(session)); } catch { /* storage full or blocked */ }
-    return session;
+async function completeAutomaticSignIn(credential, nonce) {
+    try {
+        const identity = await readGoogleIdentity(credential, nonce, automaticSignInReceiver.clientId);
+        sessionIdentity = identity;
+        sessionStorage.setItem(authSessionKey, JSON.stringify(identity));
+        try { localStorage.setItem(rememberedIdentityKey, JSON.stringify(identity)); } catch { /* Same-tab sign-in still works if persistent storage is unavailable. */ }
+        await activateUserFolder(identity, automaticSignInReceiver.clientId);
+        await automaticSignInReceiver.dotNet.invokeMethodAsync('OnAutomaticSignInCompleted', identity);
+    } catch {
+        // Keep the saved Google sign-in preference; the normal button remains available.
+    }
+}
+
+export function registerCrossTabSignOut(dotNetReceiver) { crossTabSignOutReceiver = dotNetReceiver; }
+
+export async function tryAutomaticSignIn(config, dotNetReceiver) {
+    if (automaticSignInAttempted) return false;
+    automaticSignInAttempted = true;
+    // The verified profile is restored from rememberedIdentityKey in getUser().
+    // Do not launch One Tap/FedCM: its transient "Authorizing" UI can appear
+    // during navigation and compete with restoring the selected data provider.
+    return false;
 }
 
 function clearSession() {
-    try { localStorage.removeItem(sessionKey); } catch { }
+    sessionIdentity = null;
+    sessionStorage.removeItem(authSessionKey);
     sessionStorage.removeItem(googleCredentialKey);
     sessionStorage.removeItem(googleNonceKey);
-}
-
-async function requestPersistentStorage() {
-    // Asks the browser not to evict IndexedDB (exams, attempts, certificates, resume history).
-    try { await navigator.storage?.persist?.(); } catch { }
 }
 
 function decodeBase64Url(value) {
@@ -114,17 +144,39 @@ async function readGoogleIdentity(credential, expectedNonce, clientId) {
     const header = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[0])));
     const claims = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[1])));
     if (header.alg !== 'RS256' || !header.kid) throw new Error('Google returned an unsupported sign-in credential.');
+    const audienceMatches = claims.aud === clientId || (Array.isArray(claims.aud) && claims.aud.includes(clientId));
+    const now = Date.now() / 1000;
     if (!['accounts.google.com', 'https://accounts.google.com'].includes(claims.iss)
-        || claims.aud !== clientId || !claims.sub || Number(claims.exp) <= Date.now() / 1000
+        || !audienceMatches || (Array.isArray(claims.aud) && claims.azp && claims.azp !== clientId)
+        || !claims.sub || !Number.isFinite(Number(claims.exp)) || Number(claims.exp) <= now - 60
+        || (claims.nbf && Number(claims.nbf) > now + 60)
         || claims.nonce !== expectedNonce)
         throw new Error('Google sign-in could not be validated for this site.');
 
-    googleSigningKeysPromise ??= fetch('https://www.googleapis.com/oauth2/v3/certs').then(response => {
-        if (!response.ok) throw new Error('Google sign-in could not be validated right now.');
-        return response.json();
-    }).catch(error => { googleSigningKeysPromise = null; throw error; });
-    const keys = await googleSigningKeysPromise;
-    const jwk = keys.keys?.find(key => key.kid === header.kid && key.alg === 'RS256');
+    const fetchSigningKeys = async (forceRefresh = false) => {
+        if (!forceRefresh && googleSigningKeysPromise && Date.now() - googleSigningKeysFetchedAt < 50 * 60 * 1000)
+            return googleSigningKeysPromise;
+        const keyResponse = window.professionalHub?.connectivity?.fetchGoogleSigningKeys
+            ? window.professionalHub.connectivity.fetchGoogleSigningKeys(forceRefresh ? 'reload' : 'default')
+            : fetch('https://www.googleapis.com/oauth2/v3/certs', { cache: forceRefresh ? 'reload' : 'default' });
+        googleSigningKeysPromise = keyResponse.then(response => {
+            if (!response.ok) throw new Error('Google sign-in could not be validated right now.');
+            return response.json();
+        }).then(data => {
+            if (!Array.isArray(data.keys)) throw new Error('Google returned an invalid signing-key set.');
+            googleSigningKeysFetchedAt = Date.now();
+            return data;
+        }).catch(error => { googleSigningKeysPromise = null; googleSigningKeysFetchedAt = 0; throw error; });
+        return googleSigningKeysPromise;
+    };
+    let keys = await fetchSigningKeys();
+    let jwk = keys.keys.find(key => key.kid === header.kid && key.kty === 'RSA' && (!key.alg || key.alg === 'RS256'));
+    // Google rotates signing keys. Retry once without the browser HTTP cache
+    // before treating a newly issued credential as invalid.
+    if (!jwk) {
+        keys = await fetchSigningKeys(true);
+        jwk = keys.keys.find(key => key.kid === header.kid && key.kty === 'RSA' && (!key.alg || key.alg === 'RS256'));
+    }
     if (!jwk) throw new Error('Google sign-in used an unknown signing key.');
     const publicKey = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
     const signed = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
@@ -134,6 +186,7 @@ async function readGoogleIdentity(credential, expectedNonce, clientId) {
         subject: claims.sub,
         name: claims.name || claims.given_name || '',
         email: claims.email || '',
+        emailVerified: claims.email_verified === true,
         phone: claims.phone_number || '',
         address: typeof claims.address === 'string' ? claims.address : (claims.address?.formatted || ''),
         picture: claims.picture || '',
@@ -141,55 +194,72 @@ async function readGoogleIdentity(credential, expectedNonce, clientId) {
     };
 }
 
-export async function signIn(provider, config) {
-    if (provider !== 'google') throw new Error('Only Google sign-in is supported.');
-    return signInWithGoogle(config.google);
+export async function signIn(provider, config, returnUrl) {
+    if (provider === 'local') throw new Error('Use the local-account sign-in form.');
+    if (provider !== 'google') throw new Error('Unsupported sign-in provider.');
+    return signInWithGoogle(config.google, returnUrl);
 }
 
 export async function completeSignIn(provider, config) {
     if (provider !== 'google') throw new Error('Only Google sign-in is supported.');
     const credential = sessionStorage.getItem(googleCredentialKey);
     const nonce = sessionStorage.getItem(googleNonceKey);
-    if (!credential || !nonce) throw new Error('Google sign-in could not be completed. Please try again.');
+    if (!credential || !nonce) {
+        sessionStorage.removeItem(googleCredentialKey);
+        sessionStorage.removeItem(googleNonceKey);
+        throw new Error('Google did not return a complete sign-in response. Start sign-in again.');
+    }
     const identity = await readGoogleIdentity(credential, nonce, config.google.clientId);
-    writeSession(identity, config.google.clientId, null);
+    sessionIdentity = identity;
+    sessionStorage.setItem(authSessionKey, JSON.stringify(identity));
+    try {
+        localStorage.setItem(automaticSignInKey, 'true');
+        localStorage.setItem(rememberedIdentityKey, JSON.stringify(identity));
+    } catch { /* Current-tab sign-in still works if persistent browser storage is unavailable. */ }
+    await activateUserFolder(identity, config?.google?.clientId);
     // The one-time credential is no longer needed once the identity is verified and remembered.
     sessionStorage.removeItem(googleCredentialKey);
     sessionStorage.removeItem(googleNonceKey);
-    await requestPersistentStorage();
     return identity;
 }
 
 export async function getUser(config) {
     const clientId = config?.google?.clientId;
-    if (!clientId) return null;
-    const session = readSession();
-    if (session?.identity?.subject) {
-        if (session.clientId !== clientId || Number(session.expiresAt) <= Date.now()) {
-            clearSession();
-            return null;
-        }
-        // Sliding expiry: stay signed in as long as the site is used at least once a month.
-        if (Date.now() - Number(session.refreshedAt || 0) > SESSION_REFRESH_MS)
-            writeSession(session.identity, clientId, session);
-        return session.identity;
-    }
-    // Sign-in completed by an older build and not yet migrated.
-    const credential = sessionStorage.getItem(googleCredentialKey);
-    const nonce = sessionStorage.getItem(googleNonceKey);
-    if (!credential || !nonce) return null;
+    if (sessionIdentity?.subject) { await activateUserFolder(sessionIdentity, clientId); return sessionIdentity; }
+    // Remember the verified Google profile in this browser profile so new tabs/windows
+    // do not require another sign-in. No Google credential or Drive access token is stored.
     try {
-        const identity = await readGoogleIdentity(credential, nonce, clientId);
-        writeSession(identity, clientId, null);
-        return identity;
-    } catch {
-        clearSession();
-        return null;
-    }
+        const remembered = JSON.parse(localStorage.getItem(rememberedIdentityKey) || 'null');
+        if (remembered?.subject && (remembered?.provider === 'local' || (remembered?.provider === 'google' && clientId))) {
+            sessionIdentity = remembered;
+            sessionStorage.setItem(authSessionKey, JSON.stringify(remembered));
+            await activateUserFolder(sessionIdentity, clientId);
+            return sessionIdentity;
+        }
+    } catch { /* Continue with the session/callback restore paths below. */ }
+    // Restore the same-tab authentication session after a page refresh.
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(authSessionKey) || 'null');
+        if (saved?.subject && (saved?.provider === 'local' || (saved?.provider === 'google' && clientId))) {
+            sessionIdentity = saved;
+            await activateUserFolder(sessionIdentity, clientId);
+            return sessionIdentity;
+        }
+    } catch { sessionStorage.removeItem(authSessionKey); }
+    if (!clientId) return null;
+    // The callback route alone owns one-time Google callback state. Do not
+    // inspect or clear its credential here: app-wide auth checks may run
+    // before SignInCallback calls completeSignIn and would race verification.
+    return null;
 }
 
 export async function signOut() {
     clearSession();
+    try {
+        localStorage.removeItem(automaticSignInKey);
+        localStorage.removeItem(rememberedIdentityKey);
+    } catch { }
+    window.professionalHub?.sessionFolder?.clearActive();
     window.google?.accounts?.id?.disableAutoSelect?.();
     return true;
 }

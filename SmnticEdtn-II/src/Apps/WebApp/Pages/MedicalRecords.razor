@@ -1,0 +1,539 @@
+@page "/medical-records"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@implements IDisposable
+@inject PersonalRecordsService Records
+@inject SessionYamlStore YamlStore
+@inject ResumeParserService ResumeParser
+@inject IJSRuntime JS
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthenticationState
+
+<PageTitle>Personal Health Journal | Professional Hub</PageTitle>
+
+<main class="ph-personal-page">
+    <header>
+        <span class="oes-eyebrow">PRIVATE · YOUR DATA SOURCE</span>
+        <h1>Personal Health Journal</h1>
+        <p>Organize care visits, lab results, and health notes over time. Records are saved to the data source you selected.</p>
+    </header>
+    <GlobalProgressDialog Visible="@(busy || loading)" Message="@(loading ? "Loading your health journal…" : "Processing your medical records")" Label="Personal Health Journal" />
+
+    @if (!loading && !ready)
+    {
+        <section class="ph-config-section">
+            @if (!sourceMapped) { <p>Sign in and choose a Data Source in <a href="/storage-settings">Data Source Settings</a>.</p> }
+            else if (!sourcePermission) { <p>Your Data Source is selected, but access needs to be restored. Reconnect it in <a href="/storage-settings">Data Source Settings</a>.</p> }
+            else { <p>Enable <strong>Personal Health Journal</strong> in <a href="/storage-settings">Data Source Settings</a> to use this module.</p> }
+        </section>
+    }
+    else if (!loading)
+    {
+        <RadzenTabs class="ph-workspace-tabs" @bind-SelectedIndex="MedicalTabIndex"><Tabs><RadzenTabsItem Text="Prescription medicines">
+        <section class="ph-config-section" aria-labelledby="prescription-heading">
+            <div class="ph-config-section-title"><span class="ph-config-icon">Rx</span><div><h2 id="prescription-heading">Prescription medicines</h2><p>Add and edit prescribed medicines in the spreadsheet. Date cells open a calendar; person fields use the available selectable values. Confirm substitutions with a qualified pharmacist.</p></div></div>
+            <p class="ph-autosave-status" role="status">@prescriptionAutoSave.Status</p><div class="ph-radzen-sheet"><RadzenSpreadsheet Workbook="@prescriptionWorkbook" WorkbookChanged="@OnPrescriptionWorkbookChanged" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Prescription medicines spreadsheet" ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowDataValidation="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div><div class="ph-config-actions"><a class="ph-config-secondary" href="@WhatsAppShareUrl" target="_blank" rel="noopener">Share by WhatsApp</a><a class="ph-config-secondary" href="@EmailShareUrl">Share by email</a></div>
+        </section>
+        </RadzenTabsItem><RadzenTabsItem Text="Family members">
+        <section class="ph-config-section ph-medical-family" aria-labelledby="medical-family-heading">
+            <div class="ph-config-section-title"><span class="ph-config-icon">FAM</span><div><h2 id="medical-family-heading">Family members &amp; clinical groups</h2><p>Create household profiles before importing records. Assign results to a person and organize them by clinical category.</p></div></div>
+            <div class="ph-medical-family-add">
+                <label>Family member name <input @bind="newFamilyMemberName" placeholder="e.g. Parent, Alex" /></label>
+                <label>Relationship <select @bind="newFamilyMemberRelationship"><option>Self</option><option>Spouse</option><option>Child</option><option>Parent</option><option>Sibling</option><option>Other</option></select></label>
+                <button type="button" class="ph-config-primary" @onclick="AddFamilyMemberAsync" disabled="@busy">+ Add family member</button>
+            </div>
+            <div class="ph-medical-family-board">
+                @foreach (var member in ActiveFamilyMembers)
+                {
+                    <article class="ph-medical-member-card" @key="member.Id" @ondragover:preventDefault @ondrop:preventDefault @ondrop="() => AssignDraggedRecordAsync(member.Id)">
+                        <div><strong>@member.Name</strong><small>@member.Relationship · @items.Count(x => x.FamilyMemberId == member.Id) records this month</small></div>
+                        <button type="button" class="ph-config-secondary" @onclick="() => AssignSelectedMedicalAsync(member.Id)" disabled="@(busy || selectedRecordIds.Count == 0)">Assign selected</button>
+                        <details class="ph-member-actions"><summary aria-label="More actions for @member.Name">More</summary><button type="button" @onclick="() => ArchiveFamilyMemberAsync(member)">Archive member</button></details>
+                    </article>
+                }
+                <article class="ph-medical-member-card unassigned" @ondragover:preventDefault @ondrop:preventDefault @ondrop="AssignDraggedUnassignedAsync"><strong>@CurrentUserLabel</strong><small>Unassigned records belong to the signed-in user. Select records below, then assign them to this card.</small><button type="button" class="ph-config-secondary" @onclick="AssignSelectedUnassignedAsync" disabled="@(busy || selectedRecordIds.Count == 0)">Assign to @CurrentUserLabel</button></article>
+            </div>
+            <p class="ph-dash-hint">To assign records: tick the checkbox at the start of each record row (or use Select all), then choose Assign selected on the family member card. You can also drag a row by grabbing anywhere on that row and dropping it on a family card. On phones and tablets, use the checkboxes and assignment buttons. Archived members remain attached to historical records.</p>
+        </section>
+        </RadzenTabsItem><RadzenTabsItem Text="Health records">
+        <section class="ph-config-section">
+            <RadzenTabs class="ph-workspace-tabs" @bind-SelectedIndex="MedicalModeIndex"><Tabs><RadzenTabsItem Text="Spreadsheet entry">
+                <div class="ph-config-section-title"><span class="ph-config-icon">01</span><div><h2>Spreadsheet entry</h2><p>Add visits or results in rows and edit cells like a spreadsheet. Changes save automatically as you work. Dates are entered in each row.</p></div></div>
+                <div class="ph-config-actions" style="align-items:center;margin-bottom:.75rem;">
+                    <button type="button" class="ph-config-secondary" @onclick="DownloadTemplateAsync">Download Excel-compatible template</button>
+                    <a class="ph-config-secondary" href="/configuration?section=templates">Configure template mappers</a>
+                    <label class="ph-finance-upload">Upload completed template<InputFile OnChange="ReadMedicalGridFileAsync" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" /></label>
+                </div>
+                <SpreadsheetImportStudio Module="Medical Records" MapperOnly="true" TargetHeaders="@HealthGridHeaders" TargetWorkbook="@medicalWorkbook" WorkbookImported="OnMedicalWorkbookChanged" />
+                <p class="ph-autosave-status" role="status">@medicalAutoSave.Status</p><div class="ph-radzen-sheet"><RadzenSpreadsheet Workbook="@medicalWorkbook" WorkbookChanged="@OnMedicalWorkbookChanged" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Personal health journal spreadsheet" ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowDataValidation="true" AllowConditionalFormatting="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div>
+            </RadzenTabsItem><RadzenTabsItem Text="Bulk import">
+                <div class="ph-config-section-title"><span class="ph-config-icon">Bulk</span><div><h2>Upload source</h2><p>Upload a PDF, Word document, Excel workbook, or CSV. The file is processed only when its headers match a template saved in Configuration.</p></div></div>
+                <SpreadsheetImportStudio Module="Medical Records" ReturnTaskId="@OcrTaskId" />
+                @if (showParsed)
+                {
+                    <h3>Review parsed records (@parsedRecords.Count)</h3>
+                    <p>Edit extracted values in this spreadsheet before saving. Date, family member, category, and record type cells provide the appropriate editor or selectable values.</p>
+                    <div class="ph-radzen-sheet"><RadzenSpreadsheet Workbook="@parsedWorkbook" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Parsed health records review spreadsheet" ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowDataValidation="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div>
+                    <div class="ph-config-actions"><button type="button" class="ph-config-primary" @onclick="SaveParsedAsync" disabled="@(busy || parsedRecords.Count == 0)">Save all records</button><button type="button" @onclick="ClearParsed">Clear preview</button></div>
+                }
+            </RadzenTabsItem></Tabs></RadzenTabs>
+        </section>
+
+        </RadzenTabsItem><RadzenTabsItem Text="Record history">
+        <section class="ph-config-section">
+            <div class="ph-config-section-title"><span class="ph-config-icon">02</span><div><h2>Record history</h2><p>View, export, or remove records for a month.</p></div></div>
+            <div class="ph-config-actions" style="align-items:center;">
+                <button type="button" class="ph-config-secondary" @onclick="PreviousMonthAsync" disabled="@busy">← Previous</button>
+                <strong>@MonthName(month) @year</strong>
+                <button type="button" class="ph-config-secondary" @onclick="NextMonthAsync" disabled="@busy">Next →</button>
+                <button type="button" class="ph-config-secondary" @onclick="DownloadTemplateAsync">Download Excel template</button>
+                <button type="button" class="ph-config-secondary" @onclick="ExportAsync">Export this month</button>
+            </div>
+            @if (items.Count == 0)
+            {
+                <p>No records for @MonthName(month) @year yet.</p>
+            }
+            else
+            {
+                <div class="ph-medical-group-summary" aria-label="Clinical record groups">
+                    @foreach (var group in items.GroupBy(x => new { Member = string.IsNullOrWhiteSpace(x.FamilyMemberName) ? "Unassigned" : x.FamilyMemberName, Category = string.IsNullOrWhiteSpace(x.ClinicalCategory) ? "General" : x.ClinicalCategory }).OrderBy(x => x.Key.Member).ThenBy(x => x.Key.Category))
+                    {
+                        <span><strong>@group.Key.Member</strong><small>@group.Key.Category · @group.Count() record(s)</small></span>
+                    }
+                </div>
+                <div class="ph-config-actions" style="align-items:center;">
+                    <label class="ph-record-select-all"><input type="checkbox" checked="@(items.Count > 0 && selectedRecordIds.Count == items.Count)" @onchange="ToggleSelectAll" disabled="@busy" /> Select all</label>
+                    <button type="button" class="ph-config-primary" @onclick="DeleteSelectedAsync" disabled="@(busy || selectedRecordIds.Count == 0)">Delete selected (@selectedRecordIds.Count)</button>
+                </div>
+                <div style="overflow-x:auto;"><table class="ph-dash-table"><thead><tr><th>Select</th><th>Date</th><th>Family member</th><th>Clinical category</th><th>Type</th><th>Doctor / facility</th><th>Test / visit</th><th>Result</th><th>Unit</th><th>Reference</th><th>Notes</th><th>Action</th></tr></thead>
+                <tbody>@foreach (var row in items.OrderByDescending(r => r.RecordedDate))
+                {
+                    <tr @key="row.Id" draggable="true" @ondragstart="() => draggedMedicalRecordId = row.Id"><td><input type="checkbox" aria-label="Select record @row.TestName" checked="@selectedRecordIds.Contains(row.Id)" @onchange="e => ToggleRecordSelection(row.Id, e)" disabled="@busy" /></td><td>@row.RecordedDate.ToString("dd MMM yyyy")</td><td>@(string.IsNullOrWhiteSpace(row.FamilyMemberName) ? $"{signedInUserName} (YOU)" : row.FamilyMemberName)</td><td>@row.ClinicalCategory</td><td>@row.RecordType</td><td>@row.DoctorOrFacility</td><td>@row.TestName</td><td>@row.Value</td><td>@row.Unit</td><td>@row.ReferenceRange</td><td>@row.Notes</td><td><button type="button" class="ph-config-primary" @onclick="() => DeleteAsync(row)" disabled="@busy">Delete</button></td></tr>
+                }</tbody></table></div>
+            }
+        </section>
+        </RadzenTabsItem></Tabs></RadzenTabs>
+    }
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "ocrTask")] public string? OcrTaskId { get; set; }
+    private bool ready, busy, failed, loading = true, sourceMapped, sourcePermission;
+    private string? message;
+    private string signedInUserName = "You";
+    private int year = DateTime.Today.Year, month = DateTime.Today.Month;
+    private List<MedicalRecord> spreadsheetRows = [new MedicalRecord()];
+    private Workbook medicalWorkbook = new();
+    private static readonly string[] HealthGridHeaders=["Date","Family member","Family member ID (keep unchanged)","Clinical category","Record type","Doctor / facility","Test / visit","Result","Unit","Reference range","Notes","Record ID (keep unchanged)"];
+    private List<MedicalRecord> items = new();
+    private HashSet<string> selectedRecordIds = new(StringComparer.Ordinal);
+    private enum Mode { Single, Bulk }
+    private Mode selectedMode = Mode.Single;
+    private int MedicalModeIndex { get => selectedMode == Mode.Single ? 0 : 1; set => selectedMode = value == 0 ? Mode.Single : Mode.Bulk; }
+    private int MedicalTabIndex { get; set; }
+    private bool useExcelTemplateForImports;
+    private string CurrentUserLabel => $"{(string.IsNullOrWhiteSpace(signedInUserName) ? "You" : signedInUserName)} (YOU)";
+    private bool showParsed;
+    private List<MedicalRecord> parsedRecords = new();
+    private Workbook parsedWorkbook = new();
+    private string rawImportText = string.Empty;
+    private List<MedicalFamilyMember> familyMembers = new();
+    private List<PrescriptionMedication> prescriptions = new();
+    private Workbook prescriptionWorkbook = new();
+    private readonly SpreadsheetAutoSaveCoordinator prescriptionAutoSave = new();
+    private readonly SpreadsheetAutoSaveCoordinator medicalAutoSave = new();
+    private string newFamilyMemberName = string.Empty;
+    private string newFamilyMemberRelationship = "Family member";
+    private string draggedMedicalRecordId = string.Empty;
+    private IEnumerable<MedicalFamilyMember> ActiveFamilyMembers => familyMembers.Where(x => !x.IsArchived).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase);
+    private const long MaxUploadBytes = 15 * 1024 * 1024;
+
+    protected override async Task OnInitializedAsync()
+    {
+        prescriptionAutoSave.StatusChanged+=OnAutoSaveStatusChanged;medicalAutoSave.StatusChanged+=OnAutoSaveStatusChanged;
+        try
+        {
+            var auth = await AuthenticationState.GetAuthenticationStateAsync();
+            signedInUserName = auth.User.Identity?.Name?.Trim() ?? "You";
+            var status = await YamlStore.StatusAsync();
+            sourceMapped = status.Mapped;
+            sourcePermission = status.PermissionGranted;
+            if (!sourceMapped || !sourcePermission) return;
+            var config = await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml") ?? UserStorageConfiguration.Defaults();
+            ready = config.Features.GetValueOrDefault("Doctor visits and medical reports");
+            if (ready) { familyMembers = await Records.GetMedicalFamilyMembersAsync(); prescriptions = await YamlStore.ReadAsync<List<PrescriptionMedication>>("prescriptions.yaml") ?? []; BuildPrescriptionWorkbook(); await SyncDirectoryAsync(familyMembers.Where(x => !x.IsArchived).Select(x => (x.Name,x.Relationship))); await LoadMonthAsync(); BuildMedicalWorkbook(); await RestoreOcrResultAsync(); }
+        }
+        catch { SetMessage("Could not load the Personal Health Journal. Check your Data Source connection and retry.", true); }
+        finally { loading = false; }
+    }
+
+    private async Task AddFamilyMemberAsync()
+    {
+        var name = newFamilyMemberName.Trim();
+        if (name.Length == 0) { SetMessage("Enter a family member name first.", true); return; }
+        if (familyMembers.Any(x => !x.IsArchived && x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) { SetMessage("A family member with that name already exists.", true); return; }
+        var added = new MedicalFamilyMember { Name = name, Relationship = newFamilyMemberRelationship };
+        familyMembers.Add(added);
+        try { await Records.SaveMedicalFamilyMembersAsync(familyMembers); await SyncDirectoryAsync([(name,newFamilyMemberRelationship)]); newFamilyMemberName = string.Empty; SetMessage($"Added {name} to Medical Records."); }
+        catch { familyMembers.RemoveAll(x => x.Id == added.Id); SetMessage("Could not save the family member. Check your Data Source and retry.", true); }
+    }
+
+    private string ShareText => "Prescription list (confirm all medicines with your pharmacist):\n" + string.Join("\n",prescriptions.Select(x=>$"{x.PersonName}: {x.BrandName}{(string.IsNullOrWhiteSpace(x.GenericName)?"":$" (generic: {x.GenericName})")} · {x.Composition} · {x.Dosage} · {x.Frequency} · {x.Timing}"));
+    private string WhatsAppShareUrl => "https://wa.me/?text="+Uri.EscapeDataString(ShareText);
+    private string EmailShareUrl => "mailto:?subject="+Uri.EscapeDataString("Prescription medicine list")+"&body="+Uri.EscapeDataString(ShareText);
+    private void BuildPrescriptionWorkbook(){prescriptionWorkbook=new Workbook();var sheet=prescriptionWorkbook.AddSheet("Prescriptions",Math.Max(120,prescriptions.Count+20),11);var headers=new[]{"Brand / medicine","Generic equivalent","Composition","Dosage","Frequency","Daily timing","For person","Prescriber","Date","Notes","Record ID (keep unchanged)"};for(var c=0;c<headers.Length;c++)sheet.Cells[0,c].Value=headers[c];for(var i=0;i<prescriptions.Count;i++){var x=prescriptions[i];var r=i+1;sheet.Cells[r,0].Value=x.BrandName;sheet.Cells[r,1].Value=x.GenericName;sheet.Cells[r,2].Value=x.Composition;sheet.Cells[r,3].Value=x.Dosage;sheet.Cells[r,4].Value=x.Frequency;sheet.Cells[r,5].Value=x.Timing;sheet.Cells[r,6].Value=string.IsNullOrWhiteSpace(x.PersonId)||x.PersonName.Equals("YOU",StringComparison.OrdinalIgnoreCase)?CurrentUserLabel:x.PersonName;sheet.Cells[r,7].Value=x.Prescriber;sheet.Cells[r,8].Value=x.PrescribedOn?.ToDateTime(TimeOnly.MinValue);sheet.Cells[r,9].Value=x.Notes;sheet.Cells[r,10].Value=x.Id;}SpreadsheetWorkbookSetup.SetDateColumn(sheet,8);SpreadsheetWorkbookSetup.SetDropdownColumn(sheet,6,[CurrentUserLabel,..ActiveFamilyMembers.Select(x=>x.Name)],"Choose the person this prescription is for.");}
+    private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
+    private Task OnPrescriptionWorkbookChanged(Workbook _) { prescriptionAutoSave.Queue(SavePrescriptionSheetAsync); return Task.CompletedTask; }
+    private Task OnMedicalWorkbookChanged(Workbook _) { medicalAutoSave.Queue(SaveMedicalGridAsync); return Task.CompletedTask; }
+    private async Task SavePrescriptionSheetAsync(){var sheet=prescriptionWorkbook.Sheets[0];var existing=prescriptions.ToDictionary(x=>x.Id,StringComparer.Ordinal);var updated=new List<PrescriptionMedication>();for(var r=1;r<sheet.RowCount;r++){string Cell(int c)=>SpreadsheetWorkbookSetup.CellText(sheet.Cells[r,c]);var brand=Cell(0);var generic=Cell(1);var composition=Cell(2);var dosage=Cell(3);var frequency=Cell(4);var timing=Cell(5);var person=Cell(6);var prescriber=Cell(7);var dateText=Cell(8);var notes=Cell(9);var id=Cell(10);if(new[]{brand,generic,composition,dosage,frequency,timing,person,prescriber,dateText,notes,id}.All(string.IsNullOrWhiteSpace))continue;if(string.IsNullOrWhiteSpace(brand))continue;existing.TryGetValue(id,out var old);DateOnly? date=DateOnly.TryParse(dateText,System.Globalization.CultureInfo.InvariantCulture,out var parsed)?parsed:null;var member=ActiveFamilyMembers.FirstOrDefault(x=>x.Name.Equals(person,StringComparison.OrdinalIgnoreCase));var self=string.IsNullOrWhiteSpace(person)||person.Equals("YOU",StringComparison.OrdinalIgnoreCase)||person.Equals(CurrentUserLabel,StringComparison.OrdinalIgnoreCase);var record=new PrescriptionMedication{Id=old?.Id??(string.IsNullOrWhiteSpace(id)?Guid.NewGuid().ToString("N"):id),BrandName=brand,GenericName=generic,Composition=composition,Dosage=dosage,Frequency=frequency,Timing=timing,PersonName=self?CurrentUserLabel:person,PersonId=self?"":member?.Id??"",Prescriber=prescriber,PrescribedOn=date,Notes=notes};updated.Add(record);sheet.Cells[r,10].Value=record.Id;}prescriptions=updated;await YamlStore.WriteAsync("prescriptions.yaml",prescriptions);}
+
+    private async Task SyncDirectoryAsync(IEnumerable<(string Name,string Relationship)> entries)
+    {
+        try { var directory=await YamlStore.ReadAsync<List<DirectoryPerson>>("people-directory.yaml")??[];var changed=false;foreach(var entry in entries){var person=directory.FirstOrDefault(x=>x.Name.Equals(entry.Name,StringComparison.OrdinalIgnoreCase));if(person is null){directory.Add(new DirectoryPerson{Name=entry.Name,EntityType="Family Member",Relationship=entry.Relationship});changed=true;}else if(string.IsNullOrWhiteSpace(person.Relationship)){person.Relationship=entry.Relationship;changed=true;}}if(changed)await YamlStore.WriteAsync("people-directory.yaml",directory); } catch { /* Directory is optional and can be enabled independently. */ }
+    }
+
+    private async Task ArchiveFamilyMemberAsync(MedicalFamilyMember member)
+    {
+        member.IsArchived = true;
+        try { await Records.SaveMedicalFamilyMembersAsync(familyMembers); SetMessage($"{member.Name} archived. Existing records remain assigned."); }
+        catch { member.IsArchived = false; SetMessage("Could not archive this family member.", true); }
+    }
+
+    private void UpdateMedicalMemberName(MedicalRecord record) => record.FamilyMemberName = familyMembers.FirstOrDefault(x => x.Id == record.FamilyMemberId)?.Name ?? $"{signedInUserName} (YOU)";
+
+    private Task AssignDraggedUnassignedAsync() => AssignDraggedRecordAsync(string.Empty);
+    private Task AssignSelectedUnassignedAsync() => AssignSelectedMedicalAsync(string.Empty);
+
+    private async Task AssignDraggedRecordAsync(string memberId)
+    {
+        if (string.IsNullOrWhiteSpace(draggedMedicalRecordId)) return;
+        selectedRecordIds.Clear(); selectedRecordIds.Add(draggedMedicalRecordId); draggedMedicalRecordId = string.Empty;
+        await AssignSelectedMedicalAsync(memberId);
+    }
+
+    private async Task AssignSelectedMedicalAsync(string memberId)
+    {
+        if (selectedRecordIds.Count == 0) return;
+        busy = true;
+        try
+        {
+            var ids = selectedRecordIds.ToHashSet(StringComparer.Ordinal);
+            foreach (var record in items.Where(x => ids.Contains(x.Id)))
+            {
+                record.FamilyMemberId = memberId;
+                record.FamilyMemberName = familyMembers.FirstOrDefault(x => x.Id == memberId)?.Name ?? $"{signedInUserName} (YOU)";
+            }
+            await Records.SaveMedicalMonthAsync(year, month, items);
+            selectedRecordIds.Clear(); SetMessage($"Assigned {ids.Count} medical record(s) to {(string.IsNullOrEmpty(memberId) ? "YOU" : familyMembers.First(x => x.Id == memberId).Name)}.");
+        }
+        catch { SetMessage("Could not update family assignments. Please retry.", true); }
+        finally { busy = false; }
+    }
+
+    private async Task LoadMonthAsync()
+    {
+        if (!ready) return;
+        try { items = await Records.GetMedicalMonthAsync(year, month); selectedRecordIds.Clear(); }
+        catch { SetMessage("Could not load this month's records. Reconnect your data source and try again.", true); }
+    }
+
+
+    private void BuildMedicalWorkbook(){medicalWorkbook=new Workbook();var sheet=medicalWorkbook.AddSheet("Health records",Math.Max(120,spreadsheetRows.Count+20),12);var headers=new[]{"Date","Family member","Family member ID (keep unchanged)","Clinical category","Record type","Doctor / facility","Test / visit","Result","Unit","Reference range","Notes","Record ID (keep unchanged)"};for(var c=0;c<headers.Length;c++)sheet.Cells[0,c].Value=headers[c];for(var i=0;i<spreadsheetRows.Count;i++){var x=spreadsheetRows[i];var r=i+1;sheet.Cells[r,0].Value=x.RecordedDate.ToDateTime(TimeOnly.MinValue);sheet.Cells[r,1].Value=string.IsNullOrWhiteSpace(x.FamilyMemberId)?CurrentUserLabel:x.FamilyMemberName;sheet.Cells[r,2].Value=x.FamilyMemberId;sheet.Cells[r,3].Value=x.ClinicalCategory;sheet.Cells[r,4].Value=x.RecordType;sheet.Cells[r,5].Value=x.DoctorOrFacility;sheet.Cells[r,6].Value=x.TestName;sheet.Cells[r,7].Value=x.Value;sheet.Cells[r,8].Value=x.Unit;sheet.Cells[r,9].Value=x.ReferenceRange;sheet.Cells[r,10].Value=x.Notes;sheet.Cells[r,11].Value=x.Id;}SpreadsheetWorkbookSetup.SetDateColumn(sheet,0);SpreadsheetWorkbookSetup.SetDropdownColumn(sheet,3,["General","Cardiology","Diabetes & Endocrine","Blood & Haematology","Kidney & Renal","Liver & Digestive","Respiratory","Neurology","Orthopaedics","Medication","Immunisation","Mental health","Other"],"Choose a clinical category.");SpreadsheetWorkbookSetup.SetDropdownColumn(sheet,4,["Doctor visit","Lab result","Medication","Immunisation","Procedure","Other"],"Choose a record type.");SpreadsheetWorkbookSetup.SetDropdownColumn(sheet,1,[CurrentUserLabel,..ActiveFamilyMembers.Select(x=>x.Name)],"Choose the family member for this record.");}
+    private List<MedicalRecord> ReadMedicalWorkbook(){if(medicalWorkbook.Sheets.Count==0)return [new MedicalRecord()];var sheet=medicalWorkbook.Sheets[0];var existing=spreadsheetRows.ToDictionary(x=>x.Id,StringComparer.Ordinal);var updated=new List<MedicalRecord>();for(var r=1;r<sheet.RowCount;r++){string Cell(int c)=>SpreadsheetWorkbookSetup.CellText(sheet.Cells[r,c]);var dateText=Cell(0);var member=Cell(1);var memberId=Cell(2);var category=Cell(3);var type=Cell(4);var doctor=Cell(5);var test=Cell(6);var value=Cell(7);var unit=Cell(8);var range=Cell(9);var notes=Cell(10);var id=Cell(11);if(new[]{dateText,member,memberId,category,type,doctor,test,value,unit,range,notes,id}.All(string.IsNullOrWhiteSpace))continue;if(!DateOnly.TryParse(dateText,System.Globalization.CultureInfo.InvariantCulture,out var date))date=DateOnly.FromDateTime(DateTime.Today);existing.TryGetValue(id,out var old);var self=string.IsNullOrWhiteSpace(member)||member.Equals("YOU",StringComparison.OrdinalIgnoreCase)||member.Equals(CurrentUserLabel,StringComparison.OrdinalIgnoreCase);var matched=ActiveFamilyMembers.FirstOrDefault(x=>x.Id==memberId||x.Name.Equals(member,StringComparison.OrdinalIgnoreCase));var record=new MedicalRecord{Id=old?.Id??(string.IsNullOrWhiteSpace(id)?Guid.NewGuid().ToString("N"):id),RecordedDate=date,FamilyMemberName=matched?.Name??(self?CurrentUserLabel:member),FamilyMemberId=matched?.Id??(self?"":memberId),ClinicalCategory=string.IsNullOrWhiteSpace(category)?"General":category,RecordType=string.IsNullOrWhiteSpace(type)?"Doctor visit":type,DoctorOrFacility=doctor,TestName=test,Value=value,Unit=unit,ReferenceRange=range,Notes=notes,CreatedUtc=old?.CreatedUtc??DateTimeOffset.UtcNow};updated.Add(record);sheet.Cells[r,11].Value=record.Id;}return updated.Count>0?updated:[new MedicalRecord()];}
+
+    private async Task ReadMedicalGridFileAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file.Size > MaxUploadBytes) { SetMessage("Please select a file smaller than 15 MB.", true); return; }
+        try
+        {
+            await using var stream = file.OpenReadStream(MaxUploadBytes);
+            List<MedicalRecord> imported;
+            if (Path.GetExtension(file.Name).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
+                imported = PersonalRecordsService.ParseMedicalExcel(stream, year, month);
+            else
+            {
+                using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, true);
+                imported = PersonalRecordsService.ParseMedicalCsv(await reader.ReadToEndAsync(), year, month);
+            }
+            spreadsheetRows = imported.Count > 0 ? imported : [new MedicalRecord()];
+            BuildMedicalWorkbook();
+            if(imported.Count>0){medicalAutoSave.Queue(SaveMedicalGridAsync);message=$"Loaded {imported.Count} row(s) into the template; saving automatically.";}else SetMessage("No valid rows were found in this template.",true);
+        }
+        catch { SetMessage("Could not load the template. Upload the downloaded CSV template filled in with your records.", true); }
+    }
+
+    private async Task SaveMedicalGridAsync()
+    {
+        var priorRows=spreadsheetRows.Where(x=>!string.IsNullOrWhiteSpace(x.Id)).ToDictionary(x=>x.Id,StringComparer.Ordinal);
+        spreadsheetRows=ReadMedicalWorkbook();
+        var valid = spreadsheetRows.Where(r => !string.IsNullOrWhiteSpace(r.TestName) || !string.IsNullOrWhiteSpace(r.DoctorOrFacility) || !string.IsNullOrWhiteSpace(r.Notes) || !string.IsNullOrWhiteSpace(r.Value)).ToList();
+        try
+        {
+            foreach(var cleared in spreadsheetRows.Where(x=>!valid.Any(v=>v.Id==x.Id)))if(priorRows.TryGetValue(cleared.Id,out var old)){var monthRecords=await Records.GetMedicalMonthAsync(old.RecordedDate.Year,old.RecordedDate.Month);monthRecords.RemoveAll(x=>x.Id==old.Id);await Records.SaveMedicalMonthAsync(old.RecordedDate.Year,old.RecordedDate.Month,monthRecords);}
+            foreach (var row in valid) UpdateMedicalMemberName(row);
+            foreach (var group in valid.GroupBy(r => (r.RecordedDate.Year, r.RecordedDate.Month)))
+            {
+                var existing = await Records.GetMedicalMonthAsync(group.Key.Year, group.Key.Month);
+                foreach(var row in group){var index=existing.FindIndex(x=>x.Id==row.Id);if(index>=0)existing[index]=row;else existing.Add(row);}await Records.SaveMedicalMonthAsync(group.Key.Year, group.Key.Month, existing);
+            }
+            if(valid.Count>0){year = valid[^1].RecordedDate.Year; month = valid[^1].RecordedDate.Month;await LoadMonthAsync();}
+        }
+        catch { throw new IOException("Could not save the spreadsheet rows. Your entries remain available to retry."); }
+    }
+
+    private void ToggleSelectAll(ChangeEventArgs e)
+    {
+        if (e.Value is bool selected && selected) selectedRecordIds = items.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        else selectedRecordIds.Clear();
+    }
+
+    private void ToggleRecordSelection(string id, ChangeEventArgs e)
+    {
+        if (e.Value is bool selected && selected) selectedRecordIds.Add(id);
+        else selectedRecordIds.Remove(id);
+    }
+
+    private async Task DeleteAsync(MedicalRecord row)
+    {
+        selectedRecordIds.Remove(row.Id);
+        await DeleteRecordsAsync([row.Id]);
+    }
+
+    private async Task DeleteSelectedAsync()
+    {
+        if (selectedRecordIds.Count == 0) return;
+        await DeleteRecordsAsync(selectedRecordIds.ToArray());
+    }
+
+    private async Task DeleteRecordsAsync(string[] ids)
+    {
+        busy = true;
+        SetMessage($"Deleting {ids.Length} record(s)…");
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var remove = ids.ToHashSet(StringComparer.Ordinal);
+            var remaining = items.Where(item => !remove.Contains(item.Id)).ToList();
+            await Records.SaveMedicalMonthAsync(year, month, remaining);
+            items = remaining;
+            selectedRecordIds.Clear();
+            SetMessage(ids.Length == 1 ? "Record deleted." : $"Deleted {ids.Length} record(s).");
+        }
+        catch { SetMessage("Could not delete the selected records. Please retry.", true); }
+        finally { busy = false; }
+    }
+
+    private async Task ReadFileAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file.Size > MaxUploadBytes) { SetMessage("Please select a file smaller than 15 MB.", true); return; }
+        busy = true; await InvokeAsync(StateHasChanged);
+        try
+        {
+            var ext = Path.GetExtension(file.Name).ToLowerInvariant();
+            await using var input = file.OpenReadStream(MaxUploadBytes);
+            using var memory = new MemoryStream(); await input.CopyToAsync(memory);
+            var bytes = memory.ToArray(); string text;
+            if (ext == ".csv")
+            {
+                using var reader = new StreamReader(new MemoryStream(bytes), System.Text.Encoding.UTF8, true);
+                var imported = PersonalRecordsService.ParseMedicalCsv(await reader.ReadToEndAsync(), year, month);
+                if (useExcelTemplateForImports) { spreadsheetRows=imported;BuildMedicalWorkbook();selectedMode=Mode.Single;MedicalTabIndex=2;medicalAutoSave.Queue(SaveMedicalGridAsync);message=$"Loaded and auto-saving {imported.Count} row(s) in the Spreadsheet entry template."; }
+                else { spreadsheetRows = imported.Count > 0 ? imported : [new MedicalRecord()]; BuildMedicalWorkbook(); selectedMode = Mode.Single; SetMessage($"Loaded {imported.Count} row(s) into the spreadsheet."); }
+                return;
+            }
+            if (ext == ".xlsx")
+            {
+                var imported = PersonalRecordsService.ParseMedicalExcel(new MemoryStream(bytes), year, month);
+                if(useExcelTemplateForImports){spreadsheetRows=imported;BuildMedicalWorkbook();selectedMode=Mode.Single;MedicalTabIndex=2;medicalAutoSave.Queue(SaveMedicalGridAsync);message=$"Loaded and auto-saving {imported.Count} row(s) in the Spreadsheet entry template.";return;}
+                parsedRecords = imported; BuildParsedWorkbook(); showParsed = true; selectedMode = Mode.Bulk;
+                SetMessage(imported.Count == 0 ? "No medical rows were recognized in this workbook." : $"Loaded {imported.Count} medical row(s). Review and assign family members before saving.", imported.Count == 0); return;
+            }
+            if (ext is ".doc" or ".xls") throw new InvalidDataException("Legacy .doc and .xls files are not supported. Save them as .docx or .xlsx and upload again.");
+            if (ext is ".pdf" or ".docx")
+            {
+                var parsed = await ResumeParser.ParseAsync(new MemoryStream(bytes), file.Name); text = parsed.Text;
+                if (ext == ".pdf" && string.IsNullOrWhiteSpace(text))
+                    text = await RecognizeMedicalAsync(bytes, ext, file.Name, "Medical records · document OCR");
+            }
+            else if (ext is ".png" or ".jpg" or ".jpeg" or ".webp")
+                text = await RecognizeMedicalAsync(bytes, ext, file.Name, "Medical records · image OCR");
+            else
+            {
+                using var reader = new StreamReader(new MemoryStream(bytes), System.Text.Encoding.UTF8, true); text = await reader.ReadToEndAsync();
+                if (text.IndexOf('\0') >= 0) throw new InvalidDataException("This file is binary or unsupported. Please upload a supported text document or image.");
+                if (ext == ".rtf") text = System.Text.RegularExpressions.Regex.Replace(text, @"\\[a-zA-Z]+-?\d* ?|[{}]", " ").Replace("\\'", "");
+            }
+            if (string.IsNullOrWhiteSpace(text)) throw new InvalidDataException("No readable text was found. For scanned documents, verify the image quality and try again.");
+            if(useExcelTemplateForImports){MapMedicalTextToTemplate(text,file.Name);return;}
+            rawImportText = text; selectedMode = Mode.Bulk; showParsed = false;
+            ParseRawAsync();
+        }
+        catch (Exception ex) { SetMessage($"Could not read this file: {ex.Message}", true); }
+        finally { busy = false; }
+    }
+
+    private async Task<string> RecognizeMedicalAsync(byte[] bytes, string extension, string fileName, string taskTitle)
+    {
+        busy = false;
+        message = "Image sent to the background Rust/WASM OCR worker in this browser. Keep working or open Task Center; progress and the extracted result will be available there. Keep this browser open while it runs."; failed = false;
+        await InvokeAsync(StateHasChanged);
+        return await JS.InvokeAsync<string>("professionalHub.ocr.recognizeBytes", bytes, extension, null, taskTitle, fileName, new { destination = "medical-records", useTemplate = useExcelTemplateForImports });
+    }
+
+    private async Task RestoreOcrResultAsync()
+    {
+        if (string.IsNullOrWhiteSpace(OcrTaskId)) return;
+        try
+        {
+            var task = await JS.InvokeAsync<SavedOcrTask?>("professionalHub.tasks.get", OcrTaskId);
+            if (task is null || task.Status != "Completed" || string.IsNullOrWhiteSpace(task.ResultText)) { message = "This OCR result is not available. Check its status in Task Center."; failed = true; return; }
+            if (task.Kind == "Spreadsheet Import") { MedicalTabIndex = 2; MedicalModeIndex = 1; selectedMode = Mode.Bulk; message = "Task Center returned the completed result. The matching template spreadsheet is loading below."; failed = false; return; }
+            if (task.UseTemplate)
+            {
+                useExcelTemplateForImports = true;
+                MapMedicalTextToTemplate(task.ResultText, task.FileName);
+                message = "OCR result restored from Task Center and mapped for review. Verify the rows against the original image."; failed = false;
+            }
+            else
+            {
+                MedicalTabIndex = 2;
+                MedicalModeIndex = 1;
+                selectedMode = Mode.Bulk;
+                showParsed = false;
+                rawImportText = task.ResultText;
+                ParseRawAsync();
+                message = "OCR result restored from Task Center. Review the parsed records before saving."; failed = false;
+            }
+        }
+        catch { message = "Could not restore this OCR result. Reopen Task Center and try again."; failed = true; }
+    }
+
+    private sealed class SavedOcrTask { public string Kind { get; set; } = ""; public string Status { get; set; } = ""; public string FileName { get; set; } = ""; public string ResultText { get; set; } = ""; public bool UseTemplate { get; set; } }
+
+
+    private void MapMedicalTextToTemplate(string text,string fileName)
+    {
+        var mapped=new List<MedicalRecord>();
+        var datePattern=new System.Text.RegularExpressions.Regex(@"(?<date>\b(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})\b)");
+        var formats=new[]{"d/M/yyyy","dd/MM/yyyy","d-M-yyyy","dd-MM-yyyy","yyyy-MM-dd","M/d/yyyy","MM/dd/yyyy"};
+        foreach(var raw in text.Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line=raw.Trim();var match=datePattern.Match(line);if(!match.Success)continue;
+            if(!DateOnly.TryParseExact(match.Groups["date"].Value,formats,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out var date))continue;
+            var fields=System.Text.RegularExpressions.Regex.Split(line,@"\s*\|\s*");
+            if(fields.Length>=3){mapped.Add(new MedicalRecord{RecordedDate=date,FamilyMemberName=CurrentUserLabel,RecordType="Lab result",TestName=fields[1],Value=fields[2],Unit=fields.Length>3?fields[3]:"",Notes=$"Imported from {fileName}. Verify against the original report."});continue;}
+            var remainder=line.Replace(match.Value," ").Trim();
+            var labeled=System.Text.RegularExpressions.Regex.Match(remainder,@"(?<name>[A-Za-z][A-Za-z0-9 ()/%-]{1,50})\s*[:=]\s*(?<value>[-+]?\d+(?:\.\d+)?)\s*(?<unit>[a-zA-Z%/]+)?");
+            mapped.Add(new MedicalRecord{RecordedDate=date,FamilyMemberName=CurrentUserLabel,RecordType=labeled.Success?"Lab result":"Doctor visit",TestName=labeled.Success?labeled.Groups["name"].Value.Trim():remainder,Value=labeled.Success?labeled.Groups["value"].Value:"",Unit=labeled.Success?labeled.Groups["unit"].Value:"",Notes=$"Imported from {fileName}. {remainder}"});
+        }
+        if(mapped.Count==0)mapped.Add(new MedicalRecord{RecordedDate=DateOnly.FromDateTime(DateTime.Today),FamilyMemberName=CurrentUserLabel,RecordType="Other",TestName="Imported medical report · review",Notes=$"No date could be recognized; replace the provisional date. Source: {fileName}\n{text}"});
+        spreadsheetRows=mapped;BuildMedicalWorkbook();selectedMode=Mode.Single;MedicalModeIndex=0;MedicalTabIndex=2;showParsed=false;medicalAutoSave.Queue(SaveMedicalGridAsync);
+        message=$"Best-effort mapping placed {mapped.Count} row(s) in Spreadsheet entry and is saving automatically. Check dates, test names, results, units, and family member against the source.";
+    }
+
+    private void ParseRawAsync()
+    {
+        if (string.IsNullOrWhiteSpace(rawImportText)) { SetMessage("No readable text was extracted from the uploaded file.", true); return; }
+        var parsed = new List<MedicalRecord>();
+        var datePattern = new System.Text.RegularExpressions.Regex(@"(?<date>\b(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})\b)");
+        var pipePattern = new System.Text.RegularExpressions.Regex(@"\s*\|\s*");
+        foreach (var raw in rawImportText.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = raw.Trim(); var dateMatch = datePattern.Match(line);
+            if (!dateMatch.Success) continue;
+            var dateFormats = new[] { "d/M/yyyy", "dd/MM/yyyy", "d-M-yyyy", "dd-MM-yyyy", "yyyy-MM-dd", "M/d/yyyy", "MM/dd/yyyy" };
+            if (!DateOnly.TryParseExact(dateMatch.Groups["date"].Value, dateFormats, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date)
+                && !DateOnly.TryParse(dateMatch.Groups["date"].Value, System.Globalization.CultureInfo.InvariantCulture, out date)) continue;
+            var parts = pipePattern.Split(line);
+            if (parts.Length >= 3)
+            {
+                parsed.Add(new MedicalRecord { RecordedDate = date, RecordType = "Lab result", TestName = parts[1].Trim(), Value = parts[2].Trim(), Unit = parts.Length > 3 ? parts[3].Trim() : "" });
+                continue;
+            }
+            var remainder = line.Replace(dateMatch.Value, " ");
+            var bp = System.Text.RegularExpressions.Regex.Match(remainder, @"\b\d{2,3}\s*/\s*\d{2,3}\b");
+            if (bp.Success) parsed.Add(new MedicalRecord { RecordedDate = date, RecordType = "Lab result", TestName = "Blood Pressure", Value = bp.Value.Replace(" ", ""), Unit = "mmHg" });
+            var labeled = System.Text.RegularExpressions.Regex.Match(remainder, @"(?<name>blood\s*sugar(?:\s*\((?:fasting|post\s*lunch)\))?|HbA1c|cholesterol|hemoglobin|thyroid|creatinine)\s*[:=\-]?\s*(?<value>\d+(?:\.\d+)?)\s*(?<unit>[a-zA-Z%/]+)?", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (labeled.Success) parsed.Add(new MedicalRecord { RecordedDate = date, RecordType = "Lab result", TestName = labeled.Groups["name"].Value.Trim(), Value = labeled.Groups["value"].Value, Unit = labeled.Groups["unit"].Value });
+        }
+        parsedRecords = parsed; BuildParsedWorkbook(); showParsed = true;
+        SetMessage(parsed.Count == 0 ? "No records recognized in this upload." : $"Parsed {parsed.Count} record(s). Review the preview before saving.", parsed.Count == 0);
+    }
+
+    private void BuildParsedWorkbook()
+    {
+        parsedWorkbook = new Workbook();
+        var sheet = parsedWorkbook.AddSheet("Review records", Math.Max(120, parsedRecords.Count + 20), 9);
+        var headers = new[] { "Date", "Family member", "Clinical category", "Record type", "Doctor / facility", "Test / visit", "Result", "Unit", "Notes" };
+        for (var column = 0; column < headers.Length; column++) sheet.Cells[0, column].Value = headers[column];
+        for (var index = 0; index < parsedRecords.Count; index++)
+        {
+            var record = parsedRecords[index]; var row = index + 1;
+            sheet.Cells[row, 0].Value = record.RecordedDate.ToDateTime(TimeOnly.MinValue);
+            sheet.Cells[row, 1].Value = string.IsNullOrWhiteSpace(record.FamilyMemberId) ? "YOU" : ActiveFamilyMembers.FirstOrDefault(x => x.Id == record.FamilyMemberId)?.Name ?? record.FamilyMemberName;
+            sheet.Cells[row, 2].Value = record.ClinicalCategory;
+            sheet.Cells[row, 3].Value = record.RecordType;
+            sheet.Cells[row, 4].Value = record.DoctorOrFacility;
+            sheet.Cells[row, 5].Value = record.TestName;
+            sheet.Cells[row, 6].Value = record.Value;
+            sheet.Cells[row, 7].Value = record.Unit;
+            sheet.Cells[row, 8].Value = record.Notes;
+        }
+        SpreadsheetWorkbookSetup.SetDateColumn(sheet, 0);
+        SpreadsheetWorkbookSetup.SetDropdownColumn(sheet, 1, [CurrentUserLabel, .. ActiveFamilyMembers.Select(x => x.Name)], "Choose the person this record belongs to.");
+        SpreadsheetWorkbookSetup.SetDropdownColumn(sheet, 2, ["General", "Cardiology", "Diabetes & Endocrine", "Blood & Haematology", "Kidney & Renal", "Liver & Digestive", "Respiratory", "Neurology", "Orthopaedics", "Medication", "Immunisation", "Mental health", "Other"], "Choose a clinical category.");
+        SpreadsheetWorkbookSetup.SetDropdownColumn(sheet, 3, ["Doctor visit", "Lab result", "Medication", "Immunisation", "Procedure", "Other"], "Choose a record type.");
+    }
+
+    private List<MedicalRecord> ReadParsedWorkbook()
+    {
+        if (parsedWorkbook.Sheets.Count == 0) return [];
+        var sheet = parsedWorkbook.Sheets[0]; var parsed = new List<MedicalRecord>();
+        for (var row = 1; row < sheet.RowCount; row++)
+        {
+            string Cell(int column) => SpreadsheetWorkbookSetup.CellText(sheet.Cells[row, column]);
+            var dateText = Cell(0); var person = Cell(1); var category = Cell(2); var type = Cell(3); var doctor = Cell(4); var test = Cell(5); var value = Cell(6); var unit = Cell(7); var notes = Cell(8);
+            if (new[] { dateText, person, category, type, doctor, test, value, unit, notes }.All(string.IsNullOrWhiteSpace)) continue;
+            if (!DateOnly.TryParse(dateText, System.Globalization.CultureInfo.InvariantCulture, out var date)) date = DateOnly.FromDateTime(DateTime.Today);
+            var member = ActiveFamilyMembers.FirstOrDefault(x => x.Name.Equals(person, StringComparison.OrdinalIgnoreCase));
+            parsed.Add(new MedicalRecord { RecordedDate = date, FamilyMemberId = member?.Id ?? "", FamilyMemberName = member?.Name ?? CurrentUserLabel, ClinicalCategory = string.IsNullOrWhiteSpace(category) ? "General" : category, RecordType = string.IsNullOrWhiteSpace(type) ? "Lab result" : type, DoctorOrFacility = doctor, TestName = test, Value = value, Unit = unit, Notes = notes });
+        }
+        return parsed;
+    }
+
+    private void ClearParsed() { parsedRecords.Clear(); parsedWorkbook = new Workbook(); showParsed = false; }
+
+    private async Task SaveParsedAsync()
+    {
+        parsedRecords = ReadParsedWorkbook();
+        if (parsedRecords.Count == 0) { SetMessage("There are no parsed records to save.", true); return; }
+        busy = true;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            foreach (var row in parsedRecords) UpdateMedicalMemberName(row);
+            foreach (var group in parsedRecords.GroupBy(r => (r.RecordedDate.Year, r.RecordedDate.Month)))
+            {
+                var records = await Records.GetMedicalMonthAsync(group.Key.Year, group.Key.Month);
+                records.AddRange(group); await Records.SaveMedicalMonthAsync(group.Key.Year, group.Key.Month, records);
+            }
+            var count = parsedRecords.Count; parsedRecords.Clear(); parsedWorkbook = new Workbook(); showParsed = false; rawImportText = string.Empty;
+            await LoadMonthAsync(); SetMessage($"Saved {count} medical record(s).");
+        }
+        catch { SetMessage("Could not save the imported records. Your preview is still available; retry after reconnecting.", true); }
+        finally { busy = false; }
+    }
+
+    private async Task PreviousMonthAsync() { var date = new DateTime(year, month, 1).AddMonths(-1); year = date.Year; month = date.Month; await LoadMonthAsync(); }
+    private async Task NextMonthAsync() { var date = new DateTime(year, month, 1).AddMonths(1); year = date.Year; month = date.Month; await LoadMonthAsync(); }
+    private async Task DownloadTemplateAsync()
+    {
+        var bytes = PersonalRecordsService.ExcelTemplate(["Date", "FamilyMemberId", "FamilyMemberName", "ClinicalCategory", "RecordType", "DoctorOrFacility", "TestName", "Value", "Unit", "ReferenceRange", "Notes"]);
+        await JS.InvokeVoidAsync("professionalHub.files.downloadBase64", "medical-records-template.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Convert.ToBase64String(bytes));
+    }
+    private Task ExportAsync() => DownloadAsync($"medical-{year}-{month:00}.csv", PersonalRecordsService.ToMedicalCsv(items));
+    private async Task DownloadAsync(string name, string text) => await JS.InvokeVoidAsync("professionalHub.files.downloadBase64", name, "text/csv", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(text)));
+    private void SetMessage(string value, bool error = false) { message = value; failed = error; var type = error ? "error" : (value.StartsWith("Saved", StringComparison.OrdinalIgnoreCase) || value.Contains("deleted", StringComparison.OrdinalIgnoreCase) || value.Contains("assigned", StringComparison.OrdinalIgnoreCase) ? "success" : "info"); _ = JS.InvokeVoidAsync("professionalHub.toast.show", value, type); }
+    public void Dispose(){prescriptionAutoSave.StatusChanged-=OnAutoSaveStatusChanged;medicalAutoSave.StatusChanged-=OnAutoSaveStatusChanged;prescriptionAutoSave.Dispose();medicalAutoSave.Dispose();}
+    private static string MonthName(int value) => new DateTime(2000, value, 1).ToString("MMMM");
+}

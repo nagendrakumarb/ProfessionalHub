@@ -88,7 +88,7 @@ export async function exportBackup(password, searchOptionsKey, resumePreferences
         providerConfiguration,
         appliedJobs
     };
-    const plaintext = new TextEncoder().encode(JSON.stringify(payload));
+    const plaintext = new TextEncoder().encode(window.professionalHub.yaml.stringify(payload));
     if (plaintext.length > MAX_PLAINTEXT_BYTES)
         throw new Error('The backup is larger than 64 MiB. Remove large tailored resume records and try again.');
 
@@ -106,11 +106,11 @@ export async function exportBackup(password, searchOptionsKey, resumePreferences
         iv: toBase64(iv),
         ciphertext: toBase64(ciphertext)
     };
-    const blob = new Blob([JSON.stringify(file)], { type: 'application/vnd.professionalhub.settings-backup' });
+    const blob = new Blob([window.professionalHub.yaml.stringify(file) + '\n'], { type: 'application/yaml' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `ProfessionalHub-Settings-${new Date().toISOString().slice(0, 10)}.phbackup`;
+    anchor.download = `ProfessionalHub-Settings-${new Date().toISOString().slice(0, 10)}.yaml`;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
@@ -132,7 +132,7 @@ export async function importBackup(encryptedText, password, searchOptionsKey, re
         throw new Error('The selected backup is too large or invalid.');
 
     let file;
-    try { file = JSON.parse(encryptedText); }
+    try { file = window.professionalHub.yaml.parse(encryptedText); }
     catch { throw new Error('The selected file is not a valid settings backup.'); }
     if (file?.magic !== BACKUP_MAGIC || file?.version !== BACKUP_VERSION || file?.algorithm !== 'AES-256-GCM' ||
         file?.kdf !== 'PBKDF2-SHA-256' || file?.iterations !== KDF_ITERATIONS || !file?.salt || !file?.iv || !file?.ciphertext)
@@ -147,7 +147,7 @@ export async function importBackup(encryptedText, password, searchOptionsKey, re
         throw new Error('The password is incorrect, or the backup file is damaged.');
     }
     let payload;
-    try { payload = JSON.parse(new TextDecoder().decode(plaintext)); }
+    try { payload = window.professionalHub.yaml.parse(new TextDecoder().decode(plaintext)); }
     catch { throw new Error('The decrypted backup content is invalid.'); }
     validatePayload(payload);
 
@@ -181,7 +181,6 @@ export async function importBackup(encryptedText, password, searchOptionsKey, re
             await window.professionalHub.secureStore.writeSearchOptions(value);
             searchOptionsSavedToFolder = true;
         }
-        localStorage.removeItem(searchOptionsKey);
     }
     if (payload.jobCacheSettings)
         await window.professionalHub.secureStore.writeJobCacheSettings(JSON.stringify(payload.jobCacheSettings));

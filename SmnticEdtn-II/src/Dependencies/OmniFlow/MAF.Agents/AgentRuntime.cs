@@ -1,77 +1,63 @@
-﻿using Microsoft.Agents.AI;
+using Microsoft.Agents.AI;
+using Microsoft.Extensions.AI;
 using OmniFlow.MAF.Agents;
 using System.Text.Json;
 
-internal sealed class AgentRuntime(
-    AIAgent agent) : IAgentRuntime
+internal sealed class AgentRuntime(AIAgent agent) : IAgentRuntime
 {
-    public async Task<AgentSession> CreateSessionAsync(
-    CancellationToken cancellationToken = default)    {
-       
+    public Task<AgentSession> CreateSessionAsync(CancellationToken cancellationToken = default)
+    {
         cancellationToken.ThrowIfCancellationRequested();
-
-        return await agent.CreateSessionAsync()
-            .ConfigureAwait(false);
+        return agent.CreateSessionAsync().AsTask();
     }
 
-    public async Task<AgentResponse> RunAsync(
+    public Task<AgentResponse> RunAsync(string prompt, AgentSession session, CancellationToken cancellationToken = default) =>
+        agent.RunAsync(prompt, session, cancellationToken: cancellationToken);
+
+    public Task<AgentResponse> RunAsync(ChatMessage message, AgentSession session, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return agent.RunAsync(message, session, cancellationToken: cancellationToken);
+    }
+
+    public async IAsyncEnumerable<AgentResponseUpdate> RunStreamingAsync(
         string prompt,
         AgentSession session,
-        CancellationToken cancellationToken = default)
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        return await agent.RunAsync(
-            prompt,
-            session,
-            cancellationToken: cancellationToken);
-    }
-
-    public async IAsyncEnumerable<AgentResponseUpdate>
-        RunStreamingAsync(
-            string prompt,
-            AgentSession session,
-            [System.Runtime.CompilerServices.EnumeratorCancellation]
-            CancellationToken cancellationToken = default)
-    {
-        await foreach (
-            AgentResponseUpdate update in
-            agent.RunStreamingAsync(
-                prompt,
-                session,
-                cancellationToken: cancellationToken))
-        {
+        await foreach (AgentResponseUpdate update in agent.RunStreamingAsync(prompt, session, cancellationToken: cancellationToken))
             yield return update;
-        }
     }
 
-    public async Task<AgentResponse<T>> RunAsync<T>(
-        string prompt,
+    public async IAsyncEnumerable<AgentResponseUpdate> RunStreamingAsync(
+        ChatMessage message,
         AgentSession session,
-        CancellationToken cancellationToken = default)
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        return await agent.RunAsync<T>(
-            prompt,
-            session,
-            cancellationToken: cancellationToken);
+        ArgumentNullException.ThrowIfNull(message);
+        await foreach (AgentResponseUpdate update in agent.RunStreamingAsync(message, session, cancellationToken: cancellationToken))
+            yield return update;
     }
 
-    public async Task<JsonElement> SerializeSessionAsync(
-    AgentSession session,
-    CancellationToken cancellationToken = default)
+    public Task<AgentResponse<T>> RunAsync<T>(string prompt, AgentSession session, CancellationToken cancellationToken = default) =>
+        agent.RunAsync<T>(prompt, session, cancellationToken: cancellationToken);
+
+    public Task<AgentResponse<T>> RunAsync<T>(ChatMessage message, AgentSession session, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return agent.RunAsync<T>(message, session, cancellationToken: cancellationToken);
+    }
+
+    public async Task<JsonElement> SerializeSessionAsync(AgentSession session, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(session);
         cancellationToken.ThrowIfCancellationRequested();
-
-        return await agent.SerializeSessionAsync(session)
-            .ConfigureAwait(false);
+        return await agent.SerializeSessionAsync(session).ConfigureAwait(false);
     }
 
-    public async Task<AgentSession> DeserializeSessionAsync(
-        JsonElement serializedSession,
-        CancellationToken cancellationToken = default)
+    public Task<AgentSession> DeserializeSessionAsync(JsonElement serializedSession, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-
-        return await agent.DeserializeSessionAsync(serializedSession)
-            .ConfigureAwait(false);
+        return agent.DeserializeSessionAsync(serializedSession).AsTask();
     }
 }

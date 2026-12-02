@@ -1,57 +1,39 @@
-﻿@page "/weather"
+@page "/weather"
 @inject HttpClient Http
+@inject IJSRuntime JS
 
-<PageTitle>Weather</PageTitle>
-
-<h1>Weather</h1>
-
-<p>This component demonstrates fetching data from the server.</p>
-
-@if (forecasts == null)
-{
-    <p><em>Loading...</em></p>
-}
-else
-{
-    <table class="table">
-        <thead>
-            <tr>
-                <th>Date</th>
-                <th aria-label="Temperature in Celsius">Temp. (C)</th>
-                <th aria-label="Temperature in Farenheit">Temp. (F)</th>
-                <th>Summary</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var forecast in forecasts)
-            {
-                <tr>
-                    <td>@forecast.Date.ToShortDateString()</td>
-                    <td>@forecast.TemperatureC</td>
-                    <td>@forecast.TemperatureF</td>
-                    <td>@forecast.Summary</td>
-                </tr>
-            }
-        </tbody>
-    </table>
-}
-
+<PageTitle>Regional weather &amp; news | Professional Hub</PageTitle>
+<main class="ph-personal-page ph-weather-page"><header class="ph-finance-hero"><span class="oes-eyebrow">REGIONAL DASHBOARD</span><h1>Weather &amp; local news</h1><p>Choose a city to load its current conditions, seven-day forecast and regional headlines.</p></header>
+    <section class="ph-config-section"><label class="ph-weather-search">Region or city<input @bind="region" @onkeydown="OnSearchKeyDown" placeholder="e.g. Hyderabad, India" /><button type="button" class="ph-config-primary" @onclick="LoadRegionAsync" disabled="@loading">@(loading?"Loading…":"Update region")</button></label><small>Fresh data needs Online Mode. The last forecast remains available offline on this browser.</small></section>
+    @if(!string.IsNullOrWhiteSpace(message)){<p class="ph-action-feedback" role="status">@message</p>}
+    @if(forecast is not null){<section class="ph-config-section"><div class="ph-weather-current"><div><span class="oes-eyebrow">CURRENT CONDITIONS</span><h2>@locationName</h2><strong>@currentTemp °C</strong><p>@WeatherName(currentCode) · Humidity @humidity% · Wind @wind km/h</p></div><a href="@NewsSearchUrl" target="_blank" rel="noopener noreferrer" class="ph-config-secondary">Open local headlines ↗</a></div><h2>7-day forecast</h2><div class="ph-weather-forecast">@for(var i=0;i<forecast.Dates.Count;i++){<article><strong>@forecast.Dates[i].ToString("ddd")</strong><span>@WeatherName(forecast.Codes[i])</span><b>@forecast.Highs[i]° / @forecast.Lows[i]°</b><small>Rain chance @forecast.Rain[i]%</small></article>}</div></section>}
+    <section class="ph-config-section"><div class="ph-config-section-title"><span class="ph-config-icon">NEWS</span><div><h2>Regional headlines</h2><p>@(newsItems.Count>0?"Recent headlines for the selected area.":newsMessage)</p></div></div>@if(newsItems.Count>0){<div class="ph-weather-news">@foreach(var item in newsItems){<a href="@item.Url" target="_blank" rel="noopener noreferrer"><strong>@item.Title</strong><small>@item.Source · @item.Published</small></a>}</div>}<a href="@NewsSearchUrl" target="_blank" rel="noopener noreferrer">Search current local news for @(string.IsNullOrWhiteSpace(region)?"your area":region) ↗</a></section>
+    <p class="ph-weather-attribution">Weather: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Geocoding: GeoNames data via Open-Meteo · Headlines: Google News search / RSS.</p>
+</main>
 @code {
-    private WeatherForecast[]? forecasts;
-
-    protected override async Task OnInitializedAsync()
+    private sealed class WeatherData{public List<DateOnly> Dates{get;set;}=[];public List<int> Codes{get;set;}=[];public List<int> Highs{get;set;}=[];public List<int> Lows{get;set;}=[];public List<int> Rain{get;set;}=[];}
+    private sealed record NewsItem(string Title,string Url,string Source,string Published);
+    private string region="",locationName="",message="",newsMessage="Enter a region to find local headlines.",newsFeedUrl="";
+    private WeatherData? forecast;private List<NewsItem> newsItems=[];private bool loading;private double currentTemp,wind;private int humidity,currentCode;
+    private string NewsSearchUrl=>"https://news.google.com/search?q="+Uri.EscapeDataString((string.IsNullOrWhiteSpace(region)?"local":region)+" news")+"&hl=en-IN&gl=IN&ceid=IN:en";
+    protected override async Task OnInitializedAsync(){try{var saved=await JS.InvokeAsync<System.Text.Json.JsonElement>("professionalHub.browserState.get","weather");if(saved.ValueKind==System.Text.Json.JsonValueKind.Object){if(saved.TryGetProperty("region",out var r))region=r.GetString()??"";if(saved.TryGetProperty("location",out var l))locationName=l.GetString()??"";if(saved.TryGetProperty("cache",out var cache)&&cache.ValueKind==System.Text.Json.JsonValueKind.Object){forecast=ParseForecast(cache);ReadCurrent(cache);}}if(!string.IsNullOrWhiteSpace(region)&&forecast is null)await LoadRegionAsync();}catch{}}
+    private async Task OnSearchKeyDown(KeyboardEventArgs e){if(e.Key=="Enter")await LoadRegionAsync();}
+    private async Task LoadRegionAsync()
     {
-        forecasts = await Http.GetFromJsonAsync<WeatherForecast[]>("sample-data/weather.json");
+        if(string.IsNullOrWhiteSpace(region)){message="Enter a city or region.";return;}loading=true;message="";StateHasChanged();
+        try{
+            var mode=await JS.InvokeAsync<ConnectivitySnapshot>("professionalHub.connectivity.getSnapshot");if(!mode.Connected||mode.Mode!="online"){message="Switch to Online Mode while connected to fetch current weather. Showing the last saved forecast when available.";if(forecast is null)return;}
+            else{
+                using var geocodeDoc=System.Text.Json.JsonDocument.Parse(await Http.GetStringAsync($"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(region)}&count=1&language=en&format=json"));var geocode=geocodeDoc.RootElement;var results=geocode.TryGetProperty("results",out var arr)?arr:default;if(results.ValueKind!=System.Text.Json.JsonValueKind.Array||results.GetArrayLength()==0){message="No matching city was found.";return;}var place=results[0];var lat=place.GetProperty("latitude").GetDouble();var lon=place.GetProperty("longitude").GetDouble();locationName=string.Join(", ",new[]{place.GetProperty("name").GetString(),place.TryGetProperty("admin1",out var admin)?admin.GetString():null,place.TryGetProperty("country",out var country)?country.GetString():null}.Where(x=>!string.IsNullOrWhiteSpace(x)));
+                var url=$"https://api.open-meteo.com/v1/forecast?latitude={lat.ToString(System.Globalization.CultureInfo.InvariantCulture)}&longitude={lon.ToString(System.Globalization.CultureInfo.InvariantCulture)}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=7";using var forecastDoc=System.Text.Json.JsonDocument.Parse(await Http.GetStringAsync(url));var data=forecastDoc.RootElement;forecast=ParseForecast(data);ReadCurrent(data);await JS.InvokeVoidAsync("professionalHub.browserState.set","weather",new{region,location=locationName,cache=data.Clone()});await LoadNewsAsync();
+            }
+        }catch{message="Weather could not be refreshed. Check your connection and the Online/Disconnected switch.";newsMessage="Could not refresh headlines. Use the regional news search link below.";}
+        finally{loading=false;}
     }
-
-    public class WeatherForecast
-    {
-        public DateOnly Date { get; set; }
-
-        public int TemperatureC { get; set; }
-
-        public string? Summary { get; set; }
-
-        public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-    }
+    private static WeatherData ParseForecast(System.Text.Json.JsonElement root){var d=root.GetProperty("daily");return new(){Dates=d.GetProperty("time").EnumerateArray().Select(x=>DateOnly.Parse(x.GetString()!)).ToList(),Codes=d.GetProperty("weather_code").EnumerateArray().Select(x=>x.GetInt32()).ToList(),Highs=d.GetProperty("temperature_2m_max").EnumerateArray().Select(x=>(int)Math.Round(x.GetDouble())).ToList(),Lows=d.GetProperty("temperature_2m_min").EnumerateArray().Select(x=>(int)Math.Round(x.GetDouble())).ToList(),Rain=d.GetProperty("precipitation_probability_max").EnumerateArray().Select(x=>x.GetInt32()).ToList()};}
+    private void ReadCurrent(System.Text.Json.JsonElement data){var current=data.GetProperty("current");currentTemp=current.GetProperty("temperature_2m").GetDouble();humidity=current.GetProperty("relative_humidity_2m").GetInt32();wind=current.GetProperty("wind_speed_10m").GetDouble();currentCode=current.GetProperty("weather_code").GetInt32();}
+    private async Task LoadNewsAsync(){newsItems.Clear();newsFeedUrl="https://news.google.com/rss/search?q="+Uri.EscapeDataString(region+" news")+"&hl=en-IN&gl=IN&ceid=IN:en";try{var xml=await Http.GetStringAsync(newsFeedUrl);var doc=System.Xml.Linq.XDocument.Parse(xml);newsItems=doc.Descendants("item").Take(8).Select(x=>new NewsItem((string?)x.Element("title")??"News",(string?)x.Element("link")??NewsSearchUrl,ExtractSource((string?)x.Element("source")),(string?)x.Element("pubDate")??"")).ToList();newsMessage=newsItems.Count>0?"":"No headlines were returned for this region.";}catch{newsMessage="The news feed is not available to this browser. Open the external local news search instead.";}}
+    private static string ExtractSource(string? value)=>string.IsNullOrWhiteSpace(value)?"Regional news":value.Trim();
+    private static string WeatherName(int code)=>code switch{0=>"Clear",1=>"Mostly clear",2=>"Partly cloudy",3=>"Overcast",45 or 48=>"Fog",51 or 53 or 55=>"Drizzle",61 or 63 or 65=>"Rain",71 or 73 or 75=>"Snow",80 or 81 or 82=>"Rain showers",95 or 96 or 99=>"Thunderstorm",_=>"Conditions"};
+    private sealed class ConnectivitySnapshot{public string Mode{get;set;}="offline";public bool Connected{get;set;}}
 }

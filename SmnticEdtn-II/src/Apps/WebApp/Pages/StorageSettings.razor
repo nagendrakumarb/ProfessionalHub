@@ -1,0 +1,513 @@
+@page "/storage-settings"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inject SessionYamlStore YamlStore
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@inject IConfiguration Configuration
+@inject AuthenticationStateProvider AuthState
+@inject ILogger<StorageSettings> Logger
+@inject ProfessionalHub.Services.GlobalProgressService Progress
+
+<PageTitle>Data Source Settings | Professional Hub</PageTitle>
+
+<main class="ph-storage-page">
+    <GlobalProgressDialog Visible="@busy" Message="@(isConnectingDrive ? driveProgressMessage : "Updating your data source…")" Label="@(isConnectingDrive ? "Google Drive setup" : "Data source operation")" />
+    <header class="ph-storage-heading">
+        <span class="ph-storage-kicker">PRIVATE · YOUR CHOICE · YOUR DATA</span>
+        <h1>Data source &amp; feature settings</h1>
+        <p>Choose where Professional Hub keeps your personal settings and records. A local data source stays on this device or a location you choose. Google Drive keeps your data in your account so you can access it across devices.</p>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(message) && !hasError && SafeReturnUrl is not null) { <a class="ph-storage-continue" href="@SafeReturnUrl">Continue to requested page →</a> }
+
+    <section class="ph-storage-card ph-storage-folder">
+        <div><h2>Current data source</h2><p>@(folderStatus.Mapped ? $"{(folderStatus.Provider == "google-drive" ? "Google Drive" : "This device")}: {folderStatus.FolderName}" : folderStatus.Provider == "google-drive" ? "Google Drive is selected for this profile. Restoring access in this browser…" : "No data source selected.")</p>
+            <small>@(folderStatus.Provider == "google-drive" ? "Your data stays in Google Drive. This tab keeps a short-lived access token so a page refresh can reuse the connection. Reconnect only if the token expires, this tab closes, or Google revokes access." : folderStatus.Mapped ? "This data source is associated with your signed-in profile. Your browser may ask you to restore access after refresh." : "Your data is saved only to the source you connect below.")</small>
+            @if (folderStatus.Mapped)
+            {
+                <div class="ph-storage-migration" role="status" aria-live="polite">
+                    <strong>Browser data migration</strong>
+                    <p>@migrationStatus</p>
+                    @if (migrationFailed) { <button type="button" class="ph-storage-secondary" @onclick="RunBrowserMigrationAsync" disabled="@busy">Retry migration</button> }
+                </div>
+                <button type="button" class="ph-storage-danger" @onclick="DeleteAccountDataAsync" disabled="@(busy || !folderStatus.PermissionGranted)">Delete my data &amp; start fresh</button>
+                <button type="button" class="ph-storage-secondary" @onclick="ForgetDataSourceMappingAsync" disabled="@busy">Choose a different data source</button>
+            }
+        </div>
+    </section>
+    <section class="ph-storage-provider-grid" aria-label="Choose a data source">
+        <article class="ph-storage-card ph-storage-provider-option">
+            <span class="ph-storage-provider-icon" aria-hidden="true">⌂</span><h2>Local data source</h2>
+            <p>Keep your data on this device or in a location already synchronized by your operating system. Your browser will ask you to choose the location.</p>
+            <button type="button" class="ph-storage-secondary" @onclick="MapFolderAsync" disabled="@(busy || !folderStatus.LocalFolderSupported || (folderStatus.Mapped && folderStatus.Provider == "local" && folderStatus.PermissionGranted))">@(folderStatus.Provider == "local" && !folderStatus.PermissionGranted ? "Reconnect this device" : "Use this device")</button>
+        </article>
+        <article class="ph-storage-card ph-storage-provider-option">
+            <span class="ph-storage-provider-icon" aria-hidden="true">G</span><h2>Google Drive</h2>
+            <p>Keep your data in a dedicated Professional Hub area in your Drive. The folder mapping is remembered for this browser profile. If Google access expires or you reopen the app, select Reconnect to continue.</p>
+            <button type="button" class="ph-storage-primary" @onclick="ConnectDriveAsync" disabled="@(busy || !GoogleDriveConfigured)">@(folderStatus.Provider == "google-drive" ? (folderStatus.PermissionGranted ? "Renew Google Drive access" : "Reconnect Google Drive") : "Connect Google Drive")</button>
+        </article>
+    </section>
+
+    <p class="ph-storage-note">Your Google Drive data is not encrypted by Professional Hub. Anyone with access to that area of your Drive may be able to read it. Google sign-in does not automatically grant Drive access; Google will show a separate permission request. Local data source availability depends on your browser.</p>
+    <p class="ph-storage-note">Local and Google Drive data sources are separate. Switching sources does not move or synchronize your existing data. Your files stay in the source where they were saved; use backup and restore when you want to move supported settings. The browser remembers the selected connection and login. For Google Drive, a short-lived access token is kept in this tab session until it expires so page refreshes can reuse the connection.</p>
+    <p class="ph-storage-note">Account isolation: Professional Hub stores each signed-in account below a separate account-specific folder inside the selected location. Existing legacy files outside that account folder are left untouched and are not automatically assigned to anyone. If you used an earlier version, those legacy files may need a deliberate, verified migration before they appear here.</p>
+
+    <p class="ph-storage-explainer"><strong>How these switches work:</strong> Turn a feature on to let Professional Hub save and load its related data. Turning it off stops the feature from using that data, but <strong>does not delete anything</strong>. Turn it back on to use the saved data again. Select <strong>Apply settings</strong> to save your choices.</p>
+    @if (!folderStatus.Mapped || !folderStatus.PermissionGranted)
+    {
+        <div class="ph-storage-gate" role="status"><strong>Connect a data source to edit these settings.</strong><span>Choose a local source or connect Google Drive above. Your feature switches stay unchanged until a data source is ready.</span></div>
+    }
+
+    <section class="ph-storage-card">
+        <div class="ph-storage-section-head"><div><h2>Candidate profile &amp; resume tools</h2><p>Personal information used by your examination profile and your resume analysis history and preferences.</p></div></div>
+        @FeatureToggle("Resume analysis and preferences")
+    </section>
+    <section class="ph-storage-card">
+        <div class="ph-storage-section-head"><div><h2>Exam suite</h2><p>Your locally available exam library, exam and practice attempts, and certificates issued to your profile.</p></div></div>
+        @FeatureToggle("Exam library, attempts and certificates")
+    </section>
+    <section class="ph-storage-card">
+        <div class="ph-storage-section-head"><div><h2>Job search &amp; provider setup</h2><p>These are separate controls: one for your search choices and cached results, another for credentials used by optional job providers.</p></div></div>
+        @FeatureToggle("Job search settings and cache")
+        @FeatureToggle("Provider configuration")
+    </section>
+    <section class="ph-storage-card">
+        <div class="ph-storage-section-head"><div><h2>AI assistant connection</h2><p>Your selected local or cloud model connection, including its personal access key when applicable.</p></div></div>
+        @FeatureToggle("AI assistant connection")
+    </section>
+    <section class="ph-storage-card">
+        <div class="ph-storage-section-head"><div><h2>Applied jobs</h2><p>Jobs you save or mark Applied/Completed, plus tailored resumes you associate with them. Used by Applied Jobs and Dashboard.</p></div></div>
+        @FeatureToggle("Applied jobs and tailored resumes")
+    </section>
+    <section class="ph-storage-card">
+        <div class="ph-storage-section-head"><div><h2>Appearance &amp; site activity</h2><p>Independent options: your visual theme and your local page-visit counts.</p></div></div>
+        @FeatureToggle("Appearance and theme")
+        @FeatureToggle("Site activity")
+        <div class="ph-theme-picker">
+            <label class="ph-storage-theme">Color theme
+                <select @bind="selectedTheme" @bind:after="PreviewThemeAsync" disabled="@ThemeControlDisabled">
+                    @foreach (var theme in ThemeOptions) { <option value="@theme.Id">@theme.Name</option> }
+                </select>
+            </label>
+            <label class="ph-storage-theme">Accent color
+                <select @bind="selectedAccent" @bind:after="PreviewThemeAsync" disabled="@ThemeControlDisabled">
+                    @foreach (var accent in AccentOptions) { <option value="@accent.Id">@accent.Name</option> }
+                </select>
+            </label>
+            <div class="ph-theme-preview" aria-live="polite"><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Surface"></span><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Page"></span><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Accent"></span><span><strong>@CurrentTheme.Name</strong><small>Preview applies now; select Apply settings to save it to your account.</small></span></div>
+        </div>
+        <small class="ph-storage-theme-help">Choose from @ThemeOptions.Length editor-inspired color themes and @AccentOptions.Length accent colors. Your selection is saved to your account when Appearance and theme is enabled and you select Apply settings.</small>
+    </section>
+    <section class="ph-storage-card">
+        <div class="ph-storage-section-head"><div><h2>Personal finance records</h2><p>Income, cash entries, household expenses, and imported bank or payment records. These records are stored locally and are never sent to a job provider.</p></div></div>
+        @FeatureToggle("Income and expenditure")
+    </section>
+    <section class="ph-storage-card">
+        <div class="ph-storage-section-head"><div><h2>Personal Health Journal</h2><p>Keep care visits, lab measurements, report notes, and reference ranges together. Records are for personal tracking, not diagnosis.</p></div></div>
+        @FeatureToggle("Doctor visits and medical reports")
+    </section>
+    <section class="ph-storage-card">
+        <div class="ph-storage-section-head"><div><h2>Household stock &amp; low-stock reminders</h2><p>Track quantities, use rates, restock lead times, and household item alerts.</p></div></div>
+        @FeatureToggle("Household stock and low-stock reminders")
+    </section>
+    <section class="ph-storage-card">
+        <div class="ph-storage-section-head"><div><h2>People directory &amp; personal vault</h2><p>Contacts, personal records, proofs, address book, and audit history.</p></div></div>
+        @FeatureToggle("People directory and personal vault")
+    </section>
+    <section class="ph-storage-card">
+        <div class="ph-storage-section-head"><div><h2>Running notes &amp; quick capture</h2><p>Short-lived notes, reference values and booking codes.</p></div></div>
+        @FeatureToggle("Running notes and quick capture")
+    </section>
+    <section class="ph-storage-card">
+        <div class="ph-storage-section-head"><div><h2>Communications</h2><p>Email drafts and LinkedIn post preparation.</p></div></div>
+        @FeatureToggle("Communications and publishing")
+    </section>
+    <section class="ph-storage-card">
+        <div class="ph-storage-section-head"><div><h2>Reminders</h2><p>Create color-coded reminders, write notes, and schedule them.</p></div></div>
+        @FeatureToggle("Sticky notes and reminders")
+    </section>
+
+    <section class="ph-storage-card ph-storage-summary">
+        <div><h2>Enabled data categories</h2>
+            @if (activeFeatures.Length == 0) { <p>No data categories are enabled yet.</p> }
+            else { <ul>@foreach (var feature in activeFeatures) { <li>@feature</li> }</ul> }
+            <p>Last saved: @(string.IsNullOrWhiteSpace(folderStatus.LastSavedUtc) ? "Not saved this session" : folderStatus.LastSavedUtc)</p>
+        </div>
+        <button type="button" class="ph-storage-primary" @onclick="ApplyAsync" disabled="@(busy || !folderStatus.Mapped || !folderStatus.PermissionGranted)">Apply settings</button>
+    </section>
+    <p class="ph-storage-apply-help"><strong>Apply settings</strong> saves your feature choices and prepares the selected data source for enabled features. Existing data is preserved, and turning a feature off does not delete it.</p>
+</main>
+
+@code {
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+    private string? SafeReturnUrl => !string.IsNullOrWhiteSpace(ReturnUrl) && ReturnUrl.StartsWith('/') && !ReturnUrl.StartsWith("//", StringComparison.Ordinal) ? ReturnUrl : null;
+    private static readonly Dictionary<string, string[]> FeatureFiles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Resume analysis and preferences"] = ["resume-analysis.yaml", "candidate-profile.yaml", "resume-preferences.yaml"],
+        ["Exam library, attempts and certificates"] = ["exam-library.yaml", "exam-attempts.yaml", "exam-certificates.yaml", "scheduled-exams.yaml"],
+        ["Job search settings and cache"] = ["job-search-settings.yaml", "job-cache-settings.yaml", "job-search-cache.yaml"],
+        ["Applied jobs and tailored resumes"] = ["applied-jobs.yaml"],
+        ["Provider configuration"] = ["provider-configuration.yaml"],
+        ["AI assistant connection"] = ["agent-settings.yaml"],
+        ["Site activity"] = ["site-activity.yaml"],
+        ["Appearance and theme"] = ["user-preferences.yaml"],
+        ["Income and expenditure"] = ["finance-contributors.yaml", "finance-records.yaml"],
+        ["Doctor visits and medical reports"] = ["medical-records.yaml", "medical-family-members.yaml", "prescriptions.yaml"],
+        ["Household stock and low-stock reminders"] = ["household-stock.yaml"],
+        ["People directory and personal vault"] = ["people-directory.yaml", "personal-vault.yaml", "vault-audit.yaml", "vault-reminder-state.yaml"],
+        ["Running notes and quick capture"] = ["quick-capture.yaml"],
+        ["Communications and publishing"] = ["communication-settings.yaml"],
+        ["Sticky notes and reminders"] = ["sticky-reminders.yaml"]
+    };
+
+    private sealed record ThemeChoice(string Id, string Name, string Page, string Surface, string Accent);
+    private static readonly ThemeChoice[] ThemeOptions =
+    [
+        new("light", "Professional Light", "#f5f8fc", "#ffffff", "#147d72"),
+        new("dark", "Professional Dark", "#111827", "#1f2937", "#38bdf8"),
+        new("high-contrast", "High Contrast", "#000000", "#000000", "#ffff00"),
+        new("dracula", "Dracula", "#282a36", "#343746", "#bd93f9"),
+        new("nord", "Nord", "#2e3440", "#3b4252", "#88c0d0"),
+        new("monokai", "Monokai", "#272822", "#34352f", "#a6e22e"),
+        new("one-dark", "One Dark Pro", "#282c34", "#21252b", "#61afef"),
+        new("solarized-light", "Solarized Light", "#fdf6e3", "#eee8d5", "#268bd2"),
+        new("solarized-dark", "Solarized Dark", "#002b36", "#073642", "#2aa198"),
+        new("github-light", "GitHub Light", "#f6f8fa", "#ffffff", "#0969da"),
+        new("github-dark", "GitHub Dark", "#0d1117", "#161b22", "#58a6ff"),
+        new("tokyo-night", "Tokyo Night", "#1a1b26", "#24283b", "#7aa2f7"),
+        new("catppuccin-mocha", "Catppuccin Mocha", "#1e1e2e", "#313244", "#cba6f7"),
+        new("catppuccin-latte", "Catppuccin Latte", "#eff1f5", "#ffffff", "#8839ef"),
+        new("gruvbox-dark", "Gruvbox Dark", "#282828", "#3c3836", "#fabd2f"),
+        new("gruvbox-light", "Gruvbox Light", "#fbf1c7", "#f2e5bc", "#076678"),
+        new("rose-pine", "Rosé Pine", "#191724", "#26233a", "#c4a7e7"),
+        new("abyss", "Abyss", "#000c18", "#001f33", "#00aaff"),
+        new("quiet-light", "Quiet Light", "#f5f5f5", "#ffffff", "#4b69c6"),
+        new("cobalt2", "Cobalt2", "#193549", "#0d3a58", "#ffc600")
+    ];
+    private sealed record AccentChoice(string Id, string Name);
+    private static readonly AccentChoice[] AccentOptions =
+    [
+        new("teal", "Teal"), new("blue", "Blue"), new("violet", "Violet"), new("purple", "Purple"),
+        new("cyan", "Cyan"), new("green", "Green"), new("lime", "Lime"), new("yellow", "Yellow"),
+        new("orange", "Orange"), new("red", "Red"), new("pink", "Pink"), new("rose", "Rose")
+    ];
+
+    private UserStorageConfiguration configuration = UserStorageConfiguration.Defaults();
+    private SessionFolderStatus folderStatus = new();
+    private string[] activeFeatures = [];
+    private string selectedTheme = "light";
+    private string selectedAccent = "teal";
+    private ThemeChoice CurrentTheme => ThemeOptions.FirstOrDefault(theme => theme.Id == selectedTheme) ?? ThemeOptions[0];
+    private string? message;
+    private bool hasError;
+    private bool busy = true;
+    private bool isConnectingDrive;
+    private string driveProgressMessage = "Starting Google Drive setup…";
+    private DotNetObjectReference<StorageSettings>? driveProgressReference;
+    private bool migrationFailed;
+    private string migrationStatus = "Checking browser data migration…";
+    private string? signedInSubject;
+    private string? signedInEmail;
+    private bool GoogleDriveConfigured => !string.IsNullOrWhiteSpace(Configuration["Authentication:Google:ClientId"]);
+    private bool ThemeControlDisabled => !folderStatus.Mapped || !folderStatus.PermissionGranted || !configuration.Features.GetValueOrDefault("Appearance and theme") || busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        busy = true;
+        try
+        {
+            var signedInUser = (await AuthState.GetAuthenticationStateAsync()).User;
+            signedInSubject = signedInUser.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            signedInEmail = signedInUser.FindFirst("google_email_verified")?.Value == "true"
+                ? signedInUser.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
+                : null;
+            folderStatus = await YamlStore.StatusAsync();
+            if (folderStatus.Mapped && folderStatus.PermissionGranted)
+                await LoadMappedFolderStateAsync();
+            else if (folderStatus.Mapped)
+            {
+                migrationFailed = true;
+                migrationStatus = "Reconnect the selected data source to resume migration. Legacy browser data is preserved until verification succeeds.";
+            }
+            if (GoogleDriveConfigured)
+            {
+                try { await JS.InvokeVoidAsync("professionalHub.googleDrive.prepare"); }
+                catch { /* Reconnect remains available if the Drive library cannot restore access. */ }
+            }
+            if (!folderStatus.Supported) SetMessage("No data source option is available in this browser.", true);
+        }
+        finally { busy = false; }
+    }
+
+    private async Task LoadMappedFolderStateAsync()
+    {
+        if (isConnectingDrive) ReportDataLoadProgress("storage-config.yaml", 0, 4);
+        configuration = UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));
+        await RefreshActiveFilesAsync();
+        if (isConnectingDrive) ReportDataLoadProgress("saved browser-state migration", 1, 4);
+        await RunBrowserMigrationAsync();
+        if (isConnectingDrive) ReportDataLoadProgress("user-preferences.yaml", 3, 4);
+        var preferences = await YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml");
+        if (preferences is not null && preferences.TryGetValue("theme", out var savedTheme) && ThemeOptions.Any(theme => theme.Id == savedTheme)) selectedTheme = savedTheme;
+        if (preferences is not null && preferences.TryGetValue("accent", out var savedAccent) && AccentOptions.Any(accent => accent.Id == savedAccent)) selectedAccent = savedAccent;
+        if (isConnectingDrive) ReportDataLoadProgress("applying your saved appearance", 4, 4);
+        await JS.InvokeVoidAsync("professionalHub.theme.apply", selectedTheme, selectedAccent);
+    }
+
+    private void ReportDataLoadProgress(string item, int completed, int total)
+    {
+        driveProgressMessage = $"Loading saved data: {item}…";
+        var percent = Math.Clamp(91d + (completed * 8d / total), 91d, 99d);
+        Progress.Report(driveProgressMessage, percent);
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task RunBrowserMigrationAsync()
+    {
+        if (!folderStatus.Mapped || !folderStatus.PermissionGranted) { migrationStatus = "Connect the selected data source to migrate browser data."; return; }
+        try
+        {
+            var migration = await JS.InvokeAsync<System.Text.Json.JsonElement>("professionalHub.browserState.migrate");
+            migrationFailed = migration.ValueKind != System.Text.Json.JsonValueKind.Object || !migration.TryGetProperty("complete", out var complete) || !complete.GetBoolean();
+            if (!migrationFailed)
+            {
+                var manifest = migration.TryGetProperty("manifest", out var saved) ? saved : default;
+                var localCount = manifest.ValueKind == System.Text.Json.JsonValueKind.Object && manifest.TryGetProperty("localStorageEntries", out var lc) ? lc.GetInt32() : 0;
+                var mediaCount = manifest.ValueKind == System.Text.Json.JsonValueKind.Object && manifest.TryGetProperty("vaultMediaEntries", out var mc) ? mc.GetInt32() : 0;
+                migrationStatus = $"Verified. {localCount} browser entries and {mediaCount} proof files are now in YAML. Original browser data is removed only after verification; a recovery copy is retained in the selected data source.";
+            }
+            else migrationStatus = migration.TryGetProperty("message", out var reason) ? $"Migration paused safely. Original browser data is still preserved. {reason.GetString()}" : "Migration could not be verified. Original browser data is still preserved; retry after reconnecting the data source.";
+        }
+        catch (Exception ex)
+        {
+            migrationFailed = true;
+            migrationStatus = $"Migration paused safely. Browser data remains intact. Reconnect the data source and retry. {ex.Message}";
+            Logger.LogWarning(ex, "Browser storage migration could not be initialized.");
+        }
+    }
+
+    private static readonly Dictionary<string, string> FeatureDetails = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Resume analysis and preferences"] = "Keeps your resume analysis history, candidate profile details for exams, and resume-tool preferences.",
+        ["Exam library, attempts and certificates"] = "Keeps your available exams, exam attempts, and certificates for this profile.",
+        ["Job search settings and cache"] = "Keeps your role and location preferences, result-retention choice, and recent search results. Provider credentials are managed separately.",
+        ["Provider configuration"] = "Keeps credentials and settings for optional job-search providers. Protect access to your selected data source.",
+        ["AI assistant connection"] = "Keeps your selected model connection in your Data Source so the assistant can restore it after refresh.",
+        ["Applied jobs and tailored resumes"] = "Keeps jobs you save, their application status, and any tailored resume associated with them.",
+        ["Appearance and theme"] = $"Keeps your selected theme and accent color across the WebApp. Choose from {ThemeOptions.Length} themes and {AccentOptions.Length} accents.",
+        ["Site activity"] = "Keeps page-visit counts for this profile on this device. This is not analytics sent to the site.",
+        ["Income and expenditure"] = "Keeps monthly income and expenses, contributors and assignments, and receipt items.",
+        ["Doctor visits and medical reports"] = "Keeps your care-visit notes, lab measurements, units, reference ranges, and comments.",
+        ["Household stock and low-stock reminders"] = "Keeps household item quantities, use rates, restock timing, and low-stock reminder settings.",
+        ["People directory and personal vault"] = "Keeps your private contacts, personal records, proofs, and vault reminder history.",
+        ["Running notes and quick capture"] = "Keeps short-lived notes and quick-capture reference values or booking codes.",
+        ["Communications and publishing"] = "Keeps your communication drafts, related preferences, and prepared posts.",
+        ["Sticky notes and reminders"] = "Keeps your reminders, note appearance, and scheduled reminder details."
+    };
+
+    private RenderFragment FeatureToggle(string name) => builder =>
+    {
+        var value = configuration.Features.TryGetValue(name, out var enabled) && enabled;
+        var details = FeatureDetails.TryGetValue(name, out var description)
+            ? description
+            : "Keeps this feature's settings and related records in your selected data source.";
+        builder.OpenElement(0, "label"); builder.AddAttribute(1, "class", "ph-storage-toggle");
+        builder.OpenElement(2, "input"); builder.AddAttribute(3, "type", "checkbox"); builder.AddAttribute(4, "checked", value);
+        builder.AddAttribute(5, "disabled", !folderStatus.Mapped || !folderStatus.PermissionGranted || busy);
+        builder.AddAttribute(6, "onchange", EventCallback.Factory.Create<ChangeEventArgs>(this, e => configuration.Features[name] = e.Value is bool b && b)); builder.CloseElement();
+        builder.OpenElement(7, "span"); builder.AddAttribute(8, "class", "ph-storage-toggle-content");
+        builder.OpenElement(9, "strong"); builder.AddAttribute(10, "class", "ph-storage-toggle-title"); builder.AddContent(11, DisplayFeatureName(name)); builder.CloseElement();
+        builder.OpenElement(12, "span"); builder.AddAttribute(13, "class", "ph-storage-toggle-description"); builder.AddContent(14, details); builder.CloseElement();
+        builder.CloseElement(); builder.CloseElement();
+    };
+
+    private async Task RefreshActiveFilesAsync()
+    {
+        activeFeatures = configuration.Features.Where(pair => pair.Value && FeatureFiles.ContainsKey(pair.Key))
+            .Select(pair => DisplayFeatureName(pair.Key)).OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    private static string DisplayFeatureName(string name) => name switch
+    {
+        "Doctor visits and medical reports" => "Personal Health Journal",
+        "Sticky notes and reminders" => "Reminders",
+        _ => name
+    };
+
+    private async Task DeleteAccountDataAsync()
+    {
+        if (!folderStatus.Mapped || !folderStatus.PermissionGranted || busy) return;
+        var confirmed = await JS.InvokeAsync<bool>("confirm",
+            "Permanently delete this Professional Hub account's data from the selected source? This removes the account-specific folder only; other files and other accounts are not touched. This cannot be undone.");
+        if (!confirmed) return;
+        busy = true;
+        try
+        {
+            await JS.InvokeVoidAsync("professionalHub.sessionFolder.deleteAccountData");
+            folderStatus = await YamlStore.StatusAsync();
+            configuration = UserStorageConfiguration.Defaults();
+            activeFeatures = [];
+            message = "Your Professional Hub account data was deleted from the selected source. Choose a data source to start fresh.";
+            hasError = false;
+            _ = JS.InvokeVoidAsync("professionalHub.toast.show", message, "success");
+        }
+        catch (Exception)
+        {
+            SetMessage("Could not delete the account data. Reconnect the selected source and try again.", true);
+        }
+        finally { busy = false; }
+    }
+
+    private async Task ForgetDataSourceMappingAsync()
+    {
+        if (busy || !folderStatus.Mapped) return;
+        var confirmed = await JS.InvokeAsync<bool>("confirm",
+            "Forget this browser's selected data-source mapping? This only clears the saved connection in this browser; it does not delete files from your local folder or Google Drive.");
+        if (!confirmed) return;
+        busy = true;
+        try
+        {
+            folderStatus = await YamlStore.ForgetMappingAsync();
+            configuration = UserStorageConfiguration.Defaults();
+            activeFeatures = [];
+            migrationFailed = false;
+            migrationStatus = "Choose a data source to continue. Existing files in your previous source are unchanged.";
+            SetMessage("The browser mapping was cleared. Your saved files were not deleted; choose a data source to continue.");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not clear the saved data-source mapping.");
+            SetMessage("Could not clear the browser mapping. Refresh and try again.", true);
+        }
+        finally { busy = false; }
+    }
+
+    private async Task MapFolderAsync()
+    {
+        busy = true;
+        try
+        {
+            folderStatus = await YamlStore.MapFolderAsync();
+            await LoadMappedFolderStateAsync();
+            SetMessage("Your local data source is connected to this profile.");
+        }
+        catch (Exception ex)
+        {
+            folderStatus = await YamlStore.StatusAsync();
+            if (ex is OperationCanceledException || ex is Microsoft.JSInterop.JSException jsError &&
+                (jsError.Message.Contains("AbortError", StringComparison.OrdinalIgnoreCase) || jsError.Message.Contains("aborted", StringComparison.OrdinalIgnoreCase)))
+            {
+                message = null;
+                hasError = false;
+            }
+            else
+                SetMessage("The data source was not changed. Choose a location and allow access in your browser, then try again.", true);
+        }
+        finally { busy = false; }
+    }
+
+    private async Task PreviewThemeAsync()
+    {
+        try { await JS.InvokeVoidAsync("professionalHub.theme.apply", selectedTheme, selectedAccent); }
+        catch (Exception) { SetMessage("Could not preview this theme. Refresh the page and try again.", true); }
+    }
+
+    private async Task ConnectDriveAsync()
+    {
+        busy = true;
+        isConnectingDrive = true;
+        driveProgressMessage = "Starting Google Drive setup…";
+        driveProgressReference?.Dispose();
+        driveProgressReference = DotNetObjectReference.Create(this);
+        try
+        {
+            var clientId = Configuration["Authentication:Google:ClientId"];
+            if (string.IsNullOrWhiteSpace(signedInSubject) || string.IsNullOrWhiteSpace(clientId))
+                throw new InvalidOperationException("Google Drive is not available for this profile right now.");
+            await JS.InvokeVoidAsync("professionalHub.sessionFolder.setProgressBridge", driveProgressReference);
+            Progress.Report(driveProgressMessage, 2);
+            var existingDriveMapping = folderStatus.Provider == "google-drive" && folderStatus.Mapped;
+            folderStatus = await YamlStore.ConnectGoogleDriveAsync(clientId, signedInSubject, signedInEmail, existingDriveMapping);
+            Progress.Report("Loading saved data: storage-config.yaml…", 91);
+            await LoadMappedFolderStateAsync();
+            driveProgressMessage = "Google Drive is ready.";
+            Progress.Report(driveProgressMessage, 100);
+            SetMessage("Google Drive is connected. Your Professional Hub data source is ready.");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not connect Google Drive as the active data source.");
+            try { folderStatus = await YamlStore.StatusAsync(); }
+            catch (Exception statusError) { Logger.LogDebug(statusError, "Could not refresh Google Drive status after a failed connection attempt."); }
+            var details = string.Join(" ", ExceptionMessages(ex));
+            var normalizedDetails = details.ToLowerInvariant();
+            var friendlyMessage = normalizedDetails.Contains("same google account currently signed in")
+                ? "Google Drive is signed in with a different account. Choose the same Google account you use for Professional Hub, then try again."
+                : normalizedDetails.Contains("access_denied") || normalizedDetails.Contains("consent") || normalizedDetails.Contains("interaction_required") || normalizedDetails.Contains("permission") || normalizedDetails.Contains("authorization expired")
+                    ? "Google Drive access was not approved. Connect again and approve the Drive access request to continue."
+                    : normalizedDetails.Contains("cancel") || normalizedDetails.Contains("dismiss") || normalizedDetails.Contains("popup_closed")
+                        ? "Google Drive connection was cancelled. Select Connect Google Drive to try again."
+                        : normalizedDetails.Contains("popup")
+                            ? "Google Drive could not open its authorization window. Allow pop-ups for this site, then try again."
+                            : normalizedDetails.Contains("network") || normalizedDetails.Contains("failed to fetch") || normalizedDetails.Contains("could not complete the request")
+                                ? "Google Drive could not reach its service. Check Online Mode and your network, then try again."
+                            : "Google Drive could not connect. Check the site's Google Drive setup and try again. If Google asks for access, approve the request.";
+            SetMessage(friendlyMessage, true);
+        }
+        finally
+        {
+            try { await JS.InvokeVoidAsync("professionalHub.sessionFolder.setProgressBridge", (object?)null); } catch { }
+            driveProgressReference?.Dispose();
+            driveProgressReference = null;
+            isConnectingDrive = false;
+            busy = false;
+        }
+    }
+
+    [Microsoft.JSInterop.JSInvokable]
+    public async Task ReportDriveProgress(string currentStep, double percent)
+    {
+        driveProgressMessage = currentStep;
+        await InvokeAsync(StateHasChanged);
+        Progress.Report(currentStep, percent);
+    }
+
+    private async Task ApplyAsync()
+    {
+        busy = true;
+        try
+        {
+            if (!folderStatus.Mapped || !folderStatus.PermissionGranted)
+            {
+                SetMessage("Choose a local data source or connect Google Drive before applying settings. No settings were changed.");
+                return;
+            }
+            var selected = configuration.Features.Where(pair => pair.Value && FeatureFiles.ContainsKey(pair.Key))
+                .SelectMany(pair => FeatureFiles[pair.Key]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (configuration.Features.GetValueOrDefault("Appearance and theme"))
+            {
+                var preferences = await YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml") ?? new(StringComparer.OrdinalIgnoreCase);
+                preferences["theme"] = selectedTheme;
+                preferences["accent"] = selectedAccent;
+                await YamlStore.WriteAsync("user-preferences.yaml", preferences, skipFeatureCheck: true);
+            }
+            configuration.LastAppliedUtc = DateTimeOffset.UtcNow.ToString("O");
+            await YamlStore.WriteAsync("storage-config.yaml", configuration);
+            await RefreshActiveFilesAsync();
+            try { await JS.InvokeVoidAsync("professionalHub.theme.apply", configuration.Features.GetValueOrDefault("Appearance and theme") ? selectedTheme : "light", selectedAccent); }
+            catch (Exception ex) { Logger.LogWarning(ex, "Settings were saved, but the theme preview could not be refreshed."); }
+            SetMessage($"Settings applied for {selected.Length} enabled data items. Your existing data was preserved.");
+        }
+        catch (Exception ex) { Logger.LogError(ex, "Could not apply data-source feature settings."); SetMessage("Could not finish applying settings. Check Data Source access and retry; your existing records were not deleted.", true); }
+        finally { busy = false; }
+    }
+
+    private void SetMessage(string value, bool error = false) { message = value; hasError = error; _ = JS.InvokeVoidAsync("professionalHub.toast.show", value, error ? "error" : (value.Contains("connected", StringComparison.OrdinalIgnoreCase) || value.StartsWith("Settings applied", StringComparison.OrdinalIgnoreCase) ? "success" : "info")); }
+
+    private static IEnumerable<string> ExceptionMessages(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+            yield return current.Message;
+    }
+    private static bool IsArrayFile(string fileName) => fileName is "resume-analysis.yaml" or "exam-library.yaml" or "exam-attempts.yaml" or "exam-certificates.yaml" or "applied-jobs.yaml" or "finance-contributors.yaml" or "finance-records.yaml" or "medical-records.yaml" or "medical-family-members.yaml" or "scheduled-exams.yaml" or "household-stock.yaml" or "prescriptions.yaml" or "quick-capture.yaml" or "people-directory.yaml" or "personal-vault.yaml" or "sticky-reminders.yaml" or "vault-audit.yaml" or "vault-reminder-state.yaml";
+}

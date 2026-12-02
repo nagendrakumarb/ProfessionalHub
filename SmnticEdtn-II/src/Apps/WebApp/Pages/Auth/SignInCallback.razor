@@ -1,6 +1,8 @@
 @page "/auth/callback/{Provider}"
+@using Microsoft.Extensions.Logging
 @inject BrowserAuthenticationStateProvider Auth
 @inject NavigationManager Navigation
+@inject ILogger<SignInCallback> Logger
 
 <PageTitle>Completing sign in | Professional Hub</PageTitle>
 <main class="ph-auth-page">
@@ -17,6 +19,7 @@
 </main>
 
 @code {
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
     [Parameter] public string Provider { get; set; } = "";
     private string status = "Verifying your identity with the selected provider…";
     private string? error;
@@ -32,11 +35,13 @@
         {
             await Auth.CompleteSignInAsync(Provider);
             status = "Sign in complete. Opening your examination workspace…";
-            Navigation.NavigateTo("/exams", replace: true);
+            var target = !string.IsNullOrWhiteSpace(ReturnUrl) && ReturnUrl.StartsWith('/') && !ReturnUrl.StartsWith("//", StringComparison.Ordinal) ? ReturnUrl : "/storage-settings";
+            Navigation.NavigateTo(target, replace: true);
         }
         catch (Exception ex)
         {
-            error = $"Sign-in could not be completed: {ex.Message}";
+            Logger.LogWarning(ex, "Google sign-in response verification failed.");
+            error = "Google could not verify this sign-in response. Return to sign in and try again, choosing the account you want to use.";
         }
     }
 }

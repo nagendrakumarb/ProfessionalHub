@@ -1,10 +1,16 @@
-using Microsoft.JSInterop;
 using ProfessionalHub.Models;
 
 namespace ProfessionalHub.Services;
 
-public sealed class AnalysisHistoryService(IJSRuntime jsRuntime)
+public sealed class AnalysisHistoryService(SessionYamlStore json)
 {
-    public ValueTask SaveAsync(AnalysisRecord record) => jsRuntime.InvokeVoidAsync("professionalHub.history.save", record);
-    public ValueTask<AnalysisRecord[]> GetAllAsync() => jsRuntime.InvokeAsync<AnalysisRecord[]>("professionalHub.history.getAll");
+    public async ValueTask SaveAsync(AnalysisRecord record)
+    {
+        var records = await json.ReadAsync<List<AnalysisRecord>>("resume-analysis.yaml") ?? [];
+        records.Insert(0, record);
+        await json.WriteAsync("resume-analysis.yaml", records.Take(100).ToList());
+    }
+
+    public async ValueTask<AnalysisRecord[]> GetAllAsync() =>
+        (await json.ReadAsync<List<AnalysisRecord>>("resume-analysis.yaml") ?? []).ToArray();
 }

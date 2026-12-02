@@ -1,3 +1,4 @@
+
 name: Publish Professional Hub
 
 on:
@@ -17,17 +18,53 @@ jobs:
         working-directory: SmnticEdtn-II
 
     steps:
+      # 1. Check out source repository
       - name: Check out source repository
         uses: actions/checkout@v4
 
+      # 2. Install .NET 11
       - name: Install .NET 11
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 11.0.x
 
-      - name: Publish Blazor WebAssembly
-        run: dotnet publish src/Apps/WebApp/ProfessionalHub.csproj -c Release -o publish-output
+      # 3. Install Rust
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
 
+      # 4. Verify Rust installation
+      - name: Verify Rust and WebAssembly target
+        run: |
+          rustc --version
+          cargo --version
+          rustup target list --installed
+
+      # 5. Build and publish Blazor WebAssembly + Rust OCR
+      - name: Publish Professional Hub
+        run: |
+          dotnet publish src/Apps/WebApp/ProfessionalHub.csproj \
+            -c Release \
+            -o publish-output \
+            -p:BuildRustOcrWasm=true
+
+      # 6. Verify published website and OCR assets
+      - name: Verify published output
+        run: |
+          PUBLISH_DIR="publish-output/wwwroot"
+
+          test -f "$PUBLISH_DIR/index.html"
+
+          echo "Checking OCR WebAssembly and model assets..."
+
+          find "$PUBLISH_DIR" -type f \
+            \( -name "*.wasm" -o -name "*.onnx" \) -print
+
+          test -n "$(find "$PUBLISH_DIR" -type f -name "*.wasm" -print -quit)"
+          test -n "$(find "$PUBLISH_DIR" -type f -name "*.onnx" -print -quit)"
+
+      # 7. Check out public publisher repository
       - name: Check out public publisher repository
         uses: actions/checkout@v4
         with:
@@ -36,11 +73,13 @@ jobs:
           token: ${{ secrets.PAGES_DEPLOY_TOKEN }}
           path: pages-output
 
+      # 8. Copy published website
       - name: Copy published site
         env:
           BASE_HREF: /
         run: |
           PUBLISH_DIR="publish-output/wwwroot"
+
           test -f "$PUBLISH_DIR/index.html"
 
           python3 - "$PUBLISH_DIR/index.html" "$BASE_HREF" <<'PY'
@@ -51,29 +90,44 @@ jobs:
           index = Path(sys.argv[1])
           base = sys.argv[2]
           html = index.read_text()
+
           html, count = re.subn(
               r'<base\s+href="[^"]*"\s*/>',
               f'<base href="{base}" />',
               html,
               count=1
           )
+
           if count != 1:
               raise SystemExit("Could not update the Blazor base path.")
+
           index.write_text(html)
           PY
 
           cp "$PUBLISH_DIR/index.html" "$PUBLISH_DIR/404.html"
-          rsync -a --delete --exclude='.git' --exclude='CNAME' --exclude='README.md' \
+
+          rsync -a --delete \
+            --exclude='.git' \
+            --exclude='CNAME' \
+            --exclude='README.md' \
             "$PUBLISH_DIR/" ../pages-output/
+
           cp "../README.md" "../pages-output/README.md"
+
           touch ../pages-output/.nojekyll
-          
+
+      # 9. Commit and deploy
       - name: Push site files to publisher repository
         run: |
           git -C ../pages-output config user.name "github-actions[bot]"
-          git -C ../pages-output config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C ../pages-output config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
+
           git -C ../pages-output add -A
+
           if ! git -C ../pages-output diff --cached --quiet; then
             git -C ../pages-output commit -m "Deploy Professional Hub"
             git -C ../pages-output push origin main
+          else
+            echo "No deployment changes detected."
           fi

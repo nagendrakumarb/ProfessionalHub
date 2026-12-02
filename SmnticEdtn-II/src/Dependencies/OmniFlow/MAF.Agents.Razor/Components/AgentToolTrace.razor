@@ -1,0 +1,15 @@
+@using OmniFlow.MAF.Agents.Razor.Contracts
+
+@if (Activities.Count > 0)
+{
+    <ol class="agent-tool-trace" aria-label="Assistant activity">
+        @foreach (AgentToolActivity activity in Activities)
+        {
+            <li><span class="agent-tool-trace__status">@activity.Status</span><strong>@activity.Name</strong><span>@activity.Summary</span></li>
+        }
+    </ol>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<AgentToolActivity> Activities { get; set; } = Array.Empty<AgentToolActivity>();
+}

@@ -1,4 +1,5 @@
 @page "/configuration"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @using System.Text.Json
 @using System.Text.Json.Nodes
 @inject HttpClient Http
@@ -6,11 +7,13 @@
 @inject JobSearchService JobSearch
 @inject JobApplicationStore JobApplications
 @inject SecureConfigStore SecureConfig
+@inject AgentConnectionSettingsStore AgentSettings
 @inject UserSettingsBackupService SettingsBackup
 @inject JobSessionState Session
 @inject AuthenticationStateProvider AuthState
 @inject IConfiguration configuration
 @inject NavigationManager Navigation
+@inject SessionYamlStore YamlStore
 
 <PageTitle>Configuration | Professional Hub</PageTitle>
 
@@ -18,15 +21,12 @@
     <header class="ph-config-heading">
         <div>
             <div class="oes-eyebrow">YOUR PROFESSIONAL HUB</div>
-            <h1>Professional Hub Configuration <HelpTip><strong>Overall guide</strong><ol><li>Google sign-in is required for the exam workspace and dashboard. The current build stores exam records in this browser; account-based history and partner-verifiable certificates require server-side storage that is not yet connected.</li><li>For basic job search, go to Resume Tools → Job match, choose titles, locations, and at least one source, then search. Built-in sources need no key.</li><li>Use Job Providers only if you have an API provider key. Map a folder, enter and enable the key, save, then select that provider in Job match.</li><li>Search options and optional job-result cache settings are saved in your mapped folder.</li><li>Use the encrypted backup in Local Folder &amp; Encrypted Storage to move or restore personal settings and records.</li><li>Use Windows Creator → File → Publish to GitHub to publish exams; that repository setup is separate from candidate settings here.</li></ol></HelpTip></h1>
+            <h1>Professional Hub Configuration <HelpTip><strong>Overall guide</strong><ol><li>Sign in and choose a Data Source in Settings before using features that keep your personal data.</li><li>For job search, go to Resume Tools → Job match, choose titles, locations, and at least one source, then search. Built-in sources need no key.</li><li>Your provider credentials, personal search choices, and saved results stay in your selected Data Source.</li><li>Data Source Settings controls which features may save data and lets you choose your theme.</li><li>Use Windows Creator → File → Publish to GitHub to publish exams; that repository setup is separate from candidate settings here.</li></ol></HelpTip></h1>
             <p>Your browser loads the site defaults automatically. Personal search choices and application records stay with you.</p>
         </div>
     </header>
 
-    @if (!string.IsNullOrWhiteSpace(actionInProgress))
-    {
-        <div class="ph-action-feedback progress" role="status"><span class="ph-action-spinner" aria-hidden="true"></span><span>@actionInProgress</span></div>
-    }
+    <GlobalProgressDialog Visible="@(initializing || !string.IsNullOrWhiteSpace(actionInProgress))" Message="@(initializing ? "Loading your configuration…" : actionInProgress ?? "Working on your configuration…")" Label="Configuration" />
     @if (!string.IsNullOrWhiteSpace(feedbackMessage))
     {
         <div @key="feedbackVersion" class="ph-action-feedback @feedbackTone @(feedbackLeaving ? "leaving" : "")" role="@(feedbackTone == "error" ? "alert" : "status")">
@@ -39,7 +39,10 @@
     <div class="ph-config-tabs" role="tablist" aria-label="Configuration sections">
         <button type="button" role="tab" aria-selected="@((tab == ConfigTab.Providers).ToString().ToLowerInvariant())" class="ph-config-tab @TabClass(ConfigTab.Providers)" @onclick="() => SelectTab(ConfigTab.Providers)">1. Job Providers &amp; My Keys</button>
         <button type="button" role="tab" aria-selected="@((tab == ConfigTab.SearchData).ToString().ToLowerInvariant())" class="ph-config-tab @TabClass(ConfigTab.SearchData)" @onclick="() => SelectTab(ConfigTab.SearchData)">2. My Search Options</button>
-        <button type="button" role="tab" aria-selected="@((tab == ConfigTab.Folder).ToString().ToLowerInvariant())" class="ph-config-tab @TabClass(ConfigTab.Folder)" @onclick="() => SelectTab(ConfigTab.Folder)">3. My Local Folder &amp; Storage</button>
+        <button type="button" role="tab" aria-selected="@((tab == ConfigTab.Folder).ToString().ToLowerInvariant())" class="ph-config-tab @TabClass(ConfigTab.Folder)" @onclick="() => SelectTab(ConfigTab.Folder)">3. Data Source &amp; Backup</button>
+        <button type="button" role="tab" aria-selected="@((tab == ConfigTab.TaskHistory).ToString().ToLowerInvariant())" class="ph-config-tab @TabClass(ConfigTab.TaskHistory)" @onclick="() => SelectTab(ConfigTab.TaskHistory)">4. Task History</button>
+        <button type="button" role="tab" aria-selected="@((tab == ConfigTab.Templates).ToString().ToLowerInvariant())" class="ph-config-tab @TabClass(ConfigTab.Templates)" @onclick="() => SelectTab(ConfigTab.Templates)">5. Import Templates &amp; Mappers</button>
+        <button type="button" role="tab" aria-selected="@((tab == ConfigTab.Communications).ToString().ToLowerInvariant())" class="ph-config-tab @TabClass(ConfigTab.Communications)" @onclick="() => SelectTab(ConfigTab.Communications)">6. LinkedIn Publishing</button>
     </div>
 
     @if (tab == ConfigTab.Providers)
@@ -57,14 +60,14 @@
                     <small>@provider.Endpoint</small>
                 </article>
             }
-            <div class="ph-config-security-note">Your personal provider keys are saved in your mapped folder; the site-provided public source list is shared.</div>
+            <div class="ph-config-security-note">Your personal provider keys are saved in your selected Data Source; the site-provided public source list is shared.</div>
         </section>
 
         <section class="ph-config-section" role="tabpanel">
-            <div class="ph-config-section-title"><span class="ph-config-icon">1B</span><div><h2>My credential-based providers <HelpTip><p>Optional paid or account-based sources. A key is issued by that provider, not Professional Hub. Map a folder first, enter a key, enable the provider, then save. It will appear in Job match when the folder is available.</p></HelpTip></h2><p>Optional. Your keys are encrypted into your mapped local folder when you save.</p></div></div>
-            @if (!folderReady)
+            <div class="ph-config-section-title"><span class="ph-config-icon">1B</span><div><h2>My credential-based providers <HelpTip><p>Optional paid or account-based sources. A key is issued by that provider, not Professional Hub. Open Data Source Settings, enter a key, enable the provider, then save.</p></HelpTip></h2><p>Optional. Your provider credentials stay in your selected Data Source.</p></div></div>
+            @if (!initializing && !folderReady)
             {
-                <div class="ph-config-notice"><strong>Map a local folder first.</strong> Open tab 3 and choose a folder; saved keys are encrypted there and loaded automatically by Job Search.</div>
+                <div class="ph-config-notice"><strong>Choose a Data Source first.</strong> Open Data Source Settings to connect a local location or Google Drive.</div>
             }
             @foreach (var credential in credentials)
             {
@@ -72,21 +75,118 @@
                     <div class="ph-provider-editor-head">
                         <strong>@credential.Name</strong>
                         <div class="ph-provider-editor-actions">
-                            <label class="ph-config-inline-toggle"><input type="checkbox" @bind="credential.Enabled" disabled="@(!folderReady || busy)" /> My provider enabled</label><HelpTip><p>Turn this provider on only after entering a valid key. Save your encrypted keys, then select the provider in Job match.</p></HelpTip>
-                            <button type="button" class="ph-config-remove" disabled="@(!folderReady || busy)" title="Remove the key from this form; it is removed from saved settings the next time you save." @onclick="() => ClearCredential(credential)">Clear my key</button><HelpTip><p>Clears this provider's key from the form. Choose Save my encrypted keys to remove the saved key from your mapped folder too.</p></HelpTip>
+                            <label class="ph-config-inline-toggle"><input type="checkbox" @bind="credential.Enabled" disabled="@(!folderReady || busy)" /> My provider enabled</label><HelpTip><p>Turn this provider on only after entering a valid key. Save your provider settings, then select the provider in Job match.</p></HelpTip>
+                            <button type="button" class="ph-config-remove" disabled="@(!folderReady || busy)" title="Remove the key from this form; it is removed from saved settings the next time you save." @onclick="() => ClearCredential(credential)">Clear my key</button><HelpTip><p>Clears this provider's key from the form. Choose Save my provider settings to remove the saved key from your Data Source too.</p></HelpTip>
                         </div>
                     </div>
                     <div class="ph-config-grid">
                         <div class="ph-config-field ph-config-wide">
-                            <div class="ph-config-label-row"><label>My API key / token <span>@(credential.HasKey ? "Key present" : "Not set")</span></label><HelpTip><p>Paste the key from your provider account. It is stored encrypted in the mapped folder. Do not paste a Microsoft or Google sign-in secret here.</p></HelpTip></div>
+                            <div class="ph-config-label-row"><label>My API key / token <span>@(credential.HasKey ? "Key present" : "Not set")</span></label><HelpTip><p>Paste the key from your provider account. It is saved in your Data Source. Do not paste a Microsoft or Google sign-in secret here.</p></HelpTip></div>
                             <input type="password" autocomplete="off" @bind="credential.ApiKey" placeholder="Paste my key for @credential.Name" disabled="@(!folderReady || busy)" />
                         </div>
                     </div>
                 </article>
             }
             <div class="ph-config-actions">
-                <button type="button" class="ph-config-primary" disabled="@(!folderReady || busy)" @onclick="SaveCredentialsAsync">Save my encrypted keys</button><HelpTip><p>Saves your provider keys and enabled states to the mapped folder. After saving, open Job match and select the provider under Job sources.</p></HelpTip>
+                <button type="button" class="ph-config-primary" disabled="@(!folderReady || busy)" @onclick="SaveCredentialsAsync">Save my provider settings</button><HelpTip><p>Saves your provider keys and enabled states to your Data Source. After saving, open Job match and select the provider under Job sources.</p></HelpTip>
             </div>
+        </section>
+
+        <section class="ph-config-section" role="tabpanel" aria-labelledby="ai-connection-heading">
+            <div class="ph-config-section-title"><span class="ph-config-icon">AI</span><div><h2 id="ai-connection-heading">My AI assistant connection</h2><p>Choose a local model on this device or connect directly to Ollama Cloud. Your choice is restored from your Data Source after refresh.</p></div></div>
+            @if (!initializing && !folderReady) { <div class="ph-config-notice"><strong>Connect a Data Source first.</strong> Your connection settings are saved to your selected local location or Google Drive.</div> }
+            <div class="ph-config-grid">
+                <div class="ph-config-field">
+                    <label class="ph-config-inline-toggle"><input type="checkbox" @bind="agentConnectionEnabled" disabled="@(!folderReady || busy)" /> Enable my AI assistant</label>
+                    <small>Turn this off to disconnect the assistant without deleting this saved configuration.</small>
+                </div>
+                <div class="ph-config-field">
+                    <label for="agent-connection-mode">Connection type</label>
+                    <select id="agent-connection-mode" value="@agentMode" @onchange="OnAgentModeChanged" disabled="@(!folderReady || busy)">
+                        <option value="local">Ollama Local · on this device</option>
+                        <option value="cloud">Ollama Cloud · hosted model</option>
+                    </select>
+                </div>
+                <div class="ph-config-field">
+                    <label for="agent-model-name">Model name</label>
+                    <input id="agent-model-name" @bind="agentModel" placeholder="Enter the model name" disabled="@(!folderReady || busy)" />
+                    <small>@(agentMode == "local" ? "Enter a model already installed on this device." : "Enter a cloud model available to your Ollama account.")</small>
+                </div>
+                @if (agentMode == "local")
+                {
+                    <div class="ph-config-field">
+                        <label for="agent-local-endpoint">Local connection address</label>
+                        <input id="agent-local-endpoint" @bind="agentEndpoint" placeholder="http://127.0.0.1:11434" disabled="@(!folderReady || busy)" />
+                        <small>The model service must be running on this device. This website's exact origin is <code>@CurrentSiteOrigin</code>.</small>
+                        <details class="ph-agent-local-help">
+                            <summary>Set up access from this website (Windows, macOS, or Linux)</summary>
+                            <p>Ollama allows localhost origins by default, so local development at <code>https://localhost</code> may work without a change. For a deployed website, or if the connection is blocked, allow this exact origin: <code>@CurrentSiteOrigin</code>. Do not add a path or a wildcard. Restart Ollama after changing the setting.</p>
+                            <details>
+                                <summary>Windows — Ollama desktop app</summary>
+                                <ol>
+                                    <li>Open Start and search for <strong>Edit environment variables for your account</strong>.</li>
+                                    <li>Under <strong>User variables</strong>, select <strong>New</strong>. If <code>OLLAMA_ORIGINS</code> already exists, select it and choose <strong>Edit</strong>.</li>
+                                    <li>Set variable name to <code>OLLAMA_ORIGINS</code> and value to <code>@CurrentSiteOrigin</code>. Choose OK in each dialog.</li>
+                                    <li>Right-click the Ollama tray icon and choose <strong>Quit Ollama</strong>. Start Ollama again from Start.</li>
+                                </ol>
+                                <p>Check that the user variable shows the exact origin above. In a newly opened PowerShell window, run <code>[Environment]::GetEnvironmentVariable('OLLAMA_ORIGINS','User')</code> to confirm the saved value. Confirm the service is running with <code>ollama ps</code>. Then return here and send a short test prompt.</p>
+                            </details>
+                            <details>
+                                <summary>macOS — Ollama app</summary>
+                                <ol>
+                                    <li>Open Terminal and run <code>launchctl setenv OLLAMA_ORIGINS "@CurrentSiteOrigin"</code>.</li>
+                                    <li>Verify with <code>launchctl getenv OLLAMA_ORIGINS</code>; it should print <code>@CurrentSiteOrigin</code>.</li>
+                                    <li>Quit Ollama from the menu bar completely, then reopen the Ollama app.</li>
+                                </ol>
+                                <p>Check that the service is listening with <code>lsof -nP -iTCP:11434 -sTCP:LISTEN</code>. Then return here and send a short test prompt.</p>
+                            </details>
+                            <details>
+                                <summary>Linux — systemd service</summary>
+                                <ol>
+                                    <li>Run <code>sudo systemctl edit ollama.service</code>.</li>
+                                    <li>In the editor, add these lines: <code>[Service]</code> and <code>Environment="OLLAMA_ORIGINS=@CurrentSiteOrigin"</code>. Save and close the editor.</li>
+                                    <li>Run <code>sudo systemctl daemon-reload</code>, then <code>sudo systemctl restart ollama</code>.</li>
+                                    <li>Verify with <code>systemctl status ollama</code> and confirm it says <strong>active (running)</strong>.</li>
+                                </ol>
+                                <p>If you start Ollama manually instead of using systemd, set <code>export OLLAMA_ORIGINS="@CurrentSiteOrigin"</code> in that terminal before running <code>ollama serve</code>. Keep the server running in that terminal.</p>
+                            </details>
+                            <p>After the service restarts, return here and send a short test prompt. A successful <code>ollama ps</code> or port check confirms the service is running; the chat prompt confirms this website can reach it.</p>
+                        </details>
+                    </div>
+                }
+                else
+                {
+                    <div class="ph-config-field">
+                        <label for="agent-cloud-key">My Ollama Cloud API key</label>
+                        <input id="agent-cloud-key" type="password" autocomplete="new-password" @bind="agentApiKey" placeholder="@(agentKeySaved ? "Saved key loaded · enter a new key to replace it" : "Paste my personal cloud API key")" disabled="@(!folderReady || busy)" />
+                        <small>The key is saved in your selected Data Source. Anyone with access to that location can read it. Use a private location.</small>
+                    </div>
+                    <div class="ph-config-notice ph-config-wide"><strong>Cloud data use:</strong> prompts and attachments you send are processed by Ollama Cloud. Your account may have usage limits or charges. Review your Ollama account terms before using it.</div>
+                }
+            </div>
+            <div class="ph-config-actions">
+                <button type="button" class="ph-config-primary" disabled="@(!folderReady || busy || string.IsNullOrWhiteSpace(agentModel) || (agentConnectionEnabled && agentMode == "cloud" && string.IsNullOrWhiteSpace(agentApiKey) && !agentKeySaved))" @onclick="SaveAgentSettingsAsync">Save my AI connection</button>
+                @if (agentKeySaved && agentMode == "cloud") { <button type="button" class="ph-config-secondary" disabled="@(!folderReady || busy)" @onclick="ClearAgentKeyAsync">Remove saved key</button> }
+            </div>
+            <small>Connection type, model, and settings remain in your Data Source. A local data source must be reconnected after refresh if your browser asks; Google Drive may also request renewed access.</small>
+        </section>
+    }
+
+    @if (tab == ConfigTab.Communications)
+    {
+        <section class="ph-config-section" role="tabpanel" aria-labelledby="linkedin-settings-heading">
+            <div class="ph-config-section-title"><span class="ph-config-icon">IN</span><div><h2 id="linkedin-settings-heading">My LinkedIn publishing settings</h2><p>Save the LinkedIn app details used by your profile. These settings do not include or expose the app secret.</p></div></div>
+            @if (!initializing && !folderReady) { <div class="ph-config-notice"><strong>Choose a Data Source first.</strong> LinkedIn settings are saved with your personal configuration.</div> }
+            <div class="ph-config-notice"><strong>Secure publishing service required.</strong> This WebApp runs in the browser. The server-side OAuth service must keep <code>LinkedIn:ClientSecret</code> private, handle the registered callback, and call <code>POST https://api.linkedin.com/rest/posts</code>. LinkedIn must also approve the app for member posting. This configuration screen cannot safely store that secret or publish until that service is deployed.</div>
+            <div class="ph-config-grid">
+                <div class="ph-config-field"><label for="linkedin-client-id">LinkedIn app Client ID</label><input id="linkedin-client-id" @bind="communicationSettings.LinkedInClientId" autocomplete="off" placeholder="Client ID from LinkedIn Developer Portal" disabled="@(!folderReady || busy)" /></div>
+                <div class="ph-config-field"><label for="linkedin-redirect-uri">Registered redirect URI</label><input id="linkedin-redirect-uri" @bind="communicationSettings.LinkedInRedirectUri" autocomplete="url" placeholder="Exact HTTPS callback URL registered with LinkedIn" disabled="@(!folderReady || busy)" /><small>Must exactly match the callback URL configured in the LinkedIn Developer Portal and secure publishing service.</small></div>
+                <div class="ph-config-field"><label for="linkedin-api-version">LinkedIn API version</label><input id="linkedin-api-version" @bind="communicationSettings.LinkedInApiVersion" inputmode="numeric" maxlength="6" placeholder="YYYYMM" disabled="@(!folderReady || busy)" /><small>The Posts API requires a version header in YYYYMM format.</small></div>
+                <div class="ph-config-field"><label for="linkedin-author-urn">Member author URN</label><input id="linkedin-author-urn" @bind="communicationSettings.LinkedInAuthorUrn" placeholder="urn:li:person:…" disabled="@(!folderReady || busy)" /><small>For personal posts, this must identify the same LinkedIn member who authorizes the app.</small></div>
+                <div class="ph-config-field ph-config-wide"><label for="linkedin-profile-url">LinkedIn profile URL (optional)</label><input id="linkedin-profile-url" @bind="communicationSettings.LinkedInProfileUrl" autocomplete="url" placeholder="https://www.linkedin.com/in/…" disabled="@(!folderReady || busy)" /></div>
+            </div>
+            <p class="ph-config-security-note">Required member-post permission: <code>w_member_social</code>. The secure service may also request <code>openid profile</code> to identify the member. The API requires a <code>Linkedin-Version: YYYYMM</code> header and <code>X-Restli-Protocol-Version: 2.0.0</code>. Never paste the app Client Secret or an access token into this page.</p>
+            <div class="ph-config-actions"><button type="button" class="ph-config-primary" disabled="@(!folderReady || busy)" @onclick="SaveLinkedInSettingsAsync">Save LinkedIn settings</button><a class="ph-config-secondary" href="/communications">Open Compose Email &amp; LinkedIn</a></div>
         </section>
     }
 
@@ -96,7 +196,7 @@
             <div class="ph-config-section-title"><span class="ph-config-icon">2A</span><div><h2>Where to set up job search <HelpTip><p>This area explains where each job-search choice is changed. Your titles and locations are edited in My Search Options below. Choose job sources on Resume Tools → Job match. Optional provider API keys are entered in My Provider Keys.</p></HelpTip></h2><p>Use the links below to go to each setting.</p></div></div>
             <div class="ph-config-setup-grid">
                 <article class="ph-config-setup-card">
-                    <div><strong>My job titles and locations</strong><p>Map your folder, then edit your default roles and locations in My Search Options below. These are filters; they do not choose a source.</p></div>
+                    <div><strong>My job titles and locations</strong><p>Choose a Data Source, then edit your default roles and locations in My Search Options below. These are filters; they do not choose a source.</p></div>
                     <button type="button" class="ph-config-secondary" @onclick="ScrollToMySearchOptionsAsync">Go to My Search Options</button>
                 </article>
                 <article class="ph-config-setup-card">
@@ -104,15 +204,15 @@
                     <button type="button" class="ph-config-secondary" @onclick="OpenJobMatch">Open Job Match</button>
                 </article>
                 <article class="ph-config-setup-card">
-                    <div><strong>My provider API keys</strong><p>Only needed for optional key-based providers. Map your folder, enter a key, enable that provider, then save it here.</p></div>
+                    <div><strong>My provider API keys</strong><p>Only needed for optional key-based providers. Choose a Data Source, enter a key, enable that provider, then save it here.</p></div>
                     <button type="button" class="ph-config-secondary" @onclick="() => SelectTab(ConfigTab.Providers)">Open My Provider Keys</button>
                 </article>
             </div>
         </section>
 
         <section class="ph-config-section" role="tabpanel">
-            <div id="my-search-options" class="ph-config-section-title"><span class="ph-config-icon">2B</span><div><h2>My Search Options <HelpTip><p>The lists begin with the site's defaults. Map a folder before editing your personal roles and locations. Save my search options when finished; they are stored as readable text in that folder so OneDrive can sync them.</p></HelpTip></h2><p>@roleGroups.Count role groups, @roleGroups.Sum(g => g.Roles.Count) roles, @locations.Count locations loaded.</p></div></div>
-            @if (!folderReady) { <div class="ph-config-notice"><strong>Map and authorize a local folder to edit your personal search options.</strong> The site defaults remain available in Job match.</div> }
+            <div id="my-search-options" class="ph-config-section-title"><span class="ph-config-icon">2B</span><div><h2>My Search Options <HelpTip><p>The lists begin with the site's defaults. Choose a Data Source before editing your personal roles and locations. Save my search options when finished; they remain available to you on other devices when your chosen location syncs them.</p></HelpTip></h2><p>@roleGroups.Count role groups, @roleGroups.Sum(g => g.Roles.Count) roles, @locations.Count locations loaded.</p></div></div>
+            @if (!initializing && !folderReady) { <div class="ph-config-notice"><strong>Connect a Data Source to edit your personal search options.</strong> The site defaults remain available in Job match.</div> }
             @foreach (var group in roleGroups)
             {
                 <article class="ph-provider-editor"><strong>@group.Name <HelpTip><p>Edit your roles in this group. Put one role per line; remove a line to remove that choice.</p></HelpTip></strong><textarea rows="5" @bind="groupText[group.Name]" aria-label="My roles in @group.Name" disabled="@(!folderReady || busy)"></textarea><small>One role per line <HelpTip><p>Each non-empty line becomes one selectable job title. Keep related titles together under this group heading.</p></HelpTip></small></article>
@@ -126,85 +226,85 @@
             <div class="ph-config-actions">
                 <button type="button" class="ph-config-add" disabled="@(!folderReady || busy)" @onclick="AddRoleGroup">+ Add my group</button>
                 <button type="button" class="ph-config-add" disabled="@(!folderReady || busy)" @onclick="AddLocation">+ Add my location</button>
-                <button type="button" class="ph-config-primary" disabled="@(!folderReady || busy)" @onclick="SaveSearchOptionsAsync">Save my search options</button><HelpTip><p>Saves your role groups and locations in the mapped folder as readable text that can sync through OneDrive.</p></HelpTip>
+                <button type="button" class="ph-config-primary" disabled="@(!folderReady || busy)" @onclick="SaveSearchOptionsAsync">Save my search options</button><HelpTip><p>Saves your role groups and locations in your Data Source. They can sync across devices if your chosen location supports synchronization.</p></HelpTip>
             </div>
-            <div class="ph-config-field ph-config-wide"><div class="ph-config-label-row"><label>Import my options from plain text</label><HelpTip><p>Use a line beginning with # to name each role group, then put one role on each line. Use # Locations for locations. Map a folder first, then choose Add from text or select a .txt file, review the lists above, and save.</p></HelpTip></div><textarea rows="6" @bind="plainTextImport" placeholder="# Engineering&#10;Software Engineer&#10;.NET Developer&#10;# Locations&#10;Remote&#10;India" disabled="@(!folderReady || busy)"></textarea><div class="ph-config-actions"><button type="button" class="ph-config-secondary" disabled="@(!folderReady || busy)" @onclick="ImportPlainText">Add from text</button><InputFile OnChange="ImportTextFile" accept=".txt,text/plain" disabled="@(!folderReady || busy)" /></div><small>Example: # Engineering, followed by one role per line; # Locations, followed by locations.</small></div>
+            <div class="ph-config-field ph-config-wide"><div class="ph-config-label-row"><label>Import role options from text</label><HelpTip><p>Use a line beginning with # to name each role group, then put one role on each line. Use # Locations for locations. Import text as a one-time input; your saved options stay in your selected Data Source.</p></HelpTip></div><textarea rows="6" @bind="plainTextImport" placeholder="# Engineering&#10;Software Engineer&#10;.NET Developer&#10;# Locations&#10;Remote&#10;India" disabled="@(!folderReady || busy)"></textarea><div class="ph-config-actions"><button type="button" class="ph-config-secondary" disabled="@(!folderReady || busy)" @onclick="ImportPlainText">Add from text</button><InputFile OnChange="ImportTextFile" accept=".txt,text/plain" disabled="@(!folderReady || busy)" /></div><small>Example: # Engineering, followed by one role per line; # Locations, followed by locations.</small></div>
         </section>
 
         <section class="ph-config-section" role="tabpanel">
-            <div class="ph-config-section-title"><span class="ph-config-icon">2D</span><div><h2>My saved job-result freshness <HelpTip><p>This setting belongs to you and is stored in config/job-search-cache-settings.txt in your mapped folder. It does not change the site-wide snapshot. When enabled, this browser saves live search results in that folder and can show matching results while it refreshes the providers. Results older than the number of days you choose are removed automatically. A mapped folder and saved setting are both required; until then, persistent job caching is off.</p></HelpTip></h2><p>Choose whether this browser keeps your own live search results between visits.</p></div></div>
-            @if (!folderReady)
+            <div class="ph-config-section-title"><span class="ph-config-icon">2D</span><div><h2>My saved job-result freshness <HelpTip><p>This setting belongs to you and is saved in your selected Data Source. It does not change the site-wide snapshot. When enabled, this browser keeps your live search results between visits and can show matching results while it refreshes providers. Results older than the selected number of days are removed automatically.</p></HelpTip></h2><p>Choose whether this browser keeps your own live search results between visits.</p></div></div>
+            @if (!initializing && !folderReady)
             {
-                <div class="ph-config-notice"><strong>Map and authorize a local folder first.</strong> Your personal cache setting and saved search results will be stored in that folder.</div>
+                <div class="ph-config-notice"><strong>Connect a Data Source first.</strong> Your personal cache setting and saved search results will be kept there.</div>
             }
             <div class="ph-config-grid">
                 <div class="ph-config-field ph-config-wide">
-                    <div class="ph-config-label-row"><label for="job-cache-enabled">Keep my search results in the mapped folder</label><HelpTip><p>Turn this on to save results from successful live searches for faster repeat searches and provider outages. Turn it off to stop reading and saving persistent search results. Existing files remain in your folder.</p></HelpTip></div>
+                    <div class="ph-config-label-row"><label for="job-cache-enabled">Keep my search results in my Data Source</label><HelpTip><p>Turn this on to save results from successful live searches for faster repeat searches and provider outages. Turn it off to stop loading and saving persistent search results. Existing data remains in your Data Source.</p></HelpTip></div>
                     <label class="ph-config-inline-toggle"><input id="job-cache-enabled" type="checkbox" @bind="jobCacheEnabled" disabled="@(!folderReady || busy)" /> Enabled</label>
                 </div>
                 <div class="ph-config-field">
-                    <div class="ph-config-label-row"><label for="job-cache-days">Keep my results for (days)</label><HelpTip><p>Choose 1 to 90 days. The age starts when a successful live search saves the results. Expired cache files are removed the next time the app loads or saves cache data.</p></HelpTip></div>
+                    <div class="ph-config-label-row"><label for="job-cache-days">Keep my results for (days)</label><HelpTip><p>Choose 1 to 90 days. The age starts when a successful live search saves the results. Expired results are removed the next time the app loads or saves search data.</p></HelpTip></div>
                     <input id="job-cache-days" type="number" min="1" max="90" @bind="jobCacheRetentionDays" disabled="@(!folderReady || busy || !jobCacheEnabled)" />
                 </div>
             </div>
-            <div class="ph-config-actions"><button type="button" class="ph-config-primary" disabled="@(!folderReady || busy)" @onclick="SaveJobCacheSettingsAsync">Save my cache settings</button><HelpTip><p>Saves your choice in the mapped folder. Persistent caching turns on only after a mapped folder is available and these settings have been saved.</p></HelpTip></div>
+            <div class="ph-config-actions"><button type="button" class="ph-config-primary" disabled="@(!folderReady || busy)" @onclick="SaveJobCacheSettingsAsync">Save my cache settings</button><HelpTip><p>Saves your choice in your Data Source. Persistent caching turns on after a Data Source is connected and these settings have been saved.</p></HelpTip></div>
             <div class="ph-config-security-note">@jobCacheSettingsStatus</div>
         </section>
 
         <section class="ph-config-section" role="tabpanel">
-            <div class="ph-config-section-title"><span class="ph-config-icon">2C</span><div><h2>Cached job data <HelpTip><p>This is a shared snapshot packaged with the site, not saved in your mapped D: or OneDrive folder. The site owner can remove it in Windows Creator → File → Website publishing settings → Clear shared job snapshot. Live job sources remain available. After deployment, refresh the page to load the updated site data.</p></HelpTip></h2><p>@catalogSummary</p></div></div>
-            <div class="ph-config-security-note"><strong>Where is it?</strong> This snapshot is part of the website and is the same for all visitors. It is separate from your personal saved jobs and application records. Only the site owner can clear it for everyone; use the Windows Creator action described in the help icon.</div>
+            <div class="ph-config-section-title"><span class="ph-config-icon">2C</span><div><h2>Cached job data <HelpTip><p>This is a shared snapshot provided by the site for all visitors. It is separate from your personal Data Source. Live job sources remain available when a shared snapshot is unavailable.</p></HelpTip></h2><p>@catalogSummary</p></div></div>
+            <div class="ph-config-security-note"><strong>About this data</strong> This snapshot is part of the website and is the same for all visitors. It is separate from your personal saved jobs and application records.</div>
         </section>
     }
 
     @if (tab == ConfigTab.Folder)
     {
         <section class="ph-config-section" role="tabpanel">
-            <div class="ph-config-section-title"><span class="ph-config-icon">3A</span><div><h2>My mapped local folder <HelpTip><p>Choose a writable folder using Chrome or Edge. A folder inside OneDrive can be synced by the OneDrive desktop app. Your personal search options are saved as readable text. Provider keys and application records are encrypted with a key held by this browser profile; use the portable backup below to restore them in another profile.</p></HelpTip></h2><p>Your personal settings and records use the storage locations shown below.</p></div></div>
+            <div class="ph-config-section-title"><span class="ph-config-icon">3A</span><div><h2>My selected Data Source <HelpTip><p>Choose a local Data Source or Google Drive in Data Source Settings. The selected source is restored for your profile where supported; Google Drive may require a separate authorization.</p></HelpTip></h2><p>Your personal settings and records use the source you selected.</p></div></div>
             <div class="ph-config-notice">@folderMessage</div>
-            <div class="ph-config-security-note"><strong>Which folder?</strong> Pick any folder you can write to. To have Windows OneDrive sync these files, pick or create a folder inside your OneDrive directory. A plain D: drive folder stays local unless Windows syncs it separately.</div>
+            <div class="ph-config-security-note"><strong>About your Data Source</strong> Choose a private location that you can access again from this browser or device. A synced location can make its contents available on your other devices according to that service’s settings.</div>
             <div class="ph-config-storage-status">
                 <div><strong>My search roles and locations</strong><span>@searchOptionsStorageStatus</span></div>
                 <div><strong>My job-result cache</strong><span>@jobCacheSettingsStatus</span></div>
-                <div><strong>My provider API keys</strong><span>@(folderReady ? "config/job-providers.phcfg in the mapped folder (encrypted)" : "Map a folder before saving keys")</span></div>
-                <div><strong>My application records and resumes</strong><span>@(folderReady ? $"Date folders with applied-jobs.phjob (encrypted); {records.Count} records currently loaded" : "Map a folder before saving records")</span></div>
-                <div><strong>My browser encryption key</strong><span>Created automatically and kept in this browser profile. You do not need to create or remember it.</span></div>
+                <div><strong>My provider API keys</strong><span>@(initializing ? "Checking your Data Source…" : folderReady ? "Saved in your selected Data Source" : "Choose a Data Source before saving keys")</span></div>
+                <div><strong>My application records and resumes</strong><span>@(initializing ? "Checking your saved records…" : folderReady ? $"{records.Count} records currently loaded" : "Choose a Data Source before saving records")</span></div>
+                <div><strong>Data Source access</strong><span>@(initializing ? "Checking your connection…" : folderReady ? "Available for this browser session" : "Connect a Data Source in Settings")</span></div>
             </div>
             <div class="ph-config-actions">
-                <button type="button" class="ph-config-primary" disabled="@(!folderSupported || busy)" @onclick="MapFolderAsync">Map my local folder</button><HelpTip><p>Choose a folder on this computer. To sync the files with OneDrive, select a folder under your OneDrive directory. Use Chrome or Edge; allow the browser to access the folder.</p></HelpTip>
-                <button type="button" class="ph-config-secondary" disabled="@(!folderReady || busy)" @onclick="() => RefreshRecordsAsync(true)">Refresh records</button><HelpTip><p>Re-read applied-job records after changes or after allowing the browser to access the folder again.</p></HelpTip>
+                <button type="button" class="ph-config-primary" @onclick="OpenStorageSettings">Open Data Source Settings</button><HelpTip><p>Choose or reconnect a Data Source. Your browser may ask you to grant access again after a refresh.</p></HelpTip>
+                <button type="button" class="ph-config-secondary" disabled="@(!folderReady || busy)" @onclick="() => RefreshRecordsAsync(true)">Refresh records</button><HelpTip><p>Reload your applied-job records after changes or after reconnecting your Data Source.</p></HelpTip>
             </div>
-            <div class="ph-config-security-note"><strong>Encryption:</strong> API keys and application records use AES-GCM-256. The key is created automatically in this browser profile. Use the encrypted backup below to move or restore this data in another profile or computer.</div>
+            <div class="ph-config-security-note"><strong>Data privacy:</strong> People with access to your selected location or Drive account may be able to read your data. Choose a private Data Source, especially when it contains provider credentials.</div>
         </section>
 
         <section class="ph-config-section" role="tabpanel">
-            <div class="ph-config-section-title"><span class="ph-config-icon">3D</span><div><h2>My encrypted backup and restore <HelpTip><p>The app creates its everyday encryption key automatically. For a portable backup, create a separate password of at least 12 characters. That password encrypts search options, provider keys, application records and any saved tailored resumes into one backup file. Site-wide resume panels are managed by the application owner in Windows Creator and are not part of your backup.</p></HelpTip></h2><p>Use this to recover your settings after clearing browser data or move them to another computer.</p></div></div>
-            <div class="ph-config-security-note"><strong>If browser site data was cleared:</strong> the old encryption key is gone. Re-map a new empty folder before restoring a backup; the app will not overwrite older files that it cannot decrypt.</div>
-            @if (!folderReady) { <div class="ph-config-notice">Map the folder and grant access before creating a complete backup. The backup includes encrypted provider keys and application records from that folder. If recovering after clearing browser data, map a new empty folder before restoring; older files may use the missing browser key.</div> }
+                <div class="ph-config-section-title"><span class="ph-config-icon">3D</span><div><h2>My backup and restore <HelpTip><p>Create a password-protected backup of provider settings, search options, applied-job records and tailored resumes. Site-wide resume panels are managed by the application owner and are not part of your backup.</p></HelpTip></h2><p>Use this protected backup to move personal settings to another Data Source or device.</p></div></div>
+            <div class="ph-config-security-note"><strong>If browser site data was cleared:</strong> your old encryption key may be gone. Connect the original Data Source or restore a backup to a new one. Existing records are not overwritten if they cannot be accessed.</div>
+            @if (!initializing && !folderReady) { <div class="ph-config-notice">Connect a Data Source before creating or restoring a backup.</div> }
             <div class="ph-config-grid">
-                <div class="ph-config-field"><div class="ph-config-label-row"><label for="backup-password">My backup password</label><HelpTip><p>Create a password with at least 12 characters. You will need this exact password to restore the backup. Store it separately from the backup file.</p></HelpTip></div><input id="backup-password" type="password" autocomplete="new-password" @bind="backupPassword" placeholder="At least 12 characters" disabled="@(!folderReady || busy)" /></div>
-                <div class="ph-config-field"><div class="ph-config-label-row"><label for="backup-password-confirm">Confirm my backup password</label><HelpTip><p>Re-enter the same password to catch typing mistakes before creating the encrypted backup.</p></HelpTip></div><input id="backup-password-confirm" type="password" autocomplete="new-password" @bind="backupPasswordConfirm" placeholder="Re-enter the backup password" disabled="@(!folderReady || busy)" /></div>
+                <div class="ph-config-field"><div class="ph-config-label-row"><label for="backup-password">My backup password</label><HelpTip><p>Create a password with at least 12 characters. You will need this exact password to restore the backup. Store it separately from the backup.</p></HelpTip></div><input id="backup-password" type="password" autocomplete="new-password" @bind="backupPassword" placeholder="At least 12 characters" disabled="@(!folderReady || busy)" /></div>
+                <div class="ph-config-field"><div class="ph-config-label-row"><label for="backup-password-confirm">Confirm my backup password</label><HelpTip><p>Re-enter the same password to catch typing mistakes before creating the protected backup.</p></HelpTip></div><input id="backup-password-confirm" type="password" autocomplete="new-password" @bind="backupPasswordConfirm" placeholder="Re-enter the backup password" disabled="@(!folderReady || busy)" /></div>
             </div>
-            <div class="ph-config-actions"><button type="button" class="ph-config-primary" disabled="@(!folderReady || busy || backupPassword.Length < 12 || backupPassword != backupPasswordConfirm)" @onclick="ExportSettingsBackupAsync">Create my encrypted backup</button><HelpTip><p>Downloads one password-encrypted backup file. Keep both the file and its password; neither is stored by the site.</p></HelpTip></div>
-            <div class="ph-config-field ph-config-wide"><div class="ph-config-label-row"><label>Choose my backup to restore</label><HelpTip><p>Select a Professional Hub backup file you previously created. The backup is validated before its contents are restored.</p></HelpTip></div><InputFile OnChange="SelectSettingsBackupAsync" accept=".phbackup" disabled="@(!folderReady || busy)" />@if (!string.IsNullOrWhiteSpace(backupFileName)) { <small>Selected: @backupFileName</small> }</div>
+            <div class="ph-config-actions"><button type="button" class="ph-config-primary" disabled="@(!folderReady || busy || backupPassword.Length < 12 || backupPassword != backupPasswordConfirm)" @onclick="ExportSettingsBackupAsync">Download protected backup</button><HelpTip><p>Downloads one backup protected by your password. Keep both the backup and its password.</p></HelpTip></div>
+            <div class="ph-config-field ph-config-wide"><div class="ph-config-label-row"><label>Choose my backup to restore</label><HelpTip><p>Select a Professional Hub backup you previously created. The backup is checked before its contents are restored.</p></HelpTip></div><InputFile OnChange="SelectSettingsBackupAsync" disabled="@(!folderReady || busy)" />@if (!string.IsNullOrWhiteSpace(backupFileName)) { <small>Selected backup: @backupFileName</small> }</div>
             <div class="ph-config-field"><div class="ph-config-label-row"><label for="restore-backup-password">My backup password</label><HelpTip><p>Enter the password used when the selected backup was created. Passwords cannot be recovered if forgotten.</p></HelpTip></div><input id="restore-backup-password" type="password" autocomplete="current-password" @bind="restoreBackupPassword" placeholder="Password used for this backup" disabled="@(!folderReady || busy)" /></div>
-            <div class="ph-config-actions"><button type="button" class="ph-config-secondary" disabled="@(!folderReady || busy || string.IsNullOrWhiteSpace(backupFileText) || string.IsNullOrWhiteSpace(restoreBackupPassword))" @onclick="RestoreSettingsBackupAsync">Restore my backup</button><HelpTip><p>Restores saved preferences to this browser and re-encrypts provider keys and application records into the currently mapped folder.</p></HelpTip></div>
+            <div class="ph-config-actions"><button type="button" class="ph-config-secondary" disabled="@(!folderReady || busy || string.IsNullOrWhiteSpace(backupFileText) || string.IsNullOrWhiteSpace(restoreBackupPassword))" @onclick="RestoreSettingsBackupAsync">Restore my backup</button><HelpTip><p>Restores the protected contents into your currently selected Data Source.</p></HelpTip></div>
         </section>
 
         <section class="ph-config-section" role="tabpanel">
-            <div class="ph-config-section-title"><span class="ph-config-icon">3B</span><div><h2>My selected jobs <HelpTip><p>Select jobs from results on Resume Tools, then return here to mark them Applied or Completed. A mapped folder is required to save the records.</p></HelpTip></h2><p>@selectedJobs.Count job(s) selected. Select jobs on the Resume tools page, then record them here.</p></div></div>
+            <div class="ph-config-section-title"><span class="ph-config-icon">3B</span><div><h2>My selected jobs <HelpTip><p>Select jobs from results on Resume Tools, then return here to mark them Applied or Completed. A selected Data Source is required to save the records.</p></HelpTip></h2><p>@selectedJobs.Count job(s) selected. Select jobs on the Resume tools page, then record them here.</p></div></div>
             @foreach (var job in selectedJobs)
             {
                 <article class="ph-provider-editor"><strong>@job.Title</strong> <small>@job.Company · @job.Source</small></article>
             }
             <div class="ph-config-actions">
-                <button type="button" class="ph-config-primary" title="Application was submitted to the employer" disabled="@(selectedJobs.Count == 0 || !folderReady || busy)" @onclick='() => SaveSelectedAsync("Applied")'>Mark my job applied</button><HelpTip><p>Record the selected job as applied after you submit the application to the employer. Records are saved in the mapped folder.</p></HelpTip>
+                <button type="button" class="ph-config-primary" title="Application was submitted to the employer" disabled="@(selectedJobs.Count == 0 || !folderReady || busy)" @onclick='() => SaveSelectedAsync("Applied")'>Mark my job applied</button><HelpTip><p>Record the selected job as applied after you submit the application to the employer. Records are saved in your Data Source.</p></HelpTip>
                 <button type="button" class="ph-config-secondary" title="Application is closed, withdrawn, rejected or otherwise finished" disabled="@(selectedJobs.Count == 0 || !folderReady || busy)" @onclick='() => SaveSelectedAsync("Completed")'>Close my application</button><HelpTip><p>Mark selected records completed when you withdraw, receive a decision, or no longer need to track them.</p></HelpTip>
             </div>
         </section>
 
         <section class="ph-config-section" role="tabpanel">
-            <div class="ph-config-section-title"><span class="ph-config-icon">3C</span><div><h2>My application records</h2><p>@records.Count encrypted record(s).</p></div></div>
+            <div class="ph-config-section-title"><span class="ph-config-icon">3C</span><div><h2>My application records</h2><p>@records.Count saved record(s).</p></div></div>
             @if (records.Count == 0) { <p class="ph-config-empty">No records yet.</p> }
             @foreach (var record in records)
             {
@@ -223,10 +323,57 @@
         </section>
     }
 
+    @if (tab == ConfigTab.TaskHistory)
+    {
+        <section class="ph-config-section" role="tabpanel">
+            <div class="ph-config-section-title"><span class="ph-config-icon">RUN</span><div><h2>Background task history</h2><p>Choose how long completed, failed, and interrupted OCR task records stay in this browser. Active tasks are kept until they finish.</p></div></div>
+            <div class="ph-config-field"><label for="task-history-retention">Keep task history for</label><select id="task-history-retention" value="@taskHistoryRetentionDays" @onchange="SaveTaskHistoryRetentionAsync"><option value="1">1 day</option><option value="3">3 days</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></div>
+            <div class="ph-config-field"><label for="reminder-history-retention">Keep missed reminder history for</label><select id="reminder-history-retention" value="@reminderHistoryRetentionDays" @onchange="SaveReminderHistoryRetentionAsync"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="90">90 days</option><option value="180">180 days</option></select></div>
+            <div class="ph-config-field"><label for="reminder-cue-threshold">Show the long-term memory assistant when a reminder or exam is more than</label><select id="reminder-cue-threshold" value="@reminderCueThresholdDays" @onchange="SaveReminderCueThresholdAsync"><option value="30">30 days away</option><option value="60">60 days away</option><option value="90">90 days away</option><option value="180">180 days away</option></select></div>
+            <div class="ph-config-field"><label for="reminder-cue-gap">Gap between randomized memory cues (days)</label><input id="reminder-cue-gap" type="number" step="any" value="@reminderCueGapDays.ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="SaveReminderCueGapAsync" /><small>Enter any numeric value, including fractions. Zero or a negative value makes a cue eligible on each visit. One visible long-term item is chosen at random across both Reminders and scheduled exams; its assistant appears after 1–2 seconds and fades with the brief tooltip.</small></div>
+            <p class="ph-config-security-note">Task history is stored in this browser only. OCR work runs locally and stops if the browser is closed; an interrupted task is recorded when Professional Hub is opened again.</p>
+        </section>
+    }
+
+    @if (tab == ConfigTab.Templates)
+    {
+        <section class="ph-config-section" role="tabpanel" aria-labelledby="spreadsheet-template-heading">
+            <div class="ph-config-section-title"><span class="ph-config-icon">XLS</span><div><h2 id="spreadsheet-template-heading">Import templates</h2><p>Create reusable target headers here. Import tabs use these saved headers to find a match before displaying an uploaded file.</p></div></div>
+            @if (!initializing && !folderReady) { <div class="ph-config-notice"><strong>Connect your Data Source first.</strong> Templates and field mappers are saved with your personal configuration.</div> }
+            <div class="ph-config-grid">
+                <label class="ph-config-field">Module<select @bind="templateModule"><option>Medical Records</option><option>Income &amp; Expenditure</option><option>Directory</option><option>Quick Capture</option><option>Household Stock</option><option>Personal Vault</option></select></label>
+                <label class="ph-config-field">Template name<input @bind="templateName" placeholder="e.g. Lab results" /></label>
+                <label class="ph-config-field ph-config-wide">Headers<textarea @bind="templateHeadersText" rows="4" placeholder="Paste plain-text headers. Use tabs between columns; you can edit the spacing or add columns below."></textarea></label>
+                <label class="ph-config-field">New column<input @bind="newTemplateColumn" placeholder="Column name" /></label>
+                <div class="ph-config-field"><button type="button" class="ph-config-secondary" @onclick="AddTemplateColumn">Add column</button></div>
+            </div>
+            <div class="ph-config-actions"><button type="button" class="ph-config-primary" @onclick="SaveSpreadsheetTemplateAsync" disabled="@(!folderReady || busy)">Save template</button></div>
+            @if (spreadsheetTemplates.Count > 0)
+            {
+                <h3>Saved templates</h3>
+                @foreach (var template in spreadsheetTemplates)
+                {
+                    <article class="ph-provider-editor" @key="template.Id"><div class="ph-provider-editor-head"><strong>@template.Name <small>· @template.Module · @template.Headers.Count columns</small></strong><button type="button" class="ph-config-remove" @onclick="() => RemoveSpreadsheetTemplateAsync(template)">Delete</button></div><small>@string.Join(" · ", template.Headers)</small></article>
+                }
+            }
+            <hr />
+            <div class="ph-config-section-title"><span class="ph-config-icon">MAP</span><div><h2>Template mappers</h2><p>Save source column to target column rules. Import tabs can use a saved mapper or the standard template.</p></div></div>
+            <div class="ph-config-grid">
+                <label class="ph-config-field">Module<select @bind="mapperModule"><option>Medical Records</option><option>Income &amp; Expenditure</option><option>Directory</option><option>Quick Capture</option><option>Household Stock</option><option>Personal Vault</option></select></label>
+                <label class="ph-config-field">Mapper name<input @bind="mapperName" placeholder="e.g. Bank statement mapping" /></label>
+                <label class="ph-config-field">Incoming field<input @bind="mapperSourceField" placeholder="Source column" /></label>
+                <label class="ph-config-field">Existing grid field<select @bind="mapperTargetField"><option value="">Choose existing grid field</option>@foreach (var header in SpreadsheetTemplateMatcher.ExistingGridHeaders(mapperModule)) { <option value="@header">@header</option> }</select></label>
+            </div>
+            <div class="ph-config-actions"><button type="button" class="ph-config-secondary" @onclick="AddMapperRule">Add mapping rule</button><button type="button" class="ph-config-primary" @onclick="SaveSpreadsheetMapperAsync" disabled="@(!folderReady || busy)">Save mapper</button></div>
+            @if (pendingMapperRules.Count > 0) { <p>Rules: @string.Join(" · ", pendingMapperRules.Select(x => $"{x.SourceField} → {x.TargetField}"))</p> }
+            @foreach (var mapper in spreadsheetMappers) { <article class="ph-provider-editor" @key="mapper.Id"><strong>@mapper.Name <small>· @mapper.Module</small></strong><small>@string.Join(" · ", mapper.Mappings.Select(x => $"{x.SourceField} → {x.TargetField}"))</small></article> }
+        </section>
+    }
+
 </main>
 
 @code {
-    private enum ConfigTab { Providers, SearchData, Folder }
+    private enum ConfigTab { Providers, SearchData, Folder, TaskHistory, Templates, Communications }
 
     private ConfigTab tab = ConfigTab.Providers;
     private JsonObject originalRoot = new();
@@ -243,22 +390,39 @@
     private string searchOptionsStorageStatus = "Loading...";
     private bool jobCacheEnabled;
     private int jobCacheRetentionDays = 7;
-    private string jobCacheSettingsStatus = "Cache is off until you map a folder and save its settings.";
+    private int taskHistoryRetentionDays = 7;
+    private int reminderHistoryRetentionDays = 90;
+    private int reminderCueThresholdDays = 30;
+    private double reminderCueGapDays = 14;
+    private string jobCacheSettingsStatus = "Checking your saved cache settings…";
     private string backupPassword = "";
     private string backupPasswordConfirm = "";
     private string restoreBackupPassword = "";
     private string? backupFileText;
     private string? backupFileName;
-    private bool folderSupported = true;
     private bool folderReady;
+    private bool initializing = true;
+    private bool agentConnectionEnabled = true;
+    private bool agentKeySaved;
+    private string agentMode = "local";
+    private string agentEndpoint = "http://127.0.0.1:11434";
+    private string agentModel = "llama3.2";
+    private string agentApiKey = "";
+    private string CurrentSiteOrigin => new Uri(Navigation.BaseUri).GetLeftPart(UriPartial.Authority);
     private bool busy;
-    private string folderMessage = "Checking folder...";
+    private string folderMessage = "Checking your Data Source…";
     private List<AppliedJobReview> records = [];
     private string? feedbackMessage;
     private string? actionInProgress;
     private string feedbackTone = "success";
     private bool feedbackLeaving;
     private int feedbackVersion;
+    private List<SpreadsheetTemplateDefinition> spreadsheetTemplates = [];
+    private List<SpreadsheetTemplateMapperDefinition> spreadsheetMappers = [];
+    private List<SpreadsheetFieldMapping> pendingMapperRules = [];
+    private string templateModule = "Medical Records", templateName = "", templateHeadersText = "", newTemplateColumn = "";
+    private string mapperModule = "Medical Records", mapperName = "", mapperSourceField = "", mapperTargetField = "";
+    private CommunicationSettings communicationSettings = new();
 
     private List<NormalizedJob> selectedJobs => Session.SelectedJobs.ToList();
     private bool googleSignInReady => !string.IsNullOrWhiteSpace(configuration["Authentication:Google:ClientId"]);
@@ -270,6 +434,7 @@
         await JS.InvokeVoidAsync("professionalHubConfiguration.scrollToElement", "my-search-options");
 
     private void OpenJobMatch() => Navigation.NavigateTo("/?mode=job-match");
+    private void OpenStorageSettings() => Navigation.NavigateTo("/storage-settings");
 
     private void BeginAction(string message)
     {
@@ -331,10 +496,126 @@
 
     protected override async Task OnInitializedAsync()
     {
-        await ReloadAsync();
-        await RefreshFolderAsync();
-        await LoadCredentialsAsync();
-        await LoadSearchDataAsync();
+        try
+        {
+            if (new Uri(Navigation.Uri).Query.Contains("section=templates", StringComparison.OrdinalIgnoreCase)) tab = ConfigTab.Templates;
+            try { taskHistoryRetentionDays = await JS.InvokeAsync<int>("professionalHub.tasks.retentionDays"); reminderHistoryRetentionDays = await JS.InvokeAsync<int>("professionalHub.reminderHistory.retentionDays"); reminderCueThresholdDays=await JS.InvokeAsync<int>("professionalHub.reminderHistory.cueDays"); reminderCueGapDays=await JS.InvokeAsync<int>("professionalHub.reminderHistory.cueGapDays"); } catch { }
+            await ReloadAsync();
+            await RefreshFolderAsync();
+            await LoadCredentialsAsync();
+            await LoadAgentSettingsAsync();
+            await LoadSearchDataAsync();
+            if (folderReady)
+            {
+                spreadsheetTemplates = await YamlStore.ReadAsync<List<SpreadsheetTemplateDefinition>>("spreadsheet-import-templates.yaml") ?? [];
+                spreadsheetMappers = await YamlStore.ReadAsync<List<SpreadsheetTemplateMapperDefinition>>("spreadsheet-template-mappers.yaml") ?? [];
+                communicationSettings = await YamlStore.ReadAsync<CommunicationSettings>("communication-settings.yaml") ?? new();
+            }
+        }
+        finally { initializing = false; }
+    }
+
+    private async Task SaveLinkedInSettingsAsync()
+    {
+        if (!folderReady) { ShowFeedback("Choose a Data Source before saving LinkedIn settings.", isError: true); return; }
+        if (!string.IsNullOrWhiteSpace(communicationSettings.LinkedInRedirectUri) &&
+            (!Uri.TryCreate(communicationSettings.LinkedInRedirectUri, UriKind.Absolute, out var redirect) ||
+             (redirect.Scheme != Uri.UriSchemeHttps && !(redirect.IsLoopback && redirect.Scheme == Uri.UriSchemeHttp))))
+        { ShowFeedback("Enter a valid HTTPS redirect URI (HTTP is allowed only for localhost development).", isError: true); return; }
+        if (!string.IsNullOrWhiteSpace(communicationSettings.LinkedInApiVersion) &&
+            !System.Text.RegularExpressions.Regex.IsMatch(communicationSettings.LinkedInApiVersion, @"^\d{6}$"))
+        { ShowFeedback("Enter the LinkedIn API version as six digits in YYYYMM format.", isError: true); return; }
+        if (!string.IsNullOrWhiteSpace(communicationSettings.LinkedInAuthorUrn) &&
+            !communicationSettings.LinkedInAuthorUrn.StartsWith("urn:li:person:", StringComparison.OrdinalIgnoreCase))
+        { ShowFeedback("A personal-post author must use a LinkedIn member URN beginning with urn:li:person:.", isError: true); return; }
+        BeginAction("Saving LinkedIn publishing settings…");
+        try
+        {
+            await YamlStore.WriteAsync("communication-settings.yaml", communicationSettings);
+            CompleteAction("LinkedIn settings saved to your Data Source. Direct publishing still needs the secure server endpoint and LinkedIn app approval.");
+        }
+        catch
+        {
+            FailAction("Could not save LinkedIn settings. Check your Data Source connection and try again.");
+        }
+    }
+
+    private void AddTemplateColumn()
+    {
+        var column = newTemplateColumn.Trim();
+        if (column.Length == 0) return;
+        templateHeadersText = string.IsNullOrWhiteSpace(templateHeadersText) ? column : templateHeadersText.TrimEnd() + "\t" + column;
+        newTemplateColumn = "";
+    }
+
+    private async Task SaveSpreadsheetTemplateAsync()
+    {
+        var headers = templateHeadersText.Split(['\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        if (string.IsNullOrWhiteSpace(templateName) || headers.Count == 0) { ShowFeedback("Enter a template name and at least one header.", isError: true); return; }
+        var saved = new SpreadsheetTemplateDefinition { Module = templateModule, Name = templateName.Trim(), Headers = headers };
+        spreadsheetTemplates.Add(saved);
+        try { await YamlStore.WriteAsync("spreadsheet-import-templates.yaml", spreadsheetTemplates); templateName = templateHeadersText = ""; ShowFeedback($"Saved {saved.Name} with {headers.Count} columns."); }
+        catch { spreadsheetTemplates.Remove(saved); ShowFeedback("Could not save the template. Check your Data Source and retry.", isError: true); }
+    }
+
+    private async Task RemoveSpreadsheetTemplateAsync(SpreadsheetTemplateDefinition value)
+    {
+        spreadsheetTemplates.Remove(value);
+        try { await YamlStore.WriteAsync("spreadsheet-import-templates.yaml", spreadsheetTemplates); }
+        catch { spreadsheetTemplates.Add(value); ShowFeedback("Could not delete the template.", isError: true); }
+    }
+
+    private void AddMapperRule()
+    {
+        if (string.IsNullOrWhiteSpace(mapperSourceField) || string.IsNullOrWhiteSpace(mapperTargetField)) { ShowFeedback("Choose both an incoming field and a template field.", isError: true); return; }
+        pendingMapperRules.Add(new SpreadsheetFieldMapping { SourceField = mapperSourceField.Trim(), TargetField = mapperTargetField });
+        mapperSourceField = "";
+    }
+
+    private async Task SaveSpreadsheetMapperAsync()
+    {
+        if (string.IsNullOrWhiteSpace(mapperName) || pendingMapperRules.Count == 0) { ShowFeedback("Enter a mapper name and add at least one mapping rule.", isError: true); return; }
+        var mapper = new SpreadsheetTemplateMapperDefinition { Module = mapperModule, Name = mapperName.Trim(), Mappings = pendingMapperRules.ToList() };
+        spreadsheetMappers.Add(mapper);
+        try { await YamlStore.WriteAsync("spreadsheet-template-mappers.yaml", spreadsheetMappers); mapperName = ""; pendingMapperRules.Clear(); ShowFeedback($"Saved mapper {mapper.Name}."); }
+        catch { spreadsheetMappers.Remove(mapper); ShowFeedback("Could not save the mapper. Check your Data Source and retry.", isError: true); }
+    }
+
+    private async Task SaveTaskHistoryRetentionAsync(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var days) && new[] { 1, 3, 7, 14, 30 }.Contains(days))
+        {
+            try { taskHistoryRetentionDays = await JS.InvokeAsync<int>("professionalHub.tasks.setRetentionDays", days); ShowFeedback($"Task history will be kept for {days} day(s).", tone: "success"); }
+            catch { ShowFeedback("Could not save the task history setting in this browser.", isError: true); }
+        }
+    }
+
+    private async Task SaveReminderHistoryRetentionAsync(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var days) && new[] { 7, 14, 30, 90, 180 }.Contains(days))
+        {
+            try { reminderHistoryRetentionDays = await JS.InvokeAsync<int>("professionalHub.reminderHistory.setRetentionDays", days); ShowFeedback($"Missed reminder history will be kept for {days} days.", tone: "success"); }
+            catch { ShowFeedback("Could not save the missed reminder history setting in this browser.", isError: true); }
+        }
+    }
+
+    private async Task SaveReminderCueThresholdAsync(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var days) && new[] { 30, 60, 90, 180 }.Contains(days))
+        {
+            try { reminderCueThresholdDays = await JS.InvokeAsync<int>("professionalHub.reminderHistory.setCueDays", days); ShowFeedback($"The long-term memory assistant will appear for dates more than {days} days away.", tone: "success"); }
+            catch { ShowFeedback("Could not save the reminder cue threshold in this browser.", isError: true); }
+        }
+    }
+
+    private async Task SaveReminderCueGapAsync(ChangeEventArgs args)
+    {
+        if (double.TryParse(args.Value?.ToString(), out var days) && double.IsFinite(days))
+        {
+            try { reminderCueGapDays = await JS.InvokeAsync<double>("professionalHub.reminderHistory.setCueGapDays", days); ShowFeedback($"Randomized memory cue gap set to {days:0.##} days for each scheduler.", tone: "success"); }
+            catch { ShowFeedback("Could not save the reminder cue interval in this browser.", isError: true); }
+        }
+        else ShowFeedback("Enter a numeric value for the cue interval.", isError: true);
     }
 
     private static List<ProviderEditor> DefaultProviders() =>
@@ -361,7 +642,7 @@
                 ItemsPath = p["itemsPath"]?.GetValue<string>() ?? ""
             }).ToList() ?? [];
         }
-        catch (Exception ex) { succeeded = false; ShowFeedback($"Could not load the site's built-in settings: {ex.Message}. Built-in defaults are shown.", isError: true); }
+        catch (Exception) { succeeded = false; ShowFeedback("Could not load the site's built-in settings. Built-in defaults are shown.", isError: true); }
         if (providers.Count == 0) providers = DefaultProviders();
         return succeeded;
     }
@@ -396,13 +677,13 @@
                 };
             }).ToList();
         }
-        catch (Exception ex) { ShowFeedback($"Could not load the provider template: {ex.Message}", isError: true); }
+        catch (Exception) { ShowFeedback("Could not load provider options. Refresh the page and try again.", isError: true); }
     }
 
     private async Task SaveCredentialsAsync()
     {
-        if (!folderReady) { ShowFeedback("Map a local folder before saving your provider keys.", isError: true); return; }
-        BeginAction("Saving encrypted provider keys…");
+        if (!folderReady) { ShowFeedback("Choose a Data Source before saving your provider settings.", isError: true); return; }
+        BeginAction("Saving your provider settings…");
         try
         {
             var active = credentials.Where(c => c.HasKey).Select(c =>
@@ -415,9 +696,78 @@
             var json = SecureConfigStore.BuildProviderJson(active);
             await SecureConfig.WriteAsync(SecureConfigStore.ProviderFile, json);
             Session.ProviderConfigurationJson = active.Count > 0 ? json : null;
-            CompleteAction($"Saved {active.Count} provider key(s) to your mapped folder. Job Search will use them automatically.");
+            CompleteAction($"Saved {active.Count} provider key(s) to your Data Source. Job Search will use them automatically.");
         }
-        catch (Exception ex) { FailAction($"Could not save encrypted keys: {ex.Message}"); }
+        catch (Exception) { FailAction("Could not save provider settings. Check your Data Source connection in Settings and try again."); }
+    }
+
+    private async Task LoadAgentSettingsAsync()
+    {
+        if (!folderReady) return;
+        try
+        {
+            var saved = await AgentSettings.LoadAsync();
+            if (saved is null) return;
+            agentConnectionEnabled = saved.Enabled;
+            agentMode = saved.Mode.Equals("cloud", StringComparison.OrdinalIgnoreCase) ? "cloud" : "local";
+            agentEndpoint = string.IsNullOrWhiteSpace(saved.Endpoint) ? "http://127.0.0.1:11434" : saved.Endpoint;
+            agentModel = saved.Model;
+            agentApiKey = saved.ApiKey;
+            agentKeySaved = !string.IsNullOrWhiteSpace(saved.ApiKey);
+        }
+        catch (Exception) { ShowFeedback("Could not load your saved AI connection. Check your Data Source settings and refresh.", isError: true); }
+    }
+
+    private void OnAgentModeChanged(ChangeEventArgs args)
+    {
+        agentMode = string.Equals(args.Value?.ToString(), "cloud", StringComparison.OrdinalIgnoreCase) ? "cloud" : "local";
+        if (agentMode == "local") agentEndpoint = string.IsNullOrWhiteSpace(agentEndpoint) || agentEndpoint.StartsWith("https://ollama.com", StringComparison.OrdinalIgnoreCase) ? "http://127.0.0.1:11434" : agentEndpoint;
+    }
+
+    private async Task ClearAgentKeyAsync()
+    {
+        if (!folderReady) { ShowFeedback("Connect your Data Source before removing the saved key.", isError: true); return; }
+        BeginAction("Removing the saved key…");
+        try
+        {
+            await AgentSettings.SaveAsync(new OmniFlow.MAF.Agents.Razor.Contracts.AgentConnectionSettings
+            {
+                Enabled = false,
+                Mode = "cloud",
+                Endpoint = "https://ollama.com",
+                Model = agentModel.Trim(),
+                ApiKey = ""
+            });
+            agentConnectionEnabled = false;
+            agentApiKey = "";
+            agentKeySaved = false;
+            CompleteAction("Saved key removed from your Data Source. The AI assistant is disabled until you configure a connection again.");
+        }
+        catch (Exception) { FailAction("Could not remove the saved key. Reconnect your Data Source and try again."); }
+    }
+
+    private async Task SaveAgentSettingsAsync()
+    {
+        if (!folderReady) { ShowFeedback("Connect a Data Source before saving your AI connection.", isError: true); return; }
+        if (string.IsNullOrWhiteSpace(agentModel)) { ShowFeedback("Enter a model name before saving.", isError: true); return; }
+        if (agentConnectionEnabled && agentMode == "cloud" && string.IsNullOrWhiteSpace(agentApiKey) && !agentKeySaved) { ShowFeedback("Enter your personal cloud API key before saving an enabled cloud connection.", isError: true); return; }
+        BeginAction("Saving your AI connection…");
+        try
+        {
+            var settings = new OmniFlow.MAF.Agents.Razor.Contracts.AgentConnectionSettings
+            {
+                Enabled = agentConnectionEnabled,
+                Mode = agentMode,
+                Endpoint = agentMode == "cloud" ? "https://ollama.com" : agentEndpoint.Trim().TrimEnd('/'),
+                Model = agentModel.Trim(),
+                ApiKey = agentMode == "cloud" ? agentApiKey.Trim() : ""
+            };
+            await AgentSettings.SaveAsync(settings);
+            agentApiKey = settings.ApiKey;
+            agentKeySaved = !string.IsNullOrWhiteSpace(settings.ApiKey);
+            CompleteAction(agentConnectionEnabled ? "AI connection saved to your Data Source. Reopen the assistant to use it." : "AI assistant disabled. Your saved connection is retained.");
+        }
+        catch (Exception) { FailAction("Could not save your AI connection. Reconnect your Data Source in Settings and try again."); }
     }
 
     private async Task LoadSearchDataAsync()
@@ -428,18 +778,13 @@
             var options = await JobSearch.GetSearchOptionsAsync();
             roleGroups = options.RoleGroups;
             locations = options.Locations.ToList();
-            var preferenceKey = await PreferenceKeyAsync("searchOptions");
             string? mappedPreferences = null;
             if (folderReady)
             {
                 try { mappedPreferences = await JS.InvokeAsync<string?>("professionalHub.secureStore.readSearchOptions"); }
-                catch { /* Use browser copy if folder access has changed. */ }
-                if (!string.IsNullOrWhiteSpace(mappedPreferences))
-                    await JS.InvokeVoidAsync("localStorage.removeItem", preferenceKey);
+                catch { /* Data Source permission may need to be renewed in Data Source Settings. */ }
             }
             var personal = mappedPreferences;
-            if (folderReady && string.IsNullOrWhiteSpace(personal))
-                personal = await JS.InvokeAsync<string?>("localStorage.getItem", preferenceKey);
             if (!string.IsNullOrWhiteSpace(personal))
             {
                 var saved = JsonSerializer.Deserialize<JobSearchOptions>(personal, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
@@ -448,23 +793,13 @@
                     roleGroups = saved.RoleGroups;
                     locations = saved.Locations;
                     if (mappedPreferences is not null)
-                        searchOptionsStorageStatus = "Saved as readable text at config/search-options.txt in your mapped folder.";
-                    else if (folderReady)
-                    {
-                        try
-                        {
-                            await JS.InvokeAsync<bool>("professionalHub.secureStore.writeSearchOptions", JsonSerializer.Serialize(saved));
-                            await JS.InvokeVoidAsync("localStorage.removeItem", preferenceKey);
-                            searchOptionsStorageStatus = "Your earlier browser settings were moved to config/search-options.txt in the mapped folder.";
-                        }
-                        catch { searchOptionsStorageStatus = "Could not move the earlier browser settings into the mapped folder. Restore folder access and try again."; }
-                    }
+                        searchOptionsStorageStatus = "Your search options are saved in your Data Source.";
                 }
             }
             if (string.IsNullOrWhiteSpace(personal))
                 searchOptionsStorageStatus = folderReady
-                    ? "Using site defaults. Your changes will be saved in the mapped folder when you save."
-                    : "Map a folder to load and edit your personal search options.";
+                    ? "Using site defaults. Your changes will be saved in your Data Source when you save."
+                    : "Choose a Data Source to load and edit your personal search options.";
             groupText = roleGroups.ToDictionary(g => g.Name, g => string.Join(Environment.NewLine, g.Roles), StringComparer.OrdinalIgnoreCase);
         }
         catch { /* optional data */ }
@@ -484,7 +819,7 @@
         jobCacheRetentionDays = 7;
         if (!folderReady)
         {
-            jobCacheSettingsStatus = "Cache is off until you map a folder and save its settings.";
+            jobCacheSettingsStatus = "Cache is off until you choose a Data Source and save its settings.";
             return;
         }
 
@@ -496,20 +831,20 @@
                 : JsonSerializer.Deserialize<JobSearchCacheSettings>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
             if (settings is null)
             {
-                jobCacheSettingsStatus = "No cache settings are saved in this folder. Persistent job-result caching is off.";
+                jobCacheSettingsStatus = "No cache settings are saved in this Data Source. Persistent job-result caching is off.";
                 return;
             }
 
             jobCacheEnabled = settings.Enabled;
             jobCacheRetentionDays = Math.Clamp(settings.RetentionDays, 1, 90);
             jobCacheSettingsStatus = settings.Enabled
-                ? $"Enabled. Results are kept for up to {jobCacheRetentionDays} days in the mapped folder; expired cache files are removed automatically."
-                : $"Disabled. The saved retention period is {jobCacheRetentionDays} days; cache files are not used and expired files are still cleaned up.";
+                ? $"Enabled. Results are kept for up to {jobCacheRetentionDays} days in your Data Source; expired results are removed automatically."
+                : $"Disabled. The saved retention period is {jobCacheRetentionDays} days; saved results are not used and expired results are still cleaned up.";
             await JS.InvokeAsync<string?>("professionalHub.secureStore.loadJobCache", "", jobCacheRetentionDays);
         }
         catch (Exception ex)
         {
-            jobCacheSettingsStatus = $"Could not read the cache settings in this folder: {ex.Message}";
+            jobCacheSettingsStatus = "Could not read your saved cache settings. Reconnect your Data Source in Settings, then try again.";
         }
     }
 
@@ -517,7 +852,7 @@
     {
         if (!folderReady)
         {
-            ShowFeedback("Map and authorize a local folder before saving personal cache settings.", isError: true);
+            ShowFeedback("Choose or reconnect a Data Source before saving personal cache settings.", isError: true);
             return;
         }
         if (jobCacheRetentionDays is < 1 or > 90)
@@ -533,18 +868,18 @@
             await JS.InvokeAsync<bool>("professionalHub.secureStore.writeJobCacheSettings", JsonSerializer.Serialize(settings));
             await JS.InvokeAsync<string?>("professionalHub.secureStore.loadJobCache", "", jobCacheRetentionDays);
             jobCacheSettingsStatus = jobCacheEnabled
-                ? $"Enabled. Results are kept for up to {jobCacheRetentionDays} days in the mapped folder; expired cache files are removed automatically."
-                : $"Disabled. Existing cache files remain in the folder but are not used.";
+                ? $"Enabled. Results are kept for up to {jobCacheRetentionDays} days in your Data Source; expired results are removed automatically."
+                : "Disabled. Your saved results are kept but are not used.";
             CompleteAction(jobCacheEnabled
-                ? $"Personal job-result caching enabled for {jobCacheRetentionDays} days in your mapped folder."
-                : "Personal job-result caching disabled. Unexpired cached files were kept in your folder.");
+                ? $"Personal job-result caching enabled for {jobCacheRetentionDays} days in your Data Source."
+                : "Personal job-result caching disabled. Unexpired saved results were kept in your Data Source.");
         }
-        catch (Exception ex) { FailAction($"Could not save the cache settings: {ex.Message}"); }
+        catch (Exception) { FailAction("Could not save the cache settings. Check your Data Source connection in Settings and try again."); }
     }
 
     private void AddLocation()
     {
-        if (!folderReady) { ShowFeedback("Map a local folder before changing your personal search options.", isError: true); return; }
+        if (!folderReady) { ShowFeedback("Choose a Data Source before changing your personal search options.", isError: true); return; }
         var value = newLocation.Trim();
         if (value.Length == 0) { ShowFeedback("Enter a location first.", isError: true); return; }
         if (locations.Contains(value, StringComparer.OrdinalIgnoreCase)) { ShowFeedback($"{value} is already in your location list.", tone: "warning"); newLocation = ""; return; }
@@ -555,7 +890,7 @@
 
     private void RemoveLocation(string value)
     {
-        if (!folderReady) { ShowFeedback("Map a local folder before changing your personal search options.", isError: true); return; }
+        if (!folderReady) { ShowFeedback("Choose a Data Source before changing your personal search options.", isError: true); return; }
         locations.Remove(value);
         ShowFeedback($"Removed {value} from the current list. Choose Save my search options to keep the change.", tone: "info");
     }
@@ -563,12 +898,12 @@
     private void ClearCredential(CredentialEditor credential)
     {
         credential.ApiKey = string.Empty;
-        ShowFeedback($"Cleared the {credential.Name} key from this form. Choose Save encrypted keys to remove the saved key.", tone: "info");
+        ShowFeedback($"Cleared the {credential.Name} key from this form. Choose Save my provider settings to remove the saved key.", tone: "info");
     }
 
     private void AddRoleGroup()
     {
-        if (!folderReady) { ShowFeedback("Map a local folder before changing your personal search options.", isError: true); return; }
+        if (!folderReady) { ShowFeedback("Choose a Data Source before changing your personal search options.", isError: true); return; }
         var name = newGroup.Trim();
         var roles = ParseLines(newRolesText);
         if (name.Length == 0 || roles.Count == 0) { ShowFeedback("Enter a group name and at least one role first.", isError: true); return; }
@@ -581,7 +916,7 @@
 
     private async Task SaveSearchOptionsAsync()
     {
-        if (!folderReady) { ShowFeedback("Map a local folder before saving your personal search options.", isError: true); return; }
+        if (!folderReady) { ShowFeedback("Choose a Data Source before saving your personal search options.", isError: true); return; }
         BeginAction("Saving your search options…");
         try
         {
@@ -591,10 +926,10 @@
             var data = new JobSearchOptions { RoleGroups = roleGroups, Locations = locations };
             var json = JsonSerializer.Serialize(data);
             await JS.InvokeAsync<bool>("professionalHub.secureStore.writeSearchOptions", json);
-            searchOptionsStorageStatus = "Saved as readable text at config/search-options.txt in your mapped folder.";
-            CompleteAction("Your search options were saved in the mapped folder and can sync through OneDrive.");
+            searchOptionsStorageStatus = "Your search options are saved in your selected Data Source.";
+            CompleteAction("Your search options were saved in your Data Source. They can sync across devices if your chosen location supports synchronization.");
         }
-        catch (Exception ex) { FailAction($"Could not save search options: {ex.Message}"); }
+        catch (Exception) { FailAction("Could not save your search options. Check your Data Source connection in Settings and try again."); }
     }
 
     private static List<string> ParseLines(string value) => value.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -608,7 +943,7 @@
 
     private void ImportPlainText()
     {
-        if (!folderReady) { ShowFeedback("Map a local folder before importing your personal search options.", isError: true); return; }
+        if (!folderReady) { ShowFeedback("Choose a Data Source before importing your personal search options.", isError: true); return; }
         if (string.IsNullOrWhiteSpace(plainTextImport)) { ShowFeedback("Paste or select a text file before importing.", isError: true); return; }
         var initialRoles = roleGroups.Sum(g => g.Roles.Count);
         var initialLocations = locations.Count;
@@ -641,8 +976,8 @@
 
     private async Task ImportTextFile(InputFileChangeEventArgs args)
     {
-        if (!folderReady) { ShowFeedback("Map a local folder before importing personal options.", isError: true); return; }
-        BeginAction("Reading the selected text file…");
+        if (!folderReady) { ShowFeedback("Choose a Data Source before importing personal options.", isError: true); return; }
+        BeginAction("Reading your selected text…");
         try
         {
             using var reader = new StreamReader(args.File.OpenReadStream(1024 * 1024));
@@ -651,12 +986,12 @@
             actionInProgress = null;
             ImportPlainText();
         }
-        catch (Exception ex) { FailAction($"Could not read the selected file: {ex.Message}"); }
+        catch (Exception) { FailAction("Could not read the selected text. Check the file and try again."); }
     }
 
     private async Task ExportSettingsBackupAsync()
     {
-        if (!folderReady) { ShowFeedback("Map a local folder before creating a personal backup.", isError: true); return; }
+        if (!folderReady) { ShowFeedback("Choose a Data Source before creating a personal backup.", isError: true); return; }
         if (backupPassword.Length < 12 || backupPassword != backupPasswordConfirm)
         {
             ShowFeedback("Create and confirm the same backup password using at least 12 characters.", isError: true);
@@ -673,12 +1008,12 @@
             backupPasswordConfirm = "";
             CompleteAction($"Encrypted backup downloaded. It includes {result.ApplicationsIncluded} application record(s), {result.ResumesIncluded} tailored resume(s), provider settings: {(result.ProviderSettingsIncluded ? "yes" : "none saved")}. Store the backup password separately.");
         }
-        catch (Exception ex) { FailAction($"Could not create the backup: {ex.Message}"); }
+        catch (Exception) { FailAction("Could not create the backup. Check your Data Source connection and try again."); }
     }
 
     private async Task SelectSettingsBackupAsync(InputFileChangeEventArgs args)
     {
-        if (!folderReady) { ShowFeedback("Map a local folder before restoring a personal backup.", isError: true); return; }
+        if (!folderReady) { ShowFeedback("Choose a Data Source before restoring a personal backup.", isError: true); return; }
         BeginAction("Reading the selected backup…");
         try
         {
@@ -689,12 +1024,12 @@
             restoreBackupPassword = "";
             CompleteAction($"Selected {backupFileName}. Enter its backup password, then choose Restore backup.");
         }
-        catch (Exception ex) { backupFileText = null; backupFileName = null; FailAction($"Could not read the selected backup: {ex.Message}"); }
+        catch (Exception) { backupFileText = null; backupFileName = null; FailAction("Could not read this backup. Choose a valid Professional Hub backup and try again."); }
     }
 
     private async Task RestoreSettingsBackupAsync()
     {
-        if (!folderReady) { ShowFeedback("Map a local folder before restoring a personal backup.", isError: true); return; }
+        if (!folderReady) { ShowFeedback("Choose a Data Source before restoring a personal backup.", isError: true); return; }
         if (string.IsNullOrWhiteSpace(backupFileText) || string.IsNullOrWhiteSpace(restoreBackupPassword))
         {
             ShowFeedback("Choose a backup file and enter its password first.", isError: true);
@@ -717,7 +1052,7 @@
             await LoadSearchDataAsync();
             CompleteAction($"My backup restored: {result.ApplicationsImported} application record(s), {result.ResumesImported} tailored resume(s), provider settings: {(result.ProviderSettingsImported ? "yes" : "none")}, cache settings: {(result.JobCacheSettingsImported ? "yes" : "none")}.");
         }
-        catch (Exception ex) { FailAction($"Could not restore the backup: {ex.Message}"); }
+        catch (Exception) { FailAction("Could not restore this backup. Check the password and Data Source connection, then try again."); }
     }
 
     private async Task RefreshFolderAsync()
@@ -725,40 +1060,18 @@
         try
         {
             var state = await JobApplications.GetStateAsync();
-            folderSupported = state.Supported;
             folderReady = state.Configured && state.PermissionGranted;
-            folderMessage = state.Message;
+            folderMessage = !state.Supported ? "Data Sources are not supported by this browser." :
+                !state.Configured ? "Choose a Data Source to access your personal records." :
+                !state.PermissionGranted ? "Reconnect your Data Source to continue." :
+                "Your Data Source is ready.";
             if (folderReady)
             {
                 await RefreshRecordsAsync();
                 if (Session.ProviderConfigurationJson is null) Session.ProviderConfigurationJson = await SecureConfig.LoadProviderJsonAsync();
             }
         }
-        catch (Exception ex) { folderMessage = $"Folder status unavailable: {ex.Message}"; }
-    }
-
-    private async Task MapFolderAsync()
-    {
-        BeginAction("Opening the folder picker…");
-        try
-        {
-            var state = await JobApplications.ChooseFolderAsync();
-            folderSupported = state.Supported;
-            folderReady = state.Configured && state.PermissionGranted;
-            folderMessage = state.Message;
-            if (folderReady)
-            {
-                Session.ProviderConfigurationJson = await SecureConfig.LoadProviderJsonAsync();
-                await LoadCredentialsAsync();
-                await LoadSearchDataAsync();
-                var recordsRefreshed = await RefreshRecordsAsync();
-                CompleteAction(recordsRefreshed
-                    ? "Folder connected. Your encrypted settings and application records are ready in this browser."
-                    : "Folder connected. Your settings are ready, but application records could not be refreshed.");
-            }
-            else FailAction(string.IsNullOrWhiteSpace(state.Message) ? "No folder was connected. Choose a folder and try again." : state.Message);
-        }
-        catch (Exception ex) { FailAction($"Could not map the folder: {ex.Message}"); }
+        catch (Exception) { folderMessage = "Your Data Source status is unavailable. Open Settings to reconnect it."; }
     }
 
     private async Task<bool> RefreshRecordsAsync(bool showFeedback = false)
@@ -770,16 +1083,16 @@
             if (showFeedback) CompleteAction($"Refreshed {records.Count} application record(s).");
             return true;
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            if (showFeedback) FailAction($"Could not refresh application records: {ex.Message}");
+            if (showFeedback) FailAction("Could not refresh application records. Check your Data Source connection and try again.");
             return false;
         }
     }
 
     private async Task SaveSelectedAsync(string status)
     {
-        if (!folderReady) { ShowFeedback("Map a local folder before saving personal application records.", isError: true); return; }
+        if (!folderReady) { ShowFeedback("Choose a Data Source before saving personal application records.", isError: true); return; }
         var selected = selectedJobs;
         if (selected.Count == 0) return;
         BeginAction(status == "Applied" ? "Saving applied-job records…" : "Saving completed-job records…");
@@ -792,12 +1105,12 @@
             var recordsRefreshed = await RefreshRecordsAsync();
             CompleteAction(recordsRefreshed ? result.Message : $"{result.Message} Application records could not be refreshed.");
         }
-        catch (Exception ex) { FailAction($"Could not save selected jobs: {ex.Message}"); }
+        catch (Exception) { FailAction("Could not save the selected jobs. Check your Data Source connection and try again."); }
     }
 
     private async Task CloseRecordAsync(AppliedJobReview record)
     {
-        if (!folderReady) { ShowFeedback("Map a local folder before changing personal application records.", isError: true); return; }
+        if (!folderReady) { ShowFeedback("Choose a Data Source before changing personal application records.", isError: true); return; }
         BeginAction("Updating the application record…");
         try
         {
@@ -805,7 +1118,7 @@
             var recordsRefreshed = await RefreshRecordsAsync();
             CompleteAction(recordsRefreshed ? result.Message : $"{result.Message} The record list could not be refreshed.");
         }
-        catch (Exception ex) { FailAction($"Could not update the record: {ex.Message}"); }
+        catch (Exception) { FailAction("Could not update this record. Check your Data Source connection and try again."); }
     }
 
     private sealed class ProviderEditor

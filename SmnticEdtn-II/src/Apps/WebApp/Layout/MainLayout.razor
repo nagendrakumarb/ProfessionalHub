@@ -1,13 +1,34 @@
 @inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthState
+@inject LocalActivityStore LocalActivity
+@inject SessionYamlStore YamlStore
+@inject IJSRuntime JS
+@inject GlobalToastService Toasts
+@inject GlobalProgressService Progress
 
-<NavMenu />
+<div inert="@Progress.IsVisible"><NavMenu /></div>
+<GlobalProgressHost />
+<RadzenDialog />
+<RadzenContextMenu />
+<div id="ph-toast-host" class="ph-toast-host" aria-live="polite" aria-relevant="additions" aria-atomic="false"></div>
 
-<div class="page-shell">
+@if (driveAuthorizationNeeded && !Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("storage-settings", StringComparison.OrdinalIgnoreCase))
+{
+    <aside class="ph-drive-auth-banner" role="status" aria-live="polite">
+        <span><strong>Google Drive access needs to be renewed.</strong> Select Reconnect to continue loading and saving your data.</span>
+        <a class="ph-drive-auth-action" href="/storage-settings">Reconnect Google Drive</a>
+    </aside>
+}
+
+<div class="page-shell" inert="@Progress.IsVisible">
     @Body
-
 </div>
 
-<footer>
+<div inert="@Progress.IsVisible"><AgentChatLauncher /></div>
+
+<footer class="ph-scroll-footer" inert="@Progress.IsVisible" aria-hidden="true" data-visible="false">
     <span>&copy; @DateTime.UtcNow.Year Professional Hub</span>
     <span>
         <a href="/about.html">About</a> &middot;
@@ -16,3 +37,149 @@
         <a href="/terms.html">Terms</a>
     </span>
 </footer>
+
+@code {
+    private DotNetObjectReference<MainLayout>? schedulerRef;
+    private bool driveAuthorizationNeeded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Progress.Changed += OnProgressChanged;
+        schedulerRef = DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync("professionalHub.reminders.attachExamReconciler", schedulerRef); } catch { }
+        try { await JS.InvokeVoidAsync("professionalHub.sessionFolder.setAuthorizationBridge", schedulerRef); } catch { }
+        await Task.WhenAll(ApplySavedThemeAsync(), ApplyReminderSchedulesAsync(), ReconcileScheduledExamsAsync());
+        await RefreshDriveAuthorizationStatusAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try { await JS.InvokeVoidAsync("professionalHub.footerMotion.attach"); } catch { }
+    }
+
+    private void OnProgressChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task RefreshDriveAuthorizationStatusAsync()
+    {
+        try
+        {
+            var status = await YamlStore.StatusAsync();
+            driveAuthorizationNeeded = status.Mapped && status.Provider == "google-drive" && !status.PermissionGranted;
+        }
+        catch { driveAuthorizationNeeded = false; }
+    }
+
+    [JSInvokable]
+    public Task DriveAuthorizationRequired() => InvokeAsync(() =>
+    {
+        driveAuthorizationNeeded = true;
+        StateHasChanged();
+    });
+
+    [JSInvokable]
+    public async Task ReconcileScheduledExamsAsync()
+    {
+        try
+        {
+            var principal = (await AuthState.GetAuthenticationStateAsync()).User;
+            if (principal.Identity?.IsAuthenticated != true) return;
+            var status = await YamlStore.StatusAsync(); if (!status.Mapped || !status.PermissionGranted) return;
+            var subject = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            var ownerId = BrowserExamStore.OwnerIdFor(subject);
+            var schedules = await YamlStore.ReadAsync<List<StoredScheduledExam>>("scheduled-exams.yaml") ?? [];
+            var interval = 60;
+            var settings = await YamlStore.ReadAsync<Dictionary<string, string>>("candidate-profile.yaml");
+            if (settings is not null && int.TryParse(settings.GetValueOrDefault($"candidate-profile:{ownerId}:exam-reminder-minutes"), out var configured)) interval = Math.Clamp(configured, 15, 1440);
+            var now = DateTimeOffset.UtcNow; var changed = false;
+            foreach (var item in schedules.Where(x => x.OwnerId == ownerId && (x.Status is "Scheduled" or "Started")))
+            {
+                if (!DateTimeOffset.TryParse(item.ScheduledUtc, out var start)) continue;
+                if (item.Status == "Started")
+                {
+                    if (now > start.AddMinutes(Math.Max(1, item.ExamDurationMinutes) + Math.Clamp(item.NoShowGraceMinutes, 0, 1440)))
+                    { item.Status = "Cancelled"; item.CancellationReason = "Automatically closed after an interrupted exam session"; changed = true; await Toasts.WarningAsync($"The interrupted {item.ExamTitle} session was closed."); }
+                    continue;
+                }
+                if (now > start.AddMinutes(Math.Clamp(item.NoShowGraceMinutes, 0, 1440)))
+                { item.Status = "NoShow"; item.CancellationReason = "Automatically cancelled after the no-show grace period"; changed = true; await Toasts.ErrorAsync($"{item.ExamTitle} was automatically cancelled because you did not attend."); continue; }
+                if (now < start)
+                {
+                    var last = DateTimeOffset.TryParse(item.LastReminderUtc, out var parsed) ? parsed : DateTimeOffset.MinValue;
+                    if (last == DateTimeOffset.MinValue || now - last >= TimeSpan.FromMinutes(interval))
+                    { item.LastReminderUtc = now.ToString("O"); changed = true; await Toasts.InfoAsync($"Reminder: {item.ExamTitle} is scheduled for {start.ToLocalTime():f}."); }
+                }
+            }
+            if (changed) await YamlStore.WriteAsync("scheduled-exams.yaml", schedules);
+        }
+        catch { /* Scheduling reminders are best-effort in this browser-only build. */ }
+    }
+
+    private async Task ApplySavedThemeAsync()
+    {
+        try
+        {
+            var principal = (await AuthState.GetAuthenticationStateAsync()).User;
+            if (principal.Identity?.IsAuthenticated != true)
+            {
+                await JS.InvokeVoidAsync("professionalHub.theme.apply", "light", "teal");
+                return;
+            }
+            var status = await YamlStore.StatusAsync();
+            if (!status.Mapped || !status.PermissionGranted)
+            {
+                await JS.InvokeVoidAsync("professionalHub.theme.apply", "light", "teal");
+                return;
+            }
+            var preferences = await YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml");
+            if (preferences is not null && preferences.TryGetValue("theme", out var theme))
+                await JS.InvokeVoidAsync("professionalHub.theme.apply", theme, preferences.GetValueOrDefault("accent", "teal"));
+            else await JS.InvokeVoidAsync("professionalHub.theme.apply", "light", "teal");
+        }
+        catch { }
+    }
+
+
+    private async Task ApplyReminderSchedulesAsync()
+    {
+        try
+        {
+            var principal = (await AuthState.GetAuthenticationStateAsync()).User;
+            if (principal.Identity?.IsAuthenticated != true)
+            {
+                await JS.InvokeVoidAsync("professionalHub.reminders.configure", Array.Empty<object>());
+                await JS.InvokeVoidAsync("professionalHub.reminders.setInventory", Array.Empty<object>());
+                await JS.InvokeVoidAsync("professionalHub.reminders.setVaultDates", Array.Empty<object>());
+                return;
+            }
+            var status = await YamlStore.StatusAsync();
+            if (!status.Mapped || !status.PermissionGranted)
+            {
+                await JS.InvokeVoidAsync("professionalHub.reminders.configure", Array.Empty<object>());
+                await JS.InvokeVoidAsync("professionalHub.reminders.setInventory", Array.Empty<object>());
+                await JS.InvokeVoidAsync("professionalHub.reminders.setVaultDates", Array.Empty<object>());
+                return;
+            }
+            var rawConfigTask = YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml");
+            var preferencesTask = YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml");
+            await Task.WhenAll(rawConfigTask, preferencesTask);
+            var featureConfig = UserStorageConfiguration.WithDefaults(await rawConfigTask);
+            var reminders = featureConfig.Features.GetValueOrDefault("Sticky notes and reminders") ? await YamlStore.ReadAsync<List<ProfessionalHub.Services.StickyReminderSchedule>>("sticky-reminders.yaml") ?? [] : [];
+            var payload = reminders.Select(x => new { id=x.Id, title=x.Title, body=x.Body, isScheduled=x.IsScheduled, repeatMode=x.RepeatMode, cron=x.Cron, startDate=x.StartDate.ToString("yyyy-MM-dd"), endDate=x.EndDate?.ToString("yyyy-MM-dd"), noExpiry=x.NoExpiry, scheduledAtLocal=x.ScheduledAtLocal?.ToString("O") }).ToArray();
+            await JS.InvokeVoidAsync("professionalHub.reminders.configure", payload);
+            var stock = featureConfig.Features.GetValueOrDefault("Household stock and low-stock reminders") ? await YamlStore.ReadAsync<List<HouseholdStockItem>>("household-stock.yaml") ?? [] : [];
+            await JS.InvokeVoidAsync("professionalHub.reminders.setInventory", stock.Select(x => new { id=x.Id, name=x.Name, category=x.Category, quantity=x.Quantity, unit=x.Unit, lowStockThreshold=x.LowStockThreshold, dailyUseRate=x.DailyUseRate, supplierLeadDays=x.SupplierLeadDays, personName=x.PersonName, alertState=x.AlertState, snoozedUntilUtc=x.SnoozedUntilUtc?.ToString("O"), updatedUtc=x.UpdatedUtc.ToString("O") }).ToArray());
+            var vault = featureConfig.Features.GetValueOrDefault("People directory and personal vault") ? await YamlStore.ReadAsync<List<VaultRecord>>("personal-vault.yaml") ?? [] : [];
+            var vaultStates = featureConfig.Features.GetValueOrDefault("People directory and personal vault") ? await YamlStore.ReadAsync<List<VaultReminderState>>("vault-reminder-state.yaml") ?? [] : [];
+            var vaultPayload = vault.SelectMany(x => new[] { new { recordId=x.Id, name=x.Name, kind="Maturity", date=x.MaturityDate?.ToString("yyyy-MM-dd") }, new { recordId=x.Id, name=x.Name, kind="Expiry", date=x.ExpiryDate?.ToString("yyyy-MM-dd") }, new { recordId=x.Id, name=x.Name, kind="Renewal", date=x.RenewalDate?.ToString("yyyy-MM-dd") } }).Where(x => x.date is not null).Select(x => { var state = vaultStates.FirstOrDefault(s => s.Key == $"{x.recordId}:{x.kind}:{x.date}"); return new { recordId=x.recordId, name=x.name, kind=x.kind, date=x.date, acknowledged=state?.AcknowledgedUtc is not null, snoozedUntilUtc=state?.SnoozedUntilUtc?.ToString("O") }; }).ToArray();
+            await JS.InvokeVoidAsync("professionalHub.reminders.setVaultDates", vaultPayload);
+        }
+        catch
+        {
+            try { await JS.InvokeVoidAsync("professionalHub.reminders.configure", Array.Empty<object>()); await JS.InvokeVoidAsync("professionalHub.reminders.setInventory", Array.Empty<object>()); await JS.InvokeVoidAsync("professionalHub.reminders.setVaultDates", Array.Empty<object>()); } catch { }
+            /* Reminders are optional and must never prevent navigation. */
+        }
+    }
+
+    public void Dispose() { Progress.Changed -= OnProgressChanged; schedulerRef?.Dispose(); }
+}

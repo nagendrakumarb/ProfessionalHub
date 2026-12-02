@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <base href="/" />
 
     <title>ATS Resume Checker and Job Match | Professional Hub</title>
@@ -10,68 +10,96 @@
     <meta name="theme-color" content="#102a43" />
     <link rel="canonical" href="https://professionalhub.co.in/" />
 
+    <style>
+        #app:empty { min-height: 100vh; }
+        .ph-startup-screen { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 50% 0, #e6f6ff, transparent 34rem), #f5f7fa; color: #17324d; font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
+        .ph-startup-card { display: grid; justify-items: center; gap: 16px; width: min(100%, 420px); padding: 36px 28px; border: 1px solid #d8e2ee; border-radius: 24px; background: rgba(255,255,255,.96); box-shadow: 0 18px 50px rgba(16,42,67,.08); text-align: center; }
+        svg.ph-rocker-wordmark.ph-startup-logo { width: min(100%, 300px); height: auto; aspect-ratio: 5.15; }
+        .ph-startup-card p { margin: 2px 0 0; color: #627d98; font-size: .98rem; }
+        .ph-startup-spinner { width: 28px; height: 28px; border: 3px solid #dce8ef; border-top-color: #117f77; border-radius: 50%; animation: ph-startup-spin .8s linear infinite; }
+        @keyframes ph-startup-spin { to { transform: rotate(360deg); } }
+        @media (prefers-reduced-motion: reduce) { .ph-startup-spinner { animation-duration: 2.5s; } }
+    </style>
+    <noscript><style>.ph-startup-screen { display: none !important; }</style></noscript>
+
     <!-- Stylesheets -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous" />
-    <link rel="stylesheet" href="css/app.css" />
+    <link rel="stylesheet" href="css/app.css?v=20261201-9" />
     <link rel="stylesheet" href="css/openexam.css" />
+    <link rel="stylesheet" href="_content/Radzen.Blazor/css/material-base.css" />
+    <link rel="stylesheet" href="ProfessionalHub.styles.css?v=20261201-1" />
     <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="favicon.png" />
     <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png" />
 </head>
 <body>
     <div id="app">
-        <!-- Static prerender content for SEO crawlers and ad reviewers -->
+        <main class="ph-startup-screen" role="status" aria-live="polite" aria-label="Loading Professional Hub">
+            <div class="ph-startup-card">
+                <svg class="ph-rocker-wordmark ph-startup-logo" viewBox="0 0 515 100" role="img" aria-label="Professional Hub: a career professional reviewing a resume in a rocking chair">
+                    <defs>
+                        <linearGradient id="ph-startup-lockup-bg" x1="0" y1="0" x2="515" y2="100" gradientUnits="userSpaceOnUse"><stop stop-color="#83d1bd"/><stop offset="1" stop-color="#efc27d"/></linearGradient>
+                        <linearGradient id="ph-startup-lockup-paper" x1="35" y1="48" x2="105" y2="78" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset="1" stop-color="#e4f2eb"/></linearGradient>
+                        <linearGradient id="ph-startup-lockup-title" x1="130" y1="30" x2="490" y2="61" gradientUnits="userSpaceOnUse"><stop stop-color="#163a4b"/><stop offset=".58" stop-color="#145c61"/><stop offset="1" stop-color="#0b716b"/></linearGradient>
+                    </defs>
+                    <rect x="1" y="1" width="513" height="98" rx="22" fill="url(#ph-startup-lockup-bg)"/>
+                    <g class="ph-lockup-content" transform="translate(9 2.3) scale(.95 .94)">
+                        <g class="ph-lockup-chair">
+                            <g fill="none" stroke="#102a2b" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M13 24 43 67q3 4 8 4h31M21 35l24 34M48 71l-9 19m35-18 9 17M29 91q31 13 63 0" stroke-width="4.8"/>
+                                <path d="M43 68q17-6 40 0M34 55l13 16" stroke-width="3.7"/>
+                            </g>
+                            <circle cx="25" cy="20" r="9" fill="#102a2b"/>
+                            <path d="M30 30q10-7 18 2l17 21q4 5 11 5h12q6 0 6 5t-7 5H72q-9 0-15-7L37 43" fill="#102a2b"/>
+                            <path d="M49 64q12-4 25 2l16 8q5 3 10 0l5-3q5-3 8 1t-1 7l-8 6q-7 5-15 1L64 77q-8-3-15-8" fill="#102a2b"/>
+                            <path d="M47 41q10 7 19 10l15 2q5 1 5 5t-6 4l-17-1q-6 0-12-4l-9-7" fill="#102a2b"/>
+                        </g>
+                        <g class="ph-lockup-workspace">
+                            <path d="M82 57h36l-4 3H84z" fill="#102a2b"/><path d="M89 55V34q0-2 2-2h22q2 0 2 2v21z" fill="#102a2b"/>
+                            <rect x="92" y="35" width="18" height="16" rx="1.5" fill="url(#ph-startup-lockup-paper)"/>
+                            <path d="M95 40h12m-12 4h10" stroke="#168b80" stroke-linecap="round" stroke-width="1.5"/><path d="m101 48 2 2 4-5" fill="none" stroke="#14796f" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"/>
+                            <path d="M100 60v25m14-25v25m-14 0h14" fill="none" stroke="#102a2b" stroke-linecap="round" stroke-width="2.5"/>
+                        </g>
+                        <text x="132" y="56" fill="url(#ph-startup-lockup-title)" font-family="Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif" font-size="30" font-weight="900" letter-spacing=".3" textLength="350" lengthAdjust="spacingAndGlyphs">PROFESSIONAL HUB</text>
+                        <text x="135" y="79" fill="#244e50" font-family="Arial, Helvetica, sans-serif" font-size="11" font-weight="750" letter-spacing="2.7" textLength="340" lengthAdjust="spacing">CAREER · LEARNING · GROWTH</text>
+                    </g>
+                </svg>
+                <span class="ph-startup-spinner" aria-hidden="true"></span>
+                <p>Preparing your workspace&hellip;</p>
+            </div>
+        </main>
+    </div>
+
+    <noscript>
         <header class="crawler-header">
             <strong>Professional Hub</strong>
-            <nav>
-                <a href="/">Resume tools</a> &middot;
-                <a href="/exams">Open Exam Suite</a> &middot;
-                <a href="/resume-guide.html">Resume guide</a> &middot;
-                <a href="/resume-format-guide.html">Resume format</a> &middot;
-                <a href="/job-description-guide.html">Job descriptions</a> &middot;
-                <a href="/support.html">Support</a> &middot;
-                <a href="/privacy.html">Privacy Policy</a> &middot;
-                <a href="/terms.html">Terms of Service</a> &middot;
-                <a href="/cookie-policy.html">Cookie Policy</a> &middot;
-                <a href="/disclaimer.html">Disclaimer</a>
-            </nav>
+            <nav><a href="/">Resume tools</a> &middot; <a href="/exams">Open Exam Suite</a> &middot; <a href="/resume-guide.html">Resume guide</a> &middot; <a href="/support.html">Support</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="/terms.html">Terms of Service</a></nav>
         </header>
-
         <main class="crawler-content">
             <p class="eyebrow">Private resume analysis in your browser</p>
             <h1>Understand how well your resume works for ATS screening and a specific job</h1>
-            <p>Professional Hub is a browser-based resume checker for PDF and DOCX files. It provides two different reviews: a general ATS compatibility scan and a job-description match. Resume text is parsed on the user's device. The tool explains the checks it performs instead of presenting the score as a hiring guarantee.</p>
-
-            <h2>What the ATS compatibility scan checks</h2>
-            <p>The ATS scan reviews whether common resume information can be extracted, including contact details, recognizable section headings, dates, readable text, measurable achievements, action-oriented language, repetition, sentence clarity, and skill coverage. It also reports document observations such as estimated page count, file size, font sizing, and bold usage.</p>
-            <p>An ATS score is a diagnostic estimate, not a certification. Applicant tracking systems differ between employers. A high score cannot guarantee that a resume will be parsed identically by every employer or that the applicant will receive an interview.</p>
-
-            <h2>What job matching means</h2>
-            <p>Job matching compares the resume with a job description selected by the user. The browser identifies role-relevant phrases, shows supported terms, and highlights possible gaps. Common boilerplate and ordinary words should not be treated as skills. Users must only add a suggested term when it truthfully describes their experience.</p>
-
-            <p>The matching percentage measures coverage under this tool's published rules. It is not an employer's score, and Professional Hub is not affiliated with the employers or job platforms whose public listings may be displayed.</p>
-
-            <h2>Safe resume improvement</h2>
-            <p>The correction workflow is designed to preserve facts. It must not invent employers, qualifications, skills, dates, achievements, or metrics. Suggestions that lack supporting evidence require review. Formatting changes should preserve headings and important visual hierarchy, while optional compaction should avoid silently deleting complete sections.</p>
-
-            <h2>Privacy and Security</h2>
-            <p>Uploaded resume files are processed locally and are not sent to external servers. If a user asks the app to import a public job URL or search an external job provider, the browser communicates directly with that selected third party.</p>
-
-            <h2>Learn before using a score</h2>
-            <p>Read the <a href="/resume-guide.html">resume and job-match guide</a> for score interpretation and safe tailoring examples. The <a href="/resume-format-guide.html">resume format guide</a> and <a href="/job-description-guide.html">job-description guide</a> provide practical preparation advice. You can also read <a href="/about.html">about Professional Hub</a>, the <a href="/terms.html">Terms of Use</a>, <a href="/privacy.html">Privacy Policy</a>, and <a href="/support.html">support information</a>.</p>
-
-            <p>Loading the interactive resume analyzer&hellip;</p>
+            <p>Professional Hub is a browser-based resume checker for PDF and DOCX files. It provides a general ATS compatibility scan and a job-description match. Resume text is parsed on the user's device, and results explain their checks rather than promise a hiring outcome.</p>
+            <h2>ATS compatibility and job matching</h2>
+            <p>The ATS scan reviews contact details, standard sections, dates, readable text, achievements, language, and skill coverage. Job matching compares a resume with a user-selected job description, showing supported terms and possible gaps. Matching scores describe this tool's published rules, not an employer's score or hiring guarantee.</p>
+            <h2>Privacy and safe improvement</h2>
+            <p>Resume files are processed in the browser and are not sent to Professional Hub servers. Suggestions must preserve the user's facts and should be reviewed before use. For guides and policies, visit the <a href="/resume-guide.html">resume guide</a>, <a href="/privacy.html">Privacy Policy</a>, <a href="/terms.html">Terms of Service</a>, and <a href="/support.html">support page</a>.</p>
         </main>
-    </div>
+    </noscript>
 
     <div id="blazor-error-ui">
         An unexpected error occurred. <a href="." class="reload">Reload</a><span class="dismiss">&times;</span>
     </div>
 
     <!-- Application Scripts -->
-    <script src="js/professionalhub.js"></script>
-    <script src="js/secure-store.js"></script>
+    <script src="js/yaml-codec.js?v=20261125-5"></script>
+    <script src="js/google-drive-storage.js?v=20261201-12"></script>
+    <script src="js/session-folder.js?v=20261201-12"></script>
+    <script src="js/browser-state.js?v=20261201-1"></script>
+    <script src="/js/professionalhub.js?v=20261201-4"></script>
+    <script src="js/secure-store.js?v=20261125-5"></script>
     <script src="js/configuration.js"></script>
     <script src="js/ats-print.js"></script>
+    <script src="_content/Radzen.Blazor/Radzen.Blazor.js"></script>
     <script src="_framework/blazor.webassembly.js"></script>
     <script>
         if ('serviceWorker' in navigator) {

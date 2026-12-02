@@ -24,12 +24,12 @@
 ### Open Exam Suite
 
 - Maintain a candidate profile and browse the available exam library.
-- Take or practise exams, review attempts and results, and view certificates associated with the profile.
+- Take or practise exams, review attempts and results, and open a badge-style achievement page for each passed exam. Matching signed-in candidates can print/save the certificate as PDF; the page is private to their profile and connected Data Source, and is not a third-party verified credential.
 - View exam activity and career-workspace progress on the dashboard.
 
 ### Personal records
 
-- **Income and expenditure:** record income, cash transactions, household bills, vehicle expenses, and imported statement data. Use monthly CSV templates and exports, and configure a financial-year start month.
+- **Income and expenditure:** record income, cash transactions, household bills, vehicle expenses, and imported statement data. Create contributors, drag single or multiple records onto a person, split a transaction into equal or custom contributor shares, or assign receipt line items across contributors. Review extracted bill items against the printed total and see mismatches before reconciling. Use monthly CSV templates and exports, and configure a financial-year start month.
 - **Personal Health Journal:** organize care visits, dated lab measurements such as blood sugar, thyroid, urine tests, urine cultures, and blood pressure, plus notes and reference ranges. Import supported text and CSV data. These records are for personal tracking, not diagnosis.
 - Personal records are organized by month and are available only when the user is signed in, has connected a Data Source, and enabled the relevant feature.
 

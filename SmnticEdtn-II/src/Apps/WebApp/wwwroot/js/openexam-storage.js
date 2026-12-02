@@ -1,322 +1,30 @@
-const DB_NAME = 'professionalhub-open-exams';
-const DB_VERSION = 3;
-
-let persistRequested = false;
-function requestPersistence() {
-    // Ask the browser to keep this origin's IndexedDB (exams, attempts, certificates) instead of evicting it.
-    if (persistRequested) return;
-    persistRequested = true;
-    try { navigator.storage?.persist?.(); } catch { }
-}
-
-export async function getStorageStatus() {
-    try {
-        const persisted = await navigator.storage?.persisted?.();
-        const estimate = await navigator.storage?.estimate?.();
-        return { persisted: !!persisted, usage: estimate?.usage ?? 0, quota: estimate?.quota ?? 0 };
-    } catch { return { persisted: false, usage: 0, quota: 0 }; }
-}
-
-function openDb() {
-    requestPersistence();
-    return new Promise((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME, DB_VERSION);
-        request.onupgradeneeded = () => {
-            const db = request.result;
-            if (!db.objectStoreNames.contains('exams')) db.createObjectStore('exams', { keyPath: 'id' });
-            if (!db.objectStoreNames.contains('attempts')) db.createObjectStore('attempts', { keyPath: 'id' });
-            if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
-            if (!db.objectStoreNames.contains('keys')) db.createObjectStore('keys', { keyPath: 'id' });
-            if (!db.objectStoreNames.contains('certificates')) db.createObjectStore('certificates', { keyPath: 'id' });
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error ?? new Error('Could not open the local exam library.'));
-    });
-}
-
-async function request(storeName, mode, action) {
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-        const tx = db.transaction(storeName, mode);
-        const store = tx.objectStore(storeName);
-        let result;
-        try { result = action(store); }
-        catch (error) { db.close(); reject(error); return; }
-        tx.oncomplete = () => { db.close(); resolve(result?.result); };
-        tx.onerror = () => { db.close(); reject(tx.error ?? new Error('Local exam storage failed.')); };
-        tx.onabort = () => { db.close(); reject(tx.error ?? new Error('Local exam storage was interrupted.')); };
-    });
-}
-
-let localKeyPromise;
-
-async function getLocalDataKey() {
-    if (!localKeyPromise) {
-        localKeyPromise = (async () => {
-            const db = await openDb();
-            const existing = await new Promise((resolve, reject) => {
-                const tx = db.transaction('keys', 'readonly');
-                const req = tx.objectStore('keys').get('local-data-key');
-                req.onsuccess = () => resolve(req.result?.value ?? null);
-                req.onerror = () => reject(req.error);
-                tx.oncomplete = () => db.close();
-                tx.onerror = () => { db.close(); reject(tx.error); };
-            });
-            if (existing) return existing;
-
-            const generated = await crypto.subtle.generateKey(
-                { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-            const writeDb = await openDb();
-            return new Promise((resolve, reject) => {
-                const tx = writeDb.transaction('keys', 'readwrite');
-                const store = tx.objectStore('keys');
-                const req = store.get('local-data-key');
-                let selected = generated;
-                req.onsuccess = () => {
-                    if (req.result?.value) selected = req.result.value;
-                    else store.put({ id: 'local-data-key', value: generated });
-                };
-                req.onerror = () => { try { tx.abort(); } catch { } };
-                tx.oncomplete = () => { writeDb.close(); resolve(selected); };
-                tx.onerror = () => { writeDb.close(); reject(tx.error); };
-                tx.onabort = () => { writeDb.close(); reject(tx.error ?? new Error('Could not initialise local encryption.')); };
-            });
-        })();
-    }
-    try { return await localKeyPromise; }
-    catch (error) { localKeyPromise = undefined; throw error; }
-}
-
-async function encryptRecord(record) {
-    const key = await getLocalDataKey();
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const bytes = new TextEncoder().encode(JSON.stringify(record));
-    const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes);
-    return { ...(record.id !== undefined ? { id: record.id } : { key: record.key }), __encrypted: true, iv: toBase64(iv), payload: toBase64(new Uint8Array(ciphertext)) };
-}
-
-async function decryptRecord(record) {
-    if (!record?.__encrypted) return record; // Existing version-1 records are migrated on read.
-    const key = await getLocalDataKey();
-    const bytes = await crypto.subtle.decrypt(
-        { name: 'AES-GCM', iv: fromBase64(record.iv) }, key, fromBase64(record.payload));
-    return JSON.parse(new TextDecoder().decode(bytes));
-}
-
-async function getAllDecrypted(storeName) {
-    const db = await openDb();
-    const raw = await new Promise((resolve, reject) => {
-        const tx = db.transaction(storeName, 'readonly');
-        const req = tx.objectStore(storeName).getAll();
-        req.onsuccess = () => resolve(req.result ?? []);
-        req.onerror = () => reject(req.error);
-        tx.oncomplete = () => db.close();
-        tx.onerror = () => { db.close(); reject(tx.error); };
-    });
-    // One damaged record must not hide every other record (that made the Dashboard look empty).
-    const settled = await Promise.allSettled(raw.map(decryptRecord));
-    const records = [];
-    settled.forEach((outcome, index) => {
-        if (outcome.status === 'fulfilled') records.push(outcome.value);
-        else console.warn(`Skipping unreadable ${storeName} record`, raw[index]?.id ?? raw[index]?.key, outcome.reason);
-    });
-    const legacy = raw.filter(x => !x?.__encrypted);
-    for (const item of legacy) await putEncrypted(storeName, item);
-    return records;
-}
-
-async function putEncrypted(storeName, record) {
-    const encrypted = await encryptRecord(record);
-    await request(storeName, 'readwrite', store => store.put(encrypted));
-}
-
-export async function getExams() { return getAllDecrypted('exams'); }
-export async function saveExam(exam) { await putEncrypted('exams', exam); }
-export async function removeExam(id) { await request('exams', 'readwrite', s => s.delete(id)); }
-export async function getAttempts() { return getAllDecrypted('attempts'); }
-export async function saveAttempt(attempt) { await putEncrypted('attempts', attempt); }
-export async function getCertificates() { return getAllDecrypted('certificates'); }
-export async function saveCertificate(certificate) { await putEncrypted('certificates', certificate); }
-export async function getSetting(key) {
-    const settings = await getAllDecrypted('settings');
-    return settings.find(x => x.key === key)?.value ?? null;
-}
-export async function saveSetting(key, value) { await putEncrypted('settings', { key, value }); }
-
-export async function clearAttempts() { await request('attempts', 'readwrite', s => s.clear()); }
-
-
-const PROFILE_MAGIC = 'PROFESSIONALHUB_PROFILE';
-const PROFILE_VERSION = 1;
 const PROFILE_ITERATIONS = 310000;
-const MAX_PROFILE_BYTES = 64 * 1024 * 1024;
-const MAX_PROFILE_PLAINTEXT_BYTES = 45 * 1024 * 1024;
-
-function toBase64(bytes) {
-    let binary = '';
-    const chunkSize = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunkSize)
-        binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-    return btoa(binary);
+function toBase64(bytes) { let binary=""; for(const value of bytes) binary+=String.fromCharCode(value); return btoa(binary); }
+async function deriveProfileKey(password,salt) {
+    const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveKey"]);
+    return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:PROFILE_ITERATIONS,hash:"SHA-256"},material,{name:"AES-GCM",length:256},false,["encrypt"]);
 }
-
-function fromBase64(value) {
-    const binary = atob(value);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return bytes;
-}
-
-async function deriveProfileKey(password, salt) {
-    const material = await crypto.subtle.importKey(
-        'raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
-    return crypto.subtle.deriveKey(
-        { name: 'PBKDF2', salt, iterations: PROFILE_ITERATIONS, hash: 'SHA-256' },
-        material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-}
-
-async function readAll(storeName) { return getAllDecrypted(storeName); }
-
-async function writeImportedRecords(payload) {
-    const [exams, attempts, certificates, settings] = await Promise.all([
-        Promise.all(payload.exams.map(encryptRecord)),
-        Promise.all(payload.attempts.map(encryptRecord)),
-        Promise.all((payload.certificates ?? []).map(encryptRecord)),
-        Promise.all(payload.settings.map(encryptRecord))
-    ]);
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-        const tx = db.transaction(['exams', 'attempts', 'certificates', 'settings'], 'readwrite');
-        for (const item of exams) tx.objectStore('exams').put(item);
-        for (const item of attempts) tx.objectStore('attempts').put(item);
-        for (const item of certificates) tx.objectStore('certificates').put(item);
-        for (const item of settings) tx.objectStore('settings').put(item);
-        tx.oncomplete = () => { db.close(); resolve(); };
-        tx.onerror = () => { db.close(); reject(tx.error ?? new Error('Could not restore the profile.')); };
-        tx.onabort = () => { db.close(); reject(tx.error ?? new Error('Profile restore was interrupted.')); };
-    });
-}
-
-function validateProfilePayload(payload) {
-    if (!payload || payload.magic !== PROFILE_MAGIC || payload.version !== PROFILE_VERSION)
-        throw new Error('This is not a supported Professional Hub profile file.');
-    if (!Array.isArray(payload.exams) || !Array.isArray(payload.attempts) || !Array.isArray(payload.settings) || (payload.certificates !== undefined && !Array.isArray(payload.certificates)))
-        throw new Error('The profile file is incomplete or damaged.');
-    if (payload.exams.some(x => !x || typeof x.id !== 'string' || typeof x.dataBase64 !== 'string') ||
-        payload.attempts.some(x => !x || typeof x.id !== 'string') ||
-        (payload.certificates ?? []).some(x => !x || typeof x.id !== 'string') ||
-        payload.settings.some(x => !x || typeof x.key !== 'string'))
-        throw new Error('The profile contains invalid records and was not imported.');
-}
-
-export async function exportProfile(password) {
-    if (typeof password !== 'string' || password.length < 12)
-        throw new Error('Use a profile password with at least 12 characters.');
-    const payload = {
-        magic: PROFILE_MAGIC,
-        version: PROFILE_VERSION,
-        createdUtc: new Date().toISOString(),
-        exams: await readAll('exams'),
-        attempts: await readAll('attempts'),
-        certificates: await readAll('certificates'),
-        settings: await readAll('settings')
-    };
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const key = await deriveProfileKey(password, salt);
-    const plaintext = new TextEncoder().encode(JSON.stringify(payload));
-    if (plaintext.length > MAX_PROFILE_PLAINTEXT_BYTES) throw new Error('The profile data is too large for a 64 MiB encrypted export file.');
-    const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
-    const file = {
-        magic: PROFILE_MAGIC,
-        version: PROFILE_VERSION,
-        algorithm: 'AES-256-GCM',
-        kdf: 'PBKDF2-SHA-256',
-        iterations: PROFILE_ITERATIONS,
-        salt: toBase64(salt),
-        iv: toBase64(iv),
-        ciphertext: toBase64(new Uint8Array(encrypted))
-    };
-    const blob = new Blob([JSON.stringify(file)], { type: 'application/vnd.professionalhub.profile+json' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `ProfessionalHub-${new Date().toISOString().slice(0, 10)}.phprofile`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
-}
-
-export async function importProfile(encryptedText, password) {
-    if (typeof password !== 'string' || password.length < 1)
-        throw new Error('Enter the password used when this profile was exported.');
-    if (typeof encryptedText !== 'string' || encryptedText.length > MAX_PROFILE_BYTES)
-        throw new Error('The selected profile file is too large or invalid.');
-    let file;
-    try { file = JSON.parse(encryptedText); }
-    catch { throw new Error('The selected file is not a valid Professional Hub profile.'); }
-    if (file?.magic !== PROFILE_MAGIC || file?.version !== PROFILE_VERSION ||
-        file?.algorithm !== 'AES-256-GCM' || file?.kdf !== 'PBKDF2-SHA-256' ||
-        file?.iterations !== PROFILE_ITERATIONS || !file?.salt || !file?.iv || !file?.ciphertext)
-        throw new Error('This file is not a supported encrypted Professional Hub profile.');
-    let plaintext;
-    try {
-        const key = await deriveProfileKey(password, fromBase64(file.salt));
-        plaintext = await crypto.subtle.decrypt(
-            { name: 'AES-GCM', iv: fromBase64(file.iv) }, key, fromBase64(file.ciphertext));
-    } catch {
-        throw new Error('The password is incorrect, or the profile file has been changed or damaged.');
-    }
-    let payload;
-    try { payload = JSON.parse(new TextDecoder().decode(plaintext)); }
-    catch { throw new Error('The decrypted profile content is invalid.'); }
-    validateProfilePayload(payload);
-    await writeImportedRecords(payload);
-    return {
-        examsImported: payload.exams.length,
-        attemptsImported: payload.attempts.length,
-        certificatesImported: (payload.certificates ?? []).length,
-        createdUtc: payload.createdUtc ?? ''
-    };
-}
-
-
 export async function printCertificate(certificate) {
     const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     })[ch]);
     const popup = window.open('', '_blank', 'width=900,height=700');
     if (!popup) throw new Error('Allow pop-ups to print your certificate.');
-    popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Professional Hub Certificate</title>
+    popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Professional Hub Achievement</title>
 <style>
-@page{size:landscape;margin:10mm}*{box-sizing:border-box}body{margin:0;font-family:Georgia,serif;color:#17324d;background:#f4f7fb}
-.certificate{position:relative;min-height:185mm;border:2px solid #b68b35;outline:8px double #17324d;outline-offset:-12px;padding:12mm 20mm;text-align:center;display:flex;flex-direction:column;justify-content:center;background:linear-gradient(135deg,#fff 0%,#fbfaf5 55%,#f2f6f9 100%);overflow:hidden}
-.banner{position:absolute;top:0;left:0;right:0;height:7mm;background:linear-gradient(90deg,#17324d,#0f766e,#17324d)}
-.seal{position:absolute;top:17mm;right:24mm;width:25mm;height:25mm;border:2px solid #b68b35;border-radius:50%;display:grid;place-items:center;color:#b68b35;font:700 10px Arial,sans-serif;letter-spacing:.1em;transform:rotate(12deg)}
-.brand{font:700 12px Arial,sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#0f766e}
-h1{font-size:34px;letter-spacing:.08em;margin:10px 0 6px;text-transform:uppercase}
-.subtitle{font:14px Arial,sans-serif;color:#52667a}
-.name{font-size:34px;font-weight:bold;margin:20px 0;border-bottom:1px solid #9fb3c8;padding-bottom:10px}
-.detail{font:15px Arial,sans-serif;line-height:1.7}
-.score{font-size:22px;font-weight:bold;margin:12px}
-.signatures{display:flex;justify-content:space-around;gap:28mm;margin:16px auto 0;max-width:145mm;font:11px Arial,sans-serif;color:#52667a}
-.signatures div{min-width:55mm;border-top:1px solid #8395a7;padding-top:6px}
-.footer{display:flex;justify-content:space-between;margin-top:16px;font:11px Arial,sans-serif;color:#52667a}
-.disclaimer{margin-top:16px;font:10px Arial,sans-serif;color:#718096}
-.candidate-photo{width:34mm;height:34mm;object-fit:cover;border:2px solid #9fb3c8;border-radius:50%;margin:0 auto 8px}
-</style></head><body><section class="certificate">
-<div class="banner"></div><div class="seal">ACHIEVEMENT<br>RECORD</div>
-<div class="brand">Professional Hub · Open Exam Suite</div><h1>Certificate of Achievement</h1>
-${certificate.photoDataUrl ? `<img class="candidate-photo" src="${escape(certificate.photoDataUrl)}" alt="Candidate photograph">` : ''}
-<div class="subtitle">This records that</div><div class="name">${escape(certificate.candidateName)}</div>
-<div class="detail">has successfully completed the examination<br><strong>${escape(certificate.examTitle)}</strong></div>
-<div class="score">${escape(certificate.percent)}% · PASS</div>
-${certificate.candidateEmail || certificate.candidatePhone || certificate.candidateAddress ? `<div class="detail">${[certificate.candidateEmail, certificate.candidatePhone, certificate.candidateAddress].filter(Boolean).map(escape).join('<br>')}</div>` : ''}
-<div class="detail">Completed on ${escape(new Date(certificate.completedUtc).toLocaleDateString())}</div>
-<div class="signatures"><div>Authorized issuer<br><strong>Professional Hub</strong></div><div>Candidate<br><strong>${escape(certificate.candidateName)}</strong></div></div>
-<div class="footer"><span>Certificate No: ${escape(certificate.certificateNumber)}</span><span>Issued: ${escape(new Date(certificate.completedUtc).toLocaleDateString())}</span></div>
-<div class="disclaimer">Personal achievement record generated in this browser. Independent verification or accreditation requires issuer review and publication.</div>
+@page{size:landscape;margin:12mm}*{box-sizing:border-box}body{margin:0;background:#f3f7fa;color:#17324d;font-family:Arial,Helvetica,sans-serif}
+.sheet{position:relative;display:grid;grid-template-columns:34% 1fr;align-items:center;gap:10mm;min-height:180mm;padding:16mm 18mm;border:1px solid #cfdae4;border-radius:8mm;background:linear-gradient(145deg,#fff,#f8fbfc);overflow:hidden}
+.topline{position:absolute;top:0;left:0;right:0;height:5mm;background:linear-gradient(90deg,#087f75,#173f5b,#d9b86e)}
+.badge{width:min(68mm,100%);margin:auto;filter:drop-shadow(0 5mm 5mm #15344b26)}.badge svg{display:block;width:100%;height:auto}
+.eyebrow{margin:0 0 4mm;color:#087f75;font-size:10pt;font-weight:800;letter-spacing:2pt}.issuer{margin:0 0 7mm;color:#708394;font-size:11pt}.issuer strong{color:#31566c}
+h1{margin:0;color:#17324d;font:700 27pt/1.15 Georgia,'Times New Roman',serif}.candidate{display:flex;align-items:center;gap:5mm;margin:8mm 0 2mm}.candidate img{width:20mm;height:20mm;border-radius:50%;border:1px solid #cfdae4;object-fit:cover}.name{font:700 22pt Georgia,'Times New Roman',serif}.completed{color:#60768a;font-size:11pt}
+.facts{display:grid;grid-template-columns:1fr 1fr 1.5fr;margin-top:10mm;border-block:1px solid #dce5ec}.facts div{padding:5mm 3mm}.facts div+div{border-left:1px solid #dce5ec}.label{display:block;margin-bottom:2mm;color:#8797a4;font-size:8pt;font-weight:800;letter-spacing:1pt}.value{color:#087f75;font-size:15pt;font-weight:800}.code{font-size:10pt;color:#17324d;overflow-wrap:anywhere}
+.fine{position:absolute;left:18mm;right:18mm;bottom:7mm;display:flex;justify-content:space-between;gap:6mm;color:#708394;font-size:8pt}.disclosure{position:absolute;left:18mm;right:18mm;bottom:1mm;color:#82919d;font-size:7pt}
+@media(max-width:700px){.sheet{grid-template-columns:1fr;min-height:auto;padding:12mm}.badge{width:45mm}.facts{grid-template-columns:1fr}.facts div+div{border-left:0;border-top:1px solid #dce5ec}.fine,.disclosure{position:static;margin-top:5mm}}
+</style></head><body><section class="sheet"><div class="topline"></div>
+<div class="badge"><svg viewBox="0 0 260 300" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0e8278"/><stop offset="1" stop-color="#17405c"/></linearGradient><linearGradient id="r" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f2d394"/><stop offset="1" stop-color="#d5a950"/></linearGradient></defs><path d="M130 8 240 48v98c0 62-43 113-110 146C63 259 20 208 20 146V48Z" fill="url(#r)"/><path d="M130 20 228 55v91c0 54-37 99-98 130-61-31-98-76-98-130V55Z" fill="url(#g)" stroke="#fff" stroke-opacity=".72" stroke-width="2"/><circle cx="130" cy="91" r="33" fill="#fff" fill-opacity=".12" stroke="#e9cf92" stroke-width="2"/><path d="m115 91 10 10 21-23" fill="none" stroke="#f4d99e" stroke-linecap="round" stroke-linejoin="round" stroke-width="7"/><text x="130" y="157" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="12" font-weight="700" letter-spacing="2">PROFESSIONAL HUB</text><text x="130" y="184" text-anchor="middle" fill="#f6e5bf" font-family="Georgia,serif" font-size="18" font-weight="700">EXAM ACHIEVEMENT</text><text x="130" y="209" text-anchor="middle" fill="#d7e8ed" font-family="Arial,sans-serif" font-size="11" letter-spacing="1.5">PERSONAL RECORD</text></svg></div>
+<div><p class="eyebrow">PERSONAL EXAM ACHIEVEMENT</p><p class="issuer">Issued by <strong>Professional Hub · Open Exam Suite</strong></p><h1>${escape(certificate.examTitle)}</h1><div class="candidate">${certificate.photoDataUrl ? `<img src="${escape(certificate.photoDataUrl)}" alt="Candidate profile photo">` : ''}<span class="name">${escape(certificate.candidateName)}</span></div><div class="completed">Successfully passed · ${escape(new Date(certificate.completedUtc).toLocaleDateString())}</div><div class="facts"><div><span class="label">RESULT</span><strong class="value">${escape(certificate.percent)}%</strong></div><div><span class="label">EXAM VERSION</span><strong class="code">${escape(certificate.examVersion)}</strong></div><div><span class="label">CERTIFICATE NUMBER</span><strong class="code">${escape(certificate.certificateNumber)}</strong></div></div></div>
+<div class="fine"><span>Achievement recorded: ${escape(new Date(certificate.completedUtc).toLocaleDateString())}</span><span>Exam code: ${escape(certificate.examCode)}</span></div><div class="disclosure">Personal achievement record from Professional Hub; not a third-party certification or independently verified credential.</div>
 </section><script>window.onload=()=>window.print();</script></body></html>`);
     popup.document.close();
 }
@@ -326,21 +34,32 @@ export async function prepareResultEmail(result, recipient, password) {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const key = await deriveProfileKey(password, salt);
-    const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(result)));
+    const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(window.professionalHub.yaml.stringify(result)));
     const file = {
         magic: 'PROFESSIONALHUB_RESULT', version: 1, algorithm: 'AES-256-GCM',
         kdf: 'PBKDF2-SHA-256', iterations: PROFILE_ITERATIONS,
         salt: toBase64(salt), iv: toBase64(iv), ciphertext: toBase64(new Uint8Array(encrypted))
     };
-    const blob = new Blob([JSON.stringify(file)], { type: 'application/vnd.professionalhub.result+json' });
+    const blob = new Blob([window.professionalHub.yaml.stringify(file) + '\n'], { type: 'application/yaml' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `ProfessionalHub-Exam-Result-${new Date().toISOString().slice(0, 10)}.phresult`;
+    anchor.download = `ProfessionalHub-Exam-Result-${new Date().toISOString().slice(0, 10)}.yaml`;
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    const certificate = result?.certificate;
+    const achievementUrl = certificate?.certificateNumber
+        ? new URL(`exams/certificate/${encodeURIComponent(certificate.certificateNumber)}`, document.baseURI).href
+        : '';
     const subject = encodeURIComponent('Professional Hub exam result submission');
-    const body = encodeURIComponent('Hello,\n\nI have attached my exam result file. I will share its password separately. If I passed, please publish my certificate and send me its public link at my profile email address.\n\nThank you.');
+    const bodyText = [
+        'Hello,', '',
+        'I have attached my encrypted Professional Hub exam result. I will share its password separately.',
+        certificate ? `Achievement page: ${achievementUrl}` : '',
+        certificate ? 'This page is private and requires the matching signed-in Professional Hub profile and Data Source. It is a personal achievement record, not an independently verified public credential.' : '',
+        '', 'Please review my submitted result and let me know if any additional information is needed.', '', 'Thank you.'
+    ].filter(Boolean).join('\n');
+    const body = encodeURIComponent(bodyText);
     // Open the mail app with a link click (no pop-up window, which browsers block after async work).
     const mail = document.createElement('a');
     mail.href = `mailto:${encodeURIComponent(recipient)}?subject=${subject}&body=${body}`;

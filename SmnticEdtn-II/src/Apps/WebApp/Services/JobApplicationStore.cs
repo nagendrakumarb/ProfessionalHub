@@ -11,12 +11,6 @@ public sealed partial class JobApplicationStore(IJSRuntime jsRuntime)
     public ValueTask<JobFolderState> GetStateAsync() =>
         jsRuntime.InvokeAsync<JobFolderState>("professionalHub.jobLedger.getState");
 
-    public ValueTask<JobFolderState> ChooseFolderAsync() =>
-        jsRuntime.InvokeAsync<JobFolderState>("professionalHub.jobLedger.chooseFolder");
-
-    public ValueTask<JobFolderState> RestoreFolderAccessAsync() =>
-        jsRuntime.InvokeAsync<JobFolderState>("professionalHub.jobLedger.restoreAccess");
-
     public ValueTask<string[]> LoadFingerprintsAsync() =>
         jsRuntime.InvokeAsync<string[]>("professionalHub.jobLedger.loadFingerprints");
 

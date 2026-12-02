@@ -1,0 +1,179 @@
+@page "/insights"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inject SessionYamlStore YamlStore
+@inject IJSRuntime JS
+@inject AuthenticationStateProvider AuthState
+
+<PageTitle>Insights | Professional Hub</PageTitle>
+<main class="ph-personal-page ph-insights">
+    <header><span class="oes-eyebrow">PRIVATE · PERSONAL REPORTS</span><h1>Insights dashboard</h1><p>Explore your resume, income and expense, and medical tracking records. Reports are generated in this browser from your selected Data Source.</p></header>
+    <GlobalProgressDialog Visible="@loading" Message="Loading your reports…" Label="Insights dashboard" />
+    @if (!loading && !ready)
+    {
+        <section class="ph-config-section">
+            @if (!sourceMapped) { <p>Sign in and choose a Data Source in <a href="/storage-settings">Data Source Settings</a> to see personal reports.</p> }
+            else if (!sourcePermission) { <p>Your Data Source is selected, but access needs to be restored. Reconnect it in <a href="/storage-settings">Data Source Settings</a>.</p> }
+            else { <p>Enable at least one report category in <a href="/storage-settings">Data Source Settings</a> to see personal reports.</p> }
+        </section>
+    }
+    else if (!loading)
+    {
+        <section class="ph-config-section ph-insight-toolbar"><label>Report domain <select @bind="domain" @bind:after="OnDomainChangedAsync"><option value="Finance" disabled="@(!financeEnabled)">Income &amp; expenditure</option><option value="Stock" disabled="@(!stockEnabled)">Household stock</option><option value="Medical" disabled="@(!medicalEnabled)">Personal Health Journal</option><option value="Resume" disabled="@(!resumeEnabled)">Resume analysis</option></select></label>
+            <label>Report focus <select @bind="reportFocus" @bind:after="RefreshAsync">
+                @if(domain=="Finance") { <option value="FinanceCategory">Net by category</option><option value="FinanceMonthly">Monthly income vs expenditure</option><option value="FinanceExpenses">Top expense categories</option><option value="FinanceBalances">Contributor balances due</option> }
+                else if(domain=="Stock") { <option value="StockLevels">Current stock and low-stock gap</option><option value="StockCategories">Stock by category</option> }
+                else if(domain=="Medical") { <option value="MedicalValues">Recorded measurements</option><option value="MedicalVisits">Visits and records by month</option> }
+                else { <option value="ResumeTrend">Recent ATS scores</option> }
+            </select></label>
+            <label>Visualization style <select @bind="chartType">
+                <optgroup label="Summary"><option>Cards</option><option>Multi-row card</option><option>KPI</option><option>Scorecard</option><option>Gauge</option></optgroup>
+                <optgroup label="Tables"><option>Table</option><option>Matrix</option></optgroup>
+                <optgroup label="Bar and column"><option>Clustered bar chart</option><option>Stacked bar chart</option><option>100% stacked bar chart</option><option>Clustered column chart</option><option>Stacked column chart</option><option>100% stacked column chart</option><option>Ribbon chart</option><option>Waterfall chart</option></optgroup>
+                <optgroup label="Trend"><option>Line chart</option><option>Area chart</option><option>Stacked area chart</option><option>Line and clustered column chart</option><option>Line and stacked column chart</option><option>Scatter chart</option></optgroup>
+                <optgroup label="Composition"><option>Pie chart</option><option>Donut chart</option><option>Treemap</option><option>Funnel chart</option></optgroup>
+                <optgroup label="Analysis"><option>Decomposition tree</option><option>Key influencers</option></optgroup>
+                <optgroup label="Reports"><option>Q&amp;A</option><option>Smart narrative</option><option>Paginated report</option></optgroup>
+            </select></label>
+            <button class="ph-config-secondary no-print" @onclick="RefreshAsync">Refresh reports</button><button class="ph-config-secondary no-print" @onclick="PrintAsync">Print / Save as PDF</button>
+        </section>
+        <section class="ph-config-section"><h2>@DisplayDomain report · @chartType</h2>
+            @if (domain == "Finance") { <p class="ph-dash-hint">Financial year: <strong>@financialYearLabel</strong> · configured in <a href="/settings">Settings</a>.</p> }
+            @if (chartType is "Table")
+            {
+                <div class="ph-dash-table"><table><thead><tr><th>Period</th><th>Measure</th><th>Value</th></tr></thead><tbody>@foreach(var p in points){<tr><td>@p.Label</td><td>@p.Measure</td><td>@p.Value.ToString("N2")</td></tr>}</tbody></table></div>
+            }
+            else if (chartType is "Cards" or "Multi-row card" or "Scorecard")
+            {
+                <div class="ph-dash-cards">@foreach(var p in points){<article><small>@p.Label · @p.Measure</small><strong>@p.Value.ToString("N2")</strong></article>}</div>
+            }
+            else if (chartType is "KPI")
+            {
+                <div class="ph-kpi-card"><span>@DisplayDomain · @points.Count measure(s)</span><strong>@points.Sum(x => x.Value).ToString("N2")</strong><small>Combined value in the current report dataset</small></div>
+            }
+            else if (chartType is "Gauge")
+            {
+                <div class="ph-gauge-wrap"><div class="ph-gauge" style="--gauge-angle:@((GaugePercent * 1.8).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))deg"><div><strong>@points.Sum(x => x.Value).ToString("N1")</strong><small>Current total</small></div></div><span>0</span><span>@GaugeMaximum.ToString("N0")</span></div>
+            }
+            else if (chartType is "Matrix")
+            {
+                <div class="ph-dash-table"><table><thead><tr><th>Category / period</th>@foreach(var measure in MatrixMeasures){<th>@measure</th>}</tr></thead><tbody>@foreach(var group in MatrixRows){<tr><th>@group.Key</th>@foreach(var measure in MatrixMeasures){<td>@(group.Where(x=>x.Measure==measure).Sum(x=>x.Value).ToString("N2"))</td>}</tr>}</tbody></table></div>
+            }
+            else if (chartType.Contains("pie",StringComparison.OrdinalIgnoreCase) || chartType.Contains("donut",StringComparison.OrdinalIgnoreCase))
+            {
+                <div class="ph-donut-layout"><div class="ph-donut @(chartType.Contains("donut",StringComparison.OrdinalIgnoreCase) ? "is-donut" : "is-pie")" style="--segments:@DonutGradient"></div><ul>@foreach(var p in points){<li><span class="ph-legend-dot"></span>@p.Label: @p.Value.ToString("N2")</li>}</ul></div>
+            }
+            else if (chartType.StartsWith("Line and",StringComparison.OrdinalIgnoreCase))
+            {
+                <svg class="ph-trend-chart ph-combo-chart" viewBox="0 0 900 320" role="img" aria-label="Combined line and column report of @DisplayDomain records">
+                    @foreach(var item in points.Select((point,index)=>(point,index))){var x=55+item.index*790d/Math.Max(1,points.Count);var height=BarHeight(item.point.Value)*2.35; <rect x="@x" y="@(285-height)" width="34" height="@height" rx="5" fill="var(--ph-user-accent,#147d72)" opacity=".58"><title>@item.point.Label: @item.point.Value.ToString("N1")</title></rect>}
+                    <polyline points="@TrendPoints" fill="none" stroke="#e08a36" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />@foreach(var c in TrendCoordinates){<circle cx="@c.X" cy="@c.Y" r="6" fill="#e08a36" />}
+                </svg><div class="ph-trend-labels">@foreach(var p in points){<small>@p.Label · @p.Value.ToString("N1")</small>}</div>
+            }
+            else if (chartType.Contains("line",StringComparison.OrdinalIgnoreCase) || chartType.Contains("area",StringComparison.OrdinalIgnoreCase))
+            {
+                <svg class="ph-trend-chart" viewBox="0 0 900 320" role="img" aria-label="@chartType of @DisplayDomain records">
+                    @if (chartType.Contains("area",StringComparison.OrdinalIgnoreCase)) { <polygon points="20,290 @TrendPoints 880,290" fill="#b7ded8" opacity=".6" /> }
+                    <polyline points="@TrendPoints" fill="none" stroke="#147d72" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+                    @foreach(var coordinate in TrendCoordinates){<circle cx="@coordinate.X" cy="@coordinate.Y" r="6" fill="#147d72" />}
+                </svg>
+                <div class="ph-trend-labels">@foreach(var p in points){<small>@p.Label · @p.Value.ToString("N1")</small>}</div>
+            }
+            else if (chartType.Contains("scatter",StringComparison.OrdinalIgnoreCase))
+            {
+                <svg class="ph-trend-chart ph-scatter" viewBox="0 0 900 320" role="img" aria-label="Scatter plot of @DisplayDomain records"><line x1="42" y1="290" x2="880" y2="290"/><line x1="42" y1="20" x2="42" y2="290"/>@foreach(var point in ScatterCoordinates){<circle cx="@point.X" cy="@point.Y" r="9"><title>@point.Label: @point.Value.ToString("N2")</title></circle>}</svg>
+                <div class="ph-trend-labels">@foreach(var p in points){<small>@p.Label · @p.Value.ToString("N1")</small>}</div>
+            }
+            else if (chartType.Contains("waterfall",StringComparison.OrdinalIgnoreCase))
+            {
+                <div class="ph-waterfall">@foreach(var item in WaterfallItems){<div class="ph-waterfall-item"><small>@item.Point.Label</small><span class="@(item.Point.Value < 0 ? "negative" : "positive")" style="height:@item.Height%"></span><strong>@item.Point.Value.ToString("N1")</strong></div>}</div>
+            }
+            else if (chartType.Contains("ribbon",StringComparison.OrdinalIgnoreCase))
+            {
+                <div class="ph-ribbon">@foreach(var item in points.OrderByDescending(x=>x.Value).Select((point,index)=>(point,index))){<div><span class="ph-ribbon-rank">@(item.index+1)</span><strong>@item.point.Label</strong><span class="ph-ribbon-track"><i style="width:@BarHeight(item.point.Value)%"></i></span><b>@item.point.Value.ToString("N2")</b></div>}</div>
+            }
+            else if (chartType.Contains("treemap",StringComparison.OrdinalIgnoreCase))
+            {
+                <div class="ph-treemap">@foreach(var p in points){<div style="flex-grow:@Math.Max(1, Math.Abs(p.Value))"><strong>@p.Label</strong><span>@p.Value.ToString("N2")</span></div>}</div>
+            }
+            else if (chartType.Contains("funnel",StringComparison.OrdinalIgnoreCase))
+            {
+                <div class="ph-funnel">@foreach(var p in points){<div style="width:@BarHeight(p.Value)%"><strong>@p.Label</strong><span>@p.Value.ToString("N2")</span></div>}</div>
+            }
+            else if (chartType.Contains("map",StringComparison.OrdinalIgnoreCase) || chartType.Contains("ArcGIS",StringComparison.OrdinalIgnoreCase))
+            {
+                <div class="oes-notice info">This report type needs location fields. The current @DisplayDomain records do not contain geographic coordinates or region names, so this view is unavailable for this dataset.</div>
+            }
+            else if (chartType is "Decomposition tree")
+            {
+                <div class="ph-decomposition-tree">@foreach(var group in points.GroupBy(x=>x.Measure)){<div class="ph-tree-branch"><strong>@group.Key · @group.Sum(x=>x.Value).ToString("N2")</strong><div>@foreach(var item in group){<span>@item.Label <b>@item.Value.ToString("N2")</b></span>}</div></div>}</div>
+            }
+            else if (chartType is "Key influencers")
+            {
+                <div class="ph-influencers">@foreach(var group in points.GroupBy(x=>x.Measure).OrderByDescending(x=>Math.Abs(x.Sum(p=>p.Value)))){<article><strong>@group.Key</strong><span>@group.Count() record(s)</span><b>@group.Sum(x=>x.Value).ToString("N2")</b></article>}</div>
+            }
+            else if (chartType is "Q&A")
+            {
+                <div class="ph-qna"><label>Ask about this report <input @bind="reportQuestion" placeholder="e.g. Which category has the highest value?" /></label><button class="ph-config-secondary no-print" @onclick="AnswerQuestion">Ask</button>@if(!string.IsNullOrWhiteSpace(questionAnswer)){<p>@questionAnswer</p>}</div>
+            }
+            else if (chartType is "Smart narrative")
+            {
+                <div class="ph-narrative"><h3>Report summary</h3><p>@NarrativeSummary</p></div>
+            }
+            else if (chartType is "Paginated report")
+            {
+                <div class="oes-notice info">Use <strong>Print / Save as PDF</strong> to create a paginated copy of this report. Browser print controls page breaks and paper size.</div><div class="ph-dash-table"><table><thead><tr><th>Period</th><th>Measure</th><th>Value</th></tr></thead><tbody>@foreach(var p in points){<tr><td>@p.Label</td><td>@p.Measure</td><td>@p.Value.ToString("N2")</td></tr>}</tbody></table></div>
+            }
+            else
+            {
+                <div class="ph-chart @(chartType.Contains("bar",StringComparison.OrdinalIgnoreCase) ? "ph-horizontal" : "") @(chartType.Contains("100%",StringComparison.OrdinalIgnoreCase) ? "ph-share-chart" : "")" role="img" aria-label="@chartType of @DisplayDomain records">@foreach(var group in ChartGroups){<div class="ph-chart-item"><small>@group.Key</small><div class="ph-chart-series">@foreach(var p in group){<div class="ph-chart-track"><span style="@ChartSpanStyle(p.Value)" title="@p.Measure: @p.Value.ToString("N2")"></span><b>@p.Measure: @p.Value.ToString("N1")</b></div>}</div></div>}</div>
+            }
+            @if(points.Count==0){<p>No records are available for this report. Add records in <a href="/income-expenses">Income &amp; expenditure</a>, <a href="/medical-records">Personal Health Journal</a>, or run an ATS analysis.</p>}
+            <p class="ph-dash-hint">Chart selection changes how these records are represented; it does not alter source data. Browser print opens the system dialog, where you can print or select “Save as PDF”.</p>
+        </section>
+    }
+</main>
+
+@code {
+    private sealed record Point(string Label,string Measure,double Value);
+    private sealed record Coordinate(double X,double Y);
+    private sealed record ScatterPoint(double X,double Y,string Label,double Value);
+    private sealed record WaterfallPoint(Point Point,double Height);
+    private bool ready,failed,loading=true,sourceMapped,sourcePermission,financeEnabled=true,medicalEnabled=true,resumeEnabled=true,stockEnabled; private string? message; private string domain="Finance",reportFocus="FinanceCategory",chartType="Clustered column chart",reportQuestion="",questionAnswer=""; private List<Point> points=[];
+    private string financialYearLabel = "";
+    private string DisplayDomain => domain == "Medical" ? "Personal Health Journal" : domain == "Stock" ? "Household stock" : domain;
+    private Task OnDomainChangedAsync(){reportFocus=domain switch{"Finance"=>"FinanceCategory","Stock"=>"StockLevels","Medical"=>"MedicalValues",_=>"ResumeTrend"};return RefreshAsync();}
+    private IEnumerable<IGrouping<string,Point>> ChartGroups => points.GroupBy(point=>point.Label);
+    private IEnumerable<IGrouping<string,Point>> MatrixRows => points.GroupBy(point=>point.Label);
+    private List<string> MatrixMeasures => points.Select(point=>point.Measure).Distinct().ToList();
+    private double GaugeMaximum => Math.Max(100,points.Sum(point=>Math.Abs(point.Value))*1.2);
+    private double GaugePercent => Math.Clamp(Math.Abs(points.Sum(point=>point.Value))/GaugeMaximum*100,0,100);
+    private double SharePercent(double value){var total=points.Sum(point=>Math.Abs(point.Value));return total==0?0:Math.Abs(value)/total*100;}
+    private List<WaterfallPoint> WaterfallItems { get { var max=points.Select(point=>Math.Abs(point.Value)).DefaultIfEmpty(1).Max();return points.Select(point=>new WaterfallPoint(point,Math.Max(3,Math.Abs(point.Value)/max*80))).ToList(); } }
+    private List<ScatterPoint> ScatterCoordinates { get { if(points.Count==0)return [];var min=points.Min(point=>point.Value);var max=points.Max(point=>point.Value);var span=Math.Max(1,max-min);return points.Select((point,index)=>new ScatterPoint(55+(points.Count==1?400:index*800d/Math.Max(1,points.Count-1)),270-((point.Value-min)/span*235),point.Label,point.Value)).ToList(); } }
+    private string NarrativeSummary { get { if(points.Count==0)return "No records are available yet.";var highest=points.MaxBy(point=>point.Value)!;var lowest=points.MinBy(point=>point.Value)!;return $"The report contains {points.Count} data points. The highest value is {highest.Value:N2} for {highest.Label} ({highest.Measure}); the lowest value is {lowest.Value:N2} for {lowest.Label} ({lowest.Measure}). Combined value: {points.Sum(point=>point.Value):N2}."; } }
+    private string DonutGradient { get { if(points.Count==0)return "#dce5ef 0 100%"; var total=points.Sum(x=>Math.Abs(x.Value));if(total<=0)return "#dce5ef 0 100%";var colors=new[]{"#147d72","#3271c8","#e1a340","#7c65b5","#d56a61","#4f9a74"};var stops=new List<string>();double pos=0;for(var i=0;i<points.Count;i++){var next=pos+Math.Abs(points[i].Value)/total*100;stops.Add($"{colors[i%colors.Length]} {pos:0.##}% {next:0.##}%");pos=next;}return string.Join(",",stops); } }
+    private List<Coordinate> TrendCoordinates { get { if(points.Count==0)return [];var maximum=points.Max(x=>Math.Abs(x.Value));return points.Select((point,index)=>new Coordinate(20+(points.Count==1?430:index*860d/(points.Count-1)),290-(maximum==0?0:Math.Abs(point.Value)/maximum*250))).ToList(); } }
+    private string TrendPoints => string.Join(" ",TrendCoordinates.Select(point=>$"{point.X:0},{point.Y:0}"));
+    protected override async Task OnInitializedAsync(){try{_ = await AuthState.GetAuthenticationStateAsync();var status=await YamlStore.StatusAsync();sourceMapped=status.Mapped;sourcePermission=status.PermissionGranted;if(!sourceMapped||!sourcePermission)return;var config=UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));financeEnabled=config.Features.GetValueOrDefault("Income and expenditure");medicalEnabled=config.Features.GetValueOrDefault("Doctor visits and medical reports");resumeEnabled=config.Features.GetValueOrDefault("Resume analysis and preferences");stockEnabled=config.Features.GetValueOrDefault("Household stock and low-stock reminders");ready=financeEnabled||medicalEnabled||resumeEnabled||stockEnabled;if(!ready)return;domain=financeEnabled?"Finance":stockEnabled?"Stock":medicalEnabled?"Medical":"Resume";reportFocus=domain switch{"Finance"=>"FinanceCategory","Stock"=>"StockLevels","Medical"=>"MedicalValues",_=>"ResumeTrend"};await RefreshAsync();}catch{message="Could not load your reports. Check your Data Source connection and try again.";failed=true;_ = JS.InvokeVoidAsync("professionalHub.toast.show", message, "error");}finally{loading=false;}}
+    private async Task RefreshAsync(){points=[];try{if(domain=="Finance"){
+        var yearOptions=await YamlStore.ReadAsync<FinancialYearOptions>("financial-year.yaml")??new FinancialYearOptions();
+        var startMonth=Math.Clamp(yearOptions.StartMonth,1,12);
+        var today=DateOnly.FromDateTime(DateTime.Today);var startYear=today.Month>=startMonth?today.Year:today.Year-1;
+        var start=new DateOnly(startYear,startMonth,1);var end=start.AddYears(1);
+        financialYearLabel=$"{start:MMMM yyyy} – {end.AddDays(-1):MMMM yyyy}";
+        var allRows=await YamlStore.ReadAsync<List<FinanceRecord>>("finance-records.yaml")??[];
+        var rows=allRows;
+        rows=rows.Where(x=>x.TransactionDate>=start && x.TransactionDate<end).ToList();
+        if(reportFocus=="FinanceMonthly")points=rows.GroupBy(x=>x.TransactionDate.ToString("yyyy-MM")).OrderBy(g=>g.Key).SelectMany(g=>new[]{new Point(g.Key,"Income",(double)g.Where(x=>x.Type=="Income").Sum(x=>x.Amount)),new Point(g.Key,"Expenditure",(double)g.Where(x=>x.Type!="Income").Sum(x=>x.Amount))}).ToList();
+        else if(reportFocus=="FinanceExpenses")points=rows.Where(x=>x.Type!="Income").GroupBy(x=>x.Category).Select(g=>new Point(g.Key,"Expense",(double)g.Sum(x=>x.Amount))).OrderByDescending(x=>x.Value).Take(12).ToList();
+        else if(reportFocus=="FinanceBalances")points=allRows.SelectMany(x=>x.Contributions).GroupBy(x=>string.IsNullOrWhiteSpace(x.ContributorName)?"Contributor":x.ContributorName).Select(g=>new Point(g.Key,"Balance due",(double)g.Sum(x=>Math.Max(0,x.Amount-x.SettledAmount)))).Where(x=>x.Value>0).OrderByDescending(x=>x.Value).ToList();
+        else points=rows.GroupBy(x=>x.Category).Select(g=>new Point(g.Key,"Net",(double)g.Where(x=>x.Type=="Income").Sum(x=>x.Amount)-(double)g.Where(x=>x.Type!="Income").Sum(x=>x.Amount))).OrderByDescending(x=>Math.Abs(x.Value)).Take(12).ToList();if(points.Count==0)points=rows.GroupBy(x=>$"{x.TransactionDate:yyyy-MM}").Select(g=>new Point(g.Key,"Income",(double)g.Where(x=>x.Type=="Income").Sum(x=>x.Amount))).ToList();}
+        else if(domain=="Stock"){var items=await YamlStore.ReadAsync<List<HouseholdStockItem>>("household-stock.yaml")??[];points=reportFocus=="StockCategories"?items.GroupBy(x=>x.Category).Select(g=>new Point(g.Key,"On hand",(double)g.Sum(x=>x.Quantity))).OrderByDescending(x=>x.Value).ToList():items.Select(x=>new Point(x.Name,"Low-stock gap",(double)Math.Max(0,x.LowStockThreshold-x.Quantity))).OrderByDescending(x=>x.Value).Take(20).ToList();}
+        else if(domain=="Medical"){var rows=await YamlStore.ReadAsync<List<MedicalRecord>>("medical-records.yaml")??[];points=reportFocus=="MedicalVisits"?rows.GroupBy(x=>$"{x.RecordedDate:yyyy-MM}").OrderBy(g=>g.Key).Select(g=>new Point(g.Key,"Visits / reports",g.Count())).ToList():rows.Where(x=>double.TryParse(x.Value,out _)).GroupBy(x=>x.TestName).SelectMany(g=>g.OrderBy(x=>x.RecordedDate).TakeLast(12).Select(x=>new Point(x.RecordedDate.ToString("yyyy-MM-dd"),g.Key,double.TryParse(x.Value,out var value)?value:0))).ToList();if(points.Count==0)points=rows.GroupBy(x=>$"{x.RecordedDate:yyyy-MM}").Select(g=>new Point(g.Key,"Visits / reports",g.Count())).ToList();}
+        else {var rows=await YamlStore.ReadAsync<List<ProfessionalHub.Models.AnalysisRecord>>("resume-analysis.yaml")??[];points=rows.OrderBy(x=>x.CreatedAt).TakeLast(12).Select(x=>new Point(x.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd"),"ATS score",x.Score)).ToList();}}
+        catch {message="We couldn't load these reports from your selected Data Source. Reconnect it in Data Source Settings and try again.";failed=true;_ = JS.InvokeVoidAsync("professionalHub.toast.show", message, "error");}}
+    private double BarHeight(double value){var max=points.Select(x=>Math.Abs(x.Value)).DefaultIfEmpty(1).Max();return max==0?0:Math.Clamp(Math.Abs(value)/max*100,2,100);}
+    private string ChartSpanStyle(double value){var width=BarHeight(value).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);var share=SharePercent(value).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);if(chartType.Contains("100%",StringComparison.OrdinalIgnoreCase))return chartType.Contains("bar",StringComparison.OrdinalIgnoreCase)?$"width:{share}%;height:100%":$"width:100%;height:{share}%";return chartType.Contains("bar",StringComparison.OrdinalIgnoreCase)?$"width:{width}%;height:100%":$"width:100%;height:{width}%";}
+    private void AnswerQuestion(){if(points.Count==0){questionAnswer="There are no records to summarize yet.";return;}var q=reportQuestion.Trim().ToLowerInvariant();if(q.Contains("highest")||q.Contains("most")){var p=points.MaxBy(x=>x.Value)!;questionAnswer=$"Highest: {p.Label} ({p.Measure}) at {p.Value:N2}.";}else if(q.Contains("lowest")||q.Contains("least")){var p=points.MinBy(x=>x.Value)!;questionAnswer=$"Lowest: {p.Label} ({p.Measure}) at {p.Value:N2}.";}else if(q.Contains("count")||q.Contains("how many")){questionAnswer=$"There are {points.Count} data points in this report.";}else{questionAnswer=$"Combined value is {points.Sum(x=>x.Value):N2}. Ask for highest, lowest, or count for a focused summary.";}}
+    private async Task PrintAsync(){try{await JS.InvokeVoidAsync("window.print");}catch{message="The print dialog couldn't be opened. Check your browser settings and try again.";failed=true;_ = JS.InvokeVoidAsync("professionalHub.toast.show", message, "error");}}
+}

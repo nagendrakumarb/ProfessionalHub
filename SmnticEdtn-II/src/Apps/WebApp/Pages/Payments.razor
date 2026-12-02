@@ -1,0 +1,177 @@
+@page "/payments"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inject PersonalRecordsService Records
+@inject FinanceBalanceReminderService BalanceReminders
+@inject NavigationManager Navigation
+
+<PageTitle>Manual payment | Professional Hub</PageTitle>
+<main class="ph-personal-page ph-payments-page">
+    <header class="ph-finance-hero">
+        <span class="oes-eyebrow">MANUAL PAYMENT TRACKING</span>
+        <h1>Payments</h1>
+        <p>Open your payment app or hosted checkout, then report the result here. A pending or abandoned payment does not change your accounts.</p>
+    </header>
+    @if (loading)
+    {
+        <GlobalProgressDialog Visible="true" Message="Loading payment records…" Label="Payments" />
+    }
+    else if (!string.IsNullOrWhiteSpace(error))
+    {
+        <p class="ph-payment-feedback error" role="alert">@error</p>
+    }
+    else if (current is not null)
+    {
+        <section class="ph-payment-card">
+            <div class="ph-payment-card-heading"><div><span class="ph-finance-kicker">@(current.SourceModule)</span><h2>@(string.IsNullOrWhiteSpace(current.Description) ? "Record a payment" : current.Description)</h2><p>@(string.IsNullOrWhiteSpace(current.CounterpartyName) ? "Enter payment details before submitting." : $"With {current.CounterpartyName}") · @(current.Direction == "Incoming" ? "Money received" : "Money paid")</p></div><span class="ph-payment-state state-@current.ResultStatus.ToLowerInvariant()">@current.ResultStatus</span></div>
+            <dl class="ph-payment-expected"><div><dt>Calculated amount</dt><dd>@Money(current.ExpectedAmount)</dd></div><div><dt>Actual amount</dt><dd>@(current.ActualAmount is null ? "Not submitted" : Money(current.ActualAmount.Value))</dd></div>@if (current.ActualAmount.HasValue && current.ResultStatus != "Pending") { <div><dt>Difference</dt><dd>@Money(current.ActualAmount.Value - current.ExpectedAmount)</dd></div> }</dl>
+            @if (current.ResultStatus == "Pending")
+            {
+                <div class="ph-payment-form">
+                    <label>Payment mode<select @bind="current.PaymentMode"><option>UPI · PhonePe</option><option>UPI · Google Pay</option><option>UPI · Other app</option><option>Net Banking</option><option>Credit Card</option><option>Debit Card</option><option>Razorpay</option></select></label>
+                    @if (IsUpiMode)
+                    {
+                        <label>Payee UPI ID<input @bind="current.PayeeUpiId" placeholder="name@bank" /></label>
+                        @if (IsValidUpi(current.PayeeUpiId)) { <a class="ph-config-primary" href="@UpiUrl" target="_blank" rel="noopener noreferrer">Open UPI payment app</a> }
+                        <p class="ph-payment-note">The UPI intent opens a compatible app chooser; choose PhonePe, Google Pay, or another installed UPI app.</p>
+                    }
+                    else
+                    {
+                        <label>Hosted checkout URL<input type="url" @bind="current.HostedCheckoutUrl" placeholder="https://your-bank-or-provider-checkout…" /></label>
+                        @if (IsHttpsUrl(current.HostedCheckoutUrl)) { <a class="ph-config-primary" href="@current.HostedCheckoutUrl" target="_blank" rel="noopener noreferrer">Open secure checkout</a> }
+                        <p class="ph-payment-note">Use the payment link supplied by your bank or merchant. Professional Hub does not create or verify gateway checkout links.</p>
+                    }
+                    <button type="button" class="ph-config-secondary" @onclick="SavePendingAsync" disabled="@saving">Save payment setup</button>
+                    <hr />
+                    <p class="ph-payment-instruction">After attempting payment, select the result and enter what the bank or app shows. The submitted amount may differ from the calculated amount; the difference will be recorded for reconciliation.</p>
+                    <div class="ph-payment-fields">
+                        <label>Money flow<select @bind="current.Direction"><option value="Outgoing">I paid the counterparty</option><option value="Incoming">I received from the counterparty</option></select></label>
+                        <label>Result<select @bind="resultStatus"><option>Pending</option><option>Succeeded</option><option>Failed</option></select></label>
+                        <label>Actual amount paid / received (INR)<input type="number" min="0" step="0.01" @bind="actualAmount" /></label>
+                        <label>Transaction date<input type="date" @bind="paymentDate" /></label>
+                        <label>Transaction reference number<input @bind="current.TransactionReference" maxlength="160" placeholder="UPI / bank / gateway reference" /></label>
+                    </div>
+                    <label>Notes<textarea @bind="current.Notes" rows="2" placeholder="Optional details, including why the amount differs"></textarea></label>
+                    @if (!string.IsNullOrWhiteSpace(feedback)) { <p class="ph-payment-feedback" role="status">@feedback</p> }
+                    <div class="ph-payment-actions"><button class="ph-config-primary" type="button" @onclick="SubmitAsync" disabled="@saving">@(saving ? "Recording…" : "Submit transaction details")</button><button class="ph-config-secondary" type="button" @onclick="SavePendingAsync" disabled="@saving">Save as pending</button><button class="ph-config-secondary" type="button" @onclick="AbandonAsync" disabled="@saving">Leave pending</button></div>
+                </div>
+            }
+            else
+            {
+                <p class="ph-payment-note">This result has been submitted. Its reported difference is shown above.</p>
+            }
+        </section>
+    }
+    <section class="ph-payment-card ph-payment-history"><h2>Payment history</h2><p>Pending attempts remain here if you leave before submitting a result.</p>
+        @if (settlements.Count == 0) { <p>No payment attempts recorded yet.</p> }
+        else { <div class="ph-payment-history-list">@foreach (var item in settlements.OrderByDescending(x => x.SubmittedUtc ?? x.CreatedUtc)) { <article @key="item.Id"><div><strong>@(string.IsNullOrWhiteSpace(item.Description) ? item.CounterpartyName : item.Description)</strong><small>@item.SourceModule · @item.PaymentMode · @item.CreatedUtc.ToLocalTime().ToString("d MMM yyyy, h:mm tt")</small></div><span class="ph-payment-state state-@item.ResultStatus.ToLowerInvariant()">@item.ResultStatus</span><b>@(item.ActualAmount.HasValue ? Money(item.ActualAmount.Value) : Money(item.ExpectedAmount) + " expected")</b>@if (item.ResultStatus == "Pending") { <button type="button" class="ph-config-secondary" @onclick="() => OpenAsync(item.Id)">Resume</button> }</article> }</div> }
+    </section>
+</main>
+
+@code {
+    private List<PaymentSettlement> settlements = [];
+    private PaymentSettlement? current;
+    private bool loading = true, saving;
+    private string error = "", feedback = "", resultStatus = "Pending";
+    private decimal? actualAmount;
+    private DateOnly paymentDate = DateOnly.FromDateTime(DateTime.Today);
+    private bool IsUpiMode => current?.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase) == true;
+    private string UpiUrl => current is null ? "#" : $"upi://pay?pa={Uri.EscapeDataString(current.PayeeUpiId)}&pn={Uri.EscapeDataString(current.CounterpartyName)}&am={current.ExpectedAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}&cu=INR&tn={Uri.EscapeDataString(current.Description)}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            settlements = await Records.GetPaymentSettlementsAsync();
+            var query = ParseQuery(Navigation.ToAbsoluteUri(Navigation.Uri).Query);
+            if (query.TryGetValue("id", out var id)) current = settlements.FirstOrDefault(x => x.Id == id && x.ResultStatus == "Pending");
+            if (current is null)
+            {
+                var amount = query.TryGetValue("expected", out var value) && decimal.TryParse(value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? Math.Max(0, parsed) : 0;
+                current = new PaymentSettlement { ExpectedAmount = amount, SourceModule = Get(query, "source", "Manual"), SourceRecordId = Get(query, "record", ""), ContributorId = Get(query, "contributor", ""), CounterpartyName = Get(query, "counterparty", ""), Direction = Get(query, "direction", "Outgoing"), Description = Get(query, "description", "") };
+                if (!string.IsNullOrWhiteSpace(current.ContributorId))
+                {
+                    var contributor = (await Records.GetFinanceContributorsAsync()).FirstOrDefault(x => x.Id == current.ContributorId);
+                    if (contributor is not null) { current.PayeeUpiId = contributor.UpiId; current.HostedCheckoutUrl = contributor.HostedCheckoutUrl; }
+                }
+                settlements.Add(current);
+                await Records.SavePaymentSettlementsAsync(settlements);
+            }
+            actualAmount = current.ActualAmount; resultStatus = current.ResultStatus;
+        }
+        catch (Exception ex) { error = $"Payment records could not be loaded: {ex.Message}"; }
+        finally { loading = false; }
+    }
+
+    private static Dictionary<string, string> ParseQuery(string query) => query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries).Select(pair => pair.Split('=', 2)).Where(parts => parts.Length == 2).ToDictionary(parts => Uri.UnescapeDataString(parts[0].Replace('+', ' ')), parts => Uri.UnescapeDataString(parts[1].Replace('+', ' ')), StringComparer.OrdinalIgnoreCase);
+    private static string Get(Dictionary<string, string> query, string key, string fallback) => query.TryGetValue(key, out var value) ? value : fallback;
+    private static bool IsValidUpi(string value) => System.Text.RegularExpressions.Regex.IsMatch(value ?? "", @"^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$");
+    private static bool IsHttpsUrl(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
+    private static string Money(decimal value) => value.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"));
+
+    private async Task SubmitAsync()
+    {
+        if (current is null) return;
+        if (resultStatus is not ("Succeeded" or "Failed")) { feedback = "Choose Succeeded or Failed to submit a completed attempt. Use Save as pending to keep this attempt open."; return; }
+        if (actualAmount is null || actualAmount < 0) { feedback = "Enter the actual amount shown by the payment provider."; return; }
+        if (resultStatus == "Succeeded" && actualAmount <= 0) { feedback = "A successful transaction must have an amount greater than zero."; return; }
+        if (string.IsNullOrWhiteSpace(current.TransactionReference)) { feedback = "Enter the transaction reference number. If the provider supplied none for a failed attempt, enter 'Not provided'."; return; }
+        saving = true; feedback = "";
+        var reminderUpdated = true;
+        try
+        {
+            current.ResultStatus = resultStatus; current.ActualAmount = actualAmount; current.PaymentDate = paymentDate; current.SubmittedUtc = DateTimeOffset.UtcNow;
+            if (resultStatus == "Succeeded")
+            {
+                List<FinanceRecord>? sourceMonthRecords = null;
+                FinanceRecord? sourceFinanceRecord = null;
+                FinanceContribution? sourceContribution = null;
+                FinanceBillLine? sourceBillLine = null;
+                if ((!string.IsNullOrWhiteSpace(current.FinanceContributionId) || !string.IsNullOrWhiteSpace(current.FinanceBillLineId)) && current.SourceRecordDate is DateOnly sourceDate)
+                {
+                    sourceMonthRecords = await Records.GetFinanceMonthAsync(sourceDate.Year, sourceDate.Month);
+                    sourceFinanceRecord = sourceMonthRecords.FirstOrDefault(x => x.Id == current.SourceRecordId);
+                    sourceContribution = sourceFinanceRecord?.Contributions.FirstOrDefault(x => x.Id == current.FinanceContributionId);
+                    sourceBillLine = sourceFinanceRecord?.BillItems.FirstOrDefault(x => x.Id == current.FinanceBillLineId);
+                    if (sourceContribution is null && sourceBillLine is null) throw new InvalidOperationException("The linked finance balance no longer exists. Refresh Income & expenditure and check its current amount before submitting this payment.");
+                }
+                var records = sourceMonthRecords is not null && current.SourceRecordDate?.Year == paymentDate.Year && current.SourceRecordDate?.Month == paymentDate.Month
+                    ? sourceMonthRecords
+                    : await Records.GetFinanceMonthAsync(paymentDate.Year, paymentDate.Month);
+                if (sourceContribution is not null && !sourceContribution.AppliedSettlementIds.Contains(current.Id, StringComparer.Ordinal))
+                {
+                    sourceContribution.SettledAmount = Math.Min(sourceContribution.Amount, sourceContribution.SettledAmount + actualAmount.Value);
+                    sourceContribution.AppliedSettlementIds.Add(current.Id);
+                }
+                if (sourceBillLine is not null && !sourceBillLine.AppliedSettlementIds.Contains(current.Id, StringComparer.Ordinal))
+                {
+                    sourceBillLine.SettledAmount = Math.Min(sourceBillLine.Amount, sourceBillLine.SettledAmount + actualAmount.Value);
+                    sourceBillLine.AppliedSettlementIds.Add(current.Id);
+                }
+                var financeRecord = records.FirstOrDefault(x => x.PaymentSettlementId == current.Id);
+                if (financeRecord is null)
+                {
+                    financeRecord = new FinanceRecord { Id = Guid.NewGuid().ToString("N"), PaymentSettlementId = current.Id };
+                    records.Add(financeRecord);
+                }
+                financeRecord.TransactionDate = paymentDate; financeRecord.Type = current.Direction == "Incoming" ? "Income" : "Expense"; financeRecord.Category = "Payment settlement"; financeRecord.Merchant = current.CounterpartyName; financeRecord.Reference = current.TransactionReference; financeRecord.Source = "Manual payment settlement"; financeRecord.Amount = actualAmount.Value; financeRecord.Notes = $"Expected {Money(current.ExpectedAmount)}; actual {Money(actualAmount.Value)}; difference {Money(actualAmount.Value - current.ExpectedAmount)}. {current.Notes}".Trim();
+                await Records.SaveFinanceMonthAsync(paymentDate.Year, paymentDate.Month, records);
+                if (sourceMonthRecords is not null && current.SourceRecordDate is DateOnly savedSourceDate && (savedSourceDate.Year != paymentDate.Year || savedSourceDate.Month != paymentDate.Month))
+                    await Records.SaveFinanceMonthAsync(savedSourceDate.Year, savedSourceDate.Month, sourceMonthRecords);
+                if (sourceMonthRecords is not null && current.SourceRecordDate is DateOnly reminderDate)
+                {
+                    var contributors = await Records.GetFinanceContributorsAsync();
+                    reminderUpdated = await BalanceReminders.SyncMonthAsync(sourceMonthRecords, contributors, reminderDate.Year, reminderDate.Month);
+                }
+            }
+            await Records.SavePaymentSettlementsAsync(settlements);
+            feedback = resultStatus == "Succeeded" ? "Transaction recorded and added to the finance ledger using the actual amount." : "Failed attempt recorded. The finance ledger was not changed.";
+            if (!reminderUpdated) feedback += " The balance was saved, but its Reminder could not be refreshed; reopen Income & expenditure and save the entry.";
+        }
+        catch (Exception ex) { current.ResultStatus = "Pending"; feedback = $"Could not submit the transaction details. The attempt remains pending: {ex.Message}"; }
+        finally { saving = false; }
+    }
+
+    private async Task SavePendingAsync() { if (current is null) return; current.PaymentMode = current.PaymentMode.Trim(); current.HostedCheckoutUrl = current.HostedCheckoutUrl.Trim(); current.ActualAmount = actualAmount; current.PaymentDate = paymentDate; current.ResultStatus = "Pending"; await Records.SavePaymentSettlementsAsync(settlements); feedback = "Saved as pending. No accounting records were changed."; }
+    private async Task AbandonAsync() { await SavePendingAsync(); feedback = "Left pending. You can resume it from Payment history; no accounting records were changed."; }
+    private void OpenAsync(string id) => Navigation.NavigateTo($"/payments?id={Uri.EscapeDataString(id)}");
+}

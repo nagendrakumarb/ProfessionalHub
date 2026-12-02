@@ -1,0 +1,340 @@
+@inject SessionYamlStore YamlStore
+@inject ResumeParserService ResumeParser
+@inject IJSRuntime JS
+
+<section class="ph-config-section ph-task-import" aria-label="Template matched file import">
+    <div class="ph-config-section-title"><span class="ph-config-icon">XLS</span><div><h3>@(MapperOnly ? "Map a file into this grid" : "Import using a saved template")</h3><p>@(MapperOnly ? "Upload TXT, PDF, DOCX, XLSX, or CSV. Source headers are checked against your saved mapper, then matching fields are placed in this grid." : "Send a file or pasted tab-separated text to Task Center. Its headers are matched to a saved template before a spreadsheet is shown.") <a href="/configuration?section=templates">Configure templates and mappers</a>.</p></div></div>
+    @if (!string.IsNullOrWhiteSpace(loadMessage))
+    {
+        <p class="ph-action-feedback error" role="status">@loadMessage</p>
+    }
+    else if (MapperOnly)
+    {
+        @if (moduleMappers.Any())
+        {
+            <label class="ph-config-field">Saved mapper<select @bind="selectedMapperId"><option value="">Choose a mapper</option>@foreach (var mapper in moduleMappers) { <option value="@mapper.Id">@mapper.Name</option> }</select></label>
+        }
+        <label class="ph-finance-upload">Upload file to map<InputFile OnChange="SelectFile" accept=".txt,.pdf,.docx,.xlsx,.csv,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" /></label>
+        @if (_selectedFile is not null) { <small>Selected: @_selectedFile.Name</small> }
+        <button type="button" class="ph-config-primary" @onclick="SubmitMapperFileAsync" disabled="@(_selectedFile is null || string.IsNullOrWhiteSpace(selectedMapperId) || isSubmitting)">Map into grid</button>
+    }
+    else
+    {
+        <fieldset class="ph-import-input-choice">
+            <legend>Choose input</legend>
+            <label><input type="radio" name="@radioName" value="file" checked="@(inputMode == "file")" @onchange="SetFileMode" /> Upload a file</label>
+            <label><input type="radio" name="@radioName" value="text" checked="@(inputMode == "text")" @onchange="SetTextMode" /> Paste free text</label>
+        </fieldset>
+        @if (inputMode == "file")
+        {
+            <label class="ph-finance-upload">Choose a file<InputFile OnChange="SelectFile" accept=".pdf,.docx,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain,image/*" /></label>
+            @if (_selectedFile is not null) { <small>Selected: @_selectedFile.Name</small> }
+        }
+        else
+        {
+            <label class="ph-task-import-text-label">Paste tab-separated headers and content
+                <textarea @bind="pastedText" @bind:event="oninput" rows="10" wrap="soft" spellcheck="false" placeholder="Paste headers and rows here. Tab spacing is preserved."></textarea>
+            </label>
+        }
+        <button type="button" class="ph-config-primary ph-task-submit" @onclick="SubmitToTaskCenterAsync" disabled="@(!CanSubmit || isSubmitting)">@(isSubmitting ? "Task Center is processing…" : "Submit to Task Center")</button>
+    }
+
+    @if (isSubmitting || !string.IsNullOrWhiteSpace(submittedTaskId))
+    {
+        <aside class="ph-task-handoff-alert @(taskFailed ? "failed" : taskFinished ? "ready" : "running")" role="status" aria-live="polite">
+            <span class="ph-task-handoff-mark" aria-hidden="true">@(taskFinished ? "✓" : "↻")</span>
+            <div><strong>@(taskFailed ? "Task Center could not process this input" : taskFinished ? "Task Center finished processing" : "Task Center is handling your request")</strong><p>@handoffMessage</p><a href="/task-center">Open Task Center</a></div>
+            @if (!taskFinished) { <div class="ph-task-handoff-progress" role="progressbar" aria-label="Task Center is processing"><span></span></div> }
+        </aside>
+    }
+    @if (!string.IsNullOrWhiteSpace(statusMessage)) { <p role="@(isError ? "alert" : "status")" class="@(isError ? "ph-action-feedback error" : "ph-action-feedback")">@statusMessage</p> }
+    @if (matchedTemplate is not null && showWorkbook)
+    {
+        <p>Matched <strong>@matchedTemplate.Name</strong>. The returned result is loaded into this spreadsheet.</p>
+        <div class="ph-radzen-sheet"><RadzenSpreadsheet Workbook="@importWorkbook" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Dynamically generated imported data" ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Module { get; set; } = "";
+    [Parameter] public bool MapperOnly { get; set; }
+    [Parameter] public string[] TargetHeaders { get; set; } = [];
+    [Parameter] public Workbook? TargetWorkbook { get; set; }
+    [Parameter] public EventCallback<Workbook> WorkbookImported { get; set; }
+    [Parameter] public string? ReturnTaskId { get; set; }
+
+    private List<SpreadsheetTemplateDefinition> templates = [];
+    private List<SpreadsheetTemplateMapperDefinition> mappers = [];
+    private IEnumerable<SpreadsheetTemplateMapperDefinition> moduleMappers => mappers.Where(x => x.Module.Equals(Module, StringComparison.OrdinalIgnoreCase));
+    private string selectedMapperId = "";
+    private string inputMode = "file", pastedText = "", statusMessage = "", handoffMessage = "", submittedTaskId = "", restoredTaskId = "";
+    private bool isError, showWorkbook, isSubmitting, taskFinished, taskFailed;
+    private string loadMessage = "";
+    private IBrowserFile? _selectedFile;
+    private SpreadsheetTemplateDefinition? matchedTemplate;
+    private Workbook importWorkbook = new();
+    private string radioName => $"import-mode-{Module.Replace(" ", "-").Replace("&", "and")}";
+    private bool CanSubmit => inputMode == "file" ? _selectedFile is not null : !string.IsNullOrWhiteSpace(pastedText);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var templatesTask = YamlStore.ReadAsync<List<SpreadsheetTemplateDefinition>>("spreadsheet-import-templates.yaml");
+            var mappersTask = YamlStore.ReadAsync<List<SpreadsheetTemplateMapperDefinition>>("spreadsheet-template-mappers.yaml");
+            await Task.WhenAll(templatesTask, mappersTask);
+            templates = await templatesTask ?? [];
+            mappers = await mappersTask ?? [];
+        }
+        catch (Microsoft.JSInterop.JSException ex) when (ex.Message.Contains("unavailable in the selected source", StringComparison.OrdinalIgnoreCase))
+        {
+            loadMessage = "Template import is unavailable because its data category is turned off in Data Source Settings.";
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (MapperOnly || string.IsNullOrWhiteSpace(ReturnTaskId) || ReturnTaskId == restoredTaskId) return;
+        restoredTaskId = ReturnTaskId;
+        await RestoreTaskResultAsync(ReturnTaskId);
+    }
+
+    private void SetInputMode(string mode)
+    {
+        inputMode = mode;
+        _selectedFile = null;
+        submittedTaskId = handoffMessage = statusMessage = "";
+        isError = taskFinished = taskFailed = false;
+        showWorkbook = false; matchedTemplate = null;
+    }
+
+    private void SelectFile(InputFileChangeEventArgs args)
+    {
+        _selectedFile = args.File;
+        submittedTaskId = handoffMessage = statusMessage = "";
+        isError = taskFinished = taskFailed = false;
+        showWorkbook = false; matchedTemplate = null;
+    }
+
+    private void SetFileMode(ChangeEventArgs _) => SetInputMode("file");
+    private void SetTextMode(ChangeEventArgs _) => SetInputMode("text");
+
+    private async Task SubmitToTaskCenterAsync()
+    {
+        if (!CanSubmit || isSubmitting) return;
+        isSubmitting = true; isError = false; taskFinished = taskFailed = false; statusMessage = ""; submittedTaskId = "";
+        var fileName = inputMode == "file" ? _selectedFile?.Name ?? "uploaded-file" : "Pasted text";
+        var destination = Module switch { "Medical Records" => "medical-records", "Income & Expenditure" => "income-expenses", "Directory" => "directory", "Quick Capture" => "quick-capture", "Household Stock" => "stock", "Personal Vault" => "vault", _ => "" };
+        var began = DateTime.UtcNow;
+        try
+        {
+            submittedTaskId = await JS.InvokeAsync<string>("professionalHub.tasks.start", $"{Module} spreadsheet import", fileName, new { kind = "Spreadsheet Import", destination, mode = inputMode });
+            handoffMessage = "Your request is queued. Keep this tab open while it runs, or open Task Center to follow its progress.";
+            await InvokeAsync(StateHasChanged);
+            await JS.InvokeVoidAsync("professionalHub.tasks.update", submittedTaskId, "Submitted to Task Center. Preparing the uploaded data…", 10);
+
+            List<string[]> rows;
+            string sourceLabel = fileName;
+            if (inputMode == "text") rows = ParseTextRows(pastedText);
+            else rows = await ReadUploadedRowsAsync(_selectedFile!, submittedTaskId);
+            await JS.InvokeVoidAsync("professionalHub.tasks.update", submittedTaskId, "Reading headers and looking for a matching saved template…", 65);
+            if (rows.Count < 2) throw new InvalidDataException("The input needs a header row and at least one data row.");
+            matchedTemplate = SpreadsheetTemplateMatcher.FindBest(templates, Module, rows[0]);
+            if (matchedTemplate is null)
+            {
+                await FinishTaskAsync("Failed", "No saved template matches these headers. The input was not processed.");
+                Fail("No saved template matches these headers. The input was not processed.");
+                return;
+            }
+
+            var result = new TaskSheetResult { Module = Module, TemplateId = matchedTemplate.Id, TemplateName = matchedTemplate.Name, Headers = matchedTemplate.Headers, Rows = rows };
+            var resultJson = System.Text.Json.JsonSerializer.Serialize(result);
+            if (resultJson.Length > 90000) throw new InvalidDataException("The parsed result is too large to return through Task Center. Try a smaller file or fewer rows.");
+            BuildStandardWorkbook(rows, matchedTemplate);
+            await EnsureVisibleProgressAsync(began);
+            await JS.InvokeVoidAsync("professionalHub.tasks.finish", submittedTaskId, "Completed", $"Matched {matchedTemplate.Name}. Return here to load the spreadsheet.", resultJson);
+            handoffMessage = $"The file matched {matchedTemplate.Name}. Choose Review result in Task Center to return the populated spreadsheet here.";
+            statusMessage = "Task Center has the result ready to return."; taskFinished = true; showWorkbook = false;
+        }
+        catch (Exception ex)
+        {
+            if (!string.IsNullOrWhiteSpace(submittedTaskId)) await FinishTaskAsync("Failed", ex.Message);
+            Fail($"Task Center could not process this input: {ex.Message}");
+        }
+        finally { isSubmitting = false; }
+    }
+
+    private async Task SubmitMapperFileAsync()
+    {
+        if (_selectedFile is null || string.IsNullOrWhiteSpace(selectedMapperId) || isSubmitting) return;
+        isSubmitting = true; isError = false; taskFailed = false; statusMessage = "";
+        try
+        {
+            var file = _selectedFile;
+            var rows = await ReadUploadedRowsAsync(file, "");
+            if (rows.Count < 2) throw new InvalidDataException("The file needs a header row and at least one data row.");
+            var mapper = moduleMappers.FirstOrDefault(x => x.Id == selectedMapperId) ?? throw new InvalidDataException("Choose a saved mapper for this module.");
+            var matchedCount = mapper.Mappings.Count(x => SpreadsheetTemplateMatcher.BestHeaderIndex(x.SourceField, rows[0]) >= 0);
+            if (matchedCount / (double)Math.Max(1, mapper.Mappings.Count) < .6) throw new InvalidDataException("No saved mapper matches this file's headers.");
+            if (TargetWorkbook is null || TargetHeaders.Length == 0) throw new InvalidDataException("This mapping import is not connected to an existing grid.");
+            BuildMappedWorkbook(rows, mapper, TargetHeaders, TargetWorkbook);
+            await WorkbookImported.InvokeAsync(TargetWorkbook);
+            statusMessage = $"Mapped {rows.Count - 1} row(s) into the existing {Module} grid.";
+        }
+        catch (Exception ex) { Fail($"Could not map this file: {ex.Message}"); }
+        finally { isSubmitting = false; }
+    }
+
+    private async Task<List<string[]>> ReadUploadedRowsAsync(IBrowserFile file, string taskId)
+    {
+        if (file.Size > 15 * 1024 * 1024) throw new InvalidDataException("File exceeds the 15 MB limit.");
+        var ext = Path.GetExtension(file.Name).ToLowerInvariant();
+        await using var input = file.OpenReadStream(15 * 1024 * 1024);
+        using var memory = new MemoryStream(); await input.CopyToAsync(memory); var bytes = memory.ToArray();
+        if (ext == ".xlsx") return await ReadExcelAsync(new MemoryStream(bytes));
+        if (ext is ".png" or ".jpg" or ".jpeg" or ".webp")
+            return ParseTextRows(await RecognizeWithTaskAsync(bytes, ext, file.Name, taskId));
+        if (ext is ".pdf" or ".docx")
+        {
+            try
+            {
+                var parsed = await ResumeParser.ParseAsync(new MemoryStream(bytes), file.Name);
+                var rows = ParseTextRows(parsed.Text);
+                if (rows.Count > 1) return rows;
+                if (ext == ".pdf") return ParseTextRows(await RecognizeWithTaskAsync(bytes, ext, file.Name, taskId));
+                return rows;
+            }
+            catch when (ext == ".pdf") { return ParseTextRows(await RecognizeWithTaskAsync(bytes, ext, file.Name, taskId)); }
+        }
+        using var reader = new StreamReader(new MemoryStream(bytes), System.Text.Encoding.UTF8, true);
+        return ParseTextRows(await reader.ReadToEndAsync());
+    }
+
+    private Task<string> RecognizeWithTaskAsync(byte[] bytes, string extension, string fileName, string taskId) =>
+        JS.InvokeAsync<string>("professionalHub.ocr.recognizeBytes", bytes, extension, null, $"{Module} import", fileName, new { taskId, destination = Destination, kind = "Spreadsheet Import" }).AsTask();
+
+    private string Destination => Module switch { "Medical Records" => "medical-records", "Income & Expenditure" => "income-expenses", "Directory" => "directory", "Quick Capture" => "quick-capture", "Household Stock" => "stock", "Personal Vault" => "vault", _ => "" };
+
+    private async Task RestoreTaskResultAsync(string taskId)
+    {
+        try
+        {
+            var task = await JS.InvokeAsync<SavedTask?>("professionalHub.tasks.get", taskId);
+            if (task is null || task.Status != "Completed" || string.IsNullOrWhiteSpace(task.ResultText)) { Fail("This Task Center result is not available."); return; }
+            var result = System.Text.Json.JsonSerializer.Deserialize<TaskSheetResult>(task.ResultText);
+            if (result is null || result.Module != Module) { Fail("This Task Center result belongs to a different module."); return; }
+            matchedTemplate = templates.FirstOrDefault(x => x.Id == result.TemplateId && x.Module.Equals(Module, StringComparison.OrdinalIgnoreCase));
+            if (matchedTemplate is null) { Fail("The saved template for this result is no longer available."); return; }
+            BuildStandardWorkbook(result.Rows, matchedTemplate);
+            statusMessage = $"Returned from Task Center and loaded into the {matchedTemplate.Name} spreadsheet.";
+            showWorkbook = true; taskFinished = true; handoffMessage = statusMessage;
+        }
+        catch { Fail("Could not restore this result into the spreadsheet. Open Task Center and try again."); }
+    }
+
+    private async Task FinishTaskAsync(string status, string message)
+    {
+        try { await JS.InvokeVoidAsync("professionalHub.tasks.finish", submittedTaskId, status, message); }
+        catch { }
+        taskFinished = true;
+        taskFailed = status != "Completed";
+        handoffMessage = message;
+    }
+
+    private async Task EnsureVisibleProgressAsync(DateTime began)
+    {
+        var remaining = 850 - (int)(DateTime.UtcNow - began).TotalMilliseconds;
+        if (remaining > 0) await Task.Delay(remaining);
+    }
+
+    private void BuildStandardWorkbook(List<string[]> rows, SpreadsheetTemplateDefinition template)
+    {
+        importWorkbook = new Workbook();
+        var sheet = importWorkbook.AddSheet(template.Name, Math.Max(40, rows.Count + 5), template.Headers.Count);
+        for (var c = 0; c < template.Headers.Count; c++) sheet.Cells[0, c].Value = template.Headers[c];
+        for (var r = 1; r < rows.Count && r < sheet.RowCount; r++)
+            for (var c = 0; c < template.Headers.Count; c++)
+            {
+                var source = SpreadsheetTemplateMatcher.BestHeaderIndex(template.Headers[c], rows[0]);
+                if (source >= 0 && source < rows[r].Length) sheet.Cells[r, c].Value = NormalizeMappedValue(template.Headers[c], rows[r][source]);
+            }
+    }
+
+    private void BuildMappedWorkbook(List<string[]> rows, SpreadsheetTemplateMapperDefinition mapper, string[] targetHeaders, Workbook workbook)
+    {
+        var sheet = workbook.Sheets[0];
+        for (var row = 1; row < sheet.RowCount; row++) for (var column = 0; column < targetHeaders.Length; column++) sheet.Cells[row, column].Value = null;
+        for (var r = 1; r < rows.Count && r < sheet.RowCount; r++)
+            foreach (var rule in mapper.Mappings)
+            {
+                var source = SpreadsheetTemplateMatcher.BestHeaderIndex(rule.SourceField, rows[0]);
+                var target = SpreadsheetTemplateMatcher.BestHeaderIndex(rule.TargetField, targetHeaders);
+                if (source >= 0 && target >= 0 && source < rows[r].Length) sheet.Cells[r, target].Value = NormalizeMappedValue(targetHeaders[target], rows[r][source]);
+            }
+    }
+
+    private static object NormalizeMappedValue(string header, string value)
+    {
+        if (header.Contains("date", StringComparison.OrdinalIgnoreCase) || header.Contains("birthday", StringComparison.OrdinalIgnoreCase))
+            if (double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var serial) && serial is >= 1 and <= 2958465)
+                return DateTime.FromOADate(serial).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        return value;
+    }
+
+    private static async Task<List<string[]>> ReadExcelAsync(Stream stream)
+    {
+        using var memory = new MemoryStream(); await stream.CopyToAsync(memory); memory.Position = 0;
+        using var document = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(memory, false);
+        var workbookPart = document.WorkbookPart!;
+        var firstSheet = workbookPart.Workbook.Sheets!.Elements<DocumentFormat.OpenXml.Spreadsheet.Sheet>().First();
+        var worksheet = (DocumentFormat.OpenXml.Packaging.WorksheetPart)workbookPart.GetPartById(firstSheet.Id!);
+        var shared = workbookPart.SharedStringTablePart?.SharedStringTable?.Elements<DocumentFormat.OpenXml.Spreadsheet.SharedStringItem>().Select(x => x.InnerText).ToList() ?? [];
+        return worksheet.Worksheet.GetFirstChild<DocumentFormat.OpenXml.Spreadsheet.SheetData>()!.Elements<DocumentFormat.OpenXml.Spreadsheet.Row>().Select(row =>
+        {
+            var cells = row.Elements<DocumentFormat.OpenXml.Spreadsheet.Cell>().Select(cell =>
+            {
+                var value = cell.CellValue?.Text ?? cell.InlineString?.InnerText ?? "";
+                if (cell.DataType?.Value == DocumentFormat.OpenXml.Spreadsheet.CellValues.SharedString && int.TryParse(value, out var index) && index >= 0 && index < shared.Count) value = shared[index];
+                return (Column: ColumnIndex(cell.CellReference?.Value ?? "A1"), Value: value);
+            }).ToList();
+            var result = new string[cells.Count == 0 ? 0 : cells.Max(x => x.Column) + 1];
+            foreach (var cell in cells) result[cell.Column] = cell.Value;
+            return result;
+        }).ToList();
+    }
+
+    private static int ColumnIndex(string reference)
+    {
+        var value = 0;
+        foreach (var ch in reference.TakeWhile(char.IsLetter)) value = value * 26 + char.ToUpperInvariant(ch) - 'A' + 1;
+        return Math.Max(0, value - 1);
+    }
+
+    private static List<string[]> ParseTextRows(string text)
+    {
+        var lines = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length == 0) return [];
+        var headerLine = lines.FirstOrDefault(line => line.Contains('\t') || line.Contains('|') || line.Contains(',') || System.Text.RegularExpressions.Regex.IsMatch(line, @"\s{2,}"));
+        if (headerLine is null) return [];
+        Func<string, string[]> split = headerLine.Contains('\t') ? line => SplitDelimited(line, '\t') : headerLine.Contains('|') ? line => SplitDelimited(line, '|') : headerLine.Contains(',') ? line => SplitDelimited(line, ',') : line => System.Text.RegularExpressions.Regex.Split(line, @"\s{2,}");
+        return lines.Select(line => split(line).Select(x => x.Trim().Trim('"')).ToArray()).Where(x => x.Length > 1).ToList();
+    }
+
+    private static string[] SplitDelimited(string line, char delimiter)
+    {
+        var fields = new List<string>(); var current = new System.Text.StringBuilder(); var quoted = false;
+        for (var i = 0; i < line.Length; i++)
+        {
+            var ch = line[i];
+            if (ch == '"' && quoted && i + 1 < line.Length && line[i + 1] == '"') { current.Append('"'); i++; }
+            else if (ch == '"') quoted = !quoted;
+            else if (ch == delimiter && !quoted) { fields.Add(current.ToString()); current.Clear(); }
+            else current.Append(ch);
+        }
+        fields.Add(current.ToString()); return fields.ToArray();
+    }
+
+    private void Fail(string message) { statusMessage = message; isError = true; }
+    private sealed class TaskSheetResult { public string Module { get; set; } = ""; public string TemplateId { get; set; } = ""; public string TemplateName { get; set; } = ""; public List<string> Headers { get; set; } = []; public List<string[]> Rows { get; set; } = []; }
+    private sealed class SavedTask { public string Status { get; set; } = ""; public string ResultText { get; set; } = ""; }
+}
