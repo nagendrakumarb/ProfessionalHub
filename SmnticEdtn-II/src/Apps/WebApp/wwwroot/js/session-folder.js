@@ -530,23 +530,50 @@ window.professionalHub.sessionFolder = {
         return names.sort();
     },
 
+
     async isFeatureEnabled(fileName) {
         const groups = {
-            "resume-analysis.yaml":"Resume analysis and preferences", "candidate-profile.yaml":"Resume analysis and preferences", "resume-preferences.yaml":"Resume analysis and preferences",
-            "exam-library.yaml":"Exam library, attempts and certificates", "exam-attempts.yaml":"Exam library, attempts and certificates", "exam-certificates.yaml":"Exam library, attempts and certificates",
-            "job-search-settings.yaml":"Job search settings and cache", "job-cache-settings.yaml":"Job search settings and cache", "job-search-cache-settings.yaml":"Job search settings and cache", "job-search-cache.yaml":"Job search settings and cache",
-            "applied-jobs.yaml":"Applied jobs and tailored resumes",
-            "provider-configuration.yaml":"Provider configuration", "publishing-configuration.yaml":"Provider configuration", "agent-settings.yaml":"AI assistant connection",
-            "site-activity.yaml":"Site activity", "user-preferences.yaml":"Appearance and theme",
-            "people-directory.yaml":"People directory and personal vault", "personal-vault.yaml":"People directory and personal vault", "vault-audit.yaml":"People directory and personal vault", "vault-reminder-state.yaml":"People directory and personal vault", "quick-capture.yaml":"Running notes and quick capture",
-            "prescriptions.yaml":"Doctor visits and medical reports", "sticky-reminders.yaml":"Sticky notes and reminders", "scheduled-exams.yaml":"Exam library, attempts and certificates", "household-stock.yaml":"Household stock and low-stock reminders", "communication-settings.yaml":"Communications and publishing",
-            "finance-records.yaml":"Income and expenditure", "finance-contributors.yaml":"Income and expenditure", "medical-records.yaml":"Doctor visits and medical reports", "medical-family-members.yaml":"Doctor visits and medical reports"
+            "resume-analysis.yaml": "Resume analysis and preferences",
+            "candidate-profile.yaml": "Resume analysis and preferences",
+            "resume-preferences.yaml": "Resume analysis and preferences",
+            "exam-library.yaml": "Exam library, attempts and certificates",
+            "exam-attempts.yaml": "Exam library, attempts and certificates",
+            "exam-certificates.yaml": "Exam library, attempts and certificates",
+            "job-search-settings.yaml": "Job search settings and cache",
+            "job-cache-settings.yaml": "Job search settings and cache",
+            "job-search-cache-settings.yaml": "Job search settings and cache",
+            "job-search-cache.yaml": "Job search settings and cache",
+            "applied-jobs.yaml": "Applied jobs and tailored resumes",
+            "provider-configuration.yaml": "Provider configuration",
+            "publishing-configuration.yaml": "Provider configuration",
+            "agent-settings.yaml": "AI assistant connection",
+            "site-activity.yaml": "Site activity",
+            "user-preferences.yaml": "Appearance and theme",
+            "people-directory.yaml": "People directory and personal vault",
+            "personal-vault.yaml": "People directory and personal vault",
+            "vault-audit.yaml": "People directory and personal vault",
+            "vault-reminder-state.yaml": "People directory and personal vault",
+            "quick-capture.yaml": "Running notes and quick capture",
+            "prescriptions.yaml": "Doctor visits and medical reports",
+            "sticky-reminders.yaml": "Sticky notes and reminders",
+            "scheduled-exams.yaml": "Exam library, attempts and certificates",
+            "household-stock.yaml": "Household stock and low-stock reminders",
+            "communication-settings.yaml": "Communications and publishing",
+            "finance-records.yaml": "Income and expenditure",
+            "finance-contributors.yaml": "Income and expenditure",
+            "medical-records.yaml": "Doctor visits and medical reports",
+            "medical-family-members.yaml": "Doctor visits and medical reports"
         };
+
         const group = groups[fileName];
         if (!group) return true;
+
         const config = await this.loadFeatureConfig();
-        return !group || config.features?.[group] !== false;
+
+        // Missing configuration means no features have been disabled.
+        return config?.features?.[group] !== false;
     },
+
 
     invalidateFeatureConfig(config) {
         this.featureConfigCache = config ?? null;
