@@ -3,11 +3,16 @@ name: Publish Professional Hub
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: professional-hub-deployment
+  cancel-in-progress: false
 
 jobs:
   publish:
@@ -28,20 +33,30 @@ jobs:
         with:
           dotnet-version: 11.0.x
 
-      # 3. Install Rust
+      # 3. Install PowerShell 7
+      - name: Install PowerShell
+        uses: PowerShell/PowerShell@v1
+
+      # 4. Verify PowerShell
+      - name: Verify PowerShell
+        run: |
+          pwsh --version
+          command -v pwsh
+
+      # 5. Install Rust WebAssembly toolchain
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
 
-      # 4. Verify Rust installation
+      # 6. Verify Rust installation
       - name: Verify Rust and WebAssembly target
         run: |
           rustc --version
           cargo --version
           rustup target list --installed
 
-      # 5. Build and publish Blazor WebAssembly + Rust OCR
+      # 7. Publish Blazor WebAssembly and Rust OCR
       - name: Publish Professional Hub
         run: |
           dotnet publish src/Apps/WebApp/ProfessionalHub.csproj \
@@ -49,22 +64,48 @@ jobs:
             -o publish-output \
             -p:BuildRustOcrWasm=true
 
-      # 6. Verify published website and OCR assets
+      # 8. Verify published website and OCR assets
       - name: Verify published output
         run: |
           PUBLISH_DIR="publish-output/wwwroot"
 
-          test -f "$PUBLISH_DIR/index.html"
+          test -f "$PUBLISH_DIR/index.html" || {
+            echo "ERROR: Published index.html not found."
+            exit 1
+          }
 
-          echo "Checking OCR WebAssembly and model assets..."
+          echo "Checking OCR WebAssembly and ONNX model assets..."
+
+          WASM_COUNT=$(find "$PUBLISH_DIR" -type f -name "*.wasm" | wc -l)
+          ONNX_COUNT=$(find "$PUBLISH_DIR" -type f -name "*.onnx" | wc -l)
+
+          echo "WASM files: $WASM_COUNT"
+          echo "ONNX files: $ONNX_COUNT"
+
+          if [ "$WASM_COUNT" -eq 0 ]; then
+            echo "ERROR: No OCR WebAssembly files found."
+            exit 1
+          fi
+
+          if [ "$ONNX_COUNT" -eq 0 ]; then
+            echo "ERROR: No ONNX model files found."
+            exit 1
+          fi
 
           find "$PUBLISH_DIR" -type f \
             \( -name "*.wasm" -o -name "*.onnx" \) -print
 
-          test -n "$(find "$PUBLISH_DIR" -type f -name "*.wasm" -print -quit)"
-          test -n "$(find "$PUBLISH_DIR" -type f -name "*.onnx" -print -quit)"
+      # 9. Check deployment token
+      - name: Verify deployment configuration
+        env:
+          DEPLOY_TOKEN: ${{ secrets.PAGES_DEPLOY_TOKEN }}
+        run: |
+          if [ -z "$DEPLOY_TOKEN" ]; then
+            echo "ERROR: PAGES_DEPLOY_TOKEN secret is missing."
+            exit 1
+          fi
 
-      # 7. Check out public publisher repository
+      # 10. Check out public publisher repository
       - name: Check out public publisher repository
         uses: actions/checkout@v4
         with:
@@ -73,7 +114,7 @@ jobs:
           token: ${{ secrets.PAGES_DEPLOY_TOKEN }}
           path: pages-output
 
-      # 8. Copy published website
+      # 11. Prepare published website
       - name: Copy published site
         env:
           BASE_HREF: /
@@ -116,7 +157,7 @@ jobs:
 
           touch ../pages-output/.nojekyll
 
-      # 9. Commit and deploy
+      # 12. Commit and deploy
       - name: Push site files to publisher repository
         run: |
           git -C ../pages-output config user.name "github-actions[bot]"
