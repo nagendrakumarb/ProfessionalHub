@@ -20,7 +20,6 @@
         <section class="ph-config-section">
             <h2>Vault records (@records.Count)</h2>
             <StandardGridTemplateTools Module="Personal Vault" Headers="@VaultHeaders" GridWorkbook="@vaultWorkbook" WorkbookImported="OnVaultWorkbookChanged" />
-            <SpreadsheetImportStudio Module="Personal Vault" MapperOnly="true" TargetHeaders="@VaultHeaders" TargetWorkbook="@vaultWorkbook" WorkbookImported="OnVaultWorkbookChanged" />
             <div class="ph-vault-filters">
                 <input @bind="search" @bind:event="oninput" placeholder="Search records…" />
                 <select @bind="categoryFilter"><option value="">All categories</option>@foreach(var c in Categories){<option>@c</option>}</select>
@@ -55,7 +54,7 @@
                 }
             </div>
         </section>
-        </RadzenTabsItem><RadzenTabsItem Text="Import"><SpreadsheetImportStudio Module="Personal Vault" ReturnTaskId="@OcrTaskId" /></RadzenTabsItem><RadzenTabsItem Text="Audit trail">
+        </RadzenTabsItem><RadzenTabsItem Text="Import"><SpreadsheetImportStudio Module="Personal Vault" ReturnTaskId="@OcrTaskId" SaveWorkbook="SaveTaskCenterVaultAsync" /></RadzenTabsItem><RadzenTabsItem Text="Audit trail">
         <section class="ph-config-section">
             <h2>Audit trail &amp; integrity (@audit.Count)</h2>
             <p>SHA-256 chain detects local edits but is not a trusted signature. Filter by record, category, person, date or action.</p>
@@ -203,6 +202,15 @@
     private async Task OpenProofAsync(VaultRecord r,VaultProof p){try{var url=await JS.InvokeAsync<string>("professionalHub.vaultFiles.url",ProofOwner(r.Id),p.Id);await JS.InvokeVoidAsync("professionalHub.files.openUrl",url,p.FileName);}catch{message="Could not open the proof. Unlock the vault if it is encrypted.";}}
     private async Task DownloadProofAsync(VaultRecord r,VaultProof p){try{var url=await JS.InvokeAsync<string>("professionalHub.vaultFiles.url",ProofOwner(r.Id),p.Id);await JS.InvokeVoidAsync("professionalHub.files.downloadUrl",url,p.FileName);}catch{message="Could not download the proof. Unlock the vault if it is encrypted.";}}
     private async Task RemoveProofAsync(VaultRecord r,VaultProof p){r.Proofs.Remove(p);await JS.InvokeVoidAsync("professionalHub.vaultFiles.remove",ProofOwner(r.Id),p.Id);await SaveRecordsAsync();await AppendAuditAsync(r.Id,"Proof removed",p.Label,p.FileName,"");message="Proof removed.";}
+
+    private async Task SaveTaskCenterVaultAsync(Workbook workbook)
+    {
+        var existing = records.ToList(); vaultWorkbook = workbook; message = ""; await SaveVaultSheetAsync();
+        if (message.StartsWith("Unlock the vault", StringComparison.Ordinal) || message.StartsWith("Could not encrypt", StringComparison.Ordinal))
+            throw new InvalidOperationException(message);
+        var imported = records; records = existing.Where(old => !imported.Any(row => row.Id == old.Id)).Concat(imported).ToList();
+        await SaveRecordsAsync(false); BuildVaultWorkbook(); message = "Imported vault records saved to your YAML data store.";
+    }
     public void Dispose(){autoSave.StatusChanged-=OnAutoSaveStatusChanged;autoSave.Dispose();}
     private static bool SupportedFile(string n)=>new[]{".jpg",".jpeg",".png",".webp",".txt",".md",".csv",".pdf",".doc",".docx"}.Contains(Path.GetExtension(n),StringComparer.OrdinalIgnoreCase);
     private static string MimeFor(string n)=>Path.GetExtension(n).ToLowerInvariant() switch{".jpg" or ".jpeg"=>"image/jpeg",".png"=>"image/png",".webp"=>"image/webp",".txt"=>"text/plain",".md"=>"text/markdown",".csv"=>"text/csv",".pdf"=>"application/pdf",".doc"=>"application/msword",".docx"=>"application/vnd.openxmlformats-officedocument.wordprocessingml.document",_=>"application/octet-stream"};

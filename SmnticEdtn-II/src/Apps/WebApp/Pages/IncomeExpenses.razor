@@ -65,14 +65,13 @@
 
         </RadzenTabsItem><RadzenTabsItem Text="Spreadsheet entry">
         <RadzenTabs class="ph-workspace-tabs" @bind-SelectedIndex="FinanceSpreadsheetTabIndex"><Tabs><RadzenTabsItem Text="Manual entry &amp; standard template"><section class="ph-config-section ph-finance-entry ph-finance-grid-entry">
-            <div class="ph-config-section-title"><span class="ph-config-icon">GRID</span><div><h2>Spreadsheet entry</h2><p>Add or edit income and expense records in the grid. Download and upload the standard template, or map a source file into the existing grid.</p></div></div>
+            <div class="ph-config-section-title"><span class="ph-config-icon">GRID</span><div><h2>Spreadsheet entry</h2><p>Add or edit income and expense records in the grid. Download the standard template and upload the completed file. Matching columns are loaded directly into this spreadsheet; no separate mapper setup is needed for the standard format.</p></div></div>
             <div class="ph-config-actions" style="align-items:center;margin-bottom:.75rem;">
                 <button type="button" class="ph-config-secondary" @onclick="DownloadTemplateAsync" disabled="@busy">Download template</button>
-                <label class="ph-finance-upload">Upload standard template<InputFile OnChange="ImportAsync" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled="@busy" /></label>
             </div>
-            <SpreadsheetImportStudio Module="Income &amp; Expenditure" MapperOnly="true" TargetHeaders="@FinanceGridHeaders" TargetWorkbook="@financeWorkbook" WorkbookImported="OnFinanceWorkbookChanged" />
+            <StandardGridTemplateTools Module="Income &amp; Expenditure" Headers="@FinanceGridHeaders" GridWorkbook="@financeWorkbook" WorkbookImported="OnFinanceWorkbookChanged" ShowDownload="false" />
             <p class="ph-autosave-status" role="status">@autoSave.Status</p><div class="ph-radzen-sheet"><RadzenSpreadsheet Workbook="@financeWorkbook" WorkbookChanged="@OnFinanceWorkbookChanged" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Income and expenditure entry spreadsheet" ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowDataValidation="true" AllowConditionalFormatting="true" AllowCharts="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div>
-        </section></RadzenTabsItem><RadzenTabsItem Text="Template match"><SpreadsheetImportStudio Module="Income &amp; Expenditure" ReturnTaskId="@OcrTaskId" /></RadzenTabsItem></Tabs></RadzenTabs>
+        </section></RadzenTabsItem><RadzenTabsItem Text="Template match"><SpreadsheetImportStudio Module="Income &amp; Expenditure" ReturnTaskId="@OcrTaskId" SaveWorkbook="SaveTaskCenterFinanceAsync" /></RadzenTabsItem></Tabs></RadzenTabs>
 
         </RadzenTabsItem><RadzenTabsItem Text="Statements &amp; bills">
         <section class="ph-config-section ph-finance-import">
@@ -238,6 +237,7 @@
         {
             var task = await JS.InvokeAsync<SavedOcrTask?>("professionalHub.tasks.get", OcrTaskId);
             if (task is null || task.Status != "Completed" || string.IsNullOrWhiteSpace(task.ResultText)) { message = "This OCR result is not available. Check its status in Task Center."; failed = true; return; }
+            if (task.Kind == "Image OCR") { FinanceTabIndex = 1; FinanceSpreadsheetTabIndex = 1; failed = false; return; }
             if (task.Kind == "Spreadsheet Import") { FinanceTabIndex = 1; FinanceSpreadsheetTabIndex = 1; message = "Task Center returned the completed result. The matching template spreadsheet is loading below."; failed = false; return; }
             useExcelTemplateForImports = task.UseTemplate;
             HandleBillImportText(task.ResultText, task.FileName);
@@ -248,7 +248,7 @@
         catch { message = "Could not restore this OCR result. Reopen Task Center and try again."; failed = true; }
     }
 
-    private sealed class SavedOcrTask { public string Kind { get; set; } = ""; public string Status { get; set; } = ""; public string FileName { get; set; } = ""; public string ResultText { get; set; } = ""; public bool UseTemplate { get; set; } }
+    private sealed class SavedOcrTask { public string Kind { get; set; } = ""; public string Module { get; set; } = ""; public string Status { get; set; } = ""; public string FileName { get; set; } = ""; public string ResultText { get; set; } = ""; public bool UseTemplate { get; set; } }
 
     private async Task PreviousMonthAsync()
     {
@@ -485,6 +485,13 @@
 
     private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
     private Task OnFinanceWorkbookChanged(Workbook _) { autoSave.Queue(SaveFinanceGridAsync); return Task.CompletedTask; }
+
+    private async Task SaveTaskCenterFinanceAsync(Workbook workbook)
+    {
+        financeWorkbook = workbook;
+        await SaveFinanceGridAsync();
+        FinanceTabIndex = 1; FinanceSpreadsheetTabIndex = 1;
+    }
     public void Dispose(){autoSave.StatusChanged-=OnAutoSaveStatusChanged;autoSave.Dispose();}
 
     private async Task SaveRecordAsync()

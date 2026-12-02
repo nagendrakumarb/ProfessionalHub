@@ -321,8 +321,9 @@ Object.assign(window.professionalHub || {}, {
             return await this.list();
         },
         async list() { const previous=await this._read(),items=await this._purge(previous);if(items.length!==previous.length)await this._write(items);return items.sort((a,b)=>(b.startedUtc||"").localeCompare(a.startedUtc||"")).map(({resultText,...item})=>({...item,hasResult:Boolean(resultText)})); },
-        async start(title,fileName,handoff) { const items=await this._purge(await this._read());const task={id:crypto.randomUUID(),runtimeId:this.runtimeId,kind:handoff?.kind||"OCR",title:title||"Background task",fileName:fileName||"",destination:handoff?.destination||"income-expenses",useTemplate:Boolean(handoff?.useTemplate),status:"Running",progress:0,message:"Submitted to Task Center…",startedUtc:new Date().toISOString(),updatedUtc:new Date().toISOString()};items.unshift(task);await this._write(items);return task.id; },
+        async start(title,fileName,handoff) { const items=await this._purge(await this._read());const task={id:crypto.randomUUID(),runtimeId:this.runtimeId,kind:handoff?.kind||"OCR",module:handoff?.module||"",draftText:String(handoff?.draftText||"").slice(0,100000),title:title||"Background task",fileName:fileName||"",destination:handoff?.destination||"income-expenses",useTemplate:Boolean(handoff?.useTemplate),status:"Running",progress:0,message:"Submitted to Task Center…",startedUtc:new Date().toISOString(),updatedUtc:new Date().toISOString()};items.unshift(task);await this._write(items);return task.id; },
         async update(id,message,progress) { const items=await this._read(),task=items.find(x=>x.id===id);if(task){task.message=message;if(Number.isFinite(Number(progress)))task.progress=Math.max(0,Math.min(100,Number(progress)));task.updatedUtc=new Date().toISOString();await this._write(items);} },
+        async updateDraft(id,draftText) { const items=await this._read(),task=items.find(x=>x.id===id);if(task){task.draftText=String(draftText||"").slice(0,100000);task.updatedUtc=new Date().toISOString();await this._write(items);} },
         async finish(id,status,message,resultText) { const items=await this._read(),task=items.find(x=>x.id===id);if(task){task.status=status;task.progress=status==="Completed"?100:task.progress;task.message=message;if(typeof resultText==="string"&&resultText.trim())task.resultText=resultText.slice(0,100000);task.updatedUtc=new Date().toISOString();await this._write(items);} },
         async get(id) { return (await this._read()).find(x=>x.id===id)||null; },
         async clearHistory() { await this._write((await this._read()).filter(x=>x.status==="Running")); }
@@ -357,7 +358,7 @@ Object.assign(window.professionalHub || {}, {
     ocr: {
         _rustoPromise: null,
         _rustoObjectUrls: [],
-        _rustoCacheName: "professionalhub-rusto-ppocrv6-tiny-v0.4.1",
+        _rustoCacheName: "professionalhub-rusto-ppocrv6-tiny-v0.4.2",
         _rustoBase: "https://huggingface.co/byrizki/rusto-models/resolve/main/ppocrv6-tiny/",
         async _reportOcrProgress(bridge, taskId, message) {
             if (taskId) window.professionalHub.tasks.update(taskId, message).catch(error => console.warn("Could not persist OCR progress.", error));
@@ -370,17 +371,39 @@ Object.assign(window.professionalHub || {}, {
             catch (error) { console.warn("OCR model cache is unavailable; downloading directly.", error); }
             let response = null;
             if (cache) {
-                try { response = await cache.match(url); } catch { /* Continue with network fetch. */ }
+                try {
+                    const cached = await cache.match(url);
+                    if (cached && cached.ok) response = cached;
+                } catch { /* Continue with network fetch. */ }
             }
             if (!response) {
                 await this._reportOcrProgress(bridge, taskId, `Downloading RustO! PP-OCRv6 Tiny ${fileName}…`);
-                response = await fetch(url, { mode: "cors", credentials: "omit", cache: "force-cache" });
-                if (!response.ok) throw new Error(`Could not download OCR model ${fileName} (HTTP ${response.status}).`);
+                let lastError = null;
+                // Retry once with Hugging Face's explicit download response. This also
+                // avoids reusing a stale browser HTTP-cache response after a failed deploy.
+                for (const requestUrl of [url, `${url}?download=true`]) {
+                    try {
+                        const downloaded = await fetch(requestUrl, {
+                            mode: "cors", credentials: "omit", cache: "no-store", redirect: "follow"
+                        });
+                        if (!downloaded.ok) throw new Error(`HTTP ${downloaded.status} ${downloaded.statusText || ""}`.trim());
+                        const blob = await downloaded.blob();
+                        if (!blob.size) throw new Error("the server returned an empty file");
+                        response = new Response(blob, { status: 200, headers: downloaded.headers });
+                        break;
+                    } catch (error) { lastError = error; }
+                }
+                if (!response) {
+                    const detail = lastError?.message || String(lastError || "Unknown network error");
+                    throw new Error(`Could not download RustO! OCR asset '${fileName}' from Hugging Face. ${detail}. Check internet access, proxy/firewall rules, and browser access to huggingface.co, then retry.`);
+                }
                 if (cache) {
-                    try { await cache.put(url, response.clone()); } catch (error) { console.warn("OCR model cache is unavailable; this session can still continue.", error); }
+                    try { await cache.put(url, response.clone()); }
+                    catch (error) { console.warn("OCR model cache is unavailable; this session can still continue.", error); }
                 }
             }
             const blob = await response.blob();
+            if (!blob.size) throw new Error(`RustO! OCR asset '${fileName}' is empty. Clear the browser cache and retry.`);
             const objectUrl = URL.createObjectURL(blob);
             this._rustoObjectUrls.push(objectUrl);
             return objectUrl;
@@ -404,11 +427,11 @@ Object.assign(window.professionalHub || {}, {
                         throw new Error("RustO browser bundle exports are invalid. Rebuild the local bundle and hard-refresh the application.");
                     }
                     await this._reportOcrProgress(bridge, taskId, "Preparing PP-OCRv6 Tiny detector and recognizer models…");
-                    const [detection, recognition, dictionary] = await Promise.all([
-                        this._loadRustoAsset("det.rten", bridge, taskId),
-                        this._loadRustoAsset("rec.rten", bridge, taskId),
-                        this._loadRustoAsset("dict.txt", bridge, taskId)
-                    ]);
+                    // Download sequentially so Task Center always shows the exact asset
+                    // currently being fetched instead of racing three progress messages.
+                    const detection = await this._loadRustoAsset("det.rten", bridge, taskId);
+                    const recognition = await this._loadRustoAsset("rec.rten", bridge, taskId);
+                    const dictionary = await this._loadRustoAsset("dict.txt", bridge, taskId);
                     await this._reportOcrProgress(bridge, taskId, "Initializing PP-OCRv6 Tiny in the browser…");
                     await api.initialize({
                         preset: "ppv6",
@@ -478,6 +501,30 @@ Object.assign(window.professionalHub || {}, {
             const bytes = new Uint8Array(binary.length);
             for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
             return this.recognizeBytes(bytes, extension);
+        },
+        async enqueueImage(inputBytes, extension, fileName, taskTitle, handoff) {
+            const bytes = inputBytes instanceof Uint8Array ? inputBytes : new Uint8Array(inputBytes || []);
+            const taskId = await window.professionalHub.tasks.start(taskTitle || "Image OCR", fileName || "Uploaded image", {
+                kind: "Image OCR", module: handoff?.module || "", draftText: handoff?.draftText || "", destination: handoff?.destination || "income-expenses", useTemplate: false
+            });
+            await window.professionalHub.tasks.update(taskId, "Image received. Preparing the local OCR runtime…", 3);
+            // Deliberately detach OCR from the page event so the upload returns immediately.
+            // The task is updated by the OCR progress bridge and remains reviewable in Task Center.
+            Promise.resolve().then(async () => {
+                try {
+                    const text = await this.recognizeBytes(bytes, extension, null, taskTitle || "Image OCR", fileName || "Uploaded image", {
+                        taskId, destination: handoff?.destination || "income-expenses", kind: "Image OCR", module: handoff?.module || ""
+                    });
+                    if (String(text || "").trim()) {
+                        await window.professionalHub.tasks.finish(taskId, "Completed", "OCR finished. Choose Review result to append the extracted text to the import text box.", String(text));
+                    } else {
+                        await window.professionalHub.tasks.finish(taskId, "Failed", "OCR found no readable text. Try a sharper JPG or PNG image.");
+                    }
+                } catch (error) {
+                    await window.professionalHub.tasks.finish(taskId, "Failed", error?.message || String(error));
+                }
+            });
+            return taskId;
         },
         async recognizeBytes(inputBytes, extension, bridge, taskTitle, fileName, handoff) {
             const bytes = inputBytes instanceof Uint8Array ? inputBytes : new Uint8Array(inputBytes || []);

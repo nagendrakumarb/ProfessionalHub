@@ -45,6 +45,7 @@
     protected override async Task OnInitializedAsync()
     {
         Progress.Changed += OnProgressChanged;
+        Navigation.LocationChanged += OnLocationChanged;
         schedulerRef = DotNetObjectReference.Create(this);
         try { await JS.InvokeVoidAsync("professionalHub.reminders.attachExamReconciler", schedulerRef); } catch { }
         try { await JS.InvokeVoidAsync("professionalHub.sessionFolder.setAuthorizationBridge", schedulerRef); } catch { }
@@ -60,6 +61,15 @@
 
     private void OnProgressChanged() => _ = InvokeAsync(StateHasChanged);
 
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await RefreshDriveAuthorizationStatusAsync();
+            StateHasChanged();
+        });
+    }
+
     private async Task RefreshDriveAuthorizationStatusAsync()
     {
         try
@@ -74,6 +84,13 @@
     public Task DriveAuthorizationRequired() => InvokeAsync(() =>
     {
         driveAuthorizationNeeded = true;
+        StateHasChanged();
+    });
+
+    [JSInvokable]
+    public Task DriveAuthorizationRestored() => InvokeAsync(() =>
+    {
+        driveAuthorizationNeeded = false;
         StateHasChanged();
     });
 
@@ -181,5 +198,5 @@
         }
     }
 
-    public void Dispose() { Progress.Changed -= OnProgressChanged; schedulerRef?.Dispose(); }
+    public void Dispose() { Progress.Changed -= OnProgressChanged; Navigation.LocationChanged -= OnLocationChanged; schedulerRef?.Dispose(); }
 }

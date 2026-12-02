@@ -1,14 +1,15 @@
 @using System.Text
 
-<div class="ph-config-actions" style="align-items:center;margin:.75rem 0;">
-    <a class="ph-config-secondary" href="@TemplateDataUrl" download="@($"{Module.ToLowerInvariant().Replace(' ', '-')}-template.csv")">Download standard CSV template</a>
-    <label class="ph-finance-upload">Upload completed standard template<InputFile OnChange="UploadAsync" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" /></label>
+<div class="ph-config-actions ph-standard-template-tools" style="align-items:center;margin:.75rem 0;">
+    @if (ShowDownload) { <a class="ph-config-secondary" href="@TemplateDataUrl" download="@($"{Module.ToLowerInvariant().Replace(' ', '-')}-template.csv")">Download template</a> }
+    <label class="ph-finance-upload">Upload completed template<InputFile OnChange="UploadAsync" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" /></label>
 </div>
 @if (!string.IsNullOrWhiteSpace(statusMessage)) { <p role="@(isError ? "alert" : "status")">@statusMessage</p> }
 
 @code {
     [Parameter, EditorRequired] public string Module { get; set; } = "";
     [Parameter, EditorRequired] public string[] Headers { get; set; } = [];
+    [Parameter] public bool ShowDownload { get; set; } = true;
     [Parameter, EditorRequired] public Workbook GridWorkbook { get; set; } = new();
     [Parameter] public EventCallback<Workbook> WorkbookImported { get; set; }
     private string statusMessage = "";
@@ -26,9 +27,9 @@
             await using var stream = args.File.OpenReadStream(15 * 1024 * 1024);
             if (ext == ".xlsx") rows = await ReadExcelAsync(stream);
             else { using var reader = new StreamReader(stream); rows = ParseCsv(await reader.ReadToEndAsync()); }
-            if (rows.Count < 2) { Fail("The upload must include the template header and at least one data row."); return; }
+            if (rows.Count < 2) { Fail("The uploaded template must include its header row and at least one data row."); return; }
             var matches = Headers.Count(h => SpreadsheetTemplateMatcher.BestHeaderIndex(h, rows[0]) >= 0);
-            if (matches < Math.Min(2, Headers.Length) || matches / (double)Math.Max(1, Headers.Length) < .6) { Fail("This file does not match the standard template for this grid."); return; }
+            if (matches < Math.Min(2, Headers.Length) || matches / (double)Math.Max(1, Headers.Length) < .6) { Fail("This file does not match the standard spreadsheet template."); return; }
             var sheet = GridWorkbook.Sheets[0];
             for (var row = 1; row < sheet.RowCount; row++) for (var column = 0; column < Headers.Length; column++) sheet.Cells[row, column].Value = null;
             for (var row = 1; row < rows.Count && row < sheet.RowCount; row++)
@@ -38,7 +39,7 @@
                     if (source >= 0 && source < rows[row].Length) sheet.Cells[row, column].Value = NormalizeCell(Headers[column], rows[row][source]);
                 }
             await WorkbookImported.InvokeAsync(GridWorkbook);
-            statusMessage = $"Loaded {rows.Count - 1} row(s) into the existing grid.";
+            statusMessage = $"Loaded {rows.Count - 1} row(s) into the spreadsheet.";
         }
         catch (Exception ex) { Fail($"Could not upload this template: {ex.Message}"); }
     }

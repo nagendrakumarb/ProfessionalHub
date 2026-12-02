@@ -15,7 +15,7 @@
     <AvaloniaVersion>11.3.22</AvaloniaVersion>
 
     <!-- .NET runtime libraries (Microsoft.Extensions.* and System.*) -->
-    <DotNetVersion>10.0.12</DotNetVersion>
+    <DotNetVersion>10.0.15</DotNetVersion>
 
     <!-- Coverage -->
     <CoverletVersion>10.1.0</CoverletVersion>
@@ -45,10 +45,10 @@
     <!-- System & OpenXml -->
     <PackageVersion Include="System.Data.SqlClient" Version="4.9.1" />
     <PackageVersion Include="System.Formats.Nrbf" Version="$(DotNetVersion)" />
-    <PackageVersion Include="DocumentFormat.OpenXml" Version="3.0.0" />
+    <PackageVersion Include="DocumentFormat.OpenXml" Version="3.3.0" />
 
     <!-- gRPC & Protobuf -->
-    <PackageVersion Include="Google.Protobuf" Version="3.25.1" />
+    <PackageVersion Include="Google.Protobuf" Version="3.33.2" />
     <PackageVersion Include="Grpc.AspNetCore" Version="$(GrpcVersion)" />
     <PackageVersion Include="Grpc.Core.Api" Version="$(GrpcVersion)" />
     <PackageVersion Include="Grpc.Net.Client" Version="$(GrpcVersion)" />

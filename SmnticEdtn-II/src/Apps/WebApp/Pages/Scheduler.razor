@@ -74,7 +74,7 @@
     }
     public void Dispose() { cancellation?.Cancel(); cancellation?.Dispose(); timer?.Dispose(); }
 
-    public sealed class TaskEntry { public string Id { get; set; } = ""; public string Kind { get; set; } = ""; public string Title { get; set; } = ""; public string FileName { get; set; } = ""; public string Destination { get; set; } = "income-expenses"; public bool HasResult { get; set; } public string Status { get; set; } = ""; public string Message { get; set; } = ""; public double Progress { get; set; } public string StartedUtc { get; set; } = ""; public string UpdatedUtc { get; set; } = ""; }
+    public sealed class TaskEntry { public string Id { get; set; } = ""; public string Kind { get; set; } = ""; public string Module { get; set; } = ""; public string Title { get; set; } = ""; public string FileName { get; set; } = ""; public string Destination { get; set; } = "income-expenses"; public bool HasResult { get; set; } public string Status { get; set; } = ""; public string Message { get; set; } = ""; public double Progress { get; set; } public string StartedUtc { get; set; } = ""; public string UpdatedUtc { get; set; } = ""; }
 
     private RenderFragment TaskGroup(string title, IEnumerable<TaskEntry> group, bool showProgress) => @<section class="ph-task-group">
         <h2>@title <span>@group.Count()</span></h2>
@@ -86,7 +86,7 @@
                     <div class="ph-task-detail"><span class="ph-task-status @StatusClass(task.Status)">@task.Status</span><p>@task.Message</p>@if (task.Status == "Running") { <small>Elapsed @Elapsed(task.StartedUtc) · updates appear here</small> }</div>
                     <div class="ph-task-trailing">
                         @if (showProgress) { <div class="ph-task-progress" role="progressbar" aria-label="Task is running" aria-valuenow="@task.Progress"><span style="width:@($"{Math.Clamp(task.Progress, 0, 100)}%")"></span></div> }
-                        @if (task.Status == "Completed" && task.HasResult) { <NavLink class="ph-config-primary" href="@($"/{task.Destination}?ocrTask={Uri.EscapeDataString(task.Id)}")">Return to spreadsheet</NavLink> }
+                        @if (task.Status == "Completed" && task.HasResult) { <NavLink class="ph-config-primary" href="@($"/{task.Destination}?ocrTask={Uri.EscapeDataString(task.Id)}")">Show Results</NavLink> }
                         else if (task.Status != "Running") { <NavLink class="ph-task-open-link" href="@($"/{task.Destination}")">Open feature</NavLink> }
                     </div>
                 </article>

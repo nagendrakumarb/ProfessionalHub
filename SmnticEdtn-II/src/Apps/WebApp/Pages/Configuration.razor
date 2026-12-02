@@ -341,7 +341,7 @@
             <div class="ph-config-section-title"><span class="ph-config-icon">XLS</span><div><h2 id="spreadsheet-template-heading">Import templates</h2><p>Create reusable target headers here. Import tabs use these saved headers to find a match before displaying an uploaded file.</p></div></div>
             @if (!initializing && !folderReady) { <div class="ph-config-notice"><strong>Connect your Data Source first.</strong> Templates and field mappers are saved with your personal configuration.</div> }
             <div class="ph-config-grid">
-                <label class="ph-config-field">Module<select @bind="templateModule"><option>Medical Records</option><option>Income &amp; Expenditure</option><option>Directory</option><option>Quick Capture</option><option>Household Stock</option><option>Personal Vault</option></select></label>
+                <label class="ph-config-field">Module<select @bind="templateModule"><option>Medical Records</option><option>Prescription medicines</option><option>Income &amp; Expenditure</option><option>Directory</option><option>Quick Capture</option><option>Household Stock</option><option>Personal Vault</option></select></label>
                 <label class="ph-config-field">Template name<input @bind="templateName" placeholder="e.g. Lab results" /></label>
                 <label class="ph-config-field ph-config-wide">Headers<textarea @bind="templateHeadersText" rows="4" placeholder="Paste plain-text headers. Use tabs between columns; you can edit the spacing or add columns below."></textarea></label>
                 <label class="ph-config-field">New column<input @bind="newTemplateColumn" placeholder="Column name" /></label>
@@ -359,7 +359,7 @@
             <hr />
             <div class="ph-config-section-title"><span class="ph-config-icon">MAP</span><div><h2>Template mappers</h2><p>Save source column to target column rules. Import tabs can use a saved mapper or the standard template.</p></div></div>
             <div class="ph-config-grid">
-                <label class="ph-config-field">Module<select @bind="mapperModule"><option>Medical Records</option><option>Income &amp; Expenditure</option><option>Directory</option><option>Quick Capture</option><option>Household Stock</option><option>Personal Vault</option></select></label>
+                <label class="ph-config-field">Module<select @bind="mapperModule"><option>Medical Records</option><option>Prescription medicines</option><option>Income &amp; Expenditure</option><option>Directory</option><option>Quick Capture</option><option>Household Stock</option><option>Personal Vault</option></select></label>
                 <label class="ph-config-field">Mapper name<input @bind="mapperName" placeholder="e.g. Bank statement mapping" /></label>
                 <label class="ph-config-field">Incoming field<input @bind="mapperSourceField" placeholder="Source column" /></label>
                 <label class="ph-config-field">Existing grid field<select @bind="mapperTargetField"><option value="">Choose existing grid field</option>@foreach (var header in SpreadsheetTemplateMatcher.ExistingGridHeaders(mapperModule)) { <option value="@header">@header</option> }</select></label>
@@ -509,6 +509,7 @@
             {
                 spreadsheetTemplates = await YamlStore.ReadAsync<List<SpreadsheetTemplateDefinition>>("spreadsheet-import-templates.yaml") ?? [];
                 spreadsheetMappers = await YamlStore.ReadAsync<List<SpreadsheetTemplateMapperDefinition>>("spreadsheet-template-mappers.yaml") ?? [];
+                await EnsurePrescriptionDefaultTemplateAsync();
                 communicationSettings = await YamlStore.ReadAsync<CommunicationSettings>("communication-settings.yaml") ?? new();
             }
         }
@@ -538,6 +539,20 @@
         {
             FailAction("Could not save LinkedIn settings. Check your Data Source connection and try again.");
         }
+    }
+
+    private async Task EnsurePrescriptionDefaultTemplateAsync()
+    {
+        if (spreadsheetTemplates.Any(x => x.Module.Equals("Prescription medicines", StringComparison.OrdinalIgnoreCase))) return;
+        var template = new SpreadsheetTemplateDefinition
+        {
+            Module = "Prescription medicines",
+            Name = "Prescription medicines (default)",
+            Headers = SpreadsheetTemplateMatcher.ExistingGridHeaders("Prescription medicines").ToList()
+        };
+        spreadsheetTemplates.Add(template);
+        try { await YamlStore.WriteAsync("spreadsheet-import-templates.yaml", spreadsheetTemplates); }
+        catch { spreadsheetTemplates.Remove(template); }
     }
 
     private void AddTemplateColumn()

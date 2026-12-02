@@ -30,7 +30,16 @@
         <RadzenTabs class="ph-workspace-tabs" @bind-SelectedIndex="MedicalTabIndex"><Tabs><RadzenTabsItem Text="Prescription medicines">
         <section class="ph-config-section" aria-labelledby="prescription-heading">
             <div class="ph-config-section-title"><span class="ph-config-icon">Rx</span><div><h2 id="prescription-heading">Prescription medicines</h2><p>Add and edit prescribed medicines in the spreadsheet. Date cells open a calendar; person fields use the available selectable values. Confirm substitutions with a qualified pharmacist.</p></div></div>
-            <p class="ph-autosave-status" role="status">@prescriptionAutoSave.Status</p><div class="ph-radzen-sheet"><RadzenSpreadsheet Workbook="@prescriptionWorkbook" WorkbookChanged="@OnPrescriptionWorkbookChanged" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Prescription medicines spreadsheet" ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowDataValidation="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div><div class="ph-config-actions"><a class="ph-config-secondary" href="@WhatsAppShareUrl" target="_blank" rel="noopener">Share by WhatsApp</a><a class="ph-config-secondary" href="@EmailShareUrl">Share by email</a></div>
+            <RadzenTabs class="ph-workspace-tabs" @bind-SelectedIndex="PrescriptionTabIndex"><Tabs>
+                <RadzenTabsItem Text="Manual entry &amp; standard template">
+                    <p class="ph-dash-hint">Enter and maintain prescribed medicines in the standard spreadsheet. Download the template, complete it, and upload it to load matching columns directly. Changes save automatically as you work.</p>
+                    <StandardGridTemplateTools Module="Prescription medicines" Headers="@PrescriptionHeaders" GridWorkbook="@prescriptionWorkbook" WorkbookImported="OnPrescriptionImportConfirmedAsync" />
+                    <p class="ph-autosave-status" role="status">@prescriptionAutoSave.Status</p><div class="ph-radzen-sheet"><RadzenSpreadsheet Workbook="@prescriptionWorkbook" WorkbookChanged="@OnPrescriptionWorkbookChanged" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Prescription medicines spreadsheet" ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowDataValidation="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div><div class="ph-config-actions"><a class="ph-config-secondary" href="@WhatsAppShareUrl" target="_blank" rel="noopener">Share by WhatsApp</a><a class="ph-config-secondary" href="@EmailShareUrl">Share by email</a></div>
+                </RadzenTabsItem>
+                <RadzenTabsItem Text="Template match">
+                    <SpreadsheetImportStudio Module="Prescription medicines" ReturnTaskId="@OcrTaskId" SaveWorkbook="SaveTaskCenterPrescriptionAsync" />
+                </RadzenTabsItem>
+            </Tabs></RadzenTabs>
         </section>
         </RadzenTabsItem><RadzenTabsItem Text="Family members">
         <section class="ph-config-section ph-medical-family" aria-labelledby="medical-family-heading">
@@ -66,7 +75,7 @@
                 <p class="ph-autosave-status" role="status">@medicalAutoSave.Status</p><div class="ph-radzen-sheet"><RadzenSpreadsheet Workbook="@medicalWorkbook" WorkbookChanged="@OnMedicalWorkbookChanged" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Personal health journal spreadsheet" ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowDataValidation="true" AllowConditionalFormatting="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div>
             </RadzenTabsItem><RadzenTabsItem Text="Bulk import">
                 <div class="ph-config-section-title"><span class="ph-config-icon">Bulk</span><div><h2>Upload source</h2><p>Upload a PDF, Word document, Excel workbook, or CSV. The file is processed only when its headers match a template saved in Configuration.</p></div></div>
-                <SpreadsheetImportStudio Module="Medical Records" ReturnTaskId="@OcrTaskId" />
+                <SpreadsheetImportStudio Module="Medical Records" ReturnTaskId="@OcrTaskId" SaveWorkbook="SaveTaskCenterMedicalAsync" />
                 @if (showParsed)
                 {
                     <h3>Review parsed records (@parsedRecords.Count)</h3>
@@ -129,6 +138,7 @@
     private Mode selectedMode = Mode.Single;
     private int MedicalModeIndex { get => selectedMode == Mode.Single ? 0 : 1; set => selectedMode = value == 0 ? Mode.Single : Mode.Bulk; }
     private int MedicalTabIndex { get; set; }
+    private int PrescriptionTabIndex { get; set; }
     private bool useExcelTemplateForImports;
     private string CurrentUserLabel => $"{(string.IsNullOrWhiteSpace(signedInUserName) ? "You" : signedInUserName)} (YOU)";
     private bool showParsed;
@@ -137,6 +147,11 @@
     private string rawImportText = string.Empty;
     private List<MedicalFamilyMember> familyMembers = new();
     private List<PrescriptionMedication> prescriptions = new();
+    private static readonly string[] PrescriptionHeaders =
+    [
+        "Brand / medicine", "Generic equivalent", "Composition", "Dosage", "Frequency",
+        "Daily timing", "For person", "Prescriber", "Date", "Notes", "Record ID (keep unchanged)"
+    ];
     private Workbook prescriptionWorkbook = new();
     private readonly SpreadsheetAutoSaveCoordinator prescriptionAutoSave = new();
     private readonly SpreadsheetAutoSaveCoordinator medicalAutoSave = new();
@@ -182,6 +197,80 @@
     private void BuildPrescriptionWorkbook(){prescriptionWorkbook=new Workbook();var sheet=prescriptionWorkbook.AddSheet("Prescriptions",Math.Max(120,prescriptions.Count+20),11);var headers=new[]{"Brand / medicine","Generic equivalent","Composition","Dosage","Frequency","Daily timing","For person","Prescriber","Date","Notes","Record ID (keep unchanged)"};for(var c=0;c<headers.Length;c++)sheet.Cells[0,c].Value=headers[c];for(var i=0;i<prescriptions.Count;i++){var x=prescriptions[i];var r=i+1;sheet.Cells[r,0].Value=x.BrandName;sheet.Cells[r,1].Value=x.GenericName;sheet.Cells[r,2].Value=x.Composition;sheet.Cells[r,3].Value=x.Dosage;sheet.Cells[r,4].Value=x.Frequency;sheet.Cells[r,5].Value=x.Timing;sheet.Cells[r,6].Value=string.IsNullOrWhiteSpace(x.PersonId)||x.PersonName.Equals("YOU",StringComparison.OrdinalIgnoreCase)?CurrentUserLabel:x.PersonName;sheet.Cells[r,7].Value=x.Prescriber;sheet.Cells[r,8].Value=x.PrescribedOn?.ToDateTime(TimeOnly.MinValue);sheet.Cells[r,9].Value=x.Notes;sheet.Cells[r,10].Value=x.Id;}SpreadsheetWorkbookSetup.SetDateColumn(sheet,8);SpreadsheetWorkbookSetup.SetDropdownColumn(sheet,6,[CurrentUserLabel,..ActiveFamilyMembers.Select(x=>x.Name)],"Choose the person this prescription is for.");}
     private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
     private Task OnPrescriptionWorkbookChanged(Workbook _) { prescriptionAutoSave.Queue(SavePrescriptionSheetAsync); return Task.CompletedTask; }
+
+    private async Task OnPrescriptionImportConfirmedAsync(Workbook importedWorkbook)
+    {
+        if (importedWorkbook.Sheets.Count == 0) throw new InvalidDataException("The returned prescription preview is empty.");
+        var source = importedWorkbook.Sheets[0];
+        var sourceHeaders = Enumerable.Range(0, 11).Select(c =>
+        {
+            try { return SpreadsheetWorkbookSetup.CellText(source.Cells[0, c]); }
+            catch { return ""; }
+        }).ToList();
+        var target = prescriptionWorkbook.Sheets[0];
+        var targetHeaders = new[] { "Brand / medicine", "Generic equivalent", "Composition", "Dosage", "Frequency", "Daily timing", "For person", "Prescriber", "Date", "Notes", "Record ID (keep unchanged)" };
+        var sourceIndexes = targetHeaders.Select(header => SpreadsheetTemplateMatcher.BestHeaderIndex(header, sourceHeaders)).ToArray();
+        if (sourceIndexes[0] < 0) throw new InvalidDataException("The preview does not contain a recognizable medicine or brand column.");
+
+        var inserted = 0;
+        for (var sourceRow = 1; sourceRow < source.RowCount; sourceRow++)
+        {
+            string ReadSource(int column)
+            {
+                if (column < 0) return "";
+                try { return SpreadsheetWorkbookSetup.CellText(source.Cells[sourceRow, column]); }
+                catch { return ""; }
+            }
+            var brand = ReadSource(sourceIndexes[0]);
+            if (string.IsNullOrWhiteSpace(brand)) continue;
+            var targetRow = 1;
+            while (targetRow < target.RowCount && !string.IsNullOrWhiteSpace(SpreadsheetWorkbookSetup.CellText(target.Cells[targetRow, 0]))) targetRow++;
+            if (targetRow >= target.RowCount) throw new InvalidDataException("The prescription spreadsheet has no remaining rows.");
+
+            for (var column = 0; column < targetHeaders.Length; column++)
+            {
+                if (column == 10) continue;
+                var value = ReadSource(sourceIndexes[column]);
+                if (column == 8)
+                {
+                    target.Cells[targetRow, column].Value = TryParseImportedPrescriptionDate(value, out var date) ? date : null;
+                    if (!string.IsNullOrWhiteSpace(value) && !TryParseImportedPrescriptionDate(value, out _))
+                    {
+                        var existingNotes = SpreadsheetWorkbookSetup.CellText(target.Cells[targetRow, 9]);
+                        target.Cells[targetRow, 9].Value = string.Join(" · ", new[] { existingNotes, $"Review imported date: {value}" }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                    }
+                }
+                else if (column == 6) target.Cells[targetRow, column].Value = NormalizePrescriptionPerson(value);
+                else target.Cells[targetRow, column].Value = value;
+            }
+            target.Cells[targetRow, 10].Value = Guid.NewGuid().ToString("N");
+            inserted++;
+        }
+        if (inserted == 0) throw new InvalidDataException("No medicine rows were found in the returned preview.");
+        await SavePrescriptionSheetAsync();
+        BuildPrescriptionWorkbook();
+    }
+
+    private string NormalizePrescriptionPerson(string value)
+    {
+        var candidate = (value ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(candidate) || candidate.Equals("you", StringComparison.OrdinalIgnoreCase) || candidate.Equals("self", StringComparison.OrdinalIgnoreCase) || candidate.Equals("me", StringComparison.OrdinalIgnoreCase)) return CurrentUserLabel;
+        if (candidate.Equals(CurrentUserLabel, StringComparison.OrdinalIgnoreCase)) return CurrentUserLabel;
+        return ActiveFamilyMembers.FirstOrDefault(x => x.Name.Equals(candidate, StringComparison.OrdinalIgnoreCase))?.Name ?? candidate;
+    }
+
+    private static bool TryParseImportedPrescriptionDate(string value, out DateTime date)
+    {
+        var formats = new[] { "yyyy-MM-dd", "yyyy/M/d", "d/M/yyyy", "dd/MM/yyyy", "d-M-yyyy", "dd-MM-yyyy", "M/d/yyyy", "MM/dd/yyyy", "d MMM yyyy", "dd MMM yyyy" };
+        if (DateTime.TryParseExact(value?.Trim(), formats, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AllowWhiteSpaces, out date)) return true;
+        if (DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AllowWhiteSpaces, out date)) return true;
+        if (double.TryParse(value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var serial) && serial > 0 && serial < 100000)
+        {
+            try { date = DateTime.FromOADate(serial); return true; } catch { }
+        }
+        date = default;
+        return false;
+    }
     private Task OnMedicalWorkbookChanged(Workbook _) { medicalAutoSave.Queue(SaveMedicalGridAsync); return Task.CompletedTask; }
     private async Task SavePrescriptionSheetAsync(){var sheet=prescriptionWorkbook.Sheets[0];var existing=prescriptions.ToDictionary(x=>x.Id,StringComparer.Ordinal);var updated=new List<PrescriptionMedication>();for(var r=1;r<sheet.RowCount;r++){string Cell(int c)=>SpreadsheetWorkbookSetup.CellText(sheet.Cells[r,c]);var brand=Cell(0);var generic=Cell(1);var composition=Cell(2);var dosage=Cell(3);var frequency=Cell(4);var timing=Cell(5);var person=Cell(6);var prescriber=Cell(7);var dateText=Cell(8);var notes=Cell(9);var id=Cell(10);if(new[]{brand,generic,composition,dosage,frequency,timing,person,prescriber,dateText,notes,id}.All(string.IsNullOrWhiteSpace))continue;if(string.IsNullOrWhiteSpace(brand))continue;existing.TryGetValue(id,out var old);DateOnly? date=DateOnly.TryParse(dateText,System.Globalization.CultureInfo.InvariantCulture,out var parsed)?parsed:null;var member=ActiveFamilyMembers.FirstOrDefault(x=>x.Name.Equals(person,StringComparison.OrdinalIgnoreCase));var self=string.IsNullOrWhiteSpace(person)||person.Equals("YOU",StringComparison.OrdinalIgnoreCase)||person.Equals(CurrentUserLabel,StringComparison.OrdinalIgnoreCase);var record=new PrescriptionMedication{Id=old?.Id??(string.IsNullOrWhiteSpace(id)?Guid.NewGuid().ToString("N"):id),BrandName=brand,GenericName=generic,Composition=composition,Dosage=dosage,Frequency=frequency,Timing=timing,PersonName=self?CurrentUserLabel:person,PersonId=self?"":member?.Id??"",Prescriber=prescriber,PrescribedOn=date,Notes=notes};updated.Add(record);sheet.Cells[r,10].Value=record.Id;}prescriptions=updated;await YamlStore.WriteAsync("prescriptions.yaml",prescriptions);}
 
@@ -387,7 +476,19 @@
         {
             var task = await JS.InvokeAsync<SavedOcrTask?>("professionalHub.tasks.get", OcrTaskId);
             if (task is null || task.Status != "Completed" || string.IsNullOrWhiteSpace(task.ResultText)) { message = "This OCR result is not available. Check its status in Task Center."; failed = true; return; }
-            if (task.Kind == "Spreadsheet Import") { MedicalTabIndex = 2; MedicalModeIndex = 1; selectedMode = Mode.Bulk; message = "Task Center returned the completed result. The matching template spreadsheet is loading below."; failed = false; return; }
+            if (task.Kind == "Image OCR")
+            {
+                if (task.Module.Equals("Prescription medicines", StringComparison.OrdinalIgnoreCase)) { MedicalTabIndex = 0; PrescriptionTabIndex = 1; }
+                else { MedicalTabIndex = 2; MedicalModeIndex = 1; selectedMode = Mode.Bulk; }
+                failed = false; return;
+            }
+            if (task.Kind == "Spreadsheet Import")
+            {
+                using var resultDocument = System.Text.Json.JsonDocument.Parse(task.ResultText);
+                var resultModule = resultDocument.RootElement.TryGetProperty("Module", out var moduleValue) ? moduleValue.GetString() : null;
+                if (string.Equals(resultModule, "Prescription medicines", StringComparison.OrdinalIgnoreCase)) { MedicalTabIndex = 0; PrescriptionTabIndex = 1; failed = false; return; }
+                MedicalTabIndex = 2; MedicalModeIndex = 1; selectedMode = Mode.Bulk; message = "Task Center returned the completed result. The matching template spreadsheet is loading below."; failed = false; return;
+            }
             if (task.UseTemplate)
             {
                 useExcelTemplateForImports = true;
@@ -408,7 +509,7 @@
         catch { message = "Could not restore this OCR result. Reopen Task Center and try again."; failed = true; }
     }
 
-    private sealed class SavedOcrTask { public string Kind { get; set; } = ""; public string Status { get; set; } = ""; public string FileName { get; set; } = ""; public string ResultText { get; set; } = ""; public bool UseTemplate { get; set; } }
+    private sealed class SavedOcrTask { public string Kind { get; set; } = ""; public string Module { get; set; } = ""; public string Status { get; set; } = ""; public string FileName { get; set; } = ""; public string ResultText { get; set; } = ""; public bool UseTemplate { get; set; } }
 
 
     private void MapMedicalTextToTemplate(string text,string fileName)
@@ -534,6 +635,22 @@
     private Task ExportAsync() => DownloadAsync($"medical-{year}-{month:00}.csv", PersonalRecordsService.ToMedicalCsv(items));
     private async Task DownloadAsync(string name, string text) => await JS.InvokeVoidAsync("professionalHub.files.downloadBase64", name, "text/csv", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(text)));
     private void SetMessage(string value, bool error = false) { message = value; failed = error; var type = error ? "error" : (value.StartsWith("Saved", StringComparison.OrdinalIgnoreCase) || value.Contains("deleted", StringComparison.OrdinalIgnoreCase) || value.Contains("assigned", StringComparison.OrdinalIgnoreCase) ? "success" : "info"); _ = JS.InvokeVoidAsync("professionalHub.toast.show", value, type); }
+
+    private async Task SaveTaskCenterPrescriptionAsync(Workbook workbook)
+    {
+        var existing = prescriptions.ToList(); prescriptionWorkbook = workbook; await SavePrescriptionSheetAsync();
+        var imported = prescriptions; prescriptions = existing.Where(old => !imported.Any(row => row.Id == old.Id)).Concat(imported).ToList();
+        await YamlStore.WriteAsync("prescriptions.yaml", prescriptions); BuildPrescriptionWorkbook(); message = "Imported prescription records saved to your YAML data store.";
+    }
+
+    private async Task SaveTaskCenterMedicalAsync(Workbook workbook)
+    {
+        medicalWorkbook = workbook;
+        // Imported rows are additions/updates, not an edit of the currently displayed month.
+        // Keep the prior-row deletion detector empty so an import cannot delete existing records.
+        spreadsheetRows = [];
+        await SaveMedicalGridAsync(); BuildMedicalWorkbook(); message = "Imported medical records saved to your YAML data store.";
+    }
     public void Dispose(){prescriptionAutoSave.StatusChanged-=OnAutoSaveStatusChanged;medicalAutoSave.StatusChanged-=OnAutoSaveStatusChanged;prescriptionAutoSave.Dispose();medicalAutoSave.Dispose();}
     private static string MonthName(int value) => new DateTime(2000, value, 1).ToString("MMMM");
 }

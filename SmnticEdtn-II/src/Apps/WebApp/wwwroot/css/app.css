@@ -3353,3 +3353,40 @@ html[data-theme="high-contrast"] button.ph-achievement-primary,
 html[data-theme="high-contrast"] a.ph-exam-recommendation-link,
 html[data-theme="high-contrast"] a.ph-drive-auth-action,
 html[data-theme="high-contrast"] a.provider-upload-button { background:#ff0!important;color:#000!important;border-color:#ff0!important; }
+
+/* Shared spreadsheet import: image OCR lives inside the second input choice. */
+.ph-task-import-helper{margin:.45rem 0 .2rem;color:var(--ph-muted,#526579);font-weight:650}
+.ph-task-image-upload{display:inline-flex;align-items:center;margin:.35rem 0 .65rem}
+.ph-task-import-reminder{margin:.35rem 0 .8rem;color:var(--ph-muted,#526579);font-size:.9rem}
+
+.ph-task-inline-feedback{animation:ph-feedback-in .24s ease-out both}
+
+
+/* Shared spreadsheet import controls: keep button labels readable in every theme. */
+html[data-theme] .ph-standard-template-tools .ph-config-secondary,
+html[data-theme] .ph-standard-template-tools .ph-finance-upload,
+html[data-theme] .ph-standard-template-tools a,
+html[data-theme] .ph-config-primary,
+html[data-theme] button.ph-config-primary {
+  color: var(--ph-button-text, #ffffff) !important;
+  text-shadow: none !important;
+  opacity: 1;
+}
+html[data-theme] .ph-standard-template-tools .ph-config-secondary {
+  background: var(--ph-button, var(--ph-user-accent, #147d72)) !important;
+  border-color: var(--ph-button, var(--ph-user-accent, #147d72)) !important;
+}
+html[data-theme] .ph-standard-template-tools .ph-finance-upload {
+  color: var(--ph-text, #172b4d) !important;
+}
+html[data-theme] .ph-standard-template-tools .ph-finance-upload button,
+html[data-theme] .ph-standard-template-tools .ph-finance-upload input {
+  color: var(--ph-text, #172b4d) !important;
+}
+
+/* Keep action captions legible on upload/download controls in every theme. */
+.ph-standard-template-tools .ph-config-secondary,
+.ph-standard-template-tools a.ph-config-secondary { color: #ffffff !important; background: #245b78 !important; border-color: #245b78 !important; }
+.ph-standard-template-tools .ph-finance-upload { color: var(--ph-text, #172b4d) !important; }
+.ph-standard-template-tools .ph-finance-upload * { color: inherit; }
+.ph-config-primary, button.ph-config-primary { color: #ffffff !important; }

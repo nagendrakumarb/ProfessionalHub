@@ -28,6 +28,9 @@ window.professionalHub.sessionFolder = {
     notifyAuthorizationRequired() {
         this.authorizationBridge?.invokeMethodAsync("DriveAuthorizationRequired").catch(() => {});
     },
+    notifyAuthorizationRestored() {
+        this.authorizationBridge?.invokeMethodAsync("DriveAuthorizationRestored").catch(() => {});
+    },
 
     async openHandleDb() {
         return new Promise((resolve, reject) => {
@@ -339,7 +342,9 @@ window.professionalHub.sessionFolder = {
             await this.handleRecord(this.accountId, "readwrite", { ...priorMapping, accountId: this.accountId, provider: "google-drive", driveFolderId: root.id, localHandle: priorMapping?.localHandle || (priorMapping?.provider === "local" ? priorMapping.handle : null), savedAtUtc: new Date().toISOString() });
             window.professionalHub.browserState?.resetCache?.();
             this.reportProgress("Drive mapping saved; loading your saved data…", 90);
-            return await this.status();
+            const connectedStatus = await this.status();
+            this.notifyAuthorizationRestored();
+            return connectedStatus;
         } catch (error) {
             this.handle = previous.handle;
             this.provider = previous.provider;

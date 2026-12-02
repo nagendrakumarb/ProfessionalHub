@@ -33,6 +33,7 @@ public static class SpreadsheetTemplateMatcher
         "Quick Capture" => ["Date", "Key", "Value", "Captured", "Record ID (keep unchanged)"],
         "Household Stock" => ["Item", "Stock type", "Custom type", "Quantity", "Unit", "Low-stock threshold", "Average daily use", "Supplier lead days", "For person", "Notes", "Record ID (keep unchanged)", "Linked vault record", "Linked prescription"],
         "Personal Vault" => ["Record name", "Category", "Person", "Details (protected values require unlock)", "Maturity date", "Expiry date", "Renewal date", "Protect details?", "Record ID (keep unchanged)"],
+        "Prescription medicines" => ["Brand / medicine", "Generic equivalent", "Composition", "Dosage", "Frequency", "Daily timing", "For person", "Prescriber", "Date", "Notes", "Record ID (keep unchanged)"],
         _ => []
     };
 
@@ -67,6 +68,41 @@ public static class SpreadsheetTemplateMatcher
             previous = current;
         }
         return 1 - previous[b.Length] / (double)Math.Max(a.Length, b.Length);
+    }
+
+    /// <summary>
+    /// Builds a deterministic source-to-template column map. Saved field mappings take
+    /// precedence; otherwise only exact normalized header matches are accepted.
+    /// No aliases, semantic similarity, fuzzy matching, or positional inference occurs.
+    /// </summary>
+    public static Dictionary<int, int> BuildExactColumnMap(
+        IReadOnlyList<string> templateHeaders,
+        IReadOnlyList<string> sourceHeaders,
+        IEnumerable<SpreadsheetFieldMapping>? explicitMappings)
+    {
+        var map = new Dictionary<int, int>();
+        var usedSources = new HashSet<int>();
+
+        foreach (var rule in explicitMappings ?? [])
+        {
+            var target = Enumerable.Range(0, templateHeaders.Count).FirstOrDefault(
+                i => Normalize(templateHeaders[i]) == Normalize(rule.TargetField), -1);
+            var source = Enumerable.Range(0, sourceHeaders.Count).FirstOrDefault(
+                i => Normalize(sourceHeaders[i]) == Normalize(rule.SourceField), -1);
+            if (target < 0 || source < 0 || map.ContainsKey(target) || !usedSources.Add(source))
+                continue;
+            map[target] = source;
+        }
+
+        for (var target = 0; target < templateHeaders.Count; target++)
+        {
+            if (map.ContainsKey(target)) continue;
+            var source = Enumerable.Range(0, sourceHeaders.Count).FirstOrDefault(
+                i => Normalize(sourceHeaders[i]) == Normalize(templateHeaders[target]), -1);
+            if (source >= 0 && usedSources.Add(source)) map[target] = source;
+        }
+
+        return map;
     }
 
     public static string Normalize(string value) => new(value.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
