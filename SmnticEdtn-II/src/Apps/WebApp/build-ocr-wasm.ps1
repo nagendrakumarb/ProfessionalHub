@@ -1,89 +1,62 @@
 
 $ErrorActionPreference = 'Stop'
 
-# ------------------------------------------------------------
-# 1. Project paths and platform detection
-# ------------------------------------------------------------
-
+# Resolve project directories.
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $crateRoot = Join-Path $projectRoot 'OcrWasm'
 $outputRoot = Join-Path $projectRoot 'wwwroot/ocr-wasm'
 $modelRoot = Join-Path $outputRoot 'models'
-
 $wasmTarget = 'wasm32-unknown-unknown'
-$toolVersion = '0.2.100'
 
-$isWindows = [System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform(
+# Detect the operating system without overwriting PowerShell's
+# built-in read-only $IsWindows variable.
+$isWindowsPlatform = [System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform(
     [System.Runtime.InteropServices.OSPlatform]::Windows
 )
 
-Write-Host "Professional Hub OCR build"
-Write-Host "Operating system: $(if ($isWindows) { 'Windows' } else { 'Linux/macOS' })"
-Write-Host "Project root: $projectRoot"
+# Resolve Cargo installation directory across operating systems.
+$cargoHome = $env:CARGO_HOME
 
-# ------------------------------------------------------------
-# 2. Resolve Cargo installation directory
-# ------------------------------------------------------------
-
-if ($env:CARGO_HOME) {
-    $cargoHome = $env:CARGO_HOME
-}
-elseif ($env:USERPROFILE) {
-    $cargoHome = Join-Path $env:USERPROFILE '.cargo'
-}
-elseif ($env:HOME) {
-    $cargoHome = Join-Path $env:HOME '.cargo'
-}
-else {
-    throw 'Unable to determine Cargo home directory.'
+if ([string]::IsNullOrWhiteSpace($cargoHome)) {
+    if ($isWindowsPlatform -and -not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
+        $cargoHome = Join-Path $env:USERPROFILE '.cargo'
+    }
+    elseif (-not [string]::IsNullOrWhiteSpace($env:HOME)) {
+        $cargoHome = Join-Path $env:HOME '.cargo'
+    }
+    else {
+        throw 'Could not determine the Cargo home directory.'
+    }
 }
 
 $cargoBin = Join-Path $cargoHome 'bin'
-
 if (Test-Path -LiteralPath $cargoBin) {
-    $pathSeparator = [System.IO.Path]::PathSeparator
-    $env:PATH = "$cargoBin$pathSeparator$env:PATH"
+    $env:PATH = "$cargoBin$([IO.Path]::PathSeparator)$env:PATH"
 }
 
-Write-Host "Cargo home: $cargoHome"
-
-# ------------------------------------------------------------
-# 3. Configure Visual Studio environment on Windows only
-# ------------------------------------------------------------
-
-if ($isWindows) {
-
-    $vswhere = Join-Path ${env:ProgramFiles(x86)} `
-        'Microsoft Visual Studio/Installer/vswhere.exe'
+# Set up Visual Studio's C++ environment on Windows when available.
+if ($isWindowsPlatform) {
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
 
     if (Test-Path -LiteralPath $vswhere) {
-
-        $vsInstall = & $vswhere `
-            -latest `
-            -products '*' `
+        $vsInstall = & $vswhere -latest -products '*' `
             -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
             -property installationPath
 
         if ($LASTEXITCODE -ne 0) {
-            throw 'Unable to locate Visual Studio C++ build tools.'
+            throw 'Could not locate the Visual Studio C++ build tools.'
         }
 
         if ($vsInstall) {
-
-            $devCommand = Join-Path $vsInstall `
-                'Common7/Tools/VsDevCmd.bat'
+            $devCommand = Join-Path $vsInstall 'Common7/Tools/VsDevCmd.bat'
 
             if (Test-Path -LiteralPath $devCommand) {
-
-                $devEnvironment = & $env:ComSpec /d /c `
-                    "call `"$devCommand`" -no_logo >nul && set"
+                $devEnvironment = & $env:ComSpec /d /c "call `"$devCommand`" -no_logo >nul && set"
 
                 foreach ($line in $devEnvironment) {
-
                     $separator = $line.IndexOf('=')
 
                     if ($separator -gt 0) {
-
                         [Environment]::SetEnvironmentVariable(
                             $line.Substring(0, $separator),
                             $line.Substring($separator + 1),
@@ -96,146 +69,105 @@ if ($isWindows) {
     }
 }
 
-# ------------------------------------------------------------
-# 4. Verify Rust and Cargo
-# ------------------------------------------------------------
-
+# Verify Rust and Cargo are installed.
 if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
-    throw 'Rust and Cargo are required. Install the stable Rust toolchain.'
+    throw 'Rust and Cargo are required. Install the stable Rust toolchain, then rerun this script.'
 }
 
 if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
-    throw 'rustup is required to configure the WebAssembly target.'
+    throw 'rustup is required. Install the stable Rust toolchain, then rerun this script.'
 }
 
-cargo --version
-
-if ($LASTEXITCODE -ne 0) {
-    throw 'Cargo verification failed.'
-}
-
-# ------------------------------------------------------------
-# 5. Locate or install pinned wasm-bindgen CLI
-# ------------------------------------------------------------
-
-$wasmBindgenCommand = Get-Command wasm-bindgen `
-    -ErrorAction SilentlyContinue
+# Ensure the pinned wasm-bindgen CLI version is available.
+$toolVersion = '0.2.100'
+$wasmBindgenName = if ($isWindowsPlatform) { 'wasm-bindgen.exe' } else { 'wasm-bindgen' }
+$wasmBindgenPath = Join-Path $cargoBin $wasmBindgenName
 
 $installWasmBindgen = $true
 
-if ($wasmBindgenCommand) {
+if (Test-Path -LiteralPath $wasmBindgenPath) {
+    $currentVersion = & $wasmBindgenPath --version
 
-    $existingVersion = & $wasmBindgenCommand.Source --version
-
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Unable to execute existing wasm-bindgen.'
-    }
-
-    if ($existingVersion -match "wasm-bindgen $([regex]::Escape($toolVersion))") {
+    if ($LASTEXITCODE -eq 0 -and $currentVersion -match [regex]::Escape($toolVersion)) {
         $installWasmBindgen = $false
     }
 }
 
 if ($installWasmBindgen) {
-
     Write-Host "Installing wasm-bindgen-cli $toolVersion..."
 
-    cargo install wasm-bindgen-cli `
-        --version $toolVersion `
-        --locked `
-        --force
+    & cargo install wasm-bindgen-cli --version $toolVersion --locked --force
 
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to install wasm-bindgen-cli $toolVersion."
     }
 }
 
-# Refresh command lookup after installation
-$wasmBindgenCommand = Get-Command wasm-bindgen `
-    -ErrorAction SilentlyContinue
-
-if (-not $wasmBindgenCommand) {
-    throw 'wasm-bindgen executable was not found after installation.'
+if (-not (Test-Path -LiteralPath $wasmBindgenPath)) {
+    throw "Could not find wasm-bindgen executable: $wasmBindgenPath"
 }
 
-$wasmBindgen = $wasmBindgenCommand.Source
+$installedVersion = & $wasmBindgenPath --version
 
-$installedVersion = & $wasmBindgen --version
-
-if ($LASTEXITCODE -ne 0) {
-    throw 'wasm-bindgen version verification failed.'
+if ($LASTEXITCODE -ne 0 -or $installedVersion -notmatch [regex]::Escape($toolVersion)) {
+    throw "Expected wasm-bindgen version $toolVersion, but found: $installedVersion"
 }
 
-if ($installedVersion -notmatch "wasm-bindgen $([regex]::Escape($toolVersion))") {
-    throw "Expected wasm-bindgen $toolVersion but found: $installedVersion"
-}
+# Install the WebAssembly compilation target.
+Write-Host "Installing Rust target: $wasmTarget"
 
-Write-Host "Using $installedVersion"
-
-# ------------------------------------------------------------
-# 6. Install WebAssembly target
-# ------------------------------------------------------------
-
-rustup target add $wasmTarget
+& rustup target add $wasmTarget
 
 if ($LASTEXITCODE -ne 0) {
     throw "Failed to install Rust target $wasmTarget."
 }
 
-# ------------------------------------------------------------
-# 7. Build Rust OCR WebAssembly module
-# ------------------------------------------------------------
-
+# Build the Rust OCR WebAssembly module.
 $cargoManifest = Join-Path $crateRoot 'Cargo.toml'
 
 if (-not (Test-Path -LiteralPath $cargoManifest)) {
     throw "Rust Cargo manifest not found: $cargoManifest"
 }
 
-Write-Host 'Building Professional Hub OCR WebAssembly...'
+Write-Host 'Building Rust OCR WebAssembly module...'
 
-cargo build `
-    --manifest-path $cargoManifest `
-    --target $wasmTarget `
-    --release
+& cargo build --manifest-path $cargoManifest --target $wasmTarget --release
 
 if ($LASTEXITCODE -ne 0) {
-    throw 'Rust WebAssembly compilation failed.'
+    throw 'Rust OCR WebAssembly compilation failed.'
 }
 
-# ------------------------------------------------------------
-# 8. Generate JavaScript WebAssembly bindings
-# ------------------------------------------------------------
+# Generate JavaScript bindings and WebAssembly output.
+New-Item -ItemType Directory -Force -Path $outputRoot | Out-Null
 
-New-Item -ItemType Directory `
-    -Force `
-    -Path $outputRoot | Out-Null
-
-$wasmFile = Join-Path $crateRoot `
-    'target/wasm32-unknown-unknown/release/professionalhub_ocr_wasm.wasm'
+$wasmFile = Join-Path $crateRoot 'target/wasm32-unknown-unknown/release/professionalhub_ocr_wasm.wasm'
 
 if (-not (Test-Path -LiteralPath $wasmFile)) {
     throw "Compiled WebAssembly file not found: $wasmFile"
 }
 
-Write-Host 'Generating WebAssembly JavaScript bindings...'
+Write-Host 'Generating wasm-bindgen JavaScript bindings...'
 
-& $wasmBindgen $wasmFile `
-    --target web `
-    --out-dir $outputRoot `
-    --out-name ocr_wasm
+& $wasmBindgenPath $wasmFile --target web --out-dir $outputRoot --out-name ocr_wasm
 
 if ($LASTEXITCODE -ne 0) {
     throw 'wasm-bindgen failed to generate JavaScript bindings.'
 }
 
-# ------------------------------------------------------------
-# 9. Download and verify ONNX OCR models
-# ------------------------------------------------------------
+# Verify generated WebAssembly assets.
+$requiredWasmFiles = @(
+    (Join-Path $outputRoot 'ocr_wasm.js'),
+    (Join-Path $outputRoot 'ocr_wasm_bg.wasm')
+)
 
-New-Item -ItemType Directory `
-    -Force `
-    -Path $modelRoot | Out-Null
+foreach ($file in $requiredWasmFiles) {
+    if (-not (Test-Path -LiteralPath $file) -or (Get-Item -LiteralPath $file).Length -eq 0) {
+        throw "Required WebAssembly output is missing or empty: $file"
+    }
+}
+
+# Download and verify OCR model files.
+New-Item -ItemType Directory -Force -Path $modelRoot | Out-Null
 
 $models = @(
     @{
@@ -249,97 +181,39 @@ $models = @(
 )
 
 foreach ($model in $models) {
-
     $destination = Join-Path $modelRoot $model.Name
     $temporary = "$destination.download"
 
-    Write-Host "Checking OCR model: $($model.Name)"
-
+    # Reuse an existing model only when its checksum matches.
     if (Test-Path -LiteralPath $destination) {
-
-        $existingHash = (
-            Get-FileHash -LiteralPath $destination -Algorithm SHA256
-        ).Hash.ToLowerInvariant()
+        $existingHash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
 
         if ($existingHash -eq $model.Sha256) {
-            Write-Host "Model already verified: $($model.Name)"
+            Write-Host "Verified existing OCR model: $($model.Name)"
             continue
         }
-
-        Write-Warning "Existing model checksum is invalid. Downloading again."
 
         Remove-Item -LiteralPath $destination -Force
     }
 
     $modelUrl = "https://ocrs-models.s3-accelerate.amazonaws.com/$($model.Name)"
 
-    try {
+    Write-Host "Downloading OCR model: $($model.Name)"
 
-        Write-Host "Downloading $($model.Name)..."
+    Invoke-WebRequest -Uri $modelUrl -OutFile $temporary
 
-        Invoke-WebRequest `
-            -Uri $modelUrl `
-            -OutFile $temporary
+    $downloadedHash = (Get-FileHash -LiteralPath $temporary -Algorithm SHA256).Hash.ToLowerInvariant()
 
-        $downloadedHash = (
-            Get-FileHash -LiteralPath $temporary -Algorithm SHA256
-        ).Hash.ToLowerInvariant()
-
-        if ($downloadedHash -ne $model.Sha256) {
-            throw "OCR model integrity check failed for $($model.Name)."
-        }
-
-        Move-Item `
-            -LiteralPath $temporary `
-            -Destination $destination `
-            -Force
-
-        Write-Host "Verified and installed: $($model.Name)"
-    }
-    finally {
-
-        if (Test-Path -LiteralPath $temporary) {
-            Remove-Item -LiteralPath $temporary -Force
-        }
-    }
-}
-
-# ------------------------------------------------------------
-# 10. Final verification
-# ------------------------------------------------------------
-
-$generatedWasm = Join-Path $outputRoot 'ocr_wasm_bg.wasm'
-$generatedJs = Join-Path $outputRoot 'ocr_wasm.js'
-
-if (-not (Test-Path -LiteralPath $generatedWasm)) {
-    throw "Generated WebAssembly binding not found: $generatedWasm"
-}
-
-if (-not (Test-Path -LiteralPath $generatedJs)) {
-    throw "Generated JavaScript binding not found: $generatedJs"
-}
-
-foreach ($model in $models) {
-
-    $modelFile = Join-Path $modelRoot $model.Name
-
-    if (-not (Test-Path -LiteralPath $modelFile)) {
-        throw "Required OCR model is missing: $($model.Name)"
+    if ($downloadedHash -ne $model.Sha256) {
+        Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
+        throw "OCR model integrity check failed for $($model.Name)."
     }
 
-    $actualHash = (
-        Get-FileHash -LiteralPath $modelFile -Algorithm SHA256
-    ).Hash.ToLowerInvariant()
+    Move-Item -LiteralPath $temporary -Destination $destination -Force
 
-    if ($actualHash -ne $model.Sha256) {
-        throw "Final OCR model verification failed: $($model.Name)"
-    }
+    Write-Host "Downloaded and verified: $($model.Name)"
 }
 
 Write-Host ''
-Write-Host '============================================'
-Write-Host 'Professional Hub OCR build completed!'
-Write-Host "WebAssembly: $generatedWasm"
-Write-Host "JavaScript:  $generatedJs"
-Write-Host "OCR models:  $modelRoot"
-Write-Host '============================================'
+Write-Host 'OCR WebAssembly build completed successfully.' -ForegroundColor Green
+Write-Host "Output directory: $outputRoot"
