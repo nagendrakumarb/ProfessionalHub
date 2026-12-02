@@ -1,0 +1,53 @@
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:OpenExamSuite.Creator.Localization"
+             xmlns:vm="using:OpenExamSuite.Creator.ViewModels"
+             x:Class="OpenExamSuite.Creator.Views.ExamPropertiesView"
+             x:DataType="vm:ExamPropertiesViewModel">
+  <StackPanel Spacing="12">
+    <TextBlock Text="{loc:Loc Editor_Properties}" Classes="title"/>
+
+    <TextBlock Text="{loc:Loc Editor_Title}" Classes="label"/>
+    <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"/>
+
+    <TextBlock Text="{loc:Loc Editor_Code}" Classes="label"/>
+    <TextBox Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}"/>
+
+    <TextBlock Text="{loc:Loc Editor_Instructions}" Classes="label"/>
+    <TextBox Text="{Binding Instructions, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Height="80"/>
+
+    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="6">
+      <TextBlock Grid.Row="0" Grid.Column="0" Text="{loc:Loc Editor_PassMark}" Classes="label"/>
+      <TextBlock Grid.Row="0" Grid.Column="1" Text="{loc:Loc Editor_TimeLimit}" Classes="label"/>
+
+      <NumericUpDown Grid.Row="1" Grid.Column="0" Value="{Binding PassMark}" Minimum="0" Maximum="100" Increment="1" FormatString="F0"/>
+      <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding TimeLimit}" Minimum="0" Maximum="999" Increment="1" FormatString="F0"/>
+
+      <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding ScaledPassMark, StringFormat='{}Scaled: {0} / 1000'}" Classes="caption"/>
+    </Grid>
+
+    <CheckBox IsChecked="{Binding HideAnswers}">
+      <TextBlock Text="{loc:Loc Editor_HideAnswers}" TextWrapping="Wrap"/>
+    </CheckBox>
+
+    <Separator Margin="0,8"/>
+    <TextBlock Text="Real examination scheduling &amp; eligibility" Classes="title"/>
+    <TextBlock Text="These policy settings are saved inside the exam file and travel with it when you publish through the existing GitHub deployment workflow. Candidates see the enforced rules, not these controls." Classes="caption" TextWrapping="Wrap"/>
+    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="6">
+      <TextBlock Grid.Row="0" Grid.Column="0" Text="Minimum advance notice (hours; minimum 24)" Classes="label" TextWrapping="Wrap"/>
+      <TextBlock Grid.Row="0" Grid.Column="1" Text="Failed-exam cooldown (hours)" Classes="label" TextWrapping="Wrap"/>
+      <NumericUpDown Grid.Row="1" Grid.Column="0" Value="{Binding MinimumAdvanceSchedulingHours}" Minimum="24" Maximum="8760" Increment="1"/>
+      <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding FailureCooldownHours}" Minimum="0" Maximum="8760" Increment="1"/>
+      <TextBlock Grid.Row="2" Grid.Column="0" Text="Required practice attempts" Classes="label"/>
+      <TextBlock Grid.Row="2" Grid.Column="1" Text="Minimum practice pass rate (%)" Classes="label"/>
+      <NumericUpDown Grid.Row="3" Grid.Column="0" Value="{Binding RequiredPracticeAttempts}" Minimum="0" Maximum="100" Increment="1"/>
+      <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding MinimumPracticePassRatePercent}" Minimum="0" Maximum="100" Increment="1"/>
+      <TextBlock Grid.Row="4" Grid.Column="0" Text="Cancellation cutoff (hours before exam)" Classes="label" TextWrapping="Wrap"/>
+      <TextBlock Grid.Row="4" Grid.Column="1" Text="No-show grace period (minutes)" Classes="label" TextWrapping="Wrap"/>
+      <NumericUpDown Grid.Row="5" Grid.Column="0" Value="{Binding CancellationCutoffHours}" Minimum="0" Maximum="8760" Increment="1"/>
+      <NumericUpDown Grid.Row="5" Grid.Column="1" Value="{Binding NoShowGraceMinutes}" Minimum="0" Maximum="1440" Increment="1"/>
+      <CheckBox Grid.Row="6" Grid.Column="0" IsChecked="{Binding AllowPassedRetake}"><TextBlock Text="Allow another real attempt after passing (new version still recommended)" TextWrapping="Wrap"/></CheckBox>
+      <StackPanel Grid.Row="6" Grid.Column="1" Spacing="3"><TextBlock Text="Maximum reschedules" Classes="label"/><NumericUpDown Value="{Binding MaximumReschedules}" Minimum="0" Maximum="20" Increment="1"/><TextBlock Text="Maximum failed retakes" Classes="label"/><NumericUpDown Value="{Binding MaximumFailedRetakes}" Minimum="0" Maximum="100" Increment="1"/></StackPanel>
+    </Grid>
+  </StackPanel>
+</UserControl>

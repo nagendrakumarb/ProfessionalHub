@@ -1,0 +1,388 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace OpenExamSuite.Creator.Services;
+
+/// <summary>Where exam files are published. The token is never stored in plain text.</summary>
+public sealed class GitHubPublishSettings
+{
+    public string Owner { get; set; } = "";
+    public string Repo { get; set; } = "";
+    public string Branch { get; set; } = "main";
+    /// <summary>Repository-relative folder that the WebApp serves as /exams.</summary>
+    public string Path { get; set; } = "src/Apps/WebApp/wwwroot/exams";
+    public string Token { get; set; } = "";
+    public string GoogleClientId { get; set; } = "";
+    public bool ShowCorrectionOptionsPanel { get; set; }
+    public bool ShowJobMatchImprovementsPanel { get; set; }
+    public bool IsComplete => !string.IsNullOrWhiteSpace(Owner) && !string.IsNullOrWhiteSpace(Repo)
+        && !string.IsNullOrWhiteSpace(Branch) && !string.IsNullOrWhiteSpace(Path) && !string.IsNullOrWhiteSpace(Token);
+}
+
+/// <summary>
+/// Persists publish settings under %APPDATA%\OpenExamSuite. The scoped token is encrypted with Windows DPAPI
+/// (CurrentUser scope), so only this Windows account can decrypt it.
+/// </summary>
+public sealed class GitHubSettingsStore
+{
+    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("OpenExamSuite.GitHubPublish.v1");
+    private readonly string _file = System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenExamSuite", "github-publish.json");
+
+    public GitHubPublishSettings Load()
+    {
+        var settings = new GitHubPublishSettings();
+        try
+        {
+            if (!File.Exists(_file)) return settings;
+            var node = JsonNode.Parse(File.ReadAllText(_file))?.AsObject();
+            if (node is null) return settings;
+            settings.Owner = node["owner"]?.GetValue<string>() ?? "";
+            settings.Repo = node["repo"]?.GetValue<string>() ?? "";
+            settings.Branch = node["branch"]?.GetValue<string>() ?? "main";
+            settings.Path = node["path"]?.GetValue<string>() ?? settings.Path;
+            settings.GoogleClientId = node["googleClientId"]?.GetValue<string>() ?? "";
+            settings.ShowCorrectionOptionsPanel = node["showCorrectionOptionsPanel"]?.GetValue<bool>() ?? false;
+            settings.ShowJobMatchImprovementsPanel = node["showJobMatchImprovementsPanel"]?.GetValue<bool>() ?? false;
+            var protectedToken = node["token"]?.GetValue<string>() ?? "";
+            if (protectedToken.Length > 0) settings.Token = Unprotect(protectedToken);
+        }
+        catch { /* Unreadable settings are treated as empty; the user re-enters them. */ }
+        return settings;
+    }
+
+    public void Save(GitHubPublishSettings settings)
+    {
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_file)!);
+        var node = new JsonObject
+        {
+            ["owner"] = settings.Owner.Trim(),
+            ["repo"] = settings.Repo.Trim(),
+            ["branch"] = settings.Branch.Trim(),
+            ["path"] = settings.Path.Trim().Trim('/'),
+            ["googleClientId"] = settings.GoogleClientId.Trim(),
+            ["showCorrectionOptionsPanel"] = settings.ShowCorrectionOptionsPanel,
+            ["showJobMatchImprovementsPanel"] = settings.ShowJobMatchImprovementsPanel,
+            ["token"] = string.IsNullOrWhiteSpace(settings.Token) ? "" : Protect(settings.Token.Trim())
+        };
+        File.WriteAllText(_file, node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    private static string Protect(string value)
+    {
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("Secure token storage uses Windows DPAPI and is only available on Windows.");
+        return ProtectWindows(value);
+    }
+
+    private static string Unprotect(string value) =>
+        OperatingSystem.IsWindows() ? UnprotectWindows(value) : "";
+
+    [SupportedOSPlatform("windows")]
+    private static string ProtectWindows(string value) =>
+        Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(value), Entropy, DataProtectionScope.CurrentUser));
+
+    [SupportedOSPlatform("windows")]
+    private static string UnprotectWindows(string value) =>
+        Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(value), Entropy, DataProtectionScope.CurrentUser));
+}
+
+public sealed record GitHubPublishResult(bool Success, string Message, string? Url = null);
+
+/// <summary>Uploads files with the GitHub REST API: PUT /repos/{owner}/{repo}/contents/{path}.</summary>
+public sealed class GitHubPublisher
+{
+    private const string ApiRoot = "https://api.github.com";
+    private readonly HttpClient _http;
+
+    public GitHubPublisher(HttpClient? http = null)
+    {
+        _http = http ?? new HttpClient();
+    }
+
+    public async Task<GitHubPublishResult> PublishSignInSettingsAsync(
+        GitHubPublishSettings settings, CancellationToken cancellationToken = default)
+    {
+        if (!settings.IsComplete)
+            return new(false, "Complete the GitHub repository and token settings first.");
+        if (string.IsNullOrWhiteSpace(settings.GoogleClientId))
+            return new(false, "Enter the Google web client ID first.");
+
+        try
+        {
+            var examFolder = settings.Path.Trim().Trim('/');
+            var webRoot = examFolder.EndsWith("/exams", StringComparison.OrdinalIgnoreCase)
+                ? examFolder[..^"/exams".Length]
+                : examFolder;
+            var configPath = $"{webRoot}/appsettings.json";
+            var (existing, _) = await GetFileAsync(settings, configPath, cancellationToken);
+            if (existing is null)
+                return new(false, $"Could not find the WebApp configuration at {configPath}. Check the exam folder setting.");
+
+            var root = JsonNode.Parse(Encoding.UTF8.GetString(existing))?.AsObject()
+                ?? throw new JsonException("The WebApp settings file is not a JSON object.");
+            var auth = root["Authentication"] as JsonObject ?? new JsonObject();
+            auth.Remove("Microsoft");
+            var google = auth["Google"] as JsonObject ?? new JsonObject();
+            if (!string.IsNullOrWhiteSpace(settings.GoogleClientId))
+                google["ClientId"] = settings.GoogleClientId.Trim();
+            google["Authority"] = "https://accounts.google.com";
+            auth["Google"] = google;
+            root["Authentication"] = auth;
+            var resumeSettings = root["ResumeSettings"] as JsonObject ?? new JsonObject();
+            resumeSettings["ShowCorrectionOptionsPanel"] = settings.ShowCorrectionOptionsPanel;
+            resumeSettings["ShowJobMatchImprovementsPanel"] = settings.ShowJobMatchImprovementsPanel;
+            root["ResumeSettings"] = resumeSettings;
+
+            var result = await PutFileAsync(settings, configPath,
+                Encoding.UTF8.GetBytes(root.ToJsonString(new JsonSerializerOptions { WriteIndented = true })),
+                "Update website sign-in and resume settings", cancellationToken);
+            return result.Success
+                ? new(true, "Website settings published. The hosting workflow will deploy them when it is configured to watch this branch.", result.Url)
+                : result;
+        }
+        catch (Exception ex) { return new(false, $"Could not publish sign-in settings: {ex.Message}"); }
+    }
+
+    public async Task<GitHubPublishResult> ClearSharedJobCatalogAsync(
+        GitHubPublishSettings settings, CancellationToken cancellationToken = default)
+    {
+        if (!settings.IsComplete)
+            return new(false, "Complete the GitHub repository and token settings first.");
+
+        try
+        {
+            var examFolder = settings.Path.Trim().Trim('/');
+            var webRoot = examFolder.EndsWith("/exams", StringComparison.OrdinalIgnoreCase)
+                ? examFolder[..^"/exams".Length]
+                : examFolder;
+            var catalogPath = $"{webRoot}/data/jobs.json";
+            var (_, sha) = await GetFileAsync(settings, catalogPath, cancellationToken);
+            if (sha is null) return new(true, "The shared job snapshot is already cleared.");
+
+            var body = new JsonObject
+            {
+                ["message"] = "Clear shared cached job snapshot",
+                ["sha"] = sha,
+                ["branch"] = settings.Branch
+            };
+            using var request = CreateRequest(HttpMethod.Delete, settings, ContentsUrl(settings, catalogPath));
+            request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+            using var response = await _http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                var text = await response.Content.ReadAsStringAsync(cancellationToken);
+                var detail = "";
+                try { detail = JsonNode.Parse(text)?["message"]?.GetValue<string>() ?? ""; } catch { }
+                return new(false, $"GitHub returned {(int)response.StatusCode}: {detail}. Check that the token has Contents: read & write access.");
+            }
+            return new(true, "Removed the shared job snapshot from GitHub. The site will update after deployment completes; refresh the site afterward.");
+        }
+        catch (Exception ex) { return new(false, $"Could not clear the shared job snapshot: {ex.Message}"); }
+    }
+
+    public async Task<GitHubPublishResult> PublishExamAsync(
+        GitHubPublishSettings settings, string localFile, CancellationToken cancellationToken = default)
+    {
+        if (!settings.IsComplete)
+            return new(false, "Enter owner, repository, branch, folder and token first.");
+        if (!File.Exists(localFile))
+            return new(false, "The exam file to publish was not found.");
+
+        try
+        {
+            var name = System.IO.Path.GetFileName(localFile);
+            var folder = settings.Path.Trim().Trim('/');
+            var remotePath = $"{folder}/{name}";
+            var bytes = await File.ReadAllBytesAsync(localFile, cancellationToken);
+
+            var upload = await PutFileAsync(settings, remotePath, bytes, $"Publish exam {name}", cancellationToken);
+            if (!upload.Success) return upload;
+
+            // Keep exams/index.json in sync so the web app lists the new exam.
+            var manifest = await UpdateManifestAsync(settings, folder, name, cancellationToken);
+            return manifest.Success
+                ? new(true, $"Published {name} and updated the exam list in GitHub. The site updates after its deployment workflow completes.", upload.Url)
+                : new(true, $"Published {name}, but index.json was not updated: {manifest.Message}", upload.Url);
+        }
+        catch (Exception ex)
+        {
+            return new(false, $"Publish failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>Exam file names currently listed in exams/index.json (what candidates see on the website).</summary>
+    public async Task<(bool Success, string Message, IReadOnlyList<string> Exams)> ListPublishedExamsAsync(
+        GitHubPublishSettings settings, CancellationToken cancellationToken = default)
+    {
+        if (!settings.IsComplete)
+            return (false, "Enter owner, repository, branch, folder and token first.", []);
+        try
+        {
+            var folder = settings.Path.Trim().Trim('/');
+            var (existing, _) = await GetFileAsync(settings, $"{folder}/index.json", cancellationToken);
+            if (existing is null) return (true, "No exams are published yet.", []);
+            var root = JsonNode.Parse(Encoding.UTF8.GetString(existing))?.AsObject();
+            var names = (root?["exams"] as JsonArray)?
+                .Select(x => x?.GetValue<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!).ToList() ?? [];
+            return (true, $"{names.Count} published exam(s).", names);
+        }
+        catch (Exception ex) { return (false, $"Could not read the published exam list: {ex.Message}", []); }
+    }
+
+    /// <summary>Copies a published exam to "&lt;name&gt;-copy.oef" in the repository and lists it.</summary>
+    public async Task<GitHubPublishResult> DuplicatePublishedExamAsync(
+        GitHubPublishSettings settings, string name, CancellationToken cancellationToken = default)
+    {
+        if (!settings.IsComplete) return new(false, "Enter owner, repository, branch, folder and token first.");
+        try
+        {
+            var folder = settings.Path.Trim().Trim('/');
+            var (bytes, _) = await GetFileAsync(settings, $"{folder}/{name}", cancellationToken);
+            if (bytes is null) return new(false, $"{name} was not found in the repository.");
+
+            var stem = System.IO.Path.GetFileNameWithoutExtension(name);
+            var listed = (await ListPublishedExamsAsync(settings, cancellationToken)).Exams;
+            var copyName = $"{stem}-copy.oef";
+            for (var i = 2; listed.Contains(copyName, StringComparer.OrdinalIgnoreCase)
+                            || (await GetFileAsync(settings, $"{folder}/{copyName}", cancellationToken)).Content is not null; i++)
+                copyName = $"{stem}-copy{i}.oef";
+
+            var upload = await PutFileAsync(settings, $"{folder}/{copyName}", bytes, $"Duplicate exam {name}", cancellationToken);
+            if (!upload.Success) return upload;
+            var manifest = await UpdateManifestAsync(settings, folder, copyName, cancellationToken);
+            return manifest.Success
+                ? new(true, $"Created {copyName}. The site updates after its deployment workflow completes.", upload.Url)
+                : new(true, $"Created {copyName}, but index.json was not updated: {manifest.Message}", upload.Url);
+        }
+        catch (Exception ex) { return new(false, $"Duplicate failed: {ex.Message}"); }
+    }
+
+    /// <summary>Deletes a published exam file and removes it from exams/index.json. Website libraries drop it on their next visit.</summary>
+    public async Task<GitHubPublishResult> RemovePublishedExamAsync(
+        GitHubPublishSettings settings, string name, CancellationToken cancellationToken = default)
+    {
+        if (!settings.IsComplete) return new(false, "Enter owner, repository, branch, folder and token first.");
+        try
+        {
+            var folder = settings.Path.Trim().Trim('/');
+            // Update the list first so a failed file deletion never leaves a listed exam that cannot be downloaded.
+            var path = $"{folder}/index.json";
+            var (existing, _) = await GetFileAsync(settings, path, cancellationToken);
+            if (existing is not null)
+            {
+                var root = JsonNode.Parse(Encoding.UTF8.GetString(existing))?.AsObject() ?? new JsonObject();
+                var list = root["exams"] as JsonArray ?? new JsonArray();
+                for (var i = list.Count - 1; i >= 0; i--)
+                    if (string.Equals(list[i]?.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase)) list.RemoveAt(i);
+                root["exams"] = list;
+                var put = await PutFileAsync(settings, path,
+                    Encoding.UTF8.GetBytes(root.ToJsonString(new JsonSerializerOptions { WriteIndented = true })),
+                    $"Unlist exam {name}", cancellationToken);
+                if (!put.Success) return put;
+            }
+
+            var (_, sha) = await GetFileAsync(settings, $"{folder}/{name}", cancellationToken);
+            if (sha is null) return new(true, $"{name} was removed from the exam list (the file was already gone).");
+            var body = new JsonObject { ["message"] = $"Remove exam {name}", ["sha"] = sha, ["branch"] = settings.Branch };
+            using var request = CreateRequest(HttpMethod.Delete, settings, ContentsUrl(settings, $"{folder}/{name}"));
+            request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+            using var response = await _http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                var text = await response.Content.ReadAsStringAsync(cancellationToken);
+                var detail = "";
+                try { detail = JsonNode.Parse(text)?["message"]?.GetValue<string>() ?? ""; } catch { }
+                return new(false, $"{name} was unlisted, but GitHub refused to delete the file ({(int)response.StatusCode}: {detail}).");
+            }
+            return new(true, $"Removed {name}. Candidates lose it on their next visit after deployment completes.");
+        }
+        catch (Exception ex) { return new(false, $"Remove failed: {ex.Message}"); }
+    }
+
+    private async Task<GitHubPublishResult> UpdateManifestAsync(
+        GitHubPublishSettings settings, string folder, string name, CancellationToken cancellationToken)
+    {
+        var path = $"{folder}/index.json";
+        var (existing, _) = await GetFileAsync(settings, path, cancellationToken);
+        var root = new JsonObject();
+        if (existing is not null)
+        {
+            try { root = JsonNode.Parse(Encoding.UTF8.GetString(existing))?.AsObject() ?? new JsonObject(); }
+            catch (JsonException) { root = new JsonObject(); }
+        }
+        var list = root["exams"] as JsonArray ?? new JsonArray();
+        if (list.Any(x => string.Equals(x?.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase)))
+            return new(true, "Already listed.");
+        list.Add(name);
+        root["exams"] = list;
+        var json = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        return await PutFileAsync(settings, path, Encoding.UTF8.GetBytes(json), $"List exam {name}", cancellationToken);
+    }
+
+    private async Task<(byte[]? Content, string? Sha)> GetFileAsync(
+        GitHubPublishSettings settings, string remotePath, CancellationToken cancellationToken)
+    {
+        using var request = CreateRequest(HttpMethod.Get, settings, $"{ContentsUrl(settings, remotePath)}?ref={Uri.EscapeDataString(settings.Branch)}");
+        using var response = await _http.SendAsync(request, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound) return (null, null);
+        response.EnsureSuccessStatusCode();
+        var node = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken))?.AsObject();
+        var sha = node?["sha"]?.GetValue<string>();
+        var encoded = node?["content"]?.GetValue<string>()?.Replace("\n", "");
+        return (string.IsNullOrEmpty(encoded) ? null : Convert.FromBase64String(encoded), sha);
+    }
+
+    private async Task<GitHubPublishResult> PutFileAsync(
+        GitHubPublishSettings settings, string remotePath, byte[] content, string message, CancellationToken cancellationToken)
+    {
+        var (_, sha) = await GetFileAsync(settings, remotePath, cancellationToken);
+        var body = new JsonObject
+        {
+            ["message"] = message,
+            ["content"] = Convert.ToBase64String(content),
+            ["branch"] = settings.Branch
+        };
+        if (sha is not null) body["sha"] = sha;
+
+        using var request = CreateRequest(HttpMethod.Put, settings, ContentsUrl(settings, remotePath));
+        request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+        using var response = await _http.SendAsync(request, cancellationToken);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            var detail = "";
+            try { detail = JsonNode.Parse(text)?["message"]?.GetValue<string>() ?? ""; } catch { }
+            var hint = response.StatusCode switch
+            {
+                HttpStatusCode.Unauthorized => " The token is invalid or expired.",
+                HttpStatusCode.Forbidden or HttpStatusCode.NotFound => " Check the owner, repository, branch and that the token has Contents: read & write on this repository.",
+                _ => ""
+            };
+            return new(false, $"GitHub returned {(int)response.StatusCode}: {detail}.{hint}");
+        }
+        var url = JsonNode.Parse(text)?["content"]?["html_url"]?.GetValue<string>();
+        return new(true, "Uploaded.", url);
+    }
+
+    private static string ContentsUrl(GitHubPublishSettings settings, string remotePath)
+    {
+        var encodedPath = string.Join('/', remotePath.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.EscapeDataString));
+        return $"{ApiRoot}/repos/{Uri.EscapeDataString(settings.Owner.Trim())}/{Uri.EscapeDataString(settings.Repo.Trim())}/contents/{encodedPath}";
+    }
+
+    private static HttpRequestMessage CreateRequest(HttpMethod method, GitHubPublishSettings settings, string url)
+    {
+        var request = new HttpRequestMessage(method, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.Token.Trim());
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        request.Headers.UserAgent.Add(new ProductInfoHeaderValue("OpenExamSuite-Creator", "1.0"));
+        request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+        return request;
+    }
+}
