@@ -33,30 +33,31 @@ jobs:
         with:
           dotnet-version: 11.0.x
 
-      # 3. Install PowerShell 7
-      - name: Install PowerShell
-        uses: PowerShell/PowerShell@v1
-
-      # 4. Verify PowerShell
+      # 3. Verify PowerShell 7
       - name: Verify PowerShell
+        shell: bash
         run: |
-          pwsh --version
-          command -v pwsh
+          if ! command -v pwsh >/dev/null 2>&1; then
+            echo "ERROR: PowerShell 7 (pwsh) is unavailable."
+            exit 1
+          fi
 
-      # 5. Install Rust WebAssembly toolchain
+          pwsh --version
+
+      # 4. Install Rust WebAssembly toolchain
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
 
-      # 6. Verify Rust installation
+      # 5. Verify Rust installation
       - name: Verify Rust and WebAssembly target
         run: |
           rustc --version
           cargo --version
           rustup target list --installed
 
-      # 7. Publish Blazor WebAssembly and Rust OCR
+      # 6. Publish Blazor WebAssembly and Rust OCR
       - name: Publish Professional Hub
         run: |
           dotnet publish src/Apps/WebApp/ProfessionalHub.csproj \
@@ -64,7 +65,7 @@ jobs:
             -o publish-output \
             -p:BuildRustOcrWasm=true
 
-      # 8. Verify published website and OCR assets
+      # 7. Verify published website and OCR assets
       - name: Verify published output
         run: |
           PUBLISH_DIR="publish-output/wwwroot"
@@ -83,7 +84,7 @@ jobs:
           echo "ONNX files: $ONNX_COUNT"
 
           if [ "$WASM_COUNT" -eq 0 ]; then
-            echo "ERROR: No OCR WebAssembly files found."
+            echo "ERROR: No WebAssembly files found."
             exit 1
           fi
 
@@ -95,7 +96,7 @@ jobs:
           find "$PUBLISH_DIR" -type f \
             \( -name "*.wasm" -o -name "*.onnx" \) -print
 
-      # 9. Check deployment token
+      # 8. Verify deployment token
       - name: Verify deployment configuration
         env:
           DEPLOY_TOKEN: ${{ secrets.PAGES_DEPLOY_TOKEN }}
@@ -105,7 +106,7 @@ jobs:
             exit 1
           fi
 
-      # 10. Check out public publisher repository
+      # 9. Check out public publisher repository
       - name: Check out public publisher repository
         uses: actions/checkout@v4
         with:
@@ -114,7 +115,7 @@ jobs:
           token: ${{ secrets.PAGES_DEPLOY_TOKEN }}
           path: pages-output
 
-      # 11. Prepare published website
+      # 10. Prepare published website
       - name: Copy published site
         env:
           BASE_HREF: /
@@ -157,7 +158,7 @@ jobs:
 
           touch ../pages-output/.nojekyll
 
-      # 12. Commit and deploy
+      # 11. Commit and deploy
       - name: Push site files to publisher repository
         run: |
           git -C ../pages-output config user.name "github-actions[bot]"
