@@ -69,32 +69,29 @@ jobs:
       - name: Verify published output
         run: |
           PUBLISH_DIR="publish-output/wwwroot"
+          OCR_DIR="$PUBLISH_DIR/ocr-wasm"
 
           test -f "$PUBLISH_DIR/index.html" || {
             echo "ERROR: Published index.html not found."
             exit 1
           }
 
-          echo "Checking OCR WebAssembly and ONNX model assets..."
+          REQUIRED_FILES=(
+            "$OCR_DIR/ocr_wasm.js"
+            "$OCR_DIR/ocr_wasm_bg.wasm"
+            "$OCR_DIR/models/text-detection.onnx"
+            "$OCR_DIR/models/text-recognition.onnx"
+          )
 
-          WASM_COUNT=$(find "$PUBLISH_DIR" -type f -name "*.wasm" | wc -l)
-          ONNX_COUNT=$(find "$PUBLISH_DIR" -type f -name "*.onnx" | wc -l)
+          for FILE in "${REQUIRED_FILES[@]}"; do
+            if [ ! -s "$FILE" ]; then
+              echo "ERROR: Required OCR asset missing or empty: $FILE"
+              exit 1
+            fi
+            echo "Verified: $FILE"
+          done
 
-          echo "WASM files: $WASM_COUNT"
-          echo "ONNX files: $ONNX_COUNT"
-
-          if [ "$WASM_COUNT" -eq 0 ]; then
-            echo "ERROR: No WebAssembly files found."
-            exit 1
-          fi
-
-          if [ "$ONNX_COUNT" -eq 0 ]; then
-            echo "ERROR: No ONNX model files found."
-            exit 1
-          fi
-
-          find "$PUBLISH_DIR" -type f \
-            \( -name "*.wasm" -o -name "*.onnx" \) -print
+          echo "Professional Hub publish output verified."
 
       # 8. Verify deployment token
       - name: Verify deployment configuration
