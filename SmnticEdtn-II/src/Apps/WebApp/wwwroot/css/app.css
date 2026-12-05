@@ -3703,3 +3703,101 @@ html[data-theme-page-background="false"] #app {
 .ph-exception-report-filters{margin-top:1rem;padding-top:1rem;border-top:1px solid var(--ph-border)}
 .ph-exception-groups{display:flex;flex-wrap:wrap;gap:.5rem;margin:.75rem 0}
 .ph-exception-groups>span{padding:.35rem .65rem;border:1px solid var(--ph-border);border-radius:999px;background:var(--ph-surface);color:var(--ph-text);font-size:.85rem}
+
+/* Final theme-surface pass: keep secondary workspaces and third-party controls
+   on the same editor palette as the page, navigation and primary cards. */
+html[data-theme] {
+    --rz-base-background-color: var(--ph-surface);
+    --rz-base-100: var(--ph-surface);
+    --rz-base-200: color-mix(in srgb, var(--ph-surface) 84%, var(--ph-text));
+    --rz-text-color: var(--ph-text);
+    --rz-text-secondary-color: var(--ph-muted);
+    --rz-border-color: var(--ph-border);
+}
+html[data-theme] .ph-task-card,
+html[data-theme] .ph-task-row,
+html[data-theme] .ph-task-summary,
+html[data-theme] .ph-exception-row,
+html[data-theme] .ph-vault-record,
+html[data-theme] .ph-vault-milestone,
+html[data-theme] .ph-vault-lockbar,
+html[data-theme] .ph-vault-proof-upload,
+html[data-theme] .ph-vault-proofs,
+html[data-theme] .ph-import-grid-panel,
+html[data-theme] .ph-import-review,
+html[data-theme] .ph-import-review-card,
+html[data-theme] .ph-import-savebar,
+html[data-theme] .ph-import-value-text,
+html[data-theme] .ph-radzen-sheet,
+html[data-theme] .rz-spreadsheet,
+html[data-theme] .rz-tabview-nav,
+html[data-theme] .rz-tabview-panels,
+html[data-theme] .rz-dialog,
+html[data-theme] .rz-popup,
+html[data-theme] .rz-dropdown-panel,
+html[data-theme] .rz-overlay-panel {
+    background: var(--ph-surface) !important;
+    color: var(--ph-text) !important;
+    border-color: var(--ph-border) !important;
+}
+html[data-theme] .ph-task-card p,
+html[data-theme] .ph-task-row p,
+html[data-theme] .ph-task-card small,
+html[data-theme] .ph-task-row small,
+html[data-theme] .ph-task-summary span,
+html[data-theme] .ph-vault-storage-note,
+html[data-theme] .ph-vault-record small,
+html[data-theme] .ph-exception-row small,
+html[data-theme] .ph-import-panel-heading p,
+html[data-theme] .ph-import-review-card > p,
+html[data-theme] .ph-import-row-value small {
+    color: var(--ph-muted) !important;
+}
+html[data-theme] .ph-radzen-sheet,
+html[data-theme] .ph-import-grid-panel,
+html[data-theme] .ph-import-review,
+html[data-theme] .rz-spreadsheet {
+    color: var(--ph-text) !important;
+}
+html[data-theme] .ph-radzen-sheet table,
+html[data-theme] .ph-import-grid-panel table,
+html[data-theme] .ph-import-review table {
+    background: var(--ph-surface) !important;
+    color: var(--ph-text) !important;
+    border-color: var(--ph-border) !important;
+}
+html[data-theme] .ph-radzen-sheet th,
+html[data-theme] .ph-radzen-sheet td,
+html[data-theme] .ph-import-grid-panel th,
+html[data-theme] .ph-import-grid-panel td {
+    color: var(--ph-text) !important;
+    border-color: var(--ph-border) !important;
+}
+html[data-theme] input[type="checkbox"],
+html[data-theme] input[type="radio"],
+html[data-theme] input[type="range"] {
+    accent-color: var(--ph-user-accent);
+}
+html[data-theme] .ph-config-secondary,
+html[data-theme] .ph-storage-secondary,
+html[data-theme] .ph-config-section button:not(.ph-config-primary),
+html[data-theme] .ph-personal-page button:not(.ph-config-primary):not(.ph-config-remove) {
+    border-color: var(--ph-border);
+}
+html[data-theme="high-contrast"] .ph-task-card,
+html[data-theme="high-contrast"] .ph-task-row,
+html[data-theme="high-contrast"] .ph-task-summary,
+html[data-theme="high-contrast"] .ph-exception-row,
+html[data-theme="high-contrast"] .ph-vault-record,
+html[data-theme="high-contrast"] .ph-vault-milestone,
+html[data-theme="high-contrast"] .ph-import-grid-panel,
+html[data-theme="high-contrast"] .ph-import-review,
+html[data-theme="high-contrast"] .ph-import-review-card,
+html[data-theme="high-contrast"] .ph-import-savebar,
+html[data-theme="high-contrast"] .rz-dialog,
+html[data-theme="high-contrast"] .rz-popup {
+    background: #000 !important;
+    color: #fff !important;
+    border: 2px solid #ff0 !important;
+}
+
