@@ -28,7 +28,7 @@ window.professionalHub.googleDrive = (() => {
                 async close() {
                     if (content === null) content = "";
                     const blob = content instanceof Blob ? content : new Blob([content], { type: mimeFor(this.fileName) });
-                    await this.storage.upload(this.fileId, blob, expectedVersion);
+                    await this.storage.upload(this.fileId, blob, expectedVersion, this.parentId);
                 },
                 storage: this.storage, fileId: this.id, fileName: this.name
             };
@@ -393,6 +393,7 @@ window.professionalHub.googleDrive = (() => {
                 const created = { ...createdItem, parentId };
                 this._cacheChild(parentId, name, mimeType, created);
                 this.childListCache.delete(parentId);
+                this._invalidateChildPages(parentId);
                 return created;
             });
         },
@@ -421,6 +422,7 @@ window.professionalHub.googleDrive = (() => {
             const created = { ...(await response.json()), parentId };
             this._cacheChild(parentId, name, null, created);
             this.childListCache.delete(parentId);
+            this._invalidateChildPages(parentId);
             return created;
         },
 
@@ -430,7 +432,7 @@ window.professionalHub.googleDrive = (() => {
             return `${meta.version || ""}:${meta.md5Checksum || meta.modifiedTime || ""}`;
         },
 
-        async upload(fileId, blob, expectedVersion = null) {
+        async upload(fileId, blob, expectedVersion = null, parentId = null) {
             if (expectedVersion !== null && await this.canonicalVersion(fileId) !== expectedVersion) {
                 const conflict = new Error("This canonical record changed in Google Drive after checkout. Reload the latest version before saving.");
                 conflict.status = 409;
@@ -439,6 +441,10 @@ window.professionalHub.googleDrive = (() => {
             await this.request(`${UPLOAD}/files/${encodeURIComponent(fileId)}?uploadType=media`, {
                 method: "PATCH", headers: { "Content-Type": blob.type || "application/octet-stream" }, body: blob
             });
+            if (parentId) {
+                this.childListCache.delete(parentId);
+                this._invalidateChildPages(parentId);
+            }
         }
     };
 
