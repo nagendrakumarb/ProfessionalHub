@@ -45,6 +45,7 @@ Scope: final consolidated list from the earlier missing-items review and the lat
 - [ ] Complete the query builder and report experience for ingestion, parsing, validation, lease lifecycle, storage, provider, conflict, and persistence exceptions—not only Task Center failures and saved-record metric rules.
 - [x] Add filter/group/sort, severity, lookback, comparisons, ranking, alerting, persisted rules, report preview, and filtered export coverage.
 - [x] Add focused tests for report severity/entity filters, grouping, sorting, and alert family/minimum-severity matching.
+- [x] Populate previous-period Finance and prior-measurement Medical values so rise/fall exception operators evaluate actual changes rather than always returning no match; add calculation tests.
 - [ ] Add tests for each exception family, operators, boundary conditions, and export format. Keep runtime task failures distinguishable from domain/data exceptions.
 
 ### 5. Editor and workspace
