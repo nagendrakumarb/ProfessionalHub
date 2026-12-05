@@ -174,6 +174,7 @@
     private ElementReference spreadsheetDropZone;
     private IJSObjectReference? spreadsheetDropModule;
     private DotNetObjectReference<SpreadsheetImportStudio>? spreadsheetDropReference;
+    private bool spreadsheetDropAttached;
     private string loadMessage = "", mappingWarning = "";
     // Read browser files while the originating InputFile element is still alive.
     // Retaining IBrowserFile and reading it after a rerender can trigger Blazor's
@@ -190,12 +191,26 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!showWorkbook || spreadsheetDropModule is not null) return;
+        if (!showWorkbook)
+        {
+            if (spreadsheetDropAttached && spreadsheetDropModule is not null)
+            {
+                try { await spreadsheetDropModule.InvokeVoidAsync("detach", spreadsheetDropZone); }
+                catch (JSDisconnectedException) { }
+                spreadsheetDropAttached = false;
+            }
+            return;
+        }
+
         try
         {
-            spreadsheetDropModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/spreadsheet-import-drop.js");
-            spreadsheetDropReference = DotNetObjectReference.Create(this);
-            await spreadsheetDropModule.InvokeVoidAsync("attach", spreadsheetDropZone, spreadsheetDropReference);
+            spreadsheetDropModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/spreadsheet-import-drop.js");
+            spreadsheetDropReference ??= DotNetObjectReference.Create(this);
+            if (!spreadsheetDropAttached)
+            {
+                await spreadsheetDropModule.InvokeVoidAsync("attach", spreadsheetDropZone, spreadsheetDropReference);
+                spreadsheetDropAttached = true;
+            }
         }
         catch (Exception ex)
         {
@@ -285,9 +300,15 @@
     {
         if (spreadsheetDropModule is not null)
         {
-            try { await spreadsheetDropModule.InvokeVoidAsync("detach", spreadsheetDropZone); await spreadsheetDropModule.DisposeAsync(); }
+            try
+            {
+                if (spreadsheetDropAttached)
+                    await spreadsheetDropModule.InvokeVoidAsync("detach", spreadsheetDropZone);
+                await spreadsheetDropModule.DisposeAsync();
+            }
             catch (JSDisconnectedException) { }
         }
+        spreadsheetDropAttached = false;
         spreadsheetDropReference?.Dispose();
     }
 
