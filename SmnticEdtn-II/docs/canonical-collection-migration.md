@@ -14,11 +14,11 @@ Each collection uses a deterministic path:
 - `Health/Prescriptions/{record-id}.yaml`
 - `Vault/ReminderState/{encoded-key}.yaml`
 
-Each file uses the same `{ canonical: { moduleName, entityFolder, entityId, lastModifiedUtc }, record }` envelope as the browser's existing canonical collection reader, so paged viewers and legacy read adapters can see the same per-record files. The storage provider's version token is retained by the UI and supplied on updates and deletes. The storage provider's version token is retained by the UI and supplied on updates and deletes.
+Each file uses the same `{ canonical: { moduleName, entityFolder, entityId, lastModifiedUtc }, record }` envelope as the browser's existing canonical collection reader, so paged viewers and legacy read adapters can see the same per-record files. The storage provider's version token is retained by the UI and supplied on updates and deletes.
 
 ## Non-destructive first-use migration
 
-On the first load, the store reads the old collection YAML and copies records that do not already exist at their canonical paths. It never overwrites an existing canonical record from the legacy collection. After the copy succeeds, it writes `_migration.yaml` in the collection folder.
+On the first load, the store reads the old collection YAML and copies records that do not already exist at their canonical paths. It never overwrites an existing canonical record from the legacy collection. After the copy succeeds, it writes a collection-specific marker under `ProfessionalHubMigration/Markers`; the marker is outside the feature collection folder.
 
 The marker is stored outside the collection folder so the browser's existing canonical collection reader never mistakes it for a feature record. It is important: once the feature has moved to canonical records, an explicitly deleted record must not be recreated from the untouched legacy collection on the next visit. If import is interrupted before the marker is written, a later load retries only missing records. The legacy collection file is deliberately left unchanged and is not deleted.
 
