@@ -34,7 +34,7 @@
         @if(reportRan)
         {
             <div class="ph-exception-builder ph-exception-report-filters">
-                <label>Severity<select @bind="reportSeverity"><option value="">All severities</option><option>Info</option><option>Warning</option><option>Error</option><option>Critical</option></select></label>
+                <label>Severity<select @bind="reportSeverity"><option value="">All severities</option><option>Info</option><option>Warning</option><option>Error</option><option>Critical</option></select></label>\n                @if(dataSet=="Operations"){<label>Exception family<select @bind="reportFamilyFilter"><option value="">All families</option><option>Ingestion</option><option>Parsing</option><option>Validation</option><option>Lease lifecycle</option><option>Storage</option><option>Provider</option><option>Conflict</option><option>Persistence</option><option>Task / Processing</option></select></label>}
                 <label>Entity contains<input @bind="reportEntityFilter" placeholder="Filter by entity or record" /></label>
                 <label>Group by<select @bind="reportGroupBy"><option>Family</option><option>Severity</option><option>Code</option><option>All</option></select></label>
                 <label>Sort by<select @bind="reportSortBy"><option>Severity</option><option>Entity</option><option>Code</option><option>Family</option></select></label>
