@@ -82,6 +82,8 @@ public class CanonicalWorkspaceTests
         var edited=first.Items.Single(x=>x.Id=="capture-1");
         edited.KeyValue="after";
         await store.SaveAsync("Personal","QuickCapture",edited,edited.Id,first.Versions[edited.Id]);
+        var staleCopy=new QuickCaptureItem { Id=edited.Id,KeyName=edited.KeyName,KeyValue="stale edit" };
+        await Assert.ThrowsAsync<CanonicalConflictException>(()=>store.SaveAsync("Personal","QuickCapture",staleCopy,staleCopy.Id,first.Versions[edited.Id]));
         var removed=first.Items.Single(x=>x.Id=="capture-2");
         await store.DeleteAsync("Personal","QuickCapture",removed.Id,first.Versions[removed.Id]);
 
