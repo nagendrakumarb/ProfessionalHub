@@ -3,6 +3,7 @@
 @implements IDisposable
 @inject PersonalRecordsService Records
 @inject SessionYamlStore YamlStore
+@inject CanonicalCollectionStore CanonicalStore
 @inject ResumeParserService ResumeParser
 @inject IJSRuntime JS
 @inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthenticationState
@@ -278,7 +279,21 @@
 
     private async Task SyncDirectoryAsync(IEnumerable<(string Name,string Relationship)> entries)
     {
-        try { var directory=await YamlStore.ReadAsync<List<DirectoryPerson>>("people-directory.yaml")??[];var changed=false;foreach(var entry in entries){var person=directory.FirstOrDefault(x=>x.Name.Equals(entry.Name,StringComparison.OrdinalIgnoreCase));if(person is null){directory.Add(new DirectoryPerson{Name=entry.Name,EntityType="Family Member",Relationship=entry.Relationship});changed=true;}else if(string.IsNullOrWhiteSpace(person.Relationship)){person.Relationship=entry.Relationship;changed=true;}}if(changed)await YamlStore.WriteAsync("people-directory.yaml",directory); } catch { /* Directory is optional and can be enabled independently. */ }
+        try
+        {
+            var snapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Personal","People",x=>x.Id);
+            var directory=snapshot.Items.ToList();
+            var changed=new List<DirectoryPerson>();
+            foreach(var entry in entries)
+            {
+                var person=directory.FirstOrDefault(x=>x.Name.Equals(entry.Name,StringComparison.OrdinalIgnoreCase));
+                if(person is null){person=new DirectoryPerson{Name=entry.Name,EntityType="Family Member",Relationship=entry.Relationship};directory.Add(person);changed.Add(person);}
+                else if(string.IsNullOrWhiteSpace(person.Relationship)){person.Relationship=entry.Relationship;person.UpdatedUtc=DateTimeOffset.UtcNow;changed.Add(person);}
+            }
+            foreach(var person in changed)
+                await CanonicalStore.SaveAsync("Personal","People",person,person.Id,snapshot.Versions.GetValueOrDefault(person.Id));
+        }
+        catch { /* Directory is optional and can be enabled independently. */ }
     }
 
     private async Task ArchiveFamilyMemberAsync(MedicalFamilyMember member)
