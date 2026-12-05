@@ -2,6 +2,7 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @implements IDisposable
 @inject SessionYamlStore YamlStore
+@inject CanonicalCollectionStore CanonicalStore
 @inject AuthenticationStateProvider AuthState
 
 <PageTitle>Quick capture | Professional Hub</PageTitle>
@@ -16,19 +17,63 @@
     private int QuickCaptureTabIndex { get; set; }
     private static readonly string[] CaptureHeaders=["Date","Key","Value","Captured","Record ID (keep unchanged)"];
     private List<QuickCaptureItem> items=[];private Workbook captureWorkbook=new();private string message="";private bool ready,loading=true,loadFailed,sourceMapped,sourcePermission,featureEnabled;
-    private readonly SpreadsheetAutoSaveCoordinator autoSave=new();
+    private readonly SpreadsheetAutoSaveCoordinator autoSave=new();private Dictionary<string,string?> canonicalVersions=new(StringComparer.Ordinal);
     private string ReadinessMessage => !sourceMapped ? "Sign in and choose a Data Source in " : !sourcePermission ? "Your Data Source is selected, but access needs to be restored in " : !featureEnabled ? "Enable Running notes & quick capture in " : "Quick capture is unavailable. Review ";
-    protected override async Task OnInitializedAsync(){if(!string.IsNullOrWhiteSpace(OcrTaskId))QuickCaptureTabIndex=1;autoSave.StatusChanged+=OnAutoSaveStatusChanged;try{_ = await AuthState.GetAuthenticationStateAsync();var status=await YamlStore.StatusAsync();sourceMapped=status.Mapped;sourcePermission=status.PermissionGranted;if(!sourceMapped||!sourcePermission)return;var config=UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));featureEnabled=config.Features.GetValueOrDefault("Running notes and quick capture");ready=featureEnabled;if(ready){items=await YamlStore.ReadAsync<List<QuickCaptureItem>>("quick-capture.yaml")??[];BuildWorkbook();}}catch{ready=false;loadFailed=true;message="Quick capture could not load. Check your Data Source Settings and try again.";}finally{loading=false;}}
+    protected override async Task OnInitializedAsync(){if(!string.IsNullOrWhiteSpace(OcrTaskId))QuickCaptureTabIndex=1;autoSave.StatusChanged+=OnAutoSaveStatusChanged;try{_ = await AuthState.GetAuthenticationStateAsync();var status=await YamlStore.StatusAsync();sourceMapped=status.Mapped;sourcePermission=status.PermissionGranted;if(!sourceMapped||!sourcePermission)return;var config=UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));featureEnabled=config.Features.GetValueOrDefault("Running notes and quick capture");ready=featureEnabled;if(ready){var snapshot=await CanonicalStore.LoadAsync("quick-capture.yaml","Personal","QuickCapture",x=>x.Id);items=snapshot.Items.ToList();canonicalVersions=snapshot.Versions.ToDictionary(x=>x.Key,x=>x.Value,StringComparer.Ordinal);BuildWorkbook();}}catch{ready=false;loadFailed=true;message="Quick capture could not load. Check your Data Source Settings and try again.";}finally{loading=false;}}
     private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
     private Task OnWorkbookChanged(Workbook _) { autoSave.Queue(SaveSheetAsync); return Task.CompletedTask; }
     private void BuildWorkbook(){captureWorkbook=new Workbook();var sheet=captureWorkbook.AddSheet("Captures",Math.Max(120,items.Count+20),5);var headers=new[]{"Date","Key","Value","Captured","Record ID (keep unchanged)"};for(var c=0;c<headers.Length;c++)sheet.Cells[0,c].Value=headers[c];for(var i=0;i<items.Count;i++){var item=items[i];var row=i+1;sheet.Cells[row,0].Value=item.Date?.ToDateTime(TimeOnly.MinValue);sheet.Cells[row,1].Value=item.KeyName;sheet.Cells[row,2].Value=item.KeyValue;sheet.Cells[row,3].Value=item.CapturedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm");sheet.Cells[row,4].Value=item.Id;}SpreadsheetWorkbookSetup.SetDateColumn(sheet,0);SpreadsheetWorkbookSetup.SetDropdownColumn(sheet,1,["Courier waybill","Apollo OTP","Gas booking OTP","Order reference","Account reference","Custom"],"Choose a key type or Custom.");}
-    private async Task SaveSheetAsync(){var sheet=captureWorkbook.Sheets[0];var existing=items.ToDictionary(x=>x.Id,StringComparer.Ordinal);var updated=new List<QuickCaptureItem>();for(var row=1;row<sheet.RowCount;row++){string Cell(int c)=>SpreadsheetWorkbookSetup.CellText(sheet.Cells[row,c]);var dateText=Cell(0);var key=Cell(1);var value=Cell(2);var id=Cell(4);if(string.IsNullOrWhiteSpace(key)&&string.IsNullOrWhiteSpace(value))continue;DateOnly? date=DateOnly.TryParse(dateText,System.Globalization.CultureInfo.InvariantCulture,out var parsedDate)?parsedDate:null;existing.TryGetValue(id,out var previous);var item=new QuickCaptureItem{Id=previous?.Id??(string.IsNullOrWhiteSpace(id)?Guid.NewGuid().ToString("N"):id),Date=date,KeyName=string.IsNullOrWhiteSpace(key)?"Custom":key,KeyValue=value,CapturedUtc=previous?.CapturedUtc??DateTimeOffset.UtcNow};updated.Add(item);sheet.Cells[row,4].Value=item.Id;}items=updated;await YamlStore.WriteAsync("quick-capture.yaml",items);}
+    private async Task SaveSheetAsync()
+    {
+        var sheet=captureWorkbook.Sheets[0];
+        var existing=items.ToDictionary(x=>x.Id,StringComparer.Ordinal);
+        var updated=new List<QuickCaptureItem>();
+        for(var row=1;row<sheet.RowCount;row++)
+        {
+            string Cell(int c)=>SpreadsheetWorkbookSetup.CellText(sheet.Cells[row,c]);
+            var dateText=Cell(0);var key=Cell(1);var value=Cell(2);var id=Cell(4);
+            if(string.IsNullOrWhiteSpace(key)&&string.IsNullOrWhiteSpace(value))continue;
+            DateOnly? date=DateOnly.TryParse(dateText,System.Globalization.CultureInfo.InvariantCulture,out var parsedDate)?parsedDate:null;
+            existing.TryGetValue(id,out var previous);
+            var item=new QuickCaptureItem
+            {
+                Id=previous?.Id??(string.IsNullOrWhiteSpace(id)?Guid.NewGuid().ToString("N"):id),
+                Date=date,KeyName=string.IsNullOrWhiteSpace(key)?"Custom":key,KeyValue=value,
+                CapturedUtc=previous?.CapturedUtc??DateTimeOffset.UtcNow
+            };
+            updated.Add(item);sheet.Cells[row,4].Value=item.Id;
+        }
+
+        var nextVersions=new Dictionary<string,string?>(canonicalVersions,StringComparer.Ordinal);
+        foreach(var item in updated)
+        {
+            existing.TryGetValue(item.Id,out var previous);
+            var expected=previous is null?null:canonicalVersions.GetValueOrDefault(item.Id);
+            nextVersions[item.Id]=await CanonicalStore.SaveAsync("Personal","QuickCapture",item,item.Id,expected);
+        }
+        foreach(var old in items.Where(x=>updated.All(y=>y.Id!=x.Id)))
+        {
+            await CanonicalStore.DeleteAsync("Personal","QuickCapture",old.Id,canonicalVersions.GetValueOrDefault(old.Id));
+            nextVersions.Remove(old.Id);
+        }
+        items=updated;canonicalVersions=nextVersions;BuildWorkbook();
+        message="Quick capture records saved individually to your canonical data source.";
+    }
 
     private async Task SaveTaskCenterCaptureAsync(Workbook workbook)
     {
-        var existing = items.ToList(); captureWorkbook = workbook; await SaveSheetAsync();
-        var imported = items; items = existing.Where(old => !imported.Any(row => row.Id == old.Id)).Concat(imported).ToList();
-        await YamlStore.WriteAsync("quick-capture.yaml", items); BuildWorkbook(); message = "Imported quick-capture records saved to your YAML data store.";
+        var existing=items.ToList();
+        captureWorkbook=workbook;
+        await SaveSheetAsync();
+        var importedIds=items.Select(x=>x.Id).ToHashSet(StringComparer.Ordinal);
+        foreach(var old in existing.Where(x=>!importedIds.Contains(x.Id)))
+        {
+            canonicalVersions[old.Id]=await CanonicalStore.SaveAsync("Personal","QuickCapture",old,old.Id,canonicalVersions.GetValueOrDefault(old.Id));
+            items.Add(old);
+        }
+        items=items.OrderByDescending(x=>x.CapturedUtc).ToList();
+        BuildWorkbook();
+        message="Imported quick-capture records saved individually.";
     }
     public void Dispose(){autoSave.StatusChanged-=OnAutoSaveStatusChanged;autoSave.Dispose();}
 }
