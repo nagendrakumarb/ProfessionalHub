@@ -3600,3 +3600,101 @@ html[data-theme-page-background="true"] .ph-radzen-sheet .rz-spreadsheet-cell.ph
 @media (prefers-reduced-motion: reduce) {
     .ph-theme-switch-track, .ph-theme-switch-track > span { transition: none; }
 }
+
+
+/* Workbench surface coverage: keep the existing theme picker and page-background
+   switch, while applying its tokens consistently to the app shell and overlays. */
+html[data-theme-page-background="true"] body,
+html[data-theme-page-background="true"] #app,
+html[data-theme-page-background="true"] .page-shell {
+    background: var(--ph-page, #f5f8fc) !important;
+    color: var(--ph-text, #172b4d) !important;
+}
+html[data-theme-page-background="true"] .site-header,
+html[data-theme-page-background="true"] .ph-nav-shell,
+html[data-theme-page-background="true"] .ph-nav-menu,
+html[data-theme-page-background="true"] .ph-nav-more,
+html[data-theme-page-background="true"] .ph-scroll-footer,
+html[data-theme-page-background="true"] .ph-config-section,
+html[data-theme-page-background="true"] .ph-storage-card,
+html[data-theme-page-background="true"] .ph-dash,
+html[data-theme-page-background="true"] .ph-feedback-panel,
+html[data-theme-page-background="true"] .ph-task-card,
+html[data-theme-page-background="true"] .ph-import-grid-panel,
+html[data-theme-page-background="true"] .ph-import-review,
+html[data-theme-page-background="true"] .ph-import-review-card,
+html[data-theme-page-background="true"] .ph-import-savebar,
+html[data-theme-page-background="true"] .ph-exception-row,
+html[data-theme-page-background="true"] .ph-finance-entry,
+html[data-theme-page-background="true"] .ph-finance-record-card,
+html[data-theme-page-background="true"] .ph-finance-summary,
+html[data-theme-page-background="true"] .ph-finance-contributors,
+html[data-theme-page-background="true"] .ph-finance-contributor-card,
+html[data-theme-page-background="true"] .ph-dashboard-card,
+html[data-theme-page-background="true"] .ph-job-card,
+html[data-theme-page-background="true"] .ph-exam-card,
+html[data-theme-page-background="true"] .ph-chart-card,
+html[data-theme-page-background="true"] .ph-insight-card,
+html[data-theme-page-background="true"] .ph-insight-panel,
+html[data-theme-page-background="true"] .ph-storage-summary,
+html[data-theme-page-background="true"] .ph-personal-page > header {
+    background-color: var(--ph-surface, #fff) !important;
+    color: var(--ph-text, #172b4d) !important;
+    border-color: var(--ph-border, #d7e0ea) !important;
+}
+html[data-theme-page-background="true"] .ph-nav-shell nav,
+html[data-theme-page-background="true"] .ph-nav-shell nav a,
+html[data-theme-page-background="true"] .ph-nav-menu a,
+html[data-theme-page-background="true"] .ph-nav-menu button,
+html[data-theme-page-background="true"] .ph-nav-user,
+html[data-theme-page-background="true"] .ph-nav-more-btn {
+    color: var(--ph-text, #172b4d);
+}
+html[data-theme-page-background="true"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme-page-background="true"] textarea,
+html[data-theme-page-background="true"] select,
+html[data-theme-page-background="true"] .rz-textbox,
+html[data-theme-page-background="true"] .rz-dropdown,
+html[data-theme-page-background="true"] .rz-multiselect,
+html[data-theme-page-background="true"] .rz-datepicker,
+html[data-theme-page-background="true"] .rz-numeric,
+html[data-theme-page-background="true"] .rz-inputtext {
+    background-color: var(--ph-surface, #fff) !important;
+    color: var(--ph-text, #172b4d) !important;
+    border-color: var(--ph-border, #d7e0ea) !important;
+}
+html[data-theme-page-background="true"] .rz-dialog,
+html[data-theme-page-background="true"] .rz-dialog-content,
+html[data-theme-page-background="true"] .rz-popup,
+html[data-theme-page-background="true"] .rz-overlaypanel,
+html[data-theme-page-background="true"] .rz-menu,
+html[data-theme-page-background="true"] .rz-tabview-nav,
+html[data-theme-page-background="true"] .rz-tabview-panel,
+html[data-theme-page-background="true"] .rz-datatable,
+html[data-theme-page-background="true"] .rz-grid-table,
+html[data-theme-page-background="true"] .rz-paginator {
+    background-color: var(--ph-surface, #fff) !important;
+    color: var(--ph-text, #172b4d) !important;
+    border-color: var(--ph-border, #d7e0ea) !important;
+}
+html[data-theme-page-background="true"] .ph-import-value-text,
+html[data-theme-page-background="true"] .ph-import-template-tag,
+html[data-theme-page-background="true"] .ph-import-count,
+html[data-theme-page-background="true"] .ph-task-center-toolbar,
+html[data-theme-page-background="true"] .ph-task-center-toolbar button {
+    background-color: var(--ph-surface, #fff) !important;
+    color: var(--ph-text, #172b4d) !important;
+    border-color: var(--ph-border, #d7e0ea) !important;
+}
+html[data-theme-page-background="true"] .ph-nav-menu-group,
+html[data-theme-page-background="true"] .ph-muted,
+html[data-theme-page-background="true"] .ph-import-panel-heading p,
+html[data-theme-page-background="true"] .ph-import-review-card > p {
+    color: var(--ph-muted, #64748b) !important;
+}
+html[data-theme-page-background="false"] body,
+html[data-theme-page-background="false"] #app {
+    background: #fff !important;
+    background-image: none !important;
+    color: #172b4d !important;
+}
