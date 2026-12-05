@@ -28,16 +28,19 @@
         var sheet=captureWorkbook.Sheets[0];
         var existing=items.ToDictionary(x=>x.Id,StringComparer.Ordinal);
         var updated=new List<QuickCaptureItem>();
+        var seenIds=new HashSet<string>(StringComparer.Ordinal);
         for(var row=1;row<sheet.RowCount;row++)
         {
             string Cell(int c)=>SpreadsheetWorkbookSetup.CellText(sheet.Cells[row,c]);
             var dateText=Cell(0);var key=Cell(1);var value=Cell(2);var id=Cell(4);
             if(string.IsNullOrWhiteSpace(key)&&string.IsNullOrWhiteSpace(value))continue;
             DateOnly? date=DateOnly.TryParse(dateText,System.Globalization.CultureInfo.InvariantCulture,out var parsedDate)?parsedDate:null;
-            existing.TryGetValue(id,out var previous);
+            var resolvedId=existing.ContainsKey(id)&&!seenIds.Contains(id)?id:Guid.NewGuid().ToString("N");
+            seenIds.Add(resolvedId);
+            existing.TryGetValue(resolvedId,out var previous);
             var item=new QuickCaptureItem
             {
-                Id=previous?.Id??Guid.NewGuid().ToString("N"),
+                Id=previous?.Id??resolvedId,
                 Date=date,KeyName=string.IsNullOrWhiteSpace(key)?"Custom":key,KeyValue=value,
                 CapturedUtc=previous?.CapturedUtc??DateTimeOffset.UtcNow
             };
