@@ -192,8 +192,8 @@
             {
                 metric="Amount";
                 var rows=await YamlStore.ReadAsync<List<FinanceRecord>>("finance-records.yaml")??[];
-                var monthly=rows.GroupBy(x=>new{Entity=string.IsNullOrWhiteSpace(x.Merchant)?x.Category:x.Merchant,Month=new DateOnly(x.TransactionDate.Year,x.TransactionDate.Month,1),x.Category})
-                    .Select(g=>new{g.Key.Entity,g.Key.Month,g.Key.Category,Amount=(double)g.Sum(x=>x.Amount)}).ToArray();
+                var monthly=rows.GroupBy(x=>new{Entity=string.IsNullOrWhiteSpace(x.Merchant)?x.Category:x.Merchant,Month=new DateOnly(x.TransactionDate.Year,x.TransactionDate.Month,1)})
+                    .Select(g=>new{g.Key.Entity,g.Key.Month,Category=g.First().Category,Amount=(double)g.Sum(x=>x.Amount)}).ToArray();
                 observations=monthly.GroupBy(x=>x.Entity).SelectMany(group=>
                 {
                     var ordered=group.OrderBy(x=>x.Month).ToArray();
@@ -203,7 +203,7 @@
             else if(dataSet=="Medical")
             {
                 var rows=await YamlStore.ReadAsync<List<MedicalRecord>>("medical-records.yaml")??[];
-                var numeric=rows.Select(x=>new{Record=x,Parsed=double.TryParse(x.Value,NumberStyles.Float,CultureInfo.InvariantCulture,out var value),Value=value})
+                var numeric=rows.Select(x=>{var parsed=double.TryParse(x.Value,NumberStyles.Float,CultureInfo.InvariantCulture,out var value);return new{Record=x,Parsed=parsed,Value=value};})
                     .Where(x=>x.Parsed).ToArray();
                 observations=numeric.GroupBy(x=>new{Entity=x.Record.FamilyMemberName+" · "+x.Record.TestName,Metric=x.Record.TestName})
                     .SelectMany(group=>
