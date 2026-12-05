@@ -224,7 +224,7 @@
 
     private void ApplyReportView()
     {
-        reportSummary=exceptionEngine.BuildReport(reportRecords,new ExceptionReportOptions(EntityKey:reportEntityFilter,Severity:reportSeverity,GroupBy:reportGroupBy,SortBy:reportSortBy,Descending:reportDescending));
+        reportSummary=exceptionEngine.BuildReport(reportRecords,new ExceptionReportOptions(Family:dataSet=="Operations"?"Task / Processing":null,EntityKey:reportEntityFilter,Severity:reportSeverity,GroupBy:reportGroupBy,SortBy:reportSortBy,Descending:reportDescending));
     }
     private static int PeriodOffset(int year,int month)=>Math.Max(0,(DateTime.Today.Year-year)*12+DateTime.Today.Month-month);
     private async Task ExportReport(string format){try{var payload=exceptionEngine.Export(reportSummary?.Items??reportRecords,format);await JS.InvokeVoidAsync("professionalHub.files.downloadBase64",payload.FileName,payload.ContentType,Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(payload.Content)));}catch(Exception ex){reportError=$"Could not export this report: {ex.Message}";}}
