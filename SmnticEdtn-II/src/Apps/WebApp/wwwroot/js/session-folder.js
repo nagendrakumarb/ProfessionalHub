@@ -312,7 +312,7 @@ window.professionalHub.sessionFolder = {
                     const value=cursor.value||{};
                     if(!value.prefix||!Number.isFinite(value.modified)){
                         const key=String(value.key||""),slash=key.lastIndexOf("/");
-                        const match=String(value.yaml||"").match(/lastModifiedUtc:\\s*["']?([^"'\\r\\n]+)["']?/i);
+                        const match=String(value.yaml||"").match(/lastModifiedUtc:\s*["']?([^"'\r\n]+)["']?/i);
                         value.prefix=slash>=0?key.slice(0,slash+1):"";
                         value.modified=Date.parse(match?.[1]?.trim()||"")||0;
                         cursor.update(value);
@@ -358,7 +358,7 @@ window.professionalHub.sessionFolder = {
                 const commit=()=>{const storageKey=`ph-canonical:${key}`;let current=null;try{current=JSON.parse(localStorage.getItem(storageKey)||"null");}catch{}if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion))return {success:false,conflictDetected:true,newVersionToken:current?.version||null};localStorage.setItem(storageKey,JSON.stringify({key,yaml,version}));return {success:true,conflictDetected:false,newVersionToken:version};};
                 return window.navigator?.locks?.request?await window.navigator.locks.request(`ph-canonical:${key}`,{mode:"exclusive"},commit):commit();
             }
-            try { return await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite"), store=tx.objectStore("records"), get=store.get(key);let result;get.onsuccess=()=>{const current=get.result||null;if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion)){result={success:false,conflictDetected:true,newVersionToken:current?.version||null};return;}const slash=key.lastIndexOf("/"),match=String(yaml).match(/lastModifiedUtc:\\s*["']?([^"'\\r\\n]+)["']?/i),modified=Date.parse(match?.[1]?.trim()||"")||Date.now();store.put({key,yaml,version,prefix:slash>=0?key.slice(0,slash+1):"",modified});result={success:true,conflictDetected:false,newVersionToken:version};};get.onerror=()=>reject(get.error);tx.oncomplete=()=>{db.close();resolve(result);};tx.onerror=()=>reject(tx.error);}); }
+            try { return await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite"), store=tx.objectStore("records"), get=store.get(key);let result;get.onsuccess=()=>{const current=get.result||null;if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion)){result={success:false,conflictDetected:true,newVersionToken:current?.version||null};return;}const slash=key.lastIndexOf("/"),match=String(yaml).match(/lastModifiedUtc:\s*["']?([^"'\r\n]+)["']?/i),modified=Date.parse(match?.[1]?.trim()||"")||Date.now();store.put({key,yaml,version,prefix:slash>=0?key.slice(0,slash+1):"",modified});result={success:true,conflictDetected:false,newVersionToken:version};};get.onerror=()=>reject(get.error);tx.oncomplete=()=>{db.close();resolve(result);};tx.onerror=()=>reject(tx.error);}); }
             catch(error){db.close();throw error;}
         }
         let directory=await this.userDataDirectory(true);
@@ -437,7 +437,7 @@ window.professionalHub.sessionFolder = {
                         const raw=localStorage.getItem(storageKey);
                         if(!raw)continue;
                         let entry;try{entry=JSON.parse(raw);}catch{continue;}
-                        const match=String(entry?.yaml||"").match(/lastModifiedUtc:\\s*["']?([^"'\\r\\n]+)["']?/i);
+                        const match=String(entry?.yaml||"").match(/lastModifiedUtc:\s*["']?([^"'\r\n]+)["']?/i);
                         const modified=Date.parse(match?.[1]?.trim()||"")||0;
                         if(!cutoff||modified>=cutoff)entries.push({key:storageKey.slice("ph-canonical:".length),modified});
                     }
