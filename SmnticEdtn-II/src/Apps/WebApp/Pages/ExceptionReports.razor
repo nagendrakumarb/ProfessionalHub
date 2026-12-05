@@ -40,7 +40,7 @@
 @code {
     private List<ExceptionTask> tasks=[];
     private string statusFilter="", error="";
-    private int offset,total; private bool hasMore, loading; private ElementReference sentinel; private DotNetObjectReference<ExceptionReports>? bridge; private bool attached;
+    private int offset,total,pageSize=30; private bool hasMore, loading; private ElementReference sentinel; private DotNetObjectReference<ExceptionReports>? bridge; private bool attached;
     private string dataSet="Stock", family="Threshold", metric="Quantity", comparisonOperator=">", comparisonMode="Average", rankingMode="Top", reportError="", selectedRuleId="", ruleName="";
     private double threshold=0; private int lookback=1,topBottomCount=10,observationsRead; private bool runningReport,reportRan;
     private List<ExceptionRulePreset> savedRules=[];
@@ -49,6 +49,8 @@
     private List<ExceptionTask> Rows=>tasks.Where(x=>x.Status is "Failed" or "Interrupted").Where(x=>string.IsNullOrEmpty(statusFilter)||x.Status==statusFilter).ToList();
     protected override async Task OnInitializedAsync()
     {
+        try { pageSize = await JS.InvokeAsync<int>("professionalHub.tasks.pageSize"); }
+        catch { pageSize = 30; }
         await Refresh();
         await LoadSavedRulesAsync();
     }
@@ -101,7 +103,7 @@
         catch(Exception ex){reportError=$"Could not save this report rule: {ex.Message}";}
     }
     private async Task Refresh(){try{offset=0;await LoadPageAsync(false);error="";}catch(Exception ex){error=$"Could not load application task events: {ex.Message}";}}
-    private async Task LoadPageAsync(bool append){if(loading)return;loading=true;try{var page=await JS.InvokeAsync<TaskPage>("professionalHub.tasks.listPage",offset,30);if(!append)tasks.Clear();tasks.AddRange(page.Items??[]);offset+=page.Items?.Count??0;total=page.Total;hasMore=page.HasMore;}finally{loading=false;}}
+    private async Task LoadPageAsync(bool append){if(loading)return;loading=true;try{var page=await JS.InvokeAsync<TaskPage>("professionalHub.tasks.listPage",offset,pageSize);if(!append)tasks.Clear();tasks.AddRange(page.Items??[]);offset+=page.Items?.Count??0;total=page.Total;hasMore=page.HasMore;}finally{loading=false;}}
     [JSInvokable] public async Task LoadMoreAsync(){try{await LoadPageAsync(true);await InvokeAsync(StateHasChanged);}catch{error="Could not load older task records. Refresh to try again.";}}
     protected override async Task OnAfterRenderAsync(bool firstRender){if(hasMore&&!attached){try{bridge??=DotNetObjectReference.Create(this);attached=await JS.InvokeAsync<bool>("professionalHub.viewerPaging.attach",sentinel,bridge,"LoadMoreAsync");}catch{attached=false;}}else if(!hasMore&&attached){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",sentinel);}catch{}attached=false;}}
     private static string FormatTime(string value)=>DateTimeOffset.TryParse(value,out var date)?date.ToLocalTime().ToString("dd MMM yyyy, HH:mm"):"Time unavailable";
