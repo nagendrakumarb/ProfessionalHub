@@ -360,29 +360,45 @@ window.professionalHub.sessionFolder = {
                 const commit=()=>{const storageKey=`ph-canonical:${key}`;let current=null;try{current=JSON.parse(localStorage.getItem(storageKey)||"null");}catch{}if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion))return {success:false,conflictDetected:true,newVersionToken:current?.version||null};localStorage.setItem(storageKey,JSON.stringify({key,yaml,version}));return {success:true,conflictDetected:false,newVersionToken:version};};
                 return window.navigator?.locks?.request?await window.navigator.locks.request(`ph-canonical:${key}`,{mode:"exclusive"},commit):commit();
             }
-            try { return await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite"), store=tx.objectStore("records"), get=store.get(key);let result;get.onsuccess=()=>{const current=get.result||null;if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion)){result={success:false,conflictDetected:true,newVersionToken:current?.version||null};return;}const slash=key.lastIndexOf("/"),match=String(yaml).match(/lastModifiedUtc:\s*["']?([^"'\r\n]+)["']?/i),modified=Date.parse(match?.[1]?.trim()||"")||Date.now();store.put({key,yaml,version,prefix:slash>=0?key.slice(0,slash+1):"",modified});result={success:true,conflictDetected:false,newVersionToken:version};};get.onerror=()=>reject(get.error);tx.oncomplete=()=>{db.close();resolve(result);};tx.onerror=()=>reject(tx.error);}); }
+            try { return await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite"), store=tx.objectStore("records"), get=store.get(key);let result;get.onsuccess=()=>{const current=get.result||null;if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion)){result={success:false,conflictDetected:true,newVersionToken:current?.version||null};return;}const slash=key.lastIndexOf("/"),match=String(yaml).match(/lastModifiedUtc:\\s*["']?([^"'\\r\\n]+)["']?/i),modified=Date.parse(match?.[1]?.trim()||"")||Date.now();store.put({key,yaml,version,prefix:slash>=0?key.slice(0,slash+1):"",modified});result={success:true,conflictDetected:false,newVersionToken:version};};get.onerror=()=>reject(get.error);tx.oncomplete=()=>{db.close();resolve(result);};tx.onerror=()=>reject(tx.error);}); }
             catch(error){db.close();throw error;}
         }
-        let directory=await this.userDataDirectory(true);
-        for(const segment of parts.slice(0,-1))directory=await this.childDirectory(directory,segment,true);
-        let handle=null,current=null;
-        try { handle=await directory.getFileHandle(parts.at(-1)); current=await this.readCanonicalYaml(relativePath); }
-        catch(error) { if(error?.name!=="NotFoundError")throw error; }
-        if((expectedVersion===null&&current)||(expectedVersion!==null&&(!current||current.versionToken!==expectedVersion)))return {success:false,conflictDetected:true,newVersionToken:current?.versionToken||null};
-        if(!handle)handle=await directory.getFileHandle(parts.at(-1),{create:true});
-        const writable=this.provider==="google-drive"?await handle.createWritable({expectedVersion}):await handle.createWritable();
-        await writable.write(yaml.endsWith("\n")?yaml:`${yaml}\n`); await writable.close();
-        this.invalidateCanonicalMetadata(relativePath);
-        this.lastSavedUtc=new Date().toISOString();const saved=await this.readCanonicalYaml(relativePath);
-        return {success:true,conflictDetected:false,newVersionToken:saved?.versionToken||this.lastSavedUtc};
+
+        // The File System Access API has no compare-and-swap primitive. Serialize
+        // the read/version-check/write sequence across same-origin tabs so two
+        // Professional Hub tabs cannot both pass a stale version check.
+        const commit=async()=>{
+            let directory=await this.userDataDirectory(true);
+            for(const segment of parts.slice(0,-1))directory=await this.childDirectory(directory,segment,true);
+            let handle=null,current=null;
+            try { handle=await directory.getFileHandle(parts.at(-1)); current=await this.readCanonicalYaml(relativePath); }
+            catch(error) { if(error?.name!=="NotFoundError")throw error; }
+            if((expectedVersion===null&&current)||(expectedVersion!==null&&(!current||current.versionToken!==expectedVersion)))return {success:false,conflictDetected:true,newVersionToken:current?.versionToken||null};
+            if(!handle)handle=await directory.getFileHandle(parts.at(-1),{create:true});
+            const writable=this.provider==="google-drive"?await handle.createWritable({expectedVersion}):await handle.createWritable();
+            await writable.write(yaml.endsWith("\\n")?yaml:`${yaml}\\n`); await writable.close();
+            this.invalidateCanonicalMetadata(relativePath);
+            this.lastSavedUtc=new Date().toISOString();const saved=await this.readCanonicalYaml(relativePath);
+            return {success:true,conflictDetected:false,newVersionToken:saved?.versionToken||this.lastSavedUtc};
+        };
+        const lockKey=await this.canonicalKey(relativePath);
+        return window.navigator?.locks?.request
+            ? await window.navigator.locks.request(`ph-canonical:${lockKey}`,{mode:"exclusive"},commit)
+            : await commit();
     },
     async deleteCanonicalYaml(relativePath, expectedVersion = null) {
-        const current=await this.readCanonicalYaml(relativePath);
-        if(!current)return;
-        if(expectedVersion!==null&&current.versionToken!==expectedVersion)throw new Error("This canonical record changed after checkout. Reload before deleting it.");
-        if(!this.handle){const key=await this.canonicalKey(relativePath);try{const db=await this.canonicalDb();await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite");tx.objectStore("records").delete(key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();}catch{localStorage.removeItem(`ph-canonical:${key}`);}return;}
-        const parts=this.canonicalPath(relativePath);let directory=await this.userDataDirectory(false);for(const segment of parts.slice(0,-1))directory=await this.childDirectory(directory,segment,false);if(directory)await directory.removeEntry(parts.at(-1));
-        this.invalidateCanonicalMetadata(relativePath);
+        const commit=async()=>{
+            const current=await this.readCanonicalYaml(relativePath);
+            if(!current)return;
+            if(expectedVersion!==null&&current.versionToken!==expectedVersion)throw new Error("This canonical record changed after checkout. Reload before deleting it.");
+            if(!this.handle){const key=await this.canonicalKey(relativePath);try{const db=await this.canonicalDb();await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite");tx.objectStore("records").delete(key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();}catch{localStorage.removeItem(`ph-canonical:${key}`);}return;}
+            const parts=this.canonicalPath(relativePath);let directory=await this.userDataDirectory(false);for(const segment of parts.slice(0,-1))directory=await this.childDirectory(directory,segment,false);if(directory)await directory.removeEntry(parts.at(-1));
+            this.invalidateCanonicalMetadata(relativePath);
+        };
+        const lockKey=await this.canonicalKey(relativePath);
+        return window.navigator?.locks?.request
+            ? await window.navigator.locks.request(`ph-canonical:${lockKey}`,{mode:"exclusive"},commit)
+            : await commit();
     },
     invalidateCanonicalMetadata(relativePath) {
         const parts = String(relativePath || "").split("/").filter(Boolean);
