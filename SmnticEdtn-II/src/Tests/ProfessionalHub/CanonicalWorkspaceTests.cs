@@ -94,6 +94,37 @@ public class CanonicalWorkspaceTests
         Assert.Equal("after",reopened.Items[0].KeyValue);
     }
 
+    [Fact] public void ExceptionReportsFilterGroupAndSortResults()
+    {
+        var engine=new ExceptionEngine();
+        var source=new[]
+        {
+            new ExceptionRecord("E001","Storage","record-a","Storage failure",ExceptionSeverity.Error,1,0),
+            new ExceptionRecord("W001","Storage","record-b","Storage warning",ExceptionSeverity.Warning,1,0),
+            new ExceptionRecord("E002","Validation","record-c","Validation failure",ExceptionSeverity.Error,1,0)
+        };
+        var report=engine.BuildReport(source,new ExceptionReportOptions(Severity:"Error",GroupBy:"Family",SortBy:"Entity",Descending:false));
+        Assert.Equal(2,report.Items.Count);
+        Assert.Equal("record-a",report.Items[0].EntityKey);
+        Assert.Equal(2,report.SeverityCounts["Error"]);
+        Assert.Equal(1,report.Groups["Storage"]);
+        Assert.Equal(1,report.Groups["Validation"]);
+    }
+
+    [Fact] public void ExceptionAlertsRespectFamilyAndMinimumSeverity()
+    {
+        var engine=new ExceptionEngine();
+        var source=new[]
+        {
+            new ExceptionRecord("I001","Task / Processing","task-info","Info",ExceptionSeverity.Info,1,0),
+            new ExceptionRecord("E001","Task / Processing","task-error","Failure",ExceptionSeverity.Error,1,0),
+            new ExceptionRecord("E002","Storage","storage-error","Failure",ExceptionSeverity.Error,1,0)
+        };
+        var alerts=engine.MatchAlerts(source,[new ExceptionAlertRule("Task failures","Task / Processing","Warning")]);
+        Assert.Single(alerts);
+        Assert.Equal("task-error",alerts[0].EntityKey);
+    }
+
     [Fact] public void CanonicalCollectionEnvelopeRoundTripsExistingFeatureRecords()
     {
         var item=new QuickCaptureItem { Id="capture-1",KeyName="Reference",KeyValue="value",CapturedUtc=DateTimeOffset.UtcNow };
