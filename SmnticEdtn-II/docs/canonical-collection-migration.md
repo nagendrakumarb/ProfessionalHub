@@ -18,9 +18,9 @@ Each file uses the same `{ canonical: { moduleName, entityFolder, entityId, last
 
 ## Non-destructive first-use migration
 
-On the first load, the store reads the old collection YAML and copies records that do not already exist at their canonical paths. It never overwrites an existing canonical record from the legacy collection. After the copy succeeds, it writes a collection-specific marker under `ProfessionalHubMigration/Markers`; the marker is outside the feature collection folder.
+On the first load, the store reads records through the existing collection API and ensures each stable record has its canonical per-record path. Existing canonical records are never overwritten by a collection snapshot. After this idempotent import check, it writes a collection-specific marker under `ProfessionalHubMigration/Markers`; the marker is outside the feature collection folder.
 
-The marker is stored outside the collection folder so the browser's existing canonical collection reader never mistakes it for a feature record. It is important: once the feature has moved to canonical records, an explicitly deleted record must not be recreated from the untouched legacy collection on the next visit. If import is interrupted before the marker is written, a later load retries only missing records. The legacy collection file is deliberately left unchanged and is not deleted.
+The marker is stored outside the collection folder so the browser's existing canonical collection reader never mistakes it for a feature record. It is important: once the feature has moved to canonical records, an explicitly deleted record must not be recreated from the untouched legacy collection on the next visit. If import is interrupted before the marker is written, a later load retries only missing records. The existing collection data and canonical record files are deliberately left unchanged unless a user explicitly edits or deletes a record; no migration step deletes source data.
 
 ## Migrated feature families
 
