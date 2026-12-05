@@ -52,7 +52,8 @@
         {
             existing.TryGetValue(item.Id,out var previous);
             var expected=previous is null?null:canonicalVersions.GetValueOrDefault(item.Id);
-            nextVersions[item.Id]=await CanonicalStore.SaveAsync("Personal","QuickCapture",item,item.Id,expected);\n            canonicalVersions[item.Id]=nextVersions[item.Id];
+            nextVersions[item.Id]=await CanonicalStore.SaveAsync("Personal","QuickCapture",item,item.Id,expected);
+            canonicalVersions[item.Id]=nextVersions[item.Id];
         }
         if(!preserveMissing)
         foreach(var old in items.Where(x=>updated.All(y=>y.Id!=x.Id)))
