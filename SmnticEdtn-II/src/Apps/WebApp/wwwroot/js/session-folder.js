@@ -386,7 +386,14 @@ window.professionalHub.sessionFolder = {
     },
     invalidateCanonicalMetadata(relativePath) {
         const parts = String(relativePath || "").split("/").filter(Boolean);
-        if (parts.length >= 2) this.canonicalLocalMetadataCache.delete(parts.slice(0, 2).join("/"));
+        if (parts.length < 2) return;
+        const prefix = parts.slice(0, 2).join("/");
+        this.canonicalLocalMetadataCache.delete(prefix);
+        // Drive page tokens encode the sort order at the time they were fetched.
+        // A write can move a record to the newest page, so discard every token
+        // for that collection before the next scroll request.
+        for (const key of this.canonicalDrivePageTokens.keys())
+            if (key.startsWith(`${prefix}|`)) this.canonicalDrivePageTokens.delete(key);
     },
     async readCanonicalCollection(fileName) {
         const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
