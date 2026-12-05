@@ -2,6 +2,7 @@
 @implements IDisposable
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
+@inject CanonicalCollectionStore CanonicalStore
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 @inject ILogger<Reminders> Logger
@@ -63,6 +64,8 @@
     private sealed record StickyColor(string Id, string Name, string Hex);
     private static readonly StickyColor[] Colors = [new("yellow", "Sunshine", "#f8e79a"), new("mint", "Mint", "#b9ead4"), new("sky", "Sky blue", "#b9def5"), new("lavender", "Lavender", "#d9c9f4")];
     private List<StickyReminderSchedule> notes = [];
+    private readonly Dictionary<string,string?> canonicalVersions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string,string> persistedSnapshots = new(StringComparer.Ordinal);
     private StickyReminderSchedule? scheduleNote;
     private string message = "", repeat = "daily";
     private DateTime scheduleDateTime = DateTime.Now.AddHours(1);
@@ -94,7 +97,7 @@
             featureEnabled = config.Features.GetValueOrDefault("Sticky notes and reminders");
             ready = featureEnabled;
             if (!ready) return;
-            notes = await YamlStore.ReadAsync<List<StickyReminderSchedule>>("sticky-reminders.yaml") ?? [];
+            var snapshot=await CanonicalStore.LoadAsync("sticky-reminders.yaml","Personal","StickyReminders",x=>x.Id);\n            notes=snapshot.Items.ToList();\n            canonicalVersions.Clear();foreach(var pair in snapshot.Versions)canonicalVersions[pair.Key]=pair.Value;\n            persistedSnapshots.Clear();foreach(var note in notes)persistedSnapshots[note.Id]=System.Text.Json.JsonSerializer.Serialize(note);
             try { longTermCueDays=await JS.InvokeAsync<int>("professionalHub.reminderHistory.cueDays"); } catch { }
             try { await ConfigureAsync(); }
             catch (Exception ex) { Logger.LogWarning(ex, "Notes loaded, but browser reminder scheduling could not initialize."); }
@@ -171,7 +174,20 @@
     {
         try
         {
-            await YamlStore.WriteAsync("sticky-reminders.yaml", notes);
+            var currentIds=notes.Select(x=>x.Id).ToHashSet(StringComparer.Ordinal);
+            foreach(var note in notes)
+            {
+                var serialized=System.Text.Json.JsonSerializer.Serialize(note);
+                if(persistedSnapshots.TryGetValue(note.Id,out var previous)&&previous==serialized)continue;
+                canonicalVersions[note.Id]=await CanonicalStore.SaveAsync("Personal","StickyReminders",note,note.Id,canonicalVersions.GetValueOrDefault(note.Id));
+                persistedSnapshots[note.Id]=serialized;
+            }
+            foreach(var removedId in persistedSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
+            {
+                await CanonicalStore.DeleteAsync("Personal","StickyReminders",removedId,canonicalVersions.GetValueOrDefault(removedId));
+                persistedSnapshots.Remove(removedId);
+                canonicalVersions.Remove(removedId);
+            }
             try { await ConfigureAsync(); }
             catch (Exception ex) { Logger.LogWarning(ex, "Sticky notes saved, but the browser reminder scheduler could not be refreshed."); }
             _ = TryShowMemoryCueAsync();
@@ -180,7 +196,9 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Could not save sticky notes to the active data source.");
-            message = "Could not save notes. Check Data Source access and try again.";
+            message = ex is CanonicalConflictException
+                ? "A reminder changed in another tab. Reload the page before editing it again."
+                : "Could not save notes. Check Data Source access and try again.";
             return false;
         }
     }
