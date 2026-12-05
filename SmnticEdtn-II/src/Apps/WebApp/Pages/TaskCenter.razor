@@ -42,7 +42,7 @@
                     <p class="ph-task-center-message">@task.message</p>
                     @if (task.status == "Running")
                     {
-                        <div class="ph-task-progress" role="progressbar" aria-label="Task progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@task.progress"><span style="width:@($"{Math.Clamp(task.progress, 0, 100)}%")"></span></div>
+                        <div class="ph-task-progress" role="progressbar" aria-label="Task progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@task.progress"><span style="width:@ProgressWidth(task.progress)"></span></div>
                     }
                     <div class="ph-task-center-meta"><span>Started @FormatDate(task.startedUtc)</span><span>Updated @FormatDate(task.updatedUtc)</span></div>
                     @if (task.hasResult)
@@ -135,6 +135,8 @@
         };
         Navigation.NavigateTo($"{destination}?ocrTask={Uri.EscapeDataString(task.id)}");
     }
+
+    private static string ProgressWidth(int value) => $"{Math.Clamp(value, 0, 100)}%";
 
     private static string StatusClass(string status) => status.ToLowerInvariant() switch
     {
