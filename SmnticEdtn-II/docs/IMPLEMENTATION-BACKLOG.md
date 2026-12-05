@@ -64,6 +64,26 @@ Scope: final consolidated list from the earlier missing-items review and the lat
 - [ ] Record which checks were actually run. Do not claim browser verification, full build success, or completed application-wide CRA without evidence.
 - [ ] Deliver a changed/new-file-only ZIP with repository-relative paths and a complete file list after the implementation pass is stable.
 
+
+### Confirmed legacy collection-store call sites from branch source audit
+
+The following call sites were inspected on `assistant/professionalhub-import-fix-01`. This is a concrete migration inventory, not a claim that the list is exhaustive:
+
+| Feature/page | Existing collection or settings access observed | Migration concern |
+| --- | --- | --- |
+| `Directory.razor` | Reads and writes `people-directory.yaml` | Shared person records are consumed by finance, medical, stock, and vault features; migrate this family centrally before its consumers. |
+| `QuickCapture.razor` | Reads and writes `quick-capture.yaml` | Spreadsheet save currently rebuilds and replaces the collection; migrate to stable per-record updates and explicit deletion semantics. |
+| `Reminders.razor` | Reads and writes `sticky-reminders.yaml` | Autosave currently writes the full list; finance-generated reminder synchronization also writes the same collection. |
+| `MedicalRecords.razor` | Reads/writes `prescriptions.yaml`; reads/writes people directory through synchronization | Shared records and imports must not overwrite other tabs or modules. |
+| `Vault.razor` | Reads/writes `personal-vault.yaml`; reads/writes `vault-reminder-state.yaml`; reads people directory | Vault records and reminder states need independent record versions and conflict handling. |
+| `Stock.razor` | Reads/writes `household-stock.yaml`; reads people, vault, and prescriptions | Stock writes must not replace the shared collection; linked records remain read-only dependencies here. |
+| `IncomeExpenses.razor` | Reads storage configuration and people directory; uses monthly finance records through the personal-records service | Preserve month partitioning and shared directory consistency. |
+| `Insights.razor` | Reads finance, stock, medical, and resume-analysis collections | Read-side summaries must page or aggregate without silently treating one page as the whole dataset. |
+| `Dashboard.razor` | Uses canonical paged reads for attempts, certificates, and analyses | Validate page-scoped summary semantics and owner filtering. |
+| `Configuration.razor` / `Communications.razor` | Reads/writes spreadsheet templates, template mappers, and communication settings | Settings documents are distinct from user record collections; retain atomic document updates and avoid unnecessary record-model conversion. |
+
+**Migration order:** shared People Directory first; then the dependent Medical/Finance/Stock/Vault flows; then Quick Capture and Reminders (including finance-generated reminders); then read-side Insights/Dashboard reconciliation. Do not delete or rewrite legacy YAML collections during migration. Use create-if-absent canonical copies, stable IDs, versioned checkout/return, and explicit conflict handling; retain the original collection until a separately verified compatibility/retirement decision.
+
 ## Non-negotiable constraints
 
 - Static Blazor WebAssembly / GitHub Pages remains the deployment target.
