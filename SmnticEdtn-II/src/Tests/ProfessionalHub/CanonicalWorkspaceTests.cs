@@ -97,13 +97,17 @@ public class CanonicalWorkspaceTests
     [Fact] public void CanonicalCollectionEnvelopeRoundTripsExistingFeatureRecords()
     {
         var item=new QuickCaptureItem { Id="capture-1",KeyName="Reference",KeyValue="value",CapturedUtc=DateTimeOffset.UtcNow };
-        var original=new CanonicalCollectionDocument<QuickCaptureItem>(item.Id,item,DateTimeOffset.UtcNow);
+        var original=new CanonicalCollectionDocument<QuickCaptureItem>
+        {
+            Canonical=new CanonicalCollectionMetadata{ModuleName="Notes",EntityFolder="Captures",EntityId=item.Id,LastModifiedUtc=DateTimeOffset.UtcNow.ToString("O")},
+            Record=item
+        };
         var yaml=Yaml.Serialize(original);
         var restored=Yaml.Deserialize<CanonicalCollectionDocument<QuickCaptureItem>>(yaml);
         Assert.NotNull(restored);
-        Assert.Equal(item.Id,restored!.Id);
-        Assert.Equal(item.KeyValue,restored.Item.KeyValue);
-        Assert.Equal(item.CapturedUtc,restored.Item.CapturedUtc);
+        Assert.Equal(item.Id,restored!.Canonical.EntityId);
+        Assert.Equal(item.KeyValue,restored.Record.KeyValue);
+        Assert.Equal(item.CapturedUtc,restored.Record.CapturedUtc);
     }
     [Fact] public void YamlCodecRoundTripsCanonicalEntities() { var original=new CareerDocument("career/01","Resume","Resume","Example text");var yaml=Yaml.Serialize(original);var restored=Yaml.Deserialize<CareerDocument>(yaml);Assert.Equal(original.LastModifiedUtc,restored!.LastModifiedUtc);Assert.Equal(original,restored); }
     [Fact] public async Task CanonicalComponentDisposalReleasesItsLease() { var home=new InMemoryCanonicalHome<string,string>();home.Seed("k","before");var lease=await home.CheckoutAsync("k");var component=new LeaseComponent();component.Hold(()=>home.ReleaseWithoutChangesAsync(lease));await component.DisposeAsync();await Assert.ThrowsAsync<InvalidOperationException>(()=>home.ReturnAsync(lease,"after").AsTask()); }
