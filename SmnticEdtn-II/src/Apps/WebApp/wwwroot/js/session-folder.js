@@ -426,7 +426,34 @@ window.professionalHub.sessionFolder = {
                 }finally{db.close();}
             }catch(error){
                 if(window.indexedDB&&error?.name!=="SecurityError"&&error?.name!=="NotSupportedError")throw error;
-                const all=await this.readCanonicalCollection(fileName);all.sort((a,b)=>String(b.lastModifiedUtc||b.updatedUtc||b.recordedAt||b.completedUtc||b.createdAt||"").localeCompare(String(a.lastModifiedUtc||a.updatedUtc||a.recordedAt||a.completedUtc||a.createdAt||"")));const cutoff=Date.parse(minimumModifiedUtc)||0,filtered=cutoff?all.filter(x=>Date.parse(x.lastModifiedUtc||x.updatedUtc||x.recordedAt||x.completedUtc||x.createdAt||"")>=cutoff):all;return {items:filtered.slice(start,start+size),total:filtered.length,hasMore:start+size<filtered.length};
+                // localStorage is the last-resort browser store when IndexedDB is
+                // blocked. Enumerate its lightweight record keys/metadata, but only
+                // parse the YAML payloads selected for this page.
+                const [module,entity]=config,prefix=await this.canonicalKey(`${module}/${entity}/`),storagePrefix=`ph-canonical:${prefix}`,cutoff=Date.parse(minimumModifiedUtc)||0,entries=[];
+                try{
+                    for(let i=0;i<localStorage.length;i++){
+                        const storageKey=localStorage.key(i)||"";
+                        if(!storageKey.startsWith(storagePrefix)||!storageKey.endsWith(".yaml"))continue;
+                        const raw=localStorage.getItem(storageKey);
+                        if(!raw)continue;
+                        let entry;try{entry=JSON.parse(raw);}catch{continue;}
+                        const match=String(entry?.yaml||"").match(/lastModifiedUtc:\\s*["']?([^"'\\r\\n]+)["']?/i);
+                        const modified=Date.parse(match?.[1]?.trim()||"")||0;
+                        if(!cutoff||modified>=cutoff)entries.push({key:storageKey.slice("ph-canonical:".length),modified});
+                    }
+                }catch(error){throw new Error(`Browser storage could not enumerate canonical records: ${error.message}`);}
+                entries.sort((a,b)=>b.modified-a.modified||b.key.localeCompare(a.key));
+                const selected=entries.slice(start,start+size),items=[];
+                for(const entry of selected){
+                    const stored=await this.canonicalFallbackRead(entry.key);
+                    if(!stored)continue;
+                    let payload;try{payload=window.professionalHub.yaml.parse(stored.yaml);}catch{throw new Error(`Canonical record ${entry.key} contains invalid YAML.`);}
+                    const record=payload?.record??payload,id=payload?.canonical?.entityId??record?.[config[2]];
+                    if(id==null||!record||entry.key!==`${prefix}${this.canonicalIdSegment(id)}.yaml`)throw new Error(`Canonical record ${entry.key} has an invalid identity.`);
+                    this.canonicalCollectionVersions.set(entry.key.slice(entry.key.indexOf("/") + 1),stored.version);
+                    items.push(record);
+                }
+                return {items,total:entries.length,hasMore:start+items.length<entries.length};
             }
         }
         const [module,entity]=config,prefix=`${module}/${entity}`,parts=prefix.split("/");let directory=await this.userDataDirectory(false);
