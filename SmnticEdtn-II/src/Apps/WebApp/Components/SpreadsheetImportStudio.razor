@@ -291,7 +291,11 @@
             await using var stream = file.OpenReadStream(MaxUploadBytes);
             using var memory = new MemoryStream();
             await stream.CopyToAsync(memory);
-            _selectedFileBytes = memory.ToArray();
+            var bytes = memory.ToArray();
+            if (IsImageFile(bytes, file.Name))
+                throw new InvalidDataException("Image files are not accepted in this file-upload option. Choose Paste free text and use Upload an image for OCR.");
+            ImportFileValidator.ValidateDocument(bytes, file.Name);
+            _selectedFileBytes = bytes;
             _selectedFileName = file.Name;
             var extracted = await FileIngestion.ExtractAsync(file.Name,_selectedFileBytes,new FileIngestionContext("",Destination,Module));
             pastedText = extracted.Text;
@@ -307,6 +311,51 @@
             fileTextReady = false;
             Fail($"Could not read the selected file: {ex.Message}");
         }
+    }
+
+    private async Task SelectTextImageAsync(InputFileChangeEventArgs args)
+    {
+        var file = args.File;
+        if (file.Size <= 0 || file.Size > MaxUploadBytes)
+        {
+            Fail("Choose a non-empty image no larger than 15 MB.");
+            return;
+        }
+
+        try
+        {
+            await using var stream = file.OpenReadStream(MaxUploadBytes);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            var bytes = memory.ToArray();
+            if (ImportFileValidator.DetectImageExtension(bytes) is null)
+                throw new InvalidDataException("The selected file is not a supported image. Choose a PNG, JPG, WebP, BMP or GIF image.");
+            ImportFileValidator.ValidateImage(bytes, file.Name);
+
+            var extracted = await FileIngestion.ExtractAsync(file.Name, bytes, new FileIngestionContext("", Destination, Module));
+            var text = extracted.Text;
+            if (string.IsNullOrWhiteSpace(text) && extracted.Rows.Count > 0)
+                text = string.Join(Environment.NewLine, extracted.Rows.Select(row => string.Join('\t', row)));
+            if (string.IsNullOrWhiteSpace(text))
+                throw new InvalidDataException("OCR did not find readable text in this image. Try a sharper, well-lit image.");
+
+            pastedText = text;
+            textImageFileName = file.Name;
+            statusMessage = $"Text was extracted from '{file.Name}'. Review or edit it below, then submit it through Task Center.";
+            isError = false;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+            Fail($"Could not extract text from the selected image: {ex.Message}");
+        }
+    }
+
+    private static bool IsImageFile(byte[] bytes, string fileName)
+    {
+        var extension = Path.GetExtension(fileName).ToLowerInvariant();
+        return ImportFileValidator.DetectImageExtension(bytes) is not null
+            || extension is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif" or ".tif" or ".tiff";
     }
 
     private void SetFileMode(ChangeEventArgs _) => SetInputMode("file");
@@ -344,14 +393,16 @@
     {
         if (!CanSubmit || isSubmitting) return;
         isSubmitting = true; isError = false; taskFinished = taskFailed = false; statusMessage = ""; submittedTaskId = "";
-        var fileName = inputMode == "file" ? _selectedFileName : "Pasted text";
+        var fileName = inputMode == "file" ? _selectedFileName
+            : !string.IsNullOrWhiteSpace(textImageFileName) ? textImageFileName : "Pasted text";
+        var sourceType = inputMode == "text" && !string.IsNullOrWhiteSpace(textImageFileName) ? "image-ocr" : inputMode == "text" ? "manual-text" : inputMode;
         var destination = Destination;
         var began = DateTime.UtcNow;
         var submittedText = pastedText;
         var normalizationSummary = "";
         try
         {
-            submittedTaskId = await JS.InvokeAsync<string>("professionalHub.tasks.start", $"{Module} spreadsheet import", fileName, new { kind = "Spreadsheet Import", destination, mode = inputMode, module = Module, tolerance = inputTolerance });
+            submittedTaskId = await JS.InvokeAsync<string>("professionalHub.tasks.start", $"{Module} spreadsheet import", fileName, new { kind = "Spreadsheet Import", destination, mode = inputMode, module = Module, tolerance = inputTolerance, sourceType, sourceFileName = textImageFileName });
             if (inputMode == "text") { pastedText = ""; await OnTextChangedAsync(); }
             handoffMessage = "Your request is queued. Keep this tab open while it runs, or open Task Center to follow its progress.";
             await InvokeAsync(StateHasChanged);
@@ -451,7 +502,9 @@
         if (bytes.Length == 0 || bytes.Length > MaxUploadBytes) throw new InvalidDataException("File is empty or exceeds the 15 MB limit.");
         var ext = Path.GetExtension(fileName).ToLowerInvariant();
         var imageExtension = ImportFileValidator.DetectImageExtension(bytes);
-        if (imageExtension is not null) ImportFileValidator.ValidateImage(bytes,fileName); else ImportFileValidator.ValidateDocument(bytes,fileName);
+        if (imageExtension is not null || IsImageFile(bytes, fileName))
+            throw new InvalidDataException("Image files are accepted only through the free-text image OCR option.");
+        ImportFileValidator.ValidateDocument(bytes, fileName);
         var extraction=await FileIngestion.ExtractAsync(fileName,bytes,new FileIngestionContext(taskId,Destination,Module));
         if(ext is ".xls" or ".xlsx") return extraction.Rows.Select(row=>row.ToArray()).ToList();
         var textRows=ParseTextRows(extraction.Text);
