@@ -169,7 +169,14 @@
     }
     private async Task SaveNoteAsync(StickyReminderSchedule note) { note.Title = note.Title.Trim(); if (pendingSaves.Remove(note.Id, out var pending)) { pending.Cancel(); pending.Dispose(); } await PersistAsync(); }
     private async Task ChangeColorAsync(StickyReminderSchedule note, string color) { note.Color = color; await PersistAsync(); }
-    private async Task DeleteAsync(StickyReminderSchedule note) { notes.Remove(note); if (await PersistAsync()) message = "Note deleted."; }
+    private async Task DeleteAsync(StickyReminderSchedule note)
+    {
+        var index=notes.IndexOf(note);
+        if(index<0)return;
+        notes.RemoveAt(index);
+        if(await PersistAsync())message="Note deleted.";
+        else notes.Insert(Math.Min(index,notes.Count),note);
+    }
     private async Task<bool> PersistAsync()
     {
         try
