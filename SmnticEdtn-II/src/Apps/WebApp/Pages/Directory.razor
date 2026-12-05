@@ -81,13 +81,14 @@
             var resolvedId=existing.ContainsKey(id)&&!seenIds.Contains(id)?id:Guid.NewGuid().ToString("N");
             seenIds.Add(resolvedId);
             existing.TryGetValue(resolvedId,out var old);
-            var person=new DirectoryPerson{Id=old?.Id??resolvedId,Name=name,EntityType=string.IsNullOrWhiteSpace(entity)?"Other":entity,Relationship=relationship,Mobile=mobile,WhatsApp=whatsapp,Email=email,Address=address,Notes=notes,Birthday=birthday,UpdatedUtc=DateTimeOffset.UtcNow};
+            var person=new DirectoryPerson{Id=old?.Id??resolvedId,Name=name,EntityType=string.IsNullOrWhiteSpace(entity)?"Other":entity,Relationship=relationship,Mobile=mobile,WhatsApp=whatsapp,Email=email,Address=address,Notes=notes,Birthday=birthday,UpdatedUtc=old?.UpdatedUtc??DateTimeOffset.UtcNow};
             updated.Add(person);sheet.Cells[r,9].Value=person.Id;
         }
         foreach(var person in updated)
         {
             existing.TryGetValue(person.Id,out var old);
             if(old is not null&&System.Text.Json.JsonSerializer.Serialize(old)==System.Text.Json.JsonSerializer.Serialize(person))continue;
+            person.UpdatedUtc=DateTimeOffset.UtcNow;
             canonicalVersions[person.Id]=await CanonicalStore.SaveAsync("Personal","People",person,person.Id,canonicalVersions.GetValueOrDefault(person.Id));
         }
         if(!preserveMissing)
