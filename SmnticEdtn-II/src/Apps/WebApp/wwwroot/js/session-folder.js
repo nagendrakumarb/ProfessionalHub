@@ -295,8 +295,29 @@ window.professionalHub.sessionFolder = {
     canonicalIdSegment(id) { return encodeURIComponent(String(id)).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`) || "empty"; },
     async canonicalDb() {
         return new Promise((resolve, reject) => {
-            const request = indexedDB.open("professionalhub-canonical-vault", 1);
-            request.onupgradeneeded = () => request.result.createObjectStore("records", { keyPath: "key" });
+            const request = indexedDB.open("professionalhub-canonical-vault", 2);
+            request.onupgradeneeded = () => {
+                const db=request.result,transaction=request.transaction;
+                const store=db.objectStoreNames.contains("records")
+                    ? transaction.objectStore("records")
+                    : db.createObjectStore("records",{keyPath:"key"});
+                if(!store.indexNames.contains("prefixModified"))store.createIndex("prefixModified",["prefix","modified"],{unique:false});
+                // Backfill index metadata for records created by the previous schema.
+                const cursorRequest=store.openCursor();
+                cursorRequest.onsuccess=()=>{
+                    const cursor=cursorRequest.result;
+                    if(!cursor)return;
+                    const value=cursor.value||{};
+                    if(!value.prefix||!Number.isFinite(value.modified)){
+                        const key=String(value.key||""),slash=key.lastIndexOf("/");
+                        const match=String(value.yaml||"").match(/lastModifiedUtc:\\s*["']?([^"'\\r\\n]+)["']?/i);
+                        value.prefix=slash>=0?key.slice(0,slash+1):"";
+                        value.modified=Date.parse(match?.[1]?.trim()||"")||0;
+                        cursor.update(value);
+                    }
+                    cursor.continue();
+                };
+            };
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);
         });
@@ -335,7 +356,7 @@ window.professionalHub.sessionFolder = {
                 const commit=()=>{const storageKey=`ph-canonical:${key}`;let current=null;try{current=JSON.parse(localStorage.getItem(storageKey)||"null");}catch{}if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion))return {success:false,conflictDetected:true,newVersionToken:current?.version||null};localStorage.setItem(storageKey,JSON.stringify({key,yaml,version}));return {success:true,conflictDetected:false,newVersionToken:version};};
                 return window.navigator?.locks?.request?await window.navigator.locks.request(`ph-canonical:${key}`,{mode:"exclusive"},commit):commit();
             }
-            try { return await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite"), store=tx.objectStore("records"), get=store.get(key);let result;get.onsuccess=()=>{const current=get.result||null;if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion)){result={success:false,conflictDetected:true,newVersionToken:current?.version||null};return;}store.put({key,yaml,version});result={success:true,conflictDetected:false,newVersionToken:version};};get.onerror=()=>reject(get.error);tx.oncomplete=()=>{db.close();resolve(result);};tx.onerror=()=>reject(tx.error);}); }
+            try { return await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite"), store=tx.objectStore("records"), get=store.get(key);let result;get.onsuccess=()=>{const current=get.result||null;if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion)){result={success:false,conflictDetected:true,newVersionToken:current?.version||null};return;}const slash=key.lastIndexOf("/"),match=String(yaml).match(/lastModifiedUtc:\\s*["']?([^"'\\r\\n]+)["']?/i),modified=Date.parse(match?.[1]?.trim()||"")||Date.now();store.put({key,yaml,version,prefix:slash>=0?key.slice(0,slash+1):"",modified});result={success:true,conflictDetected:false,newVersionToken:version};};get.onerror=()=>reject(get.error);tx.oncomplete=()=>{db.close();resolve(result);};tx.onerror=()=>reject(tx.error);}); }
             catch(error){db.close();throw error;}
         }
         let directory=await this.userDataDirectory(true);
@@ -369,7 +390,43 @@ window.professionalHub.sessionFolder = {
         const start=Math.max(0,Number(offset)||0),size=Math.max(1,Math.min(100,Number(limit)||30));
         // Canonical records are separate YAML files. Enumerate file metadata first,
         // then read only the requested slice for Local Folder and Google Drive.
-        if(!this.handle){const all=await this.readCanonicalCollection(fileName);all.sort((a,b)=>String(b.lastModifiedUtc||b.updatedUtc||b.recordedAt||b.completedUtc||b.createdAt||"").localeCompare(String(a.lastModifiedUtc||a.updatedUtc||a.recordedAt||a.completedUtc||a.createdAt||"")));const cutoff=Date.parse(minimumModifiedUtc)||0,filtered=cutoff?all.filter(x=>Date.parse(x.lastModifiedUtc||x.updatedUtc||x.recordedAt||x.completedUtc||x.createdAt||"")>=cutoff):all;return {items:filtered.slice(start,start+size),total:filtered.length,hasMore:start+size<filtered.length};}
+        if(!this.handle){
+            try{
+                const [module,entity]=config,prefix=await this.canonicalKey(`${module}/${entity}/`),cutoff=Date.parse(minimumModifiedUtc)||0,range=IDBKeyRange.bound([prefix,cutoff],[prefix,Number.MAX_SAFE_INTEGER]);
+                const db=await this.canonicalDb();
+                try{
+                    const result=await new Promise((resolve,reject)=>{
+                        const tx=db.transaction("records","readonly"),index=tx.objectStore("records").index("prefixModified");
+                        const countRequest=index.count(range),cursorRequest=index.openCursor(range,"prev"),items=[];
+                        let total=0,skipped=0;
+                        countRequest.onsuccess=()=>total=countRequest.result||0;
+                        countRequest.onerror=()=>reject(countRequest.error);
+                        cursorRequest.onsuccess=()=>{
+                            const cursor=cursorRequest.result;
+                            if(!cursor||items.length>=size)return;
+                            if(skipped<start){skipped++;cursor.continue();return;}
+                            items.push(cursor.value);cursor.continue();
+                        };
+                        cursorRequest.onerror=()=>reject(cursorRequest.error);
+                        tx.oncomplete=()=>resolve({items,total,hasMore:start+items.length<total});
+                        tx.onerror=()=>reject(tx.error);
+                        tx.onabort=()=>reject(tx.error||new Error("Canonical page read was aborted."));
+                    });
+                    const items=[];
+                    for(const entry of result.items){
+                        let payload;try{payload=window.professionalHub.yaml.parse(entry.yaml);}catch{throw new Error(`Canonical record ${entry.key} contains invalid YAML.`);}
+                        const record=payload?.record??payload,id=payload?.canonical?.entityId??record?.[config[2]];
+                        if(id==null||!record||entry.key!==`${prefix}${this.canonicalIdSegment(id)}.yaml`)throw new Error(`Canonical record ${entry.key} has an invalid identity.`);
+                        this.canonicalCollectionVersions.set(entry.key.slice(entry.key.indexOf("/") + 1),entry.version);
+                        items.push(record);
+                    }
+                    return {...result,items};
+                }finally{db.close();}
+            }catch(error){
+                if(error?.name!=="SecurityError"&&error?.name!=="NotSupportedError")throw error;
+                const all=await this.readCanonicalCollection(fileName);all.sort((a,b)=>String(b.lastModifiedUtc||b.updatedUtc||b.recordedAt||b.completedUtc||b.createdAt||"").localeCompare(String(a.lastModifiedUtc||a.updatedUtc||a.recordedAt||a.completedUtc||a.createdAt||"")));const cutoff=Date.parse(minimumModifiedUtc)||0,filtered=cutoff?all.filter(x=>Date.parse(x.lastModifiedUtc||x.updatedUtc||x.recordedAt||x.completedUtc||x.createdAt||"")>=cutoff):all;return {items:filtered.slice(start,start+size),total:filtered.length,hasMore:start+size<filtered.length};
+            }
+        }
         const [module,entity]=config,prefix=`${module}/${entity}`,parts=prefix.split("/");let directory=await this.userDataDirectory(false);
         for(const part of parts){if(!directory)return {items:[],total:0,hasMore:false};directory=await this.childDirectory(directory,part,false);}
         if(!directory)return {items:[],total:0,hasMore:false};
