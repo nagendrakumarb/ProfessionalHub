@@ -26,11 +26,16 @@ export function attach(container, dotnet) {
         const source = event.target?.closest?.(dragValueSelector);
         if (!source) return;
 
-        // A text payload is required by browsers (notably Chromium/Edge) for a
-        // native HTML drag operation to start reliably.
+        // Carry stable identifiers, not an array index or a mutable component
+        // reference. The source remains in the review collection until .NET confirms
+        // that the spreadsheet model accepted the value.
+        const itemId = source.getAttribute('data-source-item-id');
+        const valueId = source.getAttribute('data-source-value-id');
         const value = source.getAttribute('data-drag-value') ?? source.textContent?.trim() ?? '';
-        event.dataTransfer?.setData('text/plain', value);
-        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy';
+        if (!itemId || !valueId || !event.dataTransfer) return;
+        event.dataTransfer.setData('application/x-professionalhub-import-value', JSON.stringify({ itemId, valueId }));
+        event.dataTransfer.setData('text/plain', value);
+        event.dataTransfer.effectAllowed = 'move';
     };
 
     const onDragOver = event => {
@@ -38,7 +43,7 @@ export function attach(container, dotnet) {
         if (!cell) return;
 
         event.preventDefault();
-        if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
         cell.classList.add('ph-import-drop-target');
     };
 
@@ -62,10 +67,20 @@ export function attach(container, dotnet) {
         event.preventDefault();
         event.stopPropagation();
         const coordinates = readCellCoordinates(cell);
+        const rawPayload = event.dataTransfer?.getData('application/x-professionalhub-import-value') || '';
         clearDropTargets();
-        if (!coordinates) return;
+        if (!coordinates || !rawPayload) return;
 
-        await dotnet.invokeMethodAsync('OnSpreadsheetCellDrop', coordinates.row, coordinates.column);
+        let source;
+        try { source = JSON.parse(rawPayload); } catch { return; }
+        if (!source?.itemId || !source?.valueId) return;
+        const operationId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        try {
+            await dotnet.invokeMethodAsync('OnSpreadsheetCellDrop', source.itemId, source.valueId, coordinates.row, coordinates.column, operationId);
+        } catch (error) {
+            window.professionalHub?.toast?.show?.('The spreadsheet could not complete this move. The source value remains available.', 'error');
+            console.error('Spreadsheet import drop failed.', error);
+        }
     };
 
     // Drag starts in the review panel (outside the spreadsheet container), so
