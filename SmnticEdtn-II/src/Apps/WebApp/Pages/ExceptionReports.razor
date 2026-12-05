@@ -165,7 +165,7 @@
                 reportRecords=allTasks.Where(x=>x.Status is "Failed" or "Interrupted")
                     .Select(x=>
                     {
-                        var taskFamily=ClassifyTaskFailure(x);
+                        var taskFamily=ExceptionEngine.ClassifyTaskFailure(x.Title,x.Message);
                         var code=taskFamily switch{"Ingestion"=>"ING0001","Parsing"=>"PAR0001","Validation"=>"VAL0001","Lease lifecycle"=>"LSE0001","Storage"=>"STO0001","Provider"=>"PRV0001","Conflict"=>"CNF0001","Persistence"=>"PST0001",_=>"OPS0001"};
                         return new ExceptionRecord(
                         x.Status=="Failed"?code:"OPS0002",
@@ -225,20 +225,6 @@
         }
         catch(Exception ex){reportError=$"Could not run this report against the selected records: {ex.Message}";reportRan=false;}
         finally{runningReport=false;}
-    }
-
-    private static string ClassifyTaskFailure(ExceptionTask task)
-    {
-        var text=$"{task.Title} {task.Message}".ToLowerInvariant();
-        if(text.Contains("ocr")||text.Contains("ingest")||text.Contains("upload"))return "Ingestion";
-        if(text.Contains("parse")||text.Contains("yaml")||text.Contains("json"))return "Parsing";
-        if(text.Contains("valid")||text.Contains("required field"))return "Validation";
-        if(text.Contains("lease")||text.Contains("checkout"))return "Lease lifecycle";
-        if(text.Contains("provider")||text.Contains("google drive")||text.Contains("local folder"))return "Provider";
-        if(text.Contains("conflict")||text.Contains("changed in another tab"))return "Conflict";
-        if(text.Contains("persist")||text.Contains("save"))return "Persistence";
-        if(text.Contains("storage")||text.Contains("permission")||text.Contains("quota"))return "Storage";
-        return "Task / Processing";
     }
 
     private async Task<List<ExceptionTask>> LoadAllTaskEventsForReportAsync()
