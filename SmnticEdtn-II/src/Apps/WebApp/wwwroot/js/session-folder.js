@@ -230,12 +230,30 @@ window.professionalHub.sessionFolder = {
         return { fileName: safeName, uploadedUtc, archivePath };
     },
 
-    configurationFiles: new Set(["storage-config.yaml", "storage-provider.yaml", "provider-configuration.yaml", "agent-settings.yaml", "job-search-settings.yaml", "job-cache-settings.yaml", "job-search-cache.yaml", "resume-preferences.yaml", "publishing-configuration.yaml", "user-preferences.yaml", "background-tasks.yaml", "missed-reminder-history.yaml", "browser-preferences.yaml", "weather-preferences.yaml", "notification-deduplication.yaml", "browser-storage-migration.yaml", "browser-storage-recovery.yaml", "browser-storage-other.yaml"]),
+    configurationFiles: new Set(["storage-config.yaml", "storage-provider.yaml", "provider-configuration.yaml", "agent-settings.yaml", "job-search-settings.yaml", "job-cache-settings.yaml", "job-search-cache.yaml", "resume-preferences.yaml", "publishing-configuration.yaml", "user-preferences.yaml", "background-tasks.yaml", "missed-reminder-history.yaml", "browser-preferences.yaml", "weather-preferences.yaml", "notification-deduplication.yaml"]),
     userConfigurationFiles: new Set(["financial-year.yaml", "finance-contributors.yaml", "medical-family-members.yaml", "spreadsheet-import-templates.yaml", "spreadsheet-template-mappers.yaml"]),
     profileFiles: new Set(["candidate-profile.yaml"]),
-    workspaceFiles: new Set(["people-directory.yaml", "personal-vault.yaml", "vault-audit.yaml", "vault-reminder-state.yaml", "vault-media.yaml", "quick-capture.yaml", "prescriptions.yaml", "sticky-reminders.yaml", "scheduled-exams.yaml", "household-stock.yaml", "communication-settings.yaml"]),
+    workspaceFiles: new Set(["people-directory.yaml", "personal-vault.yaml", "career-documents.yaml", "vault-audit.yaml", "vault-reminder-state.yaml", "vault-media.yaml", "quick-capture.yaml", "prescriptions.yaml", "sticky-reminders.yaml", "scheduled-exams.yaml", "household-stock.yaml", "communication-settings.yaml"]),
     activityFiles: new Set(["site-activity.yaml"]),
     monthlyFiles: new Set(["resume-analysis.yaml", "exam-library.yaml", "exam-attempts.yaml", "exam-certificates.yaml", "applied-jobs.yaml", "finance-records.yaml", "medical-records.yaml"]),
+    canonicalCollections: {
+        "people-directory.yaml": ["Directory","People","id"], "personal-vault.yaml": ["Vault","Entries","id"], "vault-audit.yaml": ["Vault","Audit","auditId"], "vault-media.yaml": ["Vault","Media","key"],
+        "quick-capture.yaml": ["Notes","Captures","id"], "prescriptions.yaml": ["Health","Prescriptions","id"], "sticky-reminders.yaml": ["Reminders","Sticky","id"], "scheduled-exams.yaml": ["Exams","Scheduled","id"], "household-stock.yaml": ["Stock","Items","id"],
+        "exam-library.yaml": ["Exams","Library","id"], "exam-attempts.yaml": ["Exams","Attempts","id"], "exam-certificates.yaml": ["Exams","Certificates","id"], "applied-jobs.yaml": ["Career","Applications","fingerprint"], "finance-records.yaml": ["Finance","Transactions","id"], "medical-records.yaml": ["Health","MedicalRecords","id"],
+        "finance-contributors.yaml": ["Finance","Contributors","id"], "payment-settlements.yaml": ["Finance","Settlements","id"], "medical-family-members.yaml": ["Health","FamilyMembers","id"], "spreadsheet-import-templates.yaml": ["Import","Templates","id"], "spreadsheet-template-mappers.yaml": ["Import","Mappers","id"], "resume-analysis.yaml": ["Career","ResumeAnalysis","createdAt"],
+        "background-tasks.yaml": ["TaskCenter","Tasks","id"], "missed-reminder-history.yaml": ["Reminders","Missed","occurrenceId"], "vault-reminder-state.yaml": ["Vault","ReminderState","key"]
+    },
+    canonicalStates: {
+        "candidate-profile.yaml": ["Career","Profile","current"], "financial-year.yaml": ["Finance","Configuration","current"], "site-activity.yaml": ["Activity","Events","current"],
+        "storage-config.yaml": ["Settings","FeatureConfiguration","current"], "storage-provider.yaml": ["Settings","StorageProvider","current"],
+        "provider-configuration.yaml": ["Settings","JobProviders","current"], "agent-settings.yaml": ["Settings","AIConnections","current"],
+        "job-search-settings.yaml": ["Career","JobSearchSettings","current"], "job-cache-settings.yaml": ["Career","JobCacheSettings","current"],
+        "job-search-cache.yaml": ["Career","JobSearchCache","current"], "resume-preferences.yaml": ["Career","ResumePreferences","current"],
+        "publishing-configuration.yaml": ["Communications","PublishingConfiguration","current"], "user-preferences.yaml": ["Settings","Appearance","current"],
+        "weather-preferences.yaml": ["Settings","Weather","current"], "browser-preferences.yaml": ["Settings","BrowserPreferences","current"],
+        "notification-deduplication.yaml": ["Notifications","Deduplication","current"], "communication-settings.yaml": ["Communications","Settings","current"],
+    },
+    canonicalCollectionVersions: new Map(),
 
     async getDirectoryForFile(fileName, create = false, yearMonth = null) {
         const root = await this.requireRoot(false);
@@ -259,6 +277,147 @@ window.professionalHub.sessionFolder = {
         const writable = await file.createWritable();
         await writable.write(window.professionalHub.yaml.stringify(value) + "\n");
         await writable.close();
+    },
+
+    canonicalPath(relativePath) {
+        const parts = String(relativePath || "").split("/");
+        if (parts.length < 3 || !parts.at(-1)?.endsWith(".yaml") || parts.some(x => !/^(?:[A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})+$/.test(x) || x === "." || x === ".."))
+            throw new Error("Invalid canonical YAML path.");
+        return parts;
+    },
+    canonicalStorageReady() { return typeof indexedDB !== "undefined" || typeof localStorage !== "undefined" || !!this.handle; },
+    async canonicalKey(relativePath) {
+        const owner = this.accountId || "anonymous";
+        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(owner));
+        const id = Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2, "0")).join("");
+        return `${id}/${relativePath}`;
+    },
+    canonicalIdSegment(id) { return encodeURIComponent(String(id)).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`) || "empty"; },
+    async canonicalDb() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open("professionalhub-canonical-vault", 1);
+            request.onupgradeneeded = () => request.result.createObjectStore("records", { keyPath: "key" });
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+    },
+    async canonicalFallbackRead(key) {
+        let db;
+        try {
+            db = await this.canonicalDb();
+        } catch { try { return JSON.parse(localStorage.getItem(`ph-canonical:${key}`) || "null"); } catch { return null; } }
+        try { return await new Promise((resolve, reject) => { const tx=db.transaction("records","readonly"), req=tx.objectStore("records").get(key); req.onsuccess=()=>resolve(req.result||null); req.onerror=()=>reject(req.error); tx.oncomplete=()=>db.close(); tx.onerror=()=>reject(tx.error); }); }
+        catch (error) { db.close(); throw error; }
+    },
+    async readCanonicalYaml(relativePath) {
+        const parts=this.canonicalPath(relativePath);
+        if (!this.handle) { const entry=await this.canonicalFallbackRead(await this.canonicalKey(relativePath)); return entry ? { yaml:entry.yaml, versionToken:entry.version } : null; }
+        let directory=await this.userDataDirectory(false);
+        if (!directory) return null;
+        for (const segment of parts.slice(0,-1)) { directory=await this.childDirectory(directory,segment,false); if(!directory)return null; }
+        try {
+            const handle=await directory.getFileHandle(parts.at(-1));
+            const file=await handle.getFile();
+            const yaml=await file.text();
+            let version;
+            if(this.provider==="google-drive")version=await window.professionalHub.googleDrive.canonicalVersion(handle.id);
+            else {const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(yaml));version=`${file.lastModified}:${Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("")}`;}
+            return { yaml, versionToken:version };
+        } catch(error) { if(error?.name==="NotFoundError")return null; throw error; }
+    },
+    async writeCanonicalYaml(relativePath, yaml, expectedVersion = null) {
+        const parts=this.canonicalPath(relativePath);
+        if (!this.handle) {
+            const key=await this.canonicalKey(relativePath), version=crypto.randomUUID();let db;
+            try {
+                db=await this.canonicalDb();
+            } catch {
+                const commit=()=>{const storageKey=`ph-canonical:${key}`;let current=null;try{current=JSON.parse(localStorage.getItem(storageKey)||"null");}catch{}if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion))return {success:false,conflictDetected:true,newVersionToken:current?.version||null};localStorage.setItem(storageKey,JSON.stringify({key,yaml,version}));return {success:true,conflictDetected:false,newVersionToken:version};};
+                return window.navigator?.locks?.request?await window.navigator.locks.request(`ph-canonical:${key}`,{mode:"exclusive"},commit):commit();
+            }
+            try { return await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite"), store=tx.objectStore("records"), get=store.get(key);let result;get.onsuccess=()=>{const current=get.result||null;if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion)){result={success:false,conflictDetected:true,newVersionToken:current?.version||null};return;}store.put({key,yaml,version});result={success:true,conflictDetected:false,newVersionToken:version};};get.onerror=()=>reject(get.error);tx.oncomplete=()=>{db.close();resolve(result);};tx.onerror=()=>reject(tx.error);}); }
+            catch(error){db.close();throw error;}
+        }
+        let directory=await this.userDataDirectory(true);
+        for(const segment of parts.slice(0,-1))directory=await this.childDirectory(directory,segment,true);
+        let handle=null,current=null;
+        try { handle=await directory.getFileHandle(parts.at(-1)); current=await this.readCanonicalYaml(relativePath); }
+        catch(error) { if(error?.name!=="NotFoundError")throw error; }
+        if((expectedVersion===null&&current)||(expectedVersion!==null&&(!current||current.versionToken!==expectedVersion)))return {success:false,conflictDetected:true,newVersionToken:current?.versionToken||null};
+        if(!handle)handle=await directory.getFileHandle(parts.at(-1),{create:true});
+        const writable=this.provider==="google-drive"?await handle.createWritable({expectedVersion}):await handle.createWritable();
+        await writable.write(yaml.endsWith("\n")?yaml:`${yaml}\n`); await writable.close();
+        this.lastSavedUtc=new Date().toISOString();const saved=await this.readCanonicalYaml(relativePath);
+        return {success:true,conflictDetected:false,newVersionToken:saved?.versionToken||this.lastSavedUtc};
+    },
+    async deleteCanonicalYaml(relativePath, expectedVersion = null) {
+        const current=await this.readCanonicalYaml(relativePath);
+        if(!current)return;
+        if(expectedVersion!==null&&current.versionToken!==expectedVersion)throw new Error("This canonical record changed after checkout. Reload before deleting it.");
+        if(!this.handle){const key=await this.canonicalKey(relativePath);try{const db=await this.canonicalDb();await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite");tx.objectStore("records").delete(key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();}catch{localStorage.removeItem(`ph-canonical:${key}`);}return;}
+        const parts=this.canonicalPath(relativePath);let directory=await this.userDataDirectory(false);for(const segment of parts.slice(0,-1))directory=await this.childDirectory(directory,segment,false);if(directory)await directory.removeEntry(parts.at(-1));
+    },
+    async readCanonicalCollection(fileName) {
+        const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
+        const [module,entity]=config,prefix=`${module}/${entity}`,paths=await this.listCanonicalYaml(prefix),records=[];
+        for(const path of paths){const saved=await this.readCanonicalYaml(path);if(!saved)continue;let payload;try{payload=window.professionalHub.yaml.parse(saved.yaml);}catch{throw new Error(`Canonical record ${path} contains invalid YAML.`);}const record=payload?.record??payload,id=payload?.canonical?.entityId??record?.[config[2]];if(id==null||!record)throw new Error(`Canonical record ${path} is missing its identity.`);if(path!==`${prefix}/${this.canonicalIdSegment(id)}.yaml`)throw new Error(`Canonical record ${path} does not match its deterministic key.`);records.push(record);this.canonicalCollectionVersions.set(path,saved.versionToken);}
+        return records;
+    },
+    async readCanonicalCollectionPage(fileName, offset = 0, limit = 30, minimumModifiedUtc = "") {
+        const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
+        if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
+        const start=Math.max(0,Number(offset)||0),size=Math.max(1,Math.min(100,Number(limit)||30));
+        // Canonical records are separate YAML files. Enumerate file metadata first,
+        // then read only the requested slice for Local Folder and Google Drive.
+        if(!this.handle){const all=await this.readCanonicalCollection(fileName);all.sort((a,b)=>String(b.lastModifiedUtc||b.updatedUtc||b.recordedAt||b.completedUtc||b.createdAt||"").localeCompare(String(a.lastModifiedUtc||a.updatedUtc||a.recordedAt||a.completedUtc||a.createdAt||"")));const cutoff=Date.parse(minimumModifiedUtc)||0,filtered=cutoff?all.filter(x=>Date.parse(x.lastModifiedUtc||x.updatedUtc||x.recordedAt||x.completedUtc||x.createdAt||"")>=cutoff):all;return {items:filtered.slice(start,start+size),total:filtered.length,hasMore:start+size<filtered.length};}
+        const [module,entity]=config,prefix=`${module}/${entity}`,parts=prefix.split("/");let directory=await this.userDataDirectory(false);
+        for(const part of parts){if(!directory)return {items:[],total:0,hasMore:false};directory=await this.childDirectory(directory,part,false);}
+        if(!directory)return {items:[],total:0,hasMore:false};
+        const entries=[];
+        for await(const [name,entry] of directory.entries()){
+            if(entry.kind==="directory"||!name.endsWith(".yaml"))continue;
+            let modified=Number(entry.modifiedTime)||Date.parse(entry.modifiedTime||"")||0;
+            if(!modified&&typeof entry.getFile==="function"){try{modified=(await entry.getFile()).lastModified||0;}catch{}}
+            entries.push({path:`${prefix}/${name}`,modified});
+        }
+        const cutoff=Date.parse(minimumModifiedUtc)||0,eligible=cutoff?entries.filter(x=>x.modified>=cutoff):entries;
+        eligible.sort((a,b)=>b.modified-a.modified||b.path.localeCompare(a.path));
+        const selected=eligible.slice(start,start+size),items=[];
+        for(const entry of selected){const saved=await this.readCanonicalYaml(entry.path);if(!saved)continue;let payload;try{payload=window.professionalHub.yaml.parse(saved.yaml);}catch{throw new Error(`Canonical record ${entry.path} contains invalid YAML.`);}const record=payload?.record??payload,id=payload?.canonical?.entityId??record?.[config[2]];if(id==null||!record||entry.path!==`${prefix}/${this.canonicalIdSegment(id)}.yaml`)throw new Error(`Canonical record ${entry.path} has an invalid identity.`);this.canonicalCollectionVersions.set(entry.path,saved.versionToken);items.push(record);}
+        return {items,total:eligible.length,hasMore:start+size<eligible.length};
+    },
+    async readCanonicalState(fileName) {
+        const config=this.canonicalStates[fileName];if(!config)throw new Error(`No canonical state is registered for ${fileName}.`);
+        const [module,entity,id]=config,path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`,saved=await this.readCanonicalYaml(path);
+        if(!saved)return null;
+        const payload=window.professionalHub.yaml.parse(saved.yaml),record=payload?.record??payload;
+        if(payload?.canonical?.entityId&&payload.canonical.entityId!==id)throw new Error(`Canonical settings key mismatch for ${fileName}.`);
+        this.canonicalCollectionVersions.set(path,saved.versionToken);return record;
+    },
+    async writeCanonicalState(fileName, record) {
+        const config=this.canonicalStates[fileName];if(!config)throw new Error(`No canonical state is registered for ${fileName}.`);
+        const [module,entity,id]=config,path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`,current=await this.readCanonicalYaml(path),known=this.canonicalCollectionVersions.get(path),expected=known??current?.versionToken??null,now=new Date().toISOString();
+        if(current&&known&&known!==current.versionToken)throw new Error(`Settings '${fileName}' changed in another window. Reload before saving.`);
+        const yaml=window.professionalHub.yaml.stringify({canonical:{moduleName:module,entityFolder:entity,entityId:id,lastModifiedUtc:now},record}),result=await this.writeCanonicalYaml(path,yaml,expected);
+        if(!result.success)throw new Error(`Could not save canonical settings '${fileName}'.`);
+        this.canonicalCollectionVersions.set(path,result.newVersionToken);this.lastSavedUtc=now;return now;
+    },
+    async writeCanonicalCollection(fileName, records) {
+        const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
+        if(!Array.isArray(records))throw new Error("A canonical collection must be an array.");
+        const [module,entity,idField]=config,folder=`${module}/${entity}`,existingPaths=await this.listCanonicalYaml(folder),incoming=new Map();
+        for(const record of records){const id=record?.[idField];if(id==null||String(id).trim()==="")throw new Error(`A ${entity} record is missing its stable ${idField}.`);const path=`${folder}/${this.canonicalIdSegment(id)}.yaml`;if(incoming.has(path))throw new Error(`Duplicate ${entity} key '${id}' in one save.`);incoming.set(path,{id:String(id),record});}
+        const now=new Date().toISOString();
+        const stable=value=>Array.isArray(value)?`[${value.map(stable).join(",")}]`:value&&typeof value==="object"?`{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`:JSON.stringify(value);
+        for(const [path,{id,record}] of incoming){const current=await this.readCanonicalYaml(path),known=this.canonicalCollectionVersions.get(path),expected=known??current?.versionToken??null;if(current&&known&&current.versionToken!==known)throw new Error(`Record '${id}' changed in another window. Reload the latest data before saving.`);if(current){let payload;try{payload=window.professionalHub.yaml.parse(current.yaml);}catch{payload=null;}const prior=payload?.record??payload;if(prior&&stable(prior)===stable(record)){this.canonicalCollectionVersions.set(path,current.versionToken);continue;}}const yaml=window.professionalHub.yaml.stringify({canonical:{moduleName:module,entityFolder:entity,entityId:id,lastModifiedUtc:now},record});const result=await this.writeCanonicalYaml(path,yaml,expected);if(!result.success){if(result.conflictDetected)throw new Error(`Record '${id}' changed in storage. Reload the latest data before saving.`);throw new Error(`Could not save canonical ${entity} record '${id}'.`);}this.canonicalCollectionVersions.set(path,result.newVersionToken);}
+        for(const path of existingPaths){if(incoming.has(path))continue;const current=await this.readCanonicalYaml(path);if(!current)continue;const known=this.canonicalCollectionVersions.get(path);if(known&&known!==current.versionToken)throw new Error(`A ${entity} record changed in another window. Reload before removing it.`);await this.deleteCanonicalYaml(path,known??current.versionToken);this.canonicalCollectionVersions.delete(path);}
+        this.lastSavedUtc=now;return now;
+    },
+    async listCanonicalYaml(folderPrefix = "") {
+        if(!this.handle){const owner=this.accountId||"anonymous",digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(owner)),account=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join(""),prefix=`${account}/`,base=folderPrefix?`${folderPrefix.replace(/\/$/,"")}/`:"";try{const db=await this.canonicalDb();try{const rows=await new Promise((resolve,reject)=>{const tx=db.transaction("records","readonly"),req=tx.objectStore("records").getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);tx.oncomplete=()=>db.close();tx.onerror=()=>reject(tx.error);});return rows.map(x=>x.key).filter(x=>x.startsWith(prefix)).map(x=>x.slice(prefix.length)).filter(x=>x.endsWith(".yaml")&&x.startsWith(base)).sort();}catch(error){db.close();throw error;}}catch{const out=[];try{for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i)||"";if(!key.startsWith(`ph-canonical:${prefix}`))continue;const path=key.slice(`ph-canonical:${prefix}`.length);if(path.endsWith(".yaml")&&path.startsWith(base))out.push(path);}}catch{}return out.sort();}}
+        const base=folderPrefix?`${folderPrefix.replace(/\/$/,"")}/`:"";const out=[];
+        const walk=async(dir,prefix)=>{for await(const [name,entry] of dir.entries()){const path=`${prefix}${name}`;if(entry.kind==="directory")await walk(entry,`${path}/`);else if(name.endsWith(".yaml")&&path.startsWith(base))out.push(path);}};
+        const root=await this.userDataDirectory(false);if(root)await walk(root,"");return out.sort();
     },
 
     getRecordMonth(fileName, item) {
@@ -433,6 +592,8 @@ window.professionalHub.sessionFolder = {
     async readYaml(fileName, skipFeatureCheck = false) {
         this.validateName(fileName);
         if (!skipFeatureCheck && fileName !== "storage-config.yaml" && !(await this.isFeatureEnabled(fileName))) return null;
+        if(this.canonicalStates[fileName]){const record=await this.readCanonicalState(fileName);return record==null?null:JSON.stringify(record);}
+        if(this.canonicalCollections[fileName])return JSON.stringify(await this.readCanonicalCollection(fileName));
         if (this.monthlyFiles.has(fileName)) {
             const userData = await this.userDataDirectory(false);
             if (!userData) return "[]";
@@ -470,6 +631,12 @@ window.professionalHub.sessionFolder = {
         const value = JSON.parse(json);
         if (!skipFeatureCheck && fileName !== "storage-config.yaml" && !(await this.isFeatureEnabled(fileName)))
             throw new Error("This feature is turned off. Enable it in Data Source Settings and apply your choices.");
+        if(this.canonicalStates[fileName]){const saved=await this.writeCanonicalState(fileName,value);if(fileName==="storage-config.yaml")this.invalidateFeatureConfig(value);return saved;}
+        if(this.canonicalCollections[fileName]){
+            await this.writeCanonicalCollection(fileName,value);
+            if(fileName==="storage-config.yaml")this.invalidateFeatureConfig(value);
+            return this.lastSavedUtc;
+        }
         if (this.monthlyFiles.has(fileName) && Array.isArray(value)) {
             const groups = new Map();
             for (const item of value) {
@@ -497,6 +664,7 @@ window.professionalHub.sessionFolder = {
     async readMonthYaml(fileName, yearMonth) {
         this.validateName(fileName);
         if (!(await this.isFeatureEnabled(fileName))) return null;
+        if(this.canonicalCollections[fileName])return JSON.stringify((await this.readCanonicalCollection(fileName)).filter(item=>this.getRecordMonth(fileName,item)===yearMonth));
         const directory = await this.getDirectoryForFile(fileName, false, yearMonth);
         if (!directory) return "[]";
         try { return JSON.stringify(window.professionalHub.yaml.parse(await (await (await directory.getFileHandle(fileName)).getFile()).text())); }
@@ -507,6 +675,7 @@ window.professionalHub.sessionFolder = {
         this.validateName(fileName);
         const value = JSON.parse(json);
         if (!(await this.isFeatureEnabled(fileName))) throw new Error("This feature is turned off in Data Source Settings.");
+        if(this.canonicalCollections[fileName]){const current=await this.readCanonicalCollection(fileName),merged=current.filter(item=>this.getRecordMonth(fileName,item)!==yearMonth).concat(Array.isArray(value)?value:[]);return await this.writeCanonicalCollection(fileName,merged);}
         const directory = await this.getDirectoryForFile(fileName, true, yearMonth);
         await this.writeYamlInDirectory(directory, fileName, value);
         this.lastSavedUtc = new Date().toISOString();
@@ -514,6 +683,7 @@ window.professionalHub.sessionFolder = {
     },
 
     async listYamlFiles() {
+        if (!this.handle) return (await this.listCanonicalYaml()).map(path => `UserData/${path}`).sort();
         const root = await this.requireRoot(false);
         const names = [];
         for await (const [configName, configEntry] of root.entries()) {
@@ -556,6 +726,7 @@ window.professionalHub.sessionFolder = {
             "user-preferences.yaml": "Appearance and theme",
             "people-directory.yaml": "People directory and personal vault",
             "personal-vault.yaml": "People directory and personal vault",
+            "career-documents.yaml": "People directory and personal vault",
             "vault-audit.yaml": "People directory and personal vault",
             "vault-reminder-state.yaml": "People directory and personal vault",
             "quick-capture.yaml": "Running notes and quick capture",
@@ -588,6 +759,13 @@ window.professionalHub.sessionFolder = {
 
     async loadFeatureConfig() {
         if (this.featureConfigCacheExpiresAt > Date.now()) return this.featureConfigCache;
+        if (this.canonicalStates["storage-config.yaml"]) {
+            const record=await this.readCanonicalState("storage-config.yaml");
+            this.featureConfigCache=record??null;
+            this.featureConfigCacheExpiresAt=Date.now()+30000;
+            return this.featureConfigCache;
+        }
+        if(!this.handle){this.featureConfigCache=null;this.featureConfigCacheExpiresAt=Date.now()+30000;return null;}
         if (this.featureConfigLoadTask) return this.featureConfigLoadTask;
         this.featureConfigLoadTask = (async () => {
             const root = await this.requireRoot(false);

@@ -17,6 +17,9 @@ public sealed partial class JobApplicationStore(IJSRuntime jsRuntime)
     public ValueTask<AppliedJobReview[]> ListAsync() =>
         jsRuntime.InvokeAsync<AppliedJobReview[]>("professionalHub.jobLedger.list");
 
+    public ValueTask<AppliedJobsPage> ListPageAsync(int offset, int limit) =>
+        jsRuntime.InvokeAsync<AppliedJobsPage>("professionalHub.jobLedger.listPage", offset, limit);
+
     public ValueTask<StoredJobResume> GetResumeAsync(string postedDate, string fingerprint) =>
         jsRuntime.InvokeAsync<StoredJobResume>("professionalHub.jobLedger.getResume", postedDate, fingerprint);
 
@@ -89,4 +92,11 @@ public sealed partial class JobApplicationStore(IJSRuntime jsRuntime)
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex WhitespaceRegex();
+}
+
+public sealed class AppliedJobsPage
+{
+    public AppliedJobReview[] Items { get; set; } = [];
+    public int Total { get; set; }
+    public bool HasMore { get; set; }
 }

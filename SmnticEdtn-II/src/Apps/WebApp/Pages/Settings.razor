@@ -57,6 +57,13 @@
         </label>
         <small>The mode preference and transition policy are saved in this browser profile, so they work without a connected Data Source.</small>
     </section>
+    <section class="ph-config-section" aria-labelledby="viewer-load-heading">
+        <div class="ph-config-section-title"><span class="ph-config-icon">↕</span><div><h2 id="viewer-load-heading">Viewer loading</h2><p>Set how many newest records load initially in list viewers. Scroll to append older records.</p></div></div>
+        <label class="ph-connectivity-policy">Initial records per viewer
+            <select value="@viewerPageSize" @onchange="SetViewerPageSizeAsync"><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option></select>
+        </label>
+        <small>This setting applies to Dashboard feeds, Task Center, application history, reminder history and other paged viewers.</small>
+    </section>
 </main>
 
 @code {
@@ -64,6 +71,7 @@
     private bool ready, busy, failed, loading = true, initialLoadFailed;
     private string? message;
     private string offlinePolicy = "manual";
+    private int viewerPageSize=30;
     private int year = DateTime.Today.Year;
     private int month = DateTime.Today.Month;
     private int FinancialYearStartYear => month >= options.StartMonth ? year : year - 1;
@@ -71,6 +79,7 @@
     protected override async Task OnInitializedAsync()
     {
         try { offlinePolicy = await JS.InvokeAsync<string>("professionalHub.connectivity.getPolicy"); } catch { }
+        try { viewerPageSize = await JS.InvokeAsync<int>("professionalHub.viewerPaging.pageSize"); } catch { }
         try
         {
             var status = await YamlStore.StatusAsync();
@@ -85,6 +94,12 @@
     {
         offlinePolicy = await JS.InvokeAsync<string>("professionalHub.connectivity.setPolicy", offlinePolicy);
         _ = JS.InvokeVoidAsync("professionalHub.toast.show", "Connectivity transition preference saved.", "success");
+    }
+
+    private async Task SetViewerPageSizeAsync(ChangeEventArgs args)
+    {
+        try { viewerPageSize=await JS.InvokeAsync<int>("professionalHub.viewerPaging.setPageSize",args.Value?.ToString());_ = JS.InvokeVoidAsync("professionalHub.toast.show","Initial viewer count saved for this browser profile.","success"); }
+        catch { _=JS.InvokeVoidAsync("professionalHub.toast.show","Could not save the viewer loading preference.","error"); }
     }
 
     private async Task SaveAsync()

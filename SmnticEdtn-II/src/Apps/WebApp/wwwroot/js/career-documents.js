@@ -1,0 +1,30 @@
+window.professionalHub = window.professionalHub || {};
+window.professionalHub.career = {
+  download(name, type, base64) {
+    const binary = atob(base64), bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type }));
+    const a = document.createElement("a"); a.href = url; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+  downloadText(name, type, text) {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const a = document.createElement("a"); a.href = url; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+  print(title, text, pdfUrl) {
+    const popup = window.open("", "_blank");
+    if (!popup) throw new Error("Allow pop-ups to print this document.");
+    popup.opener = null;
+    const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+    popup.document.write(`<!doctype html><html><head><title>${escape(title)}</title><style>@page{margin:18mm}body{font:12pt/1.55 Arial,sans-serif;color:#172b3a}h1{font-size:20pt}pre{white-space:pre-wrap;font:inherit}iframe{width:100%;height:90vh;border:0}@media print{button{display:none}}</style></head><body><h1>${escape(title)}</h1>${pdfUrl ? `<iframe src="${escape(pdfUrl)}"></iframe>` : `<pre>${escape(text)}</pre>`}<script>window.onload=()=>window.print()<\/script></body></html>`);
+    popup.document.close();
+  },
+  printHtml(title, html) {
+    const popup=window.open("", "_blank");
+    if(!popup) throw new Error("Allow pop-ups to print this resume.");
+    popup.opener=null;
+    popup.document.open();popup.document.write(html);popup.document.close();
+    popup.addEventListener("load",()=>popup.print(),{once:true});
+  }
+};

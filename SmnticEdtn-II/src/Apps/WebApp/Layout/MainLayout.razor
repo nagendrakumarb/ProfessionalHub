@@ -41,11 +41,13 @@
 @code {
     private DotNetObjectReference<MainLayout>? schedulerRef;
     private bool driveAuthorizationNeeded;
+    private string lastNavigationUri = "";
 
     protected override async Task OnInitializedAsync()
     {
         Progress.Changed += OnProgressChanged;
         Navigation.LocationChanged += OnLocationChanged;
+        lastNavigationUri = Navigation.Uri;
         schedulerRef = DotNetObjectReference.Create(this);
         try { await JS.InvokeVoidAsync("professionalHub.reminders.attachExamReconciler", schedulerRef); } catch { }
         try { await JS.InvokeVoidAsync("professionalHub.sessionFolder.setAuthorizationBridge", schedulerRef); } catch { }
@@ -63,11 +65,22 @@
 
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
     {
+        var previous = lastNavigationUri;
+        lastNavigationUri = args.Location;
+        // Storage status can only be changed on the storage settings screen. Avoid
+        // issuing a YAML/IndexedDB status read on every ordinary menu navigation.
+        if (!IsStorageSettingsLocation(previous) && !IsStorageSettingsLocation(args.Location)) return;
         _ = InvokeAsync(async () =>
         {
             await RefreshDriveAuthorizationStatusAsync();
             StateHasChanged();
         });
+    }
+
+    private static bool IsStorageSettingsLocation(string uri)
+    {
+        try { return new Uri(uri).AbsolutePath.Trim('/').Equals("storage-settings", StringComparison.OrdinalIgnoreCase); }
+        catch { return false; }
     }
 
     private async Task RefreshDriveAuthorizationStatusAsync()
@@ -104,9 +117,12 @@
             var status = await YamlStore.StatusAsync(); if (!status.Mapped || !status.PermissionGranted) return;
             var subject = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
             var ownerId = BrowserExamStore.OwnerIdFor(subject);
-            var schedules = await YamlStore.ReadAsync<List<StoredScheduledExam>>("scheduled-exams.yaml") ?? [];
+            var schedulesTask = YamlStore.ReadAsync<List<StoredScheduledExam>>("scheduled-exams.yaml");
+            var settingsTask = YamlStore.ReadAsync<Dictionary<string, string>>("candidate-profile.yaml");
+            await Task.WhenAll(schedulesTask, settingsTask);
+            var schedules = await schedulesTask ?? [];
             var interval = 60;
-            var settings = await YamlStore.ReadAsync<Dictionary<string, string>>("candidate-profile.yaml");
+            var settings = await settingsTask;
             if (settings is not null && int.TryParse(settings.GetValueOrDefault($"candidate-profile:{ownerId}:exam-reminder-minutes"), out var configured)) interval = Math.Clamp(configured, 15, 1440);
             var now = DateTimeOffset.UtcNow; var changed = false;
             foreach (var item in schedules.Where(x => x.OwnerId == ownerId && (x.Status is "Scheduled" or "Started")))
@@ -149,9 +165,10 @@
                 return;
             }
             var preferences = await YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml");
+            var applyPageBackground = preferences is null || !preferences.TryGetValue("applyThemeToPageBackground", out var backgroundSetting) || !bool.TryParse(backgroundSetting, out var backgroundEnabled) || backgroundEnabled;
             if (preferences is not null && preferences.TryGetValue("theme", out var theme))
-                await JS.InvokeVoidAsync("professionalHub.theme.apply", theme, preferences.GetValueOrDefault("accent", "teal"));
-            else await JS.InvokeVoidAsync("professionalHub.theme.apply", "light", "teal");
+                await JS.InvokeVoidAsync("professionalHub.theme.apply", theme, preferences.GetValueOrDefault("accent", "teal"), applyPageBackground);
+            else await JS.InvokeVoidAsync("professionalHub.theme.apply", "light", "teal", applyPageBackground);
         }
         catch { }
     }
@@ -178,16 +195,22 @@
                 return;
             }
             var rawConfigTask = YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml");
-            var preferencesTask = YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml");
-            await Task.WhenAll(rawConfigTask, preferencesTask);
             var featureConfig = UserStorageConfiguration.WithDefaults(await rawConfigTask);
-            var reminders = featureConfig.Features.GetValueOrDefault("Sticky notes and reminders") ? await YamlStore.ReadAsync<List<ProfessionalHub.Services.StickyReminderSchedule>>("sticky-reminders.yaml") ?? [] : [];
+            var loadReminders = featureConfig.Features.GetValueOrDefault("Sticky notes and reminders");
+            var loadStock = featureConfig.Features.GetValueOrDefault("Household stock and low-stock reminders");
+            var loadVault = featureConfig.Features.GetValueOrDefault("People directory and personal vault");
+            var remindersTask = loadReminders ? YamlStore.ReadAsync<List<ProfessionalHub.Services.StickyReminderSchedule>>("sticky-reminders.yaml") : Task.FromResult<List<ProfessionalHub.Services.StickyReminderSchedule>?>([]);
+            var stockTask = loadStock ? YamlStore.ReadAsync<List<HouseholdStockItem>>("household-stock.yaml") : Task.FromResult<List<HouseholdStockItem>?>([]);
+            var vaultTask = loadVault ? YamlStore.ReadAsync<List<VaultRecord>>("personal-vault.yaml") : Task.FromResult<List<VaultRecord>?>([]);
+            var vaultStatesTask = loadVault ? YamlStore.ReadAsync<List<VaultReminderState>>("vault-reminder-state.yaml") : Task.FromResult<List<VaultReminderState>?>([]);
+            await Task.WhenAll(remindersTask, stockTask, vaultTask, vaultStatesTask);
+            var reminders = await remindersTask ?? [];
             var payload = reminders.Select(x => new { id=x.Id, title=x.Title, body=x.Body, isScheduled=x.IsScheduled, repeatMode=x.RepeatMode, cron=x.Cron, startDate=x.StartDate.ToString("yyyy-MM-dd"), endDate=x.EndDate?.ToString("yyyy-MM-dd"), noExpiry=x.NoExpiry, scheduledAtLocal=x.ScheduledAtLocal?.ToString("O") }).ToArray();
             await JS.InvokeVoidAsync("professionalHub.reminders.configure", payload);
-            var stock = featureConfig.Features.GetValueOrDefault("Household stock and low-stock reminders") ? await YamlStore.ReadAsync<List<HouseholdStockItem>>("household-stock.yaml") ?? [] : [];
+            var stock = await stockTask ?? [];
             await JS.InvokeVoidAsync("professionalHub.reminders.setInventory", stock.Select(x => new { id=x.Id, name=x.Name, category=x.Category, quantity=x.Quantity, unit=x.Unit, lowStockThreshold=x.LowStockThreshold, dailyUseRate=x.DailyUseRate, supplierLeadDays=x.SupplierLeadDays, personName=x.PersonName, alertState=x.AlertState, snoozedUntilUtc=x.SnoozedUntilUtc?.ToString("O"), updatedUtc=x.UpdatedUtc.ToString("O") }).ToArray());
-            var vault = featureConfig.Features.GetValueOrDefault("People directory and personal vault") ? await YamlStore.ReadAsync<List<VaultRecord>>("personal-vault.yaml") ?? [] : [];
-            var vaultStates = featureConfig.Features.GetValueOrDefault("People directory and personal vault") ? await YamlStore.ReadAsync<List<VaultReminderState>>("vault-reminder-state.yaml") ?? [] : [];
+            var vault = await vaultTask ?? [];
+            var vaultStates = await vaultStatesTask ?? [];
             var vaultPayload = vault.SelectMany(x => new[] { new { recordId=x.Id, name=x.Name, kind="Maturity", date=x.MaturityDate?.ToString("yyyy-MM-dd") }, new { recordId=x.Id, name=x.Name, kind="Expiry", date=x.ExpiryDate?.ToString("yyyy-MM-dd") }, new { recordId=x.Id, name=x.Name, kind="Renewal", date=x.RenewalDate?.ToString("yyyy-MM-dd") } }).Where(x => x.date is not null).Select(x => { var state = vaultStates.FirstOrDefault(s => s.Key == $"{x.recordId}:{x.kind}:{x.date}"); return new { recordId=x.recordId, name=x.name, kind=x.kind, date=x.date, acknowledged=state?.AcknowledgedUtc is not null, snoozedUntilUtc=state?.SnoozedUntilUtc?.ToString("O") }; }).ToArray();
             await JS.InvokeVoidAsync("professionalHub.reminders.setVaultDates", vaultPayload);
         }

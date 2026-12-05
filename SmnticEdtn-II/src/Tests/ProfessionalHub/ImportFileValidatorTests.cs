@@ -14,6 +14,8 @@ public sealed class ImportFileValidatorTests
     {
         Assert.Equal(".png", ImportFileValidator.ValidateImage(PngSignature, "photo.png"));
         Assert.Equal(".jpg", ImportFileValidator.ValidateImage(JpegSignature, "photo.jpeg"));
+        // Detection is content-based: a JPEG renamed to a different extension remains a JPEG.
+        Assert.Equal(".jpg", ImportFileValidator.ValidateImage(JpegSignature, "dmart bill.jpeg"));
         Assert.Equal(".gif", ImportFileValidator.ValidateImage("GIF89a"u8, "photo.gif"));
         Assert.Equal(".bmp", ImportFileValidator.ValidateImage("BM"u8, "photo.bmp"));
         Assert.Equal(".webp", ImportFileValidator.ValidateImage("RIFF0000WEBP"u8, "photo.webp"));
@@ -22,6 +24,11 @@ public sealed class ImportFileValidatorTests
     [Theory]
     [InlineData("renamed.pdf")]
     [InlineData("renamed.csv")]
+    [InlineData("renamed.docx")]
+    [InlineData("renamed.xlsx")]
+    [InlineData("renamed.txt")]
+    [InlineData("renamed.doc")]
+    [InlineData("renamed.xls")]
     public void RejectsRenamedImagesInDocumentChoice(string fileName)
     {
         Assert.Throws<InvalidDataException>(() => ImportFileValidator.ValidateDocument(JpegSignature, fileName));

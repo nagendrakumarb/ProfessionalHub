@@ -25,11 +25,6 @@
             <small>@(folderStatus.Provider == "google-drive" ? "Your data stays in Google Drive. This tab keeps a short-lived access token so a page refresh can reuse the connection. Reconnect only if the token expires, this tab closes, or Google revokes access." : folderStatus.Mapped ? "This data source is associated with your signed-in profile. Your browser may ask you to restore access after refresh." : "Your data is saved only to the source you connect below.")</small>
             @if (folderStatus.Mapped)
             {
-                <div class="ph-storage-migration" role="status" aria-live="polite">
-                    <strong>Browser data migration</strong>
-                    <p>@migrationStatus</p>
-                    @if (migrationFailed) { <button type="button" class="ph-storage-secondary" @onclick="RunBrowserMigrationAsync" disabled="@busy">Retry migration</button> }
-                </div>
                 <button type="button" class="ph-storage-danger" @onclick="DeleteAccountDataAsync" disabled="@(busy || !folderStatus.PermissionGranted)">Delete my data &amp; start fresh</button>
                 <button type="button" class="ph-storage-secondary" @onclick="ForgetDataSourceMappingAsync" disabled="@busy">Choose a different data source</button>
             }
@@ -50,7 +45,7 @@
 
     <p class="ph-storage-note">Your Google Drive data is not encrypted by Professional Hub. Anyone with access to that area of your Drive may be able to read it. Google sign-in does not automatically grant Drive access; Google will show a separate permission request. Local data source availability depends on your browser.</p>
     <p class="ph-storage-note">Local and Google Drive data sources are separate. Switching sources does not move or synchronize your existing data. Your files stay in the source where they were saved; use backup and restore when you want to move supported settings. The browser remembers the selected connection and login. For Google Drive, a short-lived access token is kept in this tab session until it expires so page refreshes can reuse the connection.</p>
-    <p class="ph-storage-note">Account isolation: Professional Hub stores each signed-in account below a separate account-specific folder inside the selected location. Existing legacy files outside that account folder are left untouched and are not automatically assigned to anyone. If you used an earlier version, those legacy files may need a deliberate, verified migration before they appear here.</p>
+    <p class="ph-storage-note">Account isolation: Professional Hub stores each signed-in account below a separate account-specific folder inside the selected location. Existing files outside that account folder are left untouched and are not automatically assigned to anyone.</p>
 
     <p class="ph-storage-explainer"><strong>How these switches work:</strong> Turn a feature on to let Professional Hub save and load its related data. Turning it off stops the feature from using that data, but <strong>does not delete anything</strong>. Turn it back on to use the saved data again. Select <strong>Apply settings</strong> to save your choices.</p>
     @if (!folderStatus.Mapped || !folderStatus.PermissionGranted)
@@ -94,6 +89,7 @@
                     @foreach (var accent in AccentOptions) { <option value="@accent.Id">@accent.Name</option> }
                 </select>
             </label>
+            <label class="ph-storage-theme ph-theme-background-toggle"><input type="checkbox" @bind="applyThemeToPageBackground" @bind:after="PreviewThemeAsync" disabled="@ThemeControlDisabled" /> Apply the selected theme to the full page background</label>
             <div class="ph-theme-preview" aria-live="polite"><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Surface"></span><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Page"></span><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Accent"></span><span><strong>@CurrentTheme.Name</strong><small>Preview applies now; select Apply settings to save it to your account.</small></span></div>
         </div>
         <small class="ph-storage-theme-help">Choose from @ThemeOptions.Length editor-inspired color themes and @AccentOptions.Length accent colors. Your selection is saved to your account when Appearance and theme is enabled and you select Apply settings.</small>
@@ -197,6 +193,7 @@
     private string[] activeFeatures = [];
     private string selectedTheme = "light";
     private string selectedAccent = "teal";
+    private bool applyThemeToPageBackground = true;
     private ThemeChoice CurrentTheme => ThemeOptions.FirstOrDefault(theme => theme.Id == selectedTheme) ?? ThemeOptions[0];
     private string? message;
     private bool hasError;
@@ -204,8 +201,6 @@
     private bool isConnectingDrive;
     private string driveProgressMessage = "Starting Google Drive setup…";
     private DotNetObjectReference<StorageSettings>? driveProgressReference;
-    private bool migrationFailed;
-    private string migrationStatus = "Checking browser data migration…";
     private string? signedInSubject;
     private string? signedInEmail;
     private bool GoogleDriveConfigured => !string.IsNullOrWhiteSpace(Configuration["Authentication:Google:ClientId"]);
@@ -224,11 +219,6 @@
             folderStatus = await YamlStore.StatusAsync();
             if (folderStatus.Mapped && folderStatus.PermissionGranted)
                 await LoadMappedFolderStateAsync();
-            else if (folderStatus.Mapped)
-            {
-                migrationFailed = true;
-                migrationStatus = "Reconnect the selected data source to resume migration. Legacy browser data is preserved until verification succeeds.";
-            }
             if (GoogleDriveConfigured)
             {
                 try { await JS.InvokeVoidAsync("professionalHub.googleDrive.prepare"); }
@@ -244,14 +234,13 @@
         if (isConnectingDrive) ReportDataLoadProgress("storage-config.yaml", 0, 4);
         configuration = UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));
         await RefreshActiveFilesAsync();
-        if (isConnectingDrive) ReportDataLoadProgress("saved browser-state migration", 1, 4);
-        await RunBrowserMigrationAsync();
         if (isConnectingDrive) ReportDataLoadProgress("user-preferences.yaml", 3, 4);
         var preferences = await YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml");
         if (preferences is not null && preferences.TryGetValue("theme", out var savedTheme) && ThemeOptions.Any(theme => theme.Id == savedTheme)) selectedTheme = savedTheme;
         if (preferences is not null && preferences.TryGetValue("accent", out var savedAccent) && AccentOptions.Any(accent => accent.Id == savedAccent)) selectedAccent = savedAccent;
+        if (preferences is not null && preferences.TryGetValue("applyThemeToPageBackground", out var savedBackground)) applyThemeToPageBackground = !bool.TryParse(savedBackground, out var parsedBackground) || parsedBackground;
         if (isConnectingDrive) ReportDataLoadProgress("applying your saved appearance", 4, 4);
-        await JS.InvokeVoidAsync("professionalHub.theme.apply", selectedTheme, selectedAccent);
+        await JS.InvokeVoidAsync("professionalHub.theme.apply", selectedTheme, selectedAccent, applyThemeToPageBackground);
     }
 
     private void ReportDataLoadProgress(string item, int completed, int total)
@@ -260,30 +249,6 @@
         var percent = Math.Clamp(91d + (completed * 8d / total), 91d, 99d);
         Progress.Report(driveProgressMessage, percent);
         _ = InvokeAsync(StateHasChanged);
-    }
-
-    private async Task RunBrowserMigrationAsync()
-    {
-        if (!folderStatus.Mapped || !folderStatus.PermissionGranted) { migrationStatus = "Connect the selected data source to migrate browser data."; return; }
-        try
-        {
-            var migration = await JS.InvokeAsync<System.Text.Json.JsonElement>("professionalHub.browserState.migrate");
-            migrationFailed = migration.ValueKind != System.Text.Json.JsonValueKind.Object || !migration.TryGetProperty("complete", out var complete) || !complete.GetBoolean();
-            if (!migrationFailed)
-            {
-                var manifest = migration.TryGetProperty("manifest", out var saved) ? saved : default;
-                var localCount = manifest.ValueKind == System.Text.Json.JsonValueKind.Object && manifest.TryGetProperty("localStorageEntries", out var lc) ? lc.GetInt32() : 0;
-                var mediaCount = manifest.ValueKind == System.Text.Json.JsonValueKind.Object && manifest.TryGetProperty("vaultMediaEntries", out var mc) ? mc.GetInt32() : 0;
-                migrationStatus = $"Verified. {localCount} browser entries and {mediaCount} proof files are now in YAML. Original browser data is removed only after verification; a recovery copy is retained in the selected data source.";
-            }
-            else migrationStatus = migration.TryGetProperty("message", out var reason) ? $"Migration paused safely. Original browser data is still preserved. {reason.GetString()}" : "Migration could not be verified. Original browser data is still preserved; retry after reconnecting the data source.";
-        }
-        catch (Exception ex)
-        {
-            migrationFailed = true;
-            migrationStatus = $"Migration paused safely. Browser data remains intact. Reconnect the data source and retry. {ex.Message}";
-            Logger.LogWarning(ex, "Browser storage migration could not be initialized.");
-        }
     }
 
     private static readonly Dictionary<string, string> FeatureDetails = new(StringComparer.OrdinalIgnoreCase)
@@ -370,8 +335,6 @@
             folderStatus = await YamlStore.ForgetMappingAsync();
             configuration = UserStorageConfiguration.Defaults();
             activeFeatures = [];
-            migrationFailed = false;
-            migrationStatus = "Choose a data source to continue. Existing files in your previous source are unchanged.";
             SetMessage("The browser mapping was cleared. Your saved files were not deleted; choose a data source to continue.");
         }
         catch (Exception ex)
@@ -408,7 +371,7 @@
 
     private async Task PreviewThemeAsync()
     {
-        try { await JS.InvokeVoidAsync("professionalHub.theme.apply", selectedTheme, selectedAccent); }
+        try { await JS.InvokeVoidAsync("professionalHub.theme.apply", selectedTheme, selectedAccent, applyThemeToPageBackground); }
         catch (Exception) { SetMessage("Could not preview this theme. Refresh the page and try again.", true); }
     }
 
@@ -489,12 +452,13 @@
                 var preferences = await YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml") ?? new(StringComparer.OrdinalIgnoreCase);
                 preferences["theme"] = selectedTheme;
                 preferences["accent"] = selectedAccent;
+                preferences["applyThemeToPageBackground"] = applyThemeToPageBackground.ToString();
                 await YamlStore.WriteAsync("user-preferences.yaml", preferences, skipFeatureCheck: true);
             }
             configuration.LastAppliedUtc = DateTimeOffset.UtcNow.ToString("O");
             await YamlStore.WriteAsync("storage-config.yaml", configuration);
             await RefreshActiveFilesAsync();
-            try { await JS.InvokeVoidAsync("professionalHub.theme.apply", configuration.Features.GetValueOrDefault("Appearance and theme") ? selectedTheme : "light", selectedAccent); }
+            try { await JS.InvokeVoidAsync("professionalHub.theme.apply", configuration.Features.GetValueOrDefault("Appearance and theme") ? selectedTheme : "light", selectedAccent, applyThemeToPageBackground); }
             catch (Exception ex) { Logger.LogWarning(ex, "Settings were saved, but the theme preview could not be refreshed."); }
             SetMessage($"Settings applied for {selected.Length} enabled data items. Your existing data was preserved.");
         }

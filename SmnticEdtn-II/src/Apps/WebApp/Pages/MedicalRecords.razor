@@ -209,7 +209,9 @@
         }).ToList();
         var target = prescriptionWorkbook.Sheets[0];
         var targetHeaders = new[] { "Brand / medicine", "Generic equivalent", "Composition", "Dosage", "Frequency", "Daily timing", "For person", "Prescriber", "Date", "Notes", "Record ID (keep unchanged)" };
-        var sourceIndexes = targetHeaders.Select(header => SpreadsheetTemplateMatcher.BestHeaderIndex(header, sourceHeaders)).ToArray();
+        var exactMap = SpreadsheetTemplateMatcher.BuildExactColumnMap(targetHeaders, sourceHeaders, []);
+        var sourceIndexes = Enumerable.Range(0, targetHeaders.Length)
+            .Select(targetIndex => exactMap.TryGetValue(targetIndex, out var sourceIndex) ? sourceIndex : -1).ToArray();
         if (sourceIndexes[0] < 0) throw new InvalidDataException("The preview does not contain a recognizable medicine or brand column.");
 
         var inserted = 0;

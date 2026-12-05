@@ -7,6 +7,14 @@ document.addEventListener("dragstart", event => {
 });
 
 Object.assign(window.professionalHub || {}, {
+    viewerPaging: {
+        pageSizeKey: "viewerInitialPageSize",
+        observers: new Map(),
+        async pageSize() { const prefs=await window.professionalHub.browserState.get("preferences"),size=Number(prefs[this.pageSizeKey]);return [10,20,30,50].includes(size)?size:30; },
+        async setPageSize(size) { const value=Number(size);if(![10,20,30,50].includes(value))throw new Error("Choose a supported initial viewer count.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.pageSizeKey]:value}));return value; },
+        attach(element, bridge, callback) { this.detach(element);if(!element||!('IntersectionObserver' in window))return false;const observer=new IntersectionObserver(entries=>{if(entries.some(x=>x.isIntersecting))bridge.invokeMethodAsync(callback);},{rootMargin:'240px'});observer.observe(element);this.observers.set(element,observer);return true; },
+        detach(element) { const observer=this.observers.get(element);if(observer){observer.disconnect();this.observers.delete(element);} }
+    },
     help: {
         _guide: null,
         _observer: null,
@@ -210,6 +218,10 @@ Object.assign(window.professionalHub || {}, {
             window.setTimeout(() => URL.revokeObjectURL(url), 1000);
             return true;
         },
+        printText: function (text, title = "Report") {
+            const printWindow=window.open("","_blank");if(!printWindow)return false;
+            const doc=printWindow.document;doc.title=String(title||"Report");const style=doc.createElement("style");style.textContent="body{font:12pt/1.5 system-ui,sans-serif;padding:24px;color:#172b4d}pre{white-space:pre-wrap;overflow-wrap:anywhere}@media print{body{padding:0}}";const heading=doc.createElement("h1");heading.textContent=doc.title;const content=doc.createElement("pre");content.textContent=String(text||"");doc.head.append(style);doc.body.append(heading,content);printWindow.focus();printWindow.print();return true;
+        },
         openUrl: function (url) { if(!url)return false;const tab=window.open(url,"_blank","noopener");window.setTimeout(()=>URL.revokeObjectURL(url),300000);return !!tab; },
         downloadUrl: function (url,fileName) { if(!url)return false;const link=document.createElement("a");link.href=url;link.download=fileName||"proof";document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),300000);return true; }
     },
@@ -256,6 +268,7 @@ Object.assign(window.professionalHub || {}, {
         async list() {
             return (await this.records()).map(r=>({ fingerprint:r.fingerprint, providerJobId:r.providerJobId||"", title:r.title||"", company:r.company||"", location:r.location||"", url:r.url||"", source:r.source||"", postedAt:r.postedAt||"", postedDate:r.postedDate||"", skills:r.skills||[], status:r.status||"", recordedAt:r.recordedAt||"", hasResume:!!r.resumeBase64, resumeFileName:r.resumeFileName||"" })).sort((a,b)=>(b.recordedAt||"").localeCompare(a.recordedAt||""));
         },
+        async listPage(offset=0,limit=30) { const page=await window.professionalHub.sessionFolder.readCanonicalCollectionPage(this.fileName,offset,limit);return {items:(page.items||[]).map(r=>({fingerprint:r.fingerprint||"",providerJobId:r.providerJobId||"",title:r.title||"",company:r.company||"",location:r.location||"",url:r.url||"",source:r.source||"",postedAt:r.postedAt||"",postedDate:r.postedDate||"",skills:r.skills||[],status:r.status||"",recordedAt:r.recordedAt||"",hasResume:!!r.resumeBase64,resumeFileName:r.resumeFileName||""})),total:page.total||0,hasMore:Boolean(page.hasMore)}; },
         async getResume(postedDate,fingerprint) {
             const r=(await this.records()).find(x=>x.fingerprint===fingerprint);
             if(!r?.resumeBase64) throw new Error("No tailored resume is stored for this job.");
@@ -303,6 +316,7 @@ Object.assign(window.professionalHub || {}, {
     tasks: {
         key: "tasks",
         retentionKey: "taskRetentionDays",
+        pageSizeKey: "taskViewerPageSize",
         runtimeId: crypto.randomUUID(),
         async _read() { const value=await window.professionalHub.browserState.get(this.key);return Array.isArray(value)?value:[]; },
         async _write(items) {
@@ -312,15 +326,13 @@ Object.assign(window.professionalHub || {}, {
             await window.professionalHub.browserState.set(this.key,saved);window.dispatchEvent(new CustomEvent("ph-task-change"));
         },
         async retentionDays() { const prefs=await window.professionalHub.browserState.get("preferences"),days=Number(prefs[this.retentionKey]);return [1,3,7,14,30].includes(days)?days:7; },
+        async pageSize() { const prefs=await window.professionalHub.browserState.get("preferences"),size=Number(prefs[this.pageSizeKey]);return [10,20,30,50].includes(size)?size:30; },
+        async setPageSize(size) { const value=Number(size);if(![10,20,30,50].includes(value))throw new Error("Choose a supported initial task count.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.pageSizeKey]:value}));return value; },
         async setRetentionDays(days) { const value=Number(days);if(![1,3,7,14,30].includes(value))throw new Error("Choose a supported history duration.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.retentionKey]:value}));await this.list();return value; },
         async _purge(items) { const cutoff=Date.now()-(await this.retentionDays())*86400000;return items.filter(x=>x.status==="Running"||Date.parse(x.updatedUtc||x.startedUtc)>=cutoff); },
-        async initialize() {
-            const previous=await this._read(),items=await this._purge(previous); let changed = false;
-            for (const task of items) if (task.status === "Running" && task.runtimeId !== this.runtimeId) { task.status = "Interrupted"; task.message = "The app closed before this task finished. Local processing stopped with the browser."; task.updatedUtc = new Date().toISOString(); changed = true; }
-            if (changed || items.length !== previous.length) await this._write(items);
-            return await this.list();
-        },
+        async initialize() { return await this.listPage(0,await this.pageSize()); },
         async list() { const previous=await this._read(),items=await this._purge(previous);if(items.length!==previous.length)await this._write(items);return items.sort((a,b)=>(b.startedUtc||"").localeCompare(a.startedUtc||"")).map(({resultText,...item})=>({...item,hasResult:Boolean(resultText)})); },
+        async listPage(offset=0, limit=30) { const days=await this.retentionDays(),cutoff=new Date(Date.now()-days*86400000).toISOString(),page=await window.professionalHub.sessionFolder.readCanonicalCollectionPage("background-tasks.yaml",offset,limit,cutoff);const items=(page.items||[]).map(({resultText,...item})=>({...item,hasResult:Boolean(resultText),...(item.status==="Running"&&item.runtimeId!==this.runtimeId?{status:"Interrupted",message:"The app closed before this task finished. Local processing stopped with the browser."}:{})}));return {items,total:page.total||0,hasMore:Boolean(page.hasMore)}; },
         async start(title,fileName,handoff) { const items=await this._purge(await this._read());const task={id:crypto.randomUUID(),runtimeId:this.runtimeId,kind:handoff?.kind||"OCR",module:handoff?.module||"",draftText:String(handoff?.draftText||"").slice(0,100000),title:title||"Background task",fileName:fileName||"",destination:handoff?.destination||"income-expenses",useTemplate:Boolean(handoff?.useTemplate),status:"Running",progress:0,message:"Submitted to Task Center…",startedUtc:new Date().toISOString(),updatedUtc:new Date().toISOString()};items.unshift(task);await this._write(items);return task.id; },
         async update(id,message,progress) { const items=await this._read(),task=items.find(x=>x.id===id);if(task){task.message=message;if(Number.isFinite(Number(progress)))task.progress=Math.max(0,Math.min(100,Number(progress)));task.updatedUtc=new Date().toISOString();await this._write(items);} },
         async updateDraft(id,draftText) { const items=await this._read(),task=items.find(x=>x.id===id);if(task){task.draftText=String(draftText||"").slice(0,100000);task.updatedUtc=new Date().toISOString();await this._write(items);} },
@@ -351,6 +363,7 @@ Object.assign(window.professionalHub || {}, {
         async setRetentionDays(days) { const value=Number(days);if(![7,14,30,90,180].includes(value))throw new Error("Choose a supported history duration.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.retentionKey]:value}));await this.list();return value; },
         async _read() { const items=await window.professionalHub.browserState.get(this.key);return Array.isArray(items)?items:[]; },
         async _purge(items) { const cutoff=Date.now()-(await this.retentionDays())*86400000;return items.filter(x=>Date.parse(x.missedUtc)>=cutoff); },
+        async listPage(offset=0,limit=30) { const days=await this.retentionDays(),cutoff=new Date(Date.now()-days*86400000).toISOString();return await window.professionalHub.sessionFolder.readCanonicalCollectionPage("missed-reminder-history.yaml",offset,limit,cutoff); },
         async list() { const prior=await this._read(),items=await this._purge(prior);if(items.length!==prior.length)await window.professionalHub.browserState.set(this.key,items);return items.sort((a,b)=>(b.missedUtc||"").localeCompare(a.missedUtc||"")); },
         async record(items) { const status=await window.professionalHub.sessionFolder.status();if(!status.mapped||!status.permissionGranted)return;const current=await this._purge(await this._read()),seen=new Set(current.map(x=>x.occurrenceId));for(const item of items||[]){const occurrenceId=`${item.id}:${item.scheduledLocal}`;if(seen.has(occurrenceId))continue;current.push({...item,occurrenceId,missedUtc:new Date().toISOString()});seen.add(occurrenceId);}await window.professionalHub.browserState.set(this.key,current.slice(-5000));window.dispatchEvent(new CustomEvent("ph-reminder-history-change")); },
         async clear() { await window.professionalHub.browserState.set(this.key,[]); }
@@ -948,7 +961,7 @@ Object.assign(window.professionalHub || {}, {
         }
     },
     theme: {
-        apply: function (value, accent) {
+        apply: function (value, accent, applyToPageBackground = true) {
             const themes = new Set(["light", "dark", "high-contrast", "dracula", "nord", "monokai", "one-dark", "solarized-light", "solarized-dark", "github-light", "github-dark", "tokyo-night", "catppuccin-mocha", "catppuccin-latte", "gruvbox-dark", "gruvbox-light", "rose-pine", "abyss", "quiet-light", "cobalt2"]);
             const accents = { teal: "#147d72", blue: "#2878d0", violet: "#7957c8", purple: "#9b59b6", cyan: "#0891b2", green: "#17834b", lime: "#65a30d", yellow: "#ca8a04", orange: "#ea580c", red: "#dc2626", pink: "#db2777", rose: "#e11d48" };
             const root = document.documentElement;
@@ -960,6 +973,7 @@ Object.assign(window.professionalHub || {}, {
             const darkContrast = (luminance + .05) / .05;
             const accentForeground = whiteContrast >= darkContrast ? "#ffffff" : "#111827";
             root.dataset.theme = themes.has(value) ? value : "light";
+            root.dataset.themePageBackground = applyToPageBackground === false ? "false" : "true";
             const palette = getComputedStyle(root);
             const page = palette.getPropertyValue("--ph-page").trim() || "#f5f8fc";
             const surface = palette.getPropertyValue("--ph-surface").trim() || "#ffffff";

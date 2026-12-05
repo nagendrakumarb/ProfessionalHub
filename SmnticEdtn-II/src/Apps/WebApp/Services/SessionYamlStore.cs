@@ -46,6 +46,12 @@ public sealed class SessionYamlStore(IJSRuntime js)
         return string.IsNullOrWhiteSpace(json) ? default : JsonSerializer.Deserialize<T>(json, JsonOptions);
     }
 
+    public async Task<CanonicalRecordPage<T>> ReadCanonicalPageAsync<T>(string fileName, int offset, int limit)
+    {
+        return await js.InvokeAsync<CanonicalRecordPage<T>>("professionalHub.sessionFolder.readCanonicalCollectionPage", fileName, offset, limit)
+            ?? new CanonicalRecordPage<T>();
+    }
+
     public async Task<DateTimeOffset> WriteAsync<T>(string fileName, T value, bool skipFeatureCheck = false)
     {
         var json = JsonSerializer.Serialize(value, JsonOptions);
@@ -58,6 +64,13 @@ public sealed class SessionYamlStore(IJSRuntime js)
         var saved = await js.InvokeAsync<string>("professionalHub.sessionFolder.writeYaml", fileName, asArray ? "[]" : "{}", skipFeatureCheck);
         return DateTimeOffset.TryParse(saved, out var timestamp) ? timestamp : DateTimeOffset.UtcNow;
     }
+}
+
+public sealed class CanonicalRecordPage<T>
+{
+    public List<T> Items { get; set; } = [];
+    public int Total { get; set; }
+    public bool HasMore { get; set; }
 }
 
 public sealed class SessionFolderStatus

@@ -2,6 +2,7 @@
 @page "/task-center"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @implements IDisposable
+@implements IAsyncDisposable
 @inject IJSRuntime JS
 
 <PageTitle>Task Center | Professional Hub</PageTitle>
@@ -12,9 +13,13 @@
         <p>File uploads and pasted text are processed here in the browser. You can move to another screen while a task runs, then return its completed result to the originating spreadsheet.</p>
     </header>
     <section class="ph-task-summary" aria-live="polite">
-        <strong>@tasks.Count(x => x.Status == "Running") running</strong><span>@tasks.Count(x => x.Status != "Running") in history</span>
+        <strong>@tasks.Count(x => x.Status == "Running") running</strong><span>@totalTaskCount task(s) in history · showing newest first</span>
         <button class="ph-config-secondary" type="button" @onclick="RefreshAsync">Refresh</button>
         <button class="ph-config-secondary" type="button" disabled="@(!tasks.Any(x => x.Status != "Running"))" @onclick="ClearHistoryAsync">Clear history</button>
+        <label class="ph-task-page-size">Viewer initial count
+            <select aria-label="Initial task history size" value="@pageSize" @onchange="ChangePageSizeAsync"><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option></select>
+            · shared by other paged viewers
+        </label>
     </section>
     @if (error is not null) { <p class="ph-finance-import-status error" role="alert">@error</p> }
     @if (tasks.Count == 0)
@@ -26,6 +31,7 @@
         @if (tasks.Any(x => x.Status == "Running")) { @TaskGroup("In progress", tasks.Where(x => x.Status == "Running"), true) }
         @if (tasks.Any(x => x.Status == "Completed")) { @TaskGroup("Completed", tasks.Where(x => x.Status == "Completed"), false) }
         @if (tasks.Any(x => x.Status is "Failed" or "Interrupted")) { @TaskGroup("Needs attention", tasks.Where(x => x.Status is "Failed" or "Interrupted"), false) }
+        @if (hasMoreTasks) { <div @ref="pageSentinel" class="ph-task-page-sentinel"><span role="status">Scroll to load older tasks</span><button type="button" class="ph-config-secondary" disabled="@loadingMoreTasks" @onclick="LoadMoreAsync">Load older tasks</button></div> }
     }
     <p class="ph-task-retention-note">Task history is kept in this browser for @retentionDays day(s). Processing runs locally; closing or reloading the app stops active work and records it as interrupted when you return.</p>
 </main>
@@ -36,13 +42,57 @@
     private int retentionDays = 7;
     private PeriodicTimer? timer;
     private CancellationTokenSource? cancellation;
+    private int loadedTaskCount = 30;
+    private int pageSize = 30;
+    private int totalTaskCount;
+    private bool hasMoreTasks;
+    private bool loadingMoreTasks;
+    private ElementReference pageSentinel;
+    private DotNetObjectReference<Scheduler>? pageBridge;
+    private bool pageSentinelAttached;
 
     protected override async Task OnInitializedAsync()
     {
-        try { tasks = await JS.InvokeAsync<List<TaskEntry>>("professionalHub.tasks.initialize"); retentionDays = await JS.InvokeAsync<int>("professionalHub.tasks.retentionDays"); }
+        try { retentionDays = await JS.InvokeAsync<int>("professionalHub.tasks.retentionDays"); pageSize = loadedTaskCount = await JS.InvokeAsync<int>("professionalHub.viewerPaging.pageSize"); await ReloadPageAsync(); }
         catch (Exception ex) { error = $"Could not load task history: {ex.Message}"; }
         cancellation = new CancellationTokenSource();
         _ = PollAsync(cancellation.Token);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (hasMoreTasks && !pageSentinelAttached)
+        {
+            try { pageBridge ??= DotNetObjectReference.Create(this); pageSentinelAttached = await JS.InvokeAsync<bool>("professionalHub.viewerPaging.attach", pageSentinel, pageBridge, "LoadMoreAsync"); }
+            catch { pageSentinelAttached = false; }
+        }
+        else if (!hasMoreTasks && pageSentinelAttached)
+        {
+            try { await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach", pageSentinel); } catch { }
+            pageSentinelAttached = false;
+        }
+    }
+
+    private async Task ReloadPageAsync()
+    {
+        var page = await JS.InvokeAsync<TaskPage>("professionalHub.tasks.listPage", 0, loadedTaskCount);
+        tasks = page.Items ?? []; totalTaskCount = page.Total; hasMoreTasks = page.HasMore;
+    }
+
+    private async Task ChangePageSizeAsync(ChangeEventArgs args)
+    {
+        try { pageSize = await JS.InvokeAsync<int>("professionalHub.viewerPaging.setPageSize", args.Value?.ToString()); loadedTaskCount = pageSize; await ReloadPageAsync(); }
+        catch { error = "Could not save the initial task count. Please choose 10, 20, 30, or 50."; }
+    }
+
+    [JSInvokable]
+    public async Task LoadMoreAsync()
+    {
+        if (loadingMoreTasks || !hasMoreTasks) return;
+        loadingMoreTasks = true;
+        try { loadedTaskCount += 30; await ReloadPageAsync(); await InvokeAsync(StateHasChanged); }
+        catch { error = "Could not load more task history. Use Refresh to try again."; }
+        finally { loadingMoreTasks = false; }
     }
 
     private async Task PollAsync(CancellationToken token)
@@ -54,13 +104,13 @@
 
     private async Task RefreshAsync()
     {
-        try { tasks = await JS.InvokeAsync<List<TaskEntry>>("professionalHub.tasks.list"); await InvokeAsync(StateHasChanged); }
+        try { await ReloadPageAsync(); await InvokeAsync(StateHasChanged); }
         catch { }
     }
 
     private async Task ClearHistoryAsync()
     {
-        try { await JS.InvokeVoidAsync("professionalHub.tasks.clearHistory"); tasks = await JS.InvokeAsync<List<TaskEntry>>("professionalHub.tasks.list"); }
+        try { await JS.InvokeVoidAsync("professionalHub.tasks.clearHistory"); loadedTaskCount = pageSize; await ReloadPageAsync(); }
         catch { error = "Could not clear task history in this browser."; }
     }
 
@@ -72,7 +122,10 @@
         var elapsed = DateTimeOffset.UtcNow - start;
         return $"{(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}";
     }
-    public void Dispose() { cancellation?.Cancel(); cancellation?.Dispose(); timer?.Dispose(); }
+    public void Dispose() { cancellation?.Cancel(); cancellation?.Dispose(); timer?.Dispose(); pageBridge?.Dispose(); }
+    public async ValueTask DisposeAsync() { try { await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach", pageSentinel); } catch { } }
+
+    public sealed class TaskPage { public List<TaskEntry>? Items { get; set; } public int Total { get; set; } public bool HasMore { get; set; } }
 
     public sealed class TaskEntry { public string Id { get; set; } = ""; public string Kind { get; set; } = ""; public string Module { get; set; } = ""; public string Title { get; set; } = ""; public string FileName { get; set; } = ""; public string Destination { get; set; } = "income-expenses"; public bool HasResult { get; set; } public string Status { get; set; } = ""; public string Message { get; set; } = ""; public double Progress { get; set; } public string StartedUtc { get; set; } = ""; public string UpdatedUtc { get; set; } = ""; }
 

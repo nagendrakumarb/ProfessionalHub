@@ -14,20 +14,21 @@ window.professionalHub.googleDrive = (() => {
             try {
                 const response = await this.storage.request(`${API}/files/${encodeURIComponent(this.id)}?alt=media`);
                 const blob = await response.blob();
-                return { size: blob.size, text: () => blob.text(), arrayBuffer: () => blob.arrayBuffer() };
+                return { size: blob.size, lastModified: Date.parse(this.modifiedTime || "") || 0, text: () => blob.text(), arrayBuffer: () => blob.arrayBuffer() };
             } catch (error) {
                 if (error?.status === 404 && this.parentId) this.storage._invalidateChild(this.parentId, this.name);
                 throw error;
             }
         }
-        async createWritable() {
+        async createWritable(options = {}) {
+            const expectedVersion = typeof options === "string" ? options : options?.expectedVersion ?? null;
             let content = null;
             return {
                 write(value) { content = value; },
                 async close() {
                     if (content === null) content = "";
                     const blob = content instanceof Blob ? content : new Blob([content], { type: mimeFor(this.fileName) });
-                    await this.storage.upload(this.fileId, blob);
+                    await this.storage.upload(this.fileId, blob, expectedVersion);
                 },
                 storage: this.storage, fileId: this.id, fileName: this.name
             };
@@ -279,9 +280,12 @@ window.professionalHub.googleDrive = (() => {
             const cached = this.childListCache.get(parentId);
             if (cached && cached.expiresAt > Date.now()) return cached.items;
             const q = encodeURIComponent(`'${parentId}' in parents and trashed = false`);
-            const response = await this.request(`${API}/files?q=${q}&pageSize=1000&fields=files(id,name,mimeType,size),nextPageToken`);
-            const page = await response.json();
-            const items = page.files || [];
+            const items=[];let pageToken="";
+            do {
+                const token=pageToken?`&pageToken=${encodeURIComponent(pageToken)}`:"";
+                const response=await this.request(`${API}/files?q=${q}&pageSize=1000&fields=files(id,name,mimeType,size,modifiedTime),nextPageToken${token}`);
+                const page=await response.json();items.push(...(page.files||[]));pageToken=page.nextPageToken||"";
+            } while(pageToken);
             this.childListCache.set(parentId, { items, expiresAt: Date.now() + 15000 });
             return items;
         },
@@ -379,7 +383,18 @@ window.professionalHub.googleDrive = (() => {
             return created;
         },
 
-        async upload(fileId, blob) {
+        async canonicalVersion(fileId) {
+            const response = await this.request(`${API}/files/${encodeURIComponent(fileId)}?fields=id,version,modifiedTime,md5Checksum`);
+            const meta = await response.json();
+            return `${meta.version || ""}:${meta.md5Checksum || meta.modifiedTime || ""}`;
+        },
+
+        async upload(fileId, blob, expectedVersion = null) {
+            if (expectedVersion !== null && await this.canonicalVersion(fileId) !== expectedVersion) {
+                const conflict = new Error("This canonical record changed in Google Drive after checkout. Reload the latest version before saving.");
+                conflict.status = 409;
+                throw conflict;
+            }
             await this.request(`${UPLOAD}/files/${encodeURIComponent(fileId)}?uploadType=media`, {
                 method: "PATCH", headers: { "Content-Type": blob.type || "application/octet-stream" }, body: blob
             });

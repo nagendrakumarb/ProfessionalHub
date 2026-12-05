@@ -1,6 +1,7 @@
 @page "/vault"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @implements IDisposable
+@implements IAsyncDisposable
 @inject SessionYamlStore YamlStore
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
@@ -15,7 +16,7 @@
         @if (!string.IsNullOrWhiteSpace(message)) { <p class="ph-action-feedback" role="status">@message</p> }
         <div class="ph-vault-lockbar"><div><strong>@(unlocked ? "Protected details unlocked in this tab" : "Protected details are encrypted")</strong><small>The passphrase is held only in memory and is never saved.</small></div>@if (!unlocked){<input type="password" @bind="passphrase" autocomplete="current-password" placeholder="Vault passphrase" aria-label="Vault passphrase" /><button type="button" class="ph-config-primary" @onclick="UnlockAsync">Unlock</button>}else{<button type="button" class="ph-config-secondary" @onclick="LockVault">Lock vault</button>}</div>
         <p class="ph-vault-storage-note">Records, metadata, and proof files use your selected data source and synchronize with it. Protected details and credential proofs use AES-GCM with PBKDF2-derived keys. If you forget the passphrase, they cannot be recovered.</p>
-        <RadzenTabs class="ph-workspace-tabs" @bind-SelectedIndex="VaultTabIndex"><Tabs><RadzenTabsItem Text="Vault records">
+        <RadzenTabs class="ph-workspace-tabs" @bind-SelectedIndex="VaultTabIndex" @bind-SelectedIndex:after="OnVaultTabChangedAsync"><Tabs><RadzenTabsItem Text="Vault records">
         <section class="ph-config-section"><h2>Upcoming maturity, expiry &amp; renewal (@milestones.Count)</h2><p>30-day, 7-day, 1-day, due-date and overdue milestones. The shared worker surfaces alerts while the app is open.</p>@foreach(var m in milestones.OrderBy(x=>x.Days)){<article class="ph-vault-milestone"><span><strong>@m.Record.Name · @m.Kind</strong><small>@(m.Days<0?$"Overdue by {-m.Days} days":m.Days==0?"Due today":$"Due in {m.Days} days") · @m.Date.ToString("dd MMM yyyy")</small></span><button type="button" @onclick="()=>SnoozeAsync(m)">Snooze 1 day</button><button type="button" @onclick="()=>AcknowledgeAsync(m)">Acknowledge</button></article>}</section>
         <section class="ph-config-section">
             <h2>Vault records (@records.Count)</h2>
@@ -56,7 +57,7 @@
         </section>
         </RadzenTabsItem><RadzenTabsItem Text="Import"><SpreadsheetImportStudio Module="Personal Vault" ReturnTaskId="@OcrTaskId" SaveWorkbook="SaveTaskCenterVaultAsync" /></RadzenTabsItem><RadzenTabsItem Text="Audit trail">
         <section class="ph-config-section">
-            <h2>Audit trail &amp; integrity (@audit.Count)</h2>
+            <h2>Audit trail &amp; integrity (@auditTotal)</h2>
             <p>SHA-256 chain detects local edits but is not a trusted signature. Filter by record, category, person, date or action.</p>
             <div class="ph-vault-filters">
                 <input @bind="auditSearch" @bind:event="oninput" placeholder="Search audit / record…" />
@@ -66,10 +67,11 @@
                 <select @bind="auditAction"><option value="">All actions</option>@foreach (var action in audit.Select(x => x.ActionType).Distinct()) { <option>@action</option> }</select>
                 <button type="button" @onclick="VerifyAudit">Verify integrity hash chain</button><strong>@integrityMessage</strong>
             </div>
-            @foreach (var entry in FilteredAudit.Take(200))
+            @foreach (var entry in FilteredAudit)
             {
                 <article class="ph-vault-audit"><time>@entry.TimestampUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</time><strong>@entry.ActionType · @RecordName(entry.VaultItemId)</strong><span>@entry.FieldOrProofChanged · @entry.OldValueSummary → @entry.NewValueSummary</span></article>
             }
+            @if(auditHasMore){<div @ref="auditSentinel" class="ph-task-page-sentinel"><span>Scroll to inspect older audit entries</span><button type="button" class="ph-config-secondary" @onclick="LoadMoreAuditAsync">Load older entries</button></div>}
         </section>
         </RadzenTabsItem></Tabs></RadzenTabs>
     }
@@ -87,7 +89,7 @@
     private readonly Dictionary<string,string> revealed=[];
     private string message="",passphrase="",proofLabel="",proofTargetId="",search="",categoryFilter="",personFilter="",auditSearch="",auditCategory="",auditPerson="",auditAction="",integrityMessage="Not checked",storageOwnerId="local";
     private DateOnly? auditFrom,auditTo;
-    private bool ready,unlocked,loading=true;
+    private bool ready,unlocked,loading=true; private int auditTotal,auditOffset,auditPageSize=50; private bool auditHasMore,auditLoading; private ElementReference auditSentinel; private DotNetObjectReference<Vault>? pagingBridge; private bool auditObserverAttached;
     private string readinessMessage="";
     private string signedInUserName="You";
     private string CurrentUserLabel=>$"{(string.IsNullOrWhiteSpace(signedInUserName)?"You":signedInUserName)} (YOU)";
@@ -176,7 +178,6 @@
             if (!ready) return;
             people = await YamlStore.ReadAsync<List<DirectoryPerson>>("people-directory.yaml") ?? [];
             records = await YamlStore.ReadAsync<List<VaultRecord>>("personal-vault.yaml") ?? [];
-            audit = await YamlStore.ReadAsync<List<VaultAuditEntry>>("vault-audit.yaml") ?? [];
             reminderStates = await YamlStore.ReadAsync<List<VaultReminderState>>("vault-reminder-state.yaml") ?? [];
             BuildVaultWorkbook();
             await ScanMilestonesAsync();
@@ -185,6 +186,11 @@
         catch { readinessMessage = "Could not load your personal vault. Check Data Source access in"; message = "Vault data could not be loaded."; }
         finally { loading = false; }
     }
+
+    private async Task OnVaultTabChangedAsync(){if(VaultTabIndex==2&&auditOffset==0)await LoadAuditPageAsync(false);}
+    private async Task LoadAuditPageAsync(bool append){if(auditLoading)return;auditLoading=true;try{auditPageSize=await JS.InvokeAsync<int>("professionalHub.viewerPaging.pageSize");var page=await YamlStore.ReadCanonicalPageAsync<VaultAuditEntry>("vault-audit.yaml",auditOffset,auditPageSize);if(!append)audit.Clear();audit.AddRange(page.Items);auditOffset+=page.Items.Count;auditTotal=page.Total;auditHasMore=page.HasMore;await InvokeAsync(StateHasChanged);}catch{message="The audit trail could not be loaded. Check your Data Source and try again.";}finally{auditLoading=false;}}
+    [JSInvokable] public async Task LoadMoreAuditAsync(){if(!auditHasMore)return;await LoadAuditPageAsync(true);}
+    protected override async Task OnAfterRenderAsync(bool firstRender){if(VaultTabIndex==2&&auditHasMore&&!auditObserverAttached){try{pagingBridge??=DotNetObjectReference.Create(this);auditObserverAttached=await JS.InvokeAsync<bool>("professionalHub.viewerPaging.attach",auditSentinel,pagingBridge,"LoadMoreAuditAsync");}catch{auditObserverAttached=false;}}else if((VaultTabIndex!=2||!auditHasMore)&&auditObserverAttached){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",auditSentinel);}catch{}auditObserverAttached=false;}}
     private async Task UnlockAsync(){try{await JS.InvokeVoidAsync("professionalHub.vaultFiles.unlock",passphrase);foreach(var r in records.Where(x=>x.ProtectDetails&&x.EncryptedSecret is not null))revealed[r.Id]=await JS.InvokeAsync<string>("professionalHub.vaultFiles.decrypt",r.EncryptedSecret!,r.SecretIv!,r.SecretSalt!);unlocked=true;passphrase="";BuildVaultWorkbook();message="Vault unlocked for this browser tab.";}catch{unlocked=false;revealed.Clear();BuildVaultWorkbook();message="Could not unlock. Check the passphrase; protected data cannot be recovered if it is forgotten.";}}
     private void LockVault(){_ = JS.InvokeVoidAsync("professionalHub.vaultFiles.lock");unlocked=false;revealed.Clear();BuildVaultWorkbook();message="Vault locked.";}
     private async Task SaveRecordsAsync(bool rebuildWorkbook=true){await YamlStore.WriteAsync("personal-vault.yaml",records);if(rebuildWorkbook)BuildVaultWorkbook();}
@@ -212,6 +218,7 @@
         await SaveRecordsAsync(false); BuildVaultWorkbook(); message = "Imported vault records saved to your YAML data store.";
     }
     public void Dispose(){autoSave.StatusChanged-=OnAutoSaveStatusChanged;autoSave.Dispose();}
+    public async ValueTask DisposeAsync(){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",auditSentinel);}catch{}pagingBridge?.Dispose();}
     private static bool SupportedFile(string n)=>new[]{".jpg",".jpeg",".png",".webp",".txt",".md",".csv",".pdf",".doc",".docx"}.Contains(Path.GetExtension(n),StringComparer.OrdinalIgnoreCase);
     private static string MimeFor(string n)=>Path.GetExtension(n).ToLowerInvariant() switch{".jpg" or ".jpeg"=>"image/jpeg",".png"=>"image/png",".webp"=>"image/webp",".txt"=>"text/plain",".md"=>"text/markdown",".csv"=>"text/csv",".pdf"=>"application/pdf",".doc"=>"application/msword",".docx"=>"application/vnd.openxmlformats-officedocument.wordprocessingml.document",_=>"application/octet-stream"};
     private static string FormatSize(long n)=>n<1024?$"{n} B":n<1048576?$"{n/1024d:0.#} KB":$"{n/1048576d:0.#} MB";

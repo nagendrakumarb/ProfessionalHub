@@ -3356,6 +3356,7 @@ html[data-theme="high-contrast"] a.provider-upload-button { background:#ff0!impo
 
 /* Shared spreadsheet import: image OCR lives inside the second input choice. */
 .ph-task-import-helper{margin:.45rem 0 .2rem;color:var(--ph-muted,#526579);font-weight:650}
+.ph-task-import .ph-import-tolerance{display:flex;flex-wrap:wrap;gap:.65rem 1rem;margin:.8rem 0;padding:.75rem 1rem;border:1px solid var(--ph-border,#d8e2ee);border-radius:12px}.ph-import-tolerance legend{padding:0 .35rem;font-weight:750;color:var(--ph-text,#17324d)}.ph-import-tolerance label{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:.2rem .45rem;min-width:min(100%,280px);font-weight:700;cursor:pointer}.ph-import-tolerance label small{grid-column:2;color:var(--ph-muted,#526579);font-weight:450}
 .ph-task-image-upload{display:inline-flex;align-items:center;margin:.35rem 0 .65rem}
 .ph-task-import-reminder{margin:.35rem 0 .8rem;color:var(--ph-muted,#526579);font-size:.9rem}
 
@@ -3390,3 +3391,45 @@ html[data-theme] .ph-standard-template-tools .ph-finance-upload input {
 .ph-standard-template-tools .ph-finance-upload { color: var(--ph-text, #172b4d) !important; }
 .ph-standard-template-tools .ph-finance-upload * { color: inherit; }
 .ph-config-primary, button.ph-config-primary { color: #ffffff !important; }
+
+/* Spreadsheet import review: compact, action-first layout. */
+.ph-import-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,360px);gap:1rem;align-items:start;margin:1rem 0}
+.ph-import-grid-panel,.ph-import-review{min-width:0;border:1px solid var(--rz-border-color,#d9dee7);border-radius:14px;background:var(--rz-base-background-color,#fff);padding:1rem}
+.ph-import-panel-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;margin-bottom:.75rem}
+.ph-import-panel-heading h4{font-size:1rem;margin:0 0 .25rem}
+.ph-import-panel-heading p{font-size:.875rem;color:var(--rz-text-secondary-color,#687386);margin:0}
+.ph-import-template-tag,.ph-import-count{white-space:nowrap;border-radius:999px;background:var(--rz-base-200,#eef1f5);padding:.25rem .6rem;font-size:.75rem;font-weight:600}
+.ph-radzen-sheet{min-width:0;overflow:auto;border:1px solid var(--rz-border-color,#d9dee7);border-radius:10px}
+.ph-import-review{max-height:680px;overflow:auto;position:sticky;top:1rem}
+.ph-import-review-card{border:1px solid var(--rz-border-color,#d9dee7);border-radius:10px;padding:.8rem;margin:.7rem 0;background:var(--rz-base-background-color,#fff)}
+.ph-import-review-card-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.35rem}
+.ph-import-review-card-head strong{font-size:.9rem;overflow-wrap:anywhere}
+.ph-import-review-card-head span{font-size:.68rem;color:var(--rz-text-secondary-color,#687386);white-space:nowrap}
+.ph-import-review-card>p{font-size:.82rem;color:var(--rz-text-secondary-color,#687386);margin:.25rem 0 .65rem}
+.ph-import-card-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.65rem}
+.ph-import-card-actions button{font-size:.8rem;padding:.4rem .65rem;border-radius:7px}
+.ph-import-select-label{display:block;font-size:.8rem;font-weight:600;margin:.55rem 0 .25rem}
+.ph-import-review-card select{width:100%;min-height:38px;border:1px solid var(--rz-border-color,#cbd2dc);border-radius:8px;padding:.4rem .55rem;background:var(--rz-base-background-color,#fff)}
+.ph-import-row-values{display:flex;flex-wrap:wrap;gap:.45rem;margin:.6rem 0}
+.ph-import-row-value{display:flex;flex-direction:column;gap:.15rem;min-width:0;max-width:100%}
+.ph-import-value-text{display:inline-flex;align-items:center;gap:.35rem;max-width:100%;padding:.45rem .6rem;border:1px solid var(--rz-border-color,#cbd2dc);border-radius:8px;background:var(--rz-base-100,#f7f8fa);font-size:.82rem;cursor:grab;overflow-wrap:anywhere;user-select:none}
+.ph-import-row-value small{font-size:.68rem;color:var(--rz-text-secondary-color,#687386)}
+.ph-import-invalid-summary{display:grid;gap:.15rem;font-size:.82rem}
+.ph-import-invalid-summary small{color:var(--rz-text-secondary-color,#687386);overflow-wrap:anywhere}
+.ph-import-empty{padding:1rem;text-align:center;color:var(--rz-text-secondary-color,#687386)}
+.ph-import-empty strong{display:block;color:var(--rz-text-color,#202938)}
+.ph-import-savebar{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 1rem;border:1px solid var(--rz-border-color,#d9dee7);border-radius:12px;background:var(--rz-base-background-color,#fff);box-shadow:0 -4px 18px #00000012}
+.ph-import-savebar p{font-size:.82rem;color:var(--rz-text-secondary-color,#687386);margin:.15rem 0 0}
+@media(max-width:900px){.ph-import-workspace{grid-template-columns:1fr}.ph-import-review{position:static;max-height:420px}}
+@media(max-width:560px){.ph-import-savebar{align-items:stretch;flex-direction:column}.ph-import-savebar button{width:100%}}
+
+/* Visual feedback for the actual virtualized Radzen spreadsheet cell under a dragged review value. */
+.ph-radzen-sheet .rz-spreadsheet-cell.ph-import-drop-target {
+    outline: 2px solid var(--rz-primary, #2563eb) !important;
+    outline-offset: -2px;
+    background-color: color-mix(in srgb, var(--rz-primary, #2563eb) 12%, transparent) !important;
+}
+
+/* Optional VS Code-style theme switch: preserve all existing palette tokens while letting users control the outer page canvas. */
+html[data-theme-page-background="false"] body,html[data-theme-page-background="false"] #app{background:#fff!important;background-image:none!important;color:#172b4d!important}
+

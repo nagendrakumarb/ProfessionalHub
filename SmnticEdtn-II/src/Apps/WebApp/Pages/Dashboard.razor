@@ -1,13 +1,14 @@
 @page "/dashboard"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@implements IAsyncDisposable
 @using System.Globalization
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Components.Authorization
 @inject AuthenticationStateProvider AuthProvider
 @inject BrowserExamStore ExamStore
-@inject AnalysisHistoryService History
 @inject JobApplicationStore JobApplications
 @inject LocalActivityStore LocalActivity
+@inject SessionYamlStore YamlStore
 @inject IJSRuntime JS
 
 <PageTitle>Dashboard | Professional Hub</PageTitle>
@@ -36,14 +37,14 @@
     <WeatherSummary />
 
     <section class="ph-dash-cards" aria-label="Summary">
-        <article><small>Exams taken</small><strong>@attempts.Count</strong></article>
-        <article><small>Pass rate</small><strong>@PassRate</strong></article>
-        <article><small>Average exam score</small><strong>@AverageScore</strong></article>
-        <article><small>Certificates</small><strong>@certificates.Count</strong></article>
-        <article><small>Resume analyses</small><strong>@analyses.Count</strong></article>
+        <article><small>Exam attempts</small><strong>@attemptTotal</strong></article>
+        <article><small>Recent pass rate</small><strong>@PassRate</strong></article>
+        <article><small>Recent average score</small><strong>@AverageScore</strong></article>
+        <article><small>Certificates</small><strong>@certificateTotal</strong></article>
+        <article><small>Resume analyses</small><strong>@analysisTotal</strong></article>
         <article><small>Latest resume score</small><strong>@LatestAnalysis</strong></article>
-        <article><small>Jobs applied</small><strong>@(appliedJobsAvailable ? appliedCount.ToString() : "—")</strong></article>
-        <article><small>Applications closed</small><strong>@(appliedJobsAvailable ? completedCount.ToString() : "—")</strong></article>
+        <article><small>Applied in latest records</small><strong>@(appliedJobsAvailable ? appliedCount.ToString() : "—")</strong></article>
+        <article><small>Completed in latest records</small><strong>@(appliedJobsAvailable ? completedCount.ToString() : "—")</strong></article>
     </section>
 
     <section class="ph-config-section">
@@ -76,7 +77,7 @@
     @if (!string.IsNullOrWhiteSpace(storageNote)) { <p class="ph-dash-hint">@storageNote</p> }
 
     <section class="ph-config-section">
-        <div class="ph-config-section-title"><span class="ph-config-icon">01</span><div><h2>Recent exam attempts</h2><p>Latest 8 attempts.</p></div></div>
+        <div class="ph-config-section-title"><span class="ph-config-icon">01</span><div><h2>Recent exam attempts</h2><p>Newest records first. Scroll to load more.</p></div></div>
         @if (attempts.Count == 0) { <p class="ph-config-empty">No attempts yet. Open the <a href="exams">Open Exam Suite</a> to take an exam.</p> }
         else
         {
@@ -84,7 +85,7 @@
                 <table>
                     <thead><tr><th>Exam</th><th>Date</th><th>Score</th><th>Result</th><th></th></tr></thead>
                     <tbody>
-                    @foreach (var attempt in attempts.OrderByDescending(a => ParseDate(a.CompletedUtc)).Take(8))
+                    @foreach (var attempt in attempts)
                     {
                         var certificate = FindCertificate(attempt);
                         <tr>
@@ -101,13 +102,14 @@
                     </tbody>
                 </table>
             </div>
+            @if (attemptsHasMore) { <div @ref="attemptsSentinel" class="ph-task-page-sentinel"><span>Scroll for older attempts</span><button type="button" class="ph-config-secondary" disabled="@loadingAttempts" @onclick="LoadMoreAttemptsAsync">Load older attempts</button></div> }
         }
     </section>
 
     <section class="ph-config-section">
         <div class="ph-config-section-title"><span class="ph-config-icon">02</span><div><h2>Certificates</h2><p>Print, or choose “Save as PDF” in the print dialog.</p></div></div>
         @if (certificates.Count == 0) { <p class="ph-config-empty">No certificates yet. Passing an exam issues one.</p> }
-        @foreach (var c in certificates.OrderByDescending(c => ParseDate(c.CompletedUtc)))
+        @foreach (var c in certificates)
         {
             <article class="ph-provider-editor" @key="c.Id">
                 <div class="ph-provider-editor-head">
@@ -116,15 +118,17 @@
                 </div>
             </article>
         }
+        @if (certificatesHasMore) { <div @ref="certificatesSentinel" class="ph-task-page-sentinel"><span>Scroll for older certificates</span><button type="button" class="ph-config-secondary" disabled="@loadingCertificates" @onclick="LoadMoreCertificatesAsync">Load older certificates</button></div> }
     </section>
 
     <section class="ph-config-section">
-        <div class="ph-config-section-title"><span class="ph-config-icon">03</span><div><h2>Recent resume analyses</h2><p>Latest 5 saved analyses.</p></div></div>
+        <div class="ph-config-section-title"><span class="ph-config-icon">03</span><div><h2>Recent resume analyses</h2><p>Newest records first. Scroll to load more.</p></div></div>
         @if (analyses.Count == 0) { <p class="ph-config-empty">No analyses saved yet. Run one from <a href="">Resume tools</a>.</p> }
-        @foreach (var a in analyses.OrderByDescending(a => a.CreatedAt).Take(5))
+        @foreach (var a in analyses)
         {
             <article class="ph-provider-editor"><strong>@a.CreatedAt.LocalDateTime.ToString("g") <small>score @a.Score.ToString("0") · @a.MatchedTerms.Count matched · @a.MissingTerms.Count missing</small></strong></article>
         }
+        @if (analysesHasMore) { <div @ref="analysesSentinel" class="ph-task-page-sentinel"><span>Scroll for older analyses</span><button type="button" class="ph-config-secondary" disabled="@loadingAnalyses" @onclick="LoadMoreAnalysesAsync">Load older analyses</button></div> }
     </section>
 </main>
 
@@ -132,6 +136,14 @@
     private List<StoredAttempt> attempts = [];
     private List<StoredCertificate> certificates = [];
     private List<AnalysisRecord> analyses = [];
+    private int attemptTotal, certificateTotal, analysisTotal;
+    private int pageSize = 10;
+    private bool attemptsHasMore, certificatesHasMore, analysesHasMore;
+    private bool loadingAttempts, loadingCertificates, loadingAnalyses;
+    private int attemptsOffset, certificatesOffset, analysesOffset;
+    private ElementReference attemptsSentinel, certificatesSentinel, analysesSentinel;
+    private DotNetObjectReference<Dashboard>? pagingBridge;
+    private bool attemptsObserverAttached, certificatesObserverAttached, analysesObserverAttached;
     private bool appliedJobsAvailable;
     private bool folderMapped;
     private string ownerId = "local";
@@ -161,6 +173,27 @@
         finally { loading = false; }
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        pagingBridge ??= DotNetObjectReference.Create(this);
+        await AttachSentinelAsync(attemptsHasMore, attemptsObserverAttached, attemptsSentinel, "LoadMoreAttemptsAsync", value => attemptsObserverAttached = value);
+        await AttachSentinelAsync(certificatesHasMore, certificatesObserverAttached, certificatesSentinel, "LoadMoreCertificatesAsync", value => certificatesObserverAttached = value);
+        await AttachSentinelAsync(analysesHasMore, analysesObserverAttached, analysesSentinel, "LoadMoreAnalysesAsync", value => analysesObserverAttached = value);
+    }
+
+    private async Task AttachSentinelAsync(bool hasMore, bool attached, ElementReference element, string callback, Action<bool> setAttached)
+    {
+        if (hasMore && !attached)
+        {
+            try { setAttached(await JS.InvokeAsync<bool>("professionalHub.viewerPaging.attach", element, pagingBridge, callback)); } catch { setAttached(false); }
+        }
+        else if (!hasMore && attached)
+        {
+            try { await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach", element); } catch { }
+            setAttached(false);
+        }
+    }
+
     private async Task LoadAsync()
     {
         loading = true; notice = null;
@@ -172,6 +205,8 @@
             if (!storage.Persisted)
             {
                 attempts.Clear(); certificates.Clear(); analyses.Clear();
+                attemptTotal = certificateTotal = analysisTotal = 0;
+                attemptsHasMore = certificatesHasMore = analysesHasMore = false;
                 appliedCount = 0; completedCount = 0; activity = new LocalActivitySummary();
                 storageNote = storage.Mapped
                     ? $"Your Data Source '{storage.FolderName}' is saved for this account, but needs to be reconnected before records can be read."
@@ -193,19 +228,20 @@
         catch { activity = new LocalActivitySummary(); }
         try
         {
-            var allAttempts = await ExamStore.GetAttemptsAsync();
-            var allCertificates = await ExamStore.GetCertificatesAsync();
-            // Records saved before accounts were tracked have no owner: the first signed-in user claims them.
-            foreach (var attempt in allAttempts.Where(a => string.IsNullOrEmpty(a.OwnerId)))
-            { attempt.OwnerId = ownerId; await ExamStore.SaveAttemptAsync(attempt); }
-            foreach (var certificate in allCertificates.Where(c => string.IsNullOrEmpty(c.OwnerId)))
-            { certificate.OwnerId = ownerId; await ExamStore.SaveCertificateAsync(certificate); }
-            attempts = allAttempts.Where(a => a.OwnerId == ownerId).ToList();
-            certificates = allCertificates.Where(c => c.OwnerId == ownerId).ToList();
+            attempts.Clear(); certificates.Clear(); analyses.Clear();
+            attemptsOffset = certificatesOffset = analysesOffset = 0;
+            pageSize = await JS.InvokeAsync<int>("professionalHub.viewerPaging.pageSize");
+            var attemptPage = await YamlStore.ReadCanonicalPageAsync<StoredAttempt>("exam-attempts.yaml", 0, pageSize);
+            var certificatePage = await YamlStore.ReadCanonicalPageAsync<StoredCertificate>("exam-certificates.yaml", 0, pageSize);
+            var analysisPage = await YamlStore.ReadCanonicalPageAsync<AnalysisRecord>("resume-analysis.yaml", 0, pageSize);
+            attempts = attemptPage.Items.Where(a => string.IsNullOrEmpty(a.OwnerId) || a.OwnerId == ownerId).ToList();
+            certificates = certificatePage.Items.Where(c => string.IsNullOrEmpty(c.OwnerId) || c.OwnerId == ownerId).ToList();
+            analyses = analysisPage.Items;
+            attemptTotal = attemptPage.Total; certificateTotal = certificatePage.Total; analysisTotal = analysisPage.Total;
+            attemptsHasMore = attemptPage.HasMore; certificatesHasMore = certificatePage.HasMore; analysesHasMore = analysisPage.HasMore;
+            attemptsOffset = attemptPage.Items.Count; certificatesOffset = certificatePage.Items.Count; analysesOffset = analysisPage.Items.Count;
         }
         catch { SetNotice("Could not load exam records. Check your Data Source connection in Settings, then refresh."); }
-        try { analyses = (await History.GetAllAsync()).ToList(); }
-        catch { if (string.IsNullOrWhiteSpace(notice)) SetNotice("Could not load resume history. Check your Data Source connection in Settings, then refresh."); }
         try
         {
             var folder = await JobApplications.GetStateAsync();
@@ -213,9 +249,9 @@
             appliedJobsAvailable = folder.Configured && folder.PermissionGranted;
             if (appliedJobsAvailable)
             {
-                var jobs = await JobApplications.ListAsync();
-                appliedCount = jobs.Count(j => j.Status.Equals("Applied", StringComparison.OrdinalIgnoreCase));
-                completedCount = jobs.Count(j => j.Status.Equals("Completed", StringComparison.OrdinalIgnoreCase));
+                var jobs = await JobApplications.ListPageAsync(0, pageSize);
+                appliedCount = jobs.Items.Count(j => j.Status.Equals("Applied", StringComparison.OrdinalIgnoreCase));
+                completedCount = jobs.Items.Count(j => j.Status.Equals("Completed", StringComparison.OrdinalIgnoreCase));
             }
         }
         catch { appliedJobsAvailable = false; }
@@ -227,6 +263,31 @@
         catch { storageNote = ""; }
         loading = false;
     }
+
+    [JSInvokable]
+    public async Task LoadMoreAttemptsAsync()
+    {
+        if (loadingAttempts || !attemptsHasMore) return; loadingAttempts = true;
+        try { var page = await YamlStore.ReadCanonicalPageAsync<StoredAttempt>("exam-attempts.yaml", attemptsOffset, pageSize); attempts.AddRange(page.Items.Where(a => string.IsNullOrEmpty(a.OwnerId) || a.OwnerId == ownerId)); attemptsOffset += page.Items.Count; attemptsHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
+        catch { SetNotice("Could not load older exam attempts. Refresh and try again."); } finally { loadingAttempts = false; }
+    }
+
+    [JSInvokable]
+    public async Task LoadMoreCertificatesAsync()
+    {
+        if (loadingCertificates || !certificatesHasMore) return; loadingCertificates = true;
+        try { var page = await YamlStore.ReadCanonicalPageAsync<StoredCertificate>("exam-certificates.yaml", certificatesOffset, pageSize); certificates.AddRange(page.Items.Where(c => string.IsNullOrEmpty(c.OwnerId) || c.OwnerId == ownerId)); certificatesOffset += page.Items.Count; certificatesHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
+        catch { SetNotice("Could not load older certificates. Refresh and try again."); } finally { loadingCertificates = false; }
+    }
+
+    [JSInvokable]
+    public async Task LoadMoreAnalysesAsync()
+    {
+        if (loadingAnalyses || !analysesHasMore) return; loadingAnalyses = true;
+        try { var page = await YamlStore.ReadCanonicalPageAsync<AnalysisRecord>("resume-analysis.yaml", analysesOffset, pageSize); analyses.AddRange(page.Items); analysesOffset += page.Items.Count; analysesHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
+        catch { SetNotice("Could not load older resume analyses. Refresh and try again."); } finally { loadingAnalyses = false; }
+    }
+
 
     private StoredCertificate? FindCertificate(StoredAttempt attempt) =>
         certificates.FirstOrDefault(c => c.ExamId == attempt.ExamId && c.CompletedUtc == attempt.CompletedUtc);
@@ -299,5 +360,11 @@
     private static DateTimeOffset ParseDate(string value) => DateTimeOffset.TryParse(value, out var d) ? d : DateTimeOffset.MinValue;
     private static string FormatDate(string value) => ParseDate(value).LocalDateTime.ToString("d", CultureInfo.CurrentCulture);
     private void SetNotice(string text) { notice = text; _ = JS.InvokeVoidAsync("professionalHub.toast.show", text, "error"); }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach", attemptsSentinel); await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach", certificatesSentinel); await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach", analysesSentinel); } catch { }
+        pagingBridge?.Dispose();
+    }
 
 }

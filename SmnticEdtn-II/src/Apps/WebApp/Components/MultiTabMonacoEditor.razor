@@ -1,0 +1,77 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<section class="ph-monaco-editor" aria-label="Free text Monaco editor">
+    <div class="ph-monaco-tabs" role="tablist" aria-label="Open text buffers">
+        @foreach (var tab in buffers.Tabs)
+        {
+            <button type="button" role="tab" aria-selected="@(tab.Id == activeId)" class="@(tab.Id == activeId ? "active" : "")" @onclick="() => Activate(tab.Id)" title="@tab.Name">@tab.Name@(tab.Dirty ? " •" : "")</button>
+            <button type="button" class="ph-monaco-tab-close" aria-label="Close @tab.Name" @onclick="() => Close(tab.Id)">×</button>
+        }
+        <button type="button" @onclick="NewTab">+ New tab</button>
+        <input class="ph-monaco-rename" @bind="newName" aria-label="Active tab name" placeholder="Tab name" />
+        <button type="button" @onclick="Rename">Rename tab</button>
+    </div>
+    <div class="ph-monaco-toolbar">
+        <button type="button" @onclick="Indent">Indent selection</button><button type="button" @onclick="Outdent">Outdent selection</button>
+        <button type="button" @onclick="AlignSelection">Reorder selected block &amp; align columns</button>
+        <span class="spacer"></span><button type="button" @onclick="ZoomOut">−</button><span>@zoom.ToString("P0")</span><button type="button" @onclick="ZoomIn">+</button><button type="button" @onclick="ResetZoom">Reset</button>
+    </div>
+    <div class="ph-monaco-host" @ref="host"></div>
+    @if (!string.IsNullOrWhiteSpace(error)) { <p class="ph-finance-import-status error" role="alert">@error</p> }
+    <div class="ph-monaco-apply"><span>@(ActiveTab?.Dirty == true ? "Unsaved changes" : "All changes saved to this buffer")</span><button type="button" class="ph-config-primary" @onclick="Apply">Apply text</button></div>
+</section>
+
+@code {
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    private readonly MultiTabBuffer buffers = new();
+    private ElementReference host;
+    private IJSObjectReference? module;
+    private DotNetObjectReference<MultiTabMonacoEditor>? self;
+    private Guid activeId;
+    private double zoom = 1;
+    private string error = "";
+    private EditorTab? ActiveTab => buffers.GetTabState(activeId);
+
+    private string newName = "";
+    private string lastExternalValue = "";
+    protected override void OnInitialized()
+    {
+        var tab = buffers.CreateTab("Free text", Value, "paste"); activeId = tab.Id; lastExternalValue = Value;
+    }
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Value != lastExternalValue && ActiveTab is not null && ActiveTab.Text != Value)
+        {
+            lastExternalValue = Value;
+            buffers.UpdateText(activeId, Value);
+            if (module is not null) await module.InvokeVoidAsync("setValue", host, Value);
+        }
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/multi-tab-monaco.js");
+            self = DotNetObjectReference.Create(this);
+            await module.InvokeVoidAsync("initialize", host, self, Value, zoom);
+        }
+        catch (Exception ex) { error = $"Monaco Editor could not start. Check your connection and browser security settings, then reload this page. Details: {ex.Message}"; await InvokeAsync(StateHasChanged); }
+    }
+    [JSInvokable] public async Task EditorChanged(string text) { if (activeId != Guid.Empty) buffers.UpdateText(activeId, text); lastExternalValue = text; await ValueChanged.InvokeAsync(text); await InvokeAsync(StateHasChanged); }
+    private async Task Activate(Guid id) { if (id == activeId) return; buffers.SwitchTab(id); activeId = id; await SetEditorText(); }
+    private void NewTab() { var tab = buffers.CreateTab($"Buffer {buffers.Tabs.Count + 1}"); activeId = tab.Id; newName = tab.Name; _ = SetEditorText(); }
+    private async Task Close(Guid id) { buffers.CloseTab(id); activeId = buffers.ActiveTabId ?? Guid.Empty; if (activeId == Guid.Empty) { var t = buffers.CreateTab("Free text", "", "paste"); activeId = t.Id; } await SetEditorText(); }
+    private void Rename() { var tab = ActiveTab; if (tab is not null && !string.IsNullOrWhiteSpace(newName)) buffers.RenameTab(tab.Id, newName.Trim()); }
+    private async Task SetEditorText() { if (module is not null) await module.InvokeVoidAsync("setValue", host, ActiveTab?.Text ?? ""); StateHasChanged(); }
+    private async Task Indent() { if (module is not null) await module.InvokeVoidAsync("shiftSelectedLines", host, false); }
+    private async Task Outdent() { if (module is not null) await module.InvokeVoidAsync("shiftSelectedLines", host, true); }
+    private async Task AlignSelection() { if (module is not null) await module.InvokeVoidAsync("alignSelectedLines", host); }
+    private async Task ZoomIn() { zoom = Math.Min(2.5, zoom + .1); if (module is not null) await module.InvokeVoidAsync("setZoom", host, zoom); }
+    private async Task ZoomOut() { zoom = Math.Max(.5, zoom - .1); if (module is not null) await module.InvokeVoidAsync("setZoom", host, zoom); }
+    private async Task ResetZoom() { zoom = 1; if (module is not null) await module.InvokeVoidAsync("setZoom", host, zoom); }
+    private async Task Apply() { var tab = ActiveTab; if (tab is null) return; await ValueChanged.InvokeAsync(tab.Text); buffers.ApplyTabToTarget(tab.Id, _ => { }); StateHasChanged(); }
+    public async ValueTask DisposeAsync() { self?.Dispose(); if (module is not null) try { await module.InvokeVoidAsync("dispose", host); await module.DisposeAsync(); } catch (JSDisconnectedException) { } }
+}

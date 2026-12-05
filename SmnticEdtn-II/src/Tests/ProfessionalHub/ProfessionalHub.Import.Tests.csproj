@@ -15,5 +15,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../Apps/WebApp/ProfessionalHub.csproj" />
+    <ProjectReference Include="../../Dependencies/ProfessionalHub/CanonicalWorkspace/CanonicalWorkspace.csproj" />
   </ItemGroup>
 </Project>

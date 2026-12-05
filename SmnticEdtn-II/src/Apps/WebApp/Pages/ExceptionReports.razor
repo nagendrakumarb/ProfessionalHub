@@ -1,0 +1,88 @@
+@page "/exception-reports"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@implements IAsyncDisposable
+@using System.Globalization
+@using ProfessionalHub.CanonicalWorkspace
+@inject IJSRuntime JS
+@inject SessionYamlStore YamlStore
+
+<PageTitle>Exception reports | Professional Hub</PageTitle>
+<main class="ph-personal-page ph-exception-hub">
+    <header class="ph-finance-hero"><span class="oes-eyebrow">APPLICATION OPERATIONS</span><h1>Exception reports</h1><p>Review real file processing tasks that failed or were interrupted. New rows appear when application operations report an issue.</p></header>
+    <section class="ph-exception-toolbar"><label>Show<select @bind="statusFilter"><option value="">All statuses</option><option>Failed</option><option>Interrupted</option></select></label><button class="ph-config-secondary" @onclick="Refresh">Refresh</button><a class="ph-config-secondary" href="/task-center">Open Task Center</a></section>
+    <section class="ph-config-section ph-exception-rule-builder" aria-labelledby="exception-rule-heading">
+        <h2 id="exception-rule-heading">Run a report on your saved records</h2>
+        <p>Rules run against records in your selected Data Source. No example or generated records are included.</p>
+        <div class="ph-exception-builder">
+            <label>Records<select @bind="dataSet"><option value="Stock">Household stock</option><option value="Finance">Income &amp; expenditure</option><option value="Medical">Medical records</option><option value="Resume">Resume analyses</option></select></label>
+            <label>Exception family<select @bind="family"><option value="Threshold">Greater / lesser / threshold</option><option value="Stock / Availability / Activity">Stock / availability / activity</option><option value="Comparison">Comparison to reference</option><option value="Ranking">Top / bottom ranking</option></select></label>
+            <label>Metric<input @bind="metric" placeholder="Amount, Quantity, Score, or test name" /></label>
+            <label>Operator<select @bind="comparisonOperator"><option>&gt;</option><option>&gt;=</option><option>&lt;</option><option>&lt;=</option><option>=</option><option value="rise">rise</option><option value="fall">fall</option></select></label>
+            <label>Threshold<input type="number" step="any" @bind="threshold" /></label>
+            <label>Lookback periods<input type="number" min="1" max="120" @bind="lookback" /></label>
+            @if (family == "Comparison") { <label>Reference<select @bind="comparisonMode"><option>Reference</option><option>Average</option><option>Median</option><option>Best</option><option>Worst</option></select></label> }
+            @if (family == "Ranking") { <label>Ranking<select @bind="rankingMode"><option>Top</option><option>Bottom</option></select></label><label>Count<input type="number" min="1" max="100" @bind="topBottomCount" /></label> }
+            <button class="ph-config-primary" type="button" disabled="@runningReport" @onclick="RunReportAsync">@(runningReport ? "Running…" : "Run report")</button>
+            @if(reportRecords.Count>0){<button type="button" class="ph-config-secondary" @onclick='()=>ExportReport("csv")'>Download CSV</button><button type="button" class="ph-config-secondary" @onclick='()=>ExportReport("json")'>Download JSON</button><button type="button" class="ph-config-secondary" @onclick="PrintReport">Print report</button>}
+        </div>
+        @if (!string.IsNullOrWhiteSpace(reportError)) { <p role="alert" class="ph-finance-import-status error">@reportError</p> }
+        @if(reportRan){<p>@reportRecords.Count exception(s) found across @observationsRead saved record(s).</p><div class="ph-exception-results">@foreach(var row in reportRecords){<article class="ph-exception-row"><strong>@row.Code · @row.EntityKey</strong><span class="ph-exception-severity @row.Severity.ToString().ToLowerInvariant()">@row.Severity</span><p>@row.Message</p></article>}</div>}
+    </section>
+    @if (!string.IsNullOrEmpty(error)) { <p class="ph-finance-import-status error" role="alert">@error</p> }
+    @if (Rows.Count == 0) { <section class="ph-config-section ph-task-empty"><h2>@(hasMore ? "No recent operations need review" : "No operations need review")</h2><p>Processing issues are listed newest first. Scroll to load older task records.</p></section> }
+    else { <section class="ph-config-section"><p>@Rows.Count of @total task(s) loaded need review</p>@foreach(var row in Rows){<article class="ph-exception-row"><div><strong>@row.Title</strong><small>@row.FileName · @FormatTime(row.StartedUtc)</small></div><span class="ph-exception-severity @row.Status.ToLowerInvariant()">@row.Status</span><p>@row.Message</p><a href="@($"/{row.Destination}")">Open originating feature</a></article>}</section> }
+    @if(hasMore){<div @ref="sentinel" class="ph-task-page-sentinel"><span>Scroll to inspect older task records</span><button class="ph-config-secondary" type="button" @onclick="LoadMoreAsync">Load older records</button></div>}
+</main>
+
+@code {
+    private List<ExceptionTask> tasks=[];
+    private string statusFilter="", error="";
+    private int offset,total; private bool hasMore, loading; private ElementReference sentinel; private DotNetObjectReference<ExceptionReports>? bridge; private bool attached;
+    private string dataSet="Stock", family="Threshold", metric="Quantity", comparisonOperator=">", comparisonMode="Average", rankingMode="Top", reportError="";
+    private double threshold=0; private int lookback=1,topBottomCount=10,observationsRead; private bool runningReport,reportRan;
+    private List<ExceptionRecord> reportRecords=[];
+    private readonly ExceptionEngine exceptionEngine=new();
+    private List<ExceptionTask> Rows=>tasks.Where(x=>x.Status is "Failed" or "Interrupted").Where(x=>string.IsNullOrEmpty(statusFilter)||x.Status==statusFilter).ToList();
+    protected override async Task OnInitializedAsync()=>await Refresh();
+    private async Task Refresh(){try{offset=0;await LoadPageAsync(false);error="";}catch(Exception ex){error=$"Could not load application task events: {ex.Message}";}}
+    private async Task LoadPageAsync(bool append){if(loading)return;loading=true;try{var page=await JS.InvokeAsync<TaskPage>("professionalHub.tasks.listPage",offset,30);if(!append)tasks.Clear();tasks.AddRange(page.Items??[]);offset+=page.Items?.Count??0;total=page.Total;hasMore=page.HasMore;}finally{loading=false;}}
+    [JSInvokable] public async Task LoadMoreAsync(){try{await LoadPageAsync(true);await InvokeAsync(StateHasChanged);}catch{error="Could not load older task records. Refresh to try again.";}}
+    protected override async Task OnAfterRenderAsync(bool firstRender){if(hasMore&&!attached){try{bridge??=DotNetObjectReference.Create(this);attached=await JS.InvokeAsync<bool>("professionalHub.viewerPaging.attach",sentinel,bridge,"LoadMoreAsync");}catch{attached=false;}}else if(!hasMore&&attached){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",sentinel);}catch{}attached=false;}}
+    private static string FormatTime(string value)=>DateTimeOffset.TryParse(value,out var date)?date.ToLocalTime().ToString("dd MMM yyyy, HH:mm"):"Time unavailable";
+    private async Task RunReportAsync()
+    {
+        runningReport=true;reportError="";reportRecords=[];
+        try
+        {
+            var observations=new List<MetricObservation>();
+            if(dataSet=="Stock")
+            {
+                metric="Quantity";var rows=await YamlStore.ReadAsync<List<HouseholdStockItem>>("household-stock.yaml")??[];var total=rows.Sum(x=>Math.Max(0,(double)x.Quantity));
+                observations=rows.Select(x=>new MetricObservation(x.Name,x.Category,metric,(double)x.Quantity,Stock:(double)x.Quantity,ForwardCover:x.DailyUseRate>0?(double)(x.Quantity/x.DailyUseRate):null,ContributionPercent:total>0?(double)x.Quantity*100/total:null,PeriodsAgo:0)).ToList();
+            }
+            else if(dataSet=="Finance")
+            {
+                metric="Amount";var rows=await YamlStore.ReadAsync<List<FinanceRecord>>("finance-records.yaml")??[];observations=rows.Select(x=>new MetricObservation(string.IsNullOrWhiteSpace(x.Merchant)?x.Category:x.Merchant,x.Category,metric,(double)x.Amount,PeriodsAgo:PeriodOffset(x.TransactionDate.Year,x.TransactionDate.Month))).ToList();
+            }
+            else if(dataSet=="Medical")
+            {
+                var rows=await YamlStore.ReadAsync<List<MedicalRecord>>("medical-records.yaml")??[];observations=rows.Where(x=>double.TryParse(x.Value,NumberStyles.Float,CultureInfo.InvariantCulture,out _)).Select(x=>new MetricObservation(x.FamilyMemberName+" · "+x.TestName,x.ClinicalCategory,x.TestName,double.Parse(x.Value,NumberStyles.Float,CultureInfo.InvariantCulture),PeriodsAgo:PeriodOffset(x.RecordedDate.Year,x.RecordedDate.Month))).ToList();
+            }
+            else
+            {
+                metric="Score";var rows=await YamlStore.ReadAsync<List<AnalysisRecord>>("resume-analysis.yaml")??[];observations=rows.Select(x=>new MetricObservation(x.CreatedAt.ToString("O"),"Resume",metric,x.Score,PeriodsAgo:PeriodOffset(x.CreatedAt.Year,x.CreatedAt.Month))).ToList();
+            }
+            observationsRead=observations.Count;
+            var query=new ExceptionQuery(family,metric,comparisonOperator,threshold,LookbackPeriods:Math.Clamp(lookback,1,120),RankingMode:family=="Ranking"?rankingMode:"",TopBottomCount:Math.Clamp(topBottomCount,1,100),ReferenceValue:threshold,ComparisonMode:comparisonMode);
+            reportRecords=exceptionEngine.EvaluateObservations(observations,query).ToList();reportRan=true;
+        }
+        catch(Exception ex){reportError=$"Could not run this report against the selected records: {ex.Message}";reportRan=false;}
+        finally{runningReport=false;}
+    }
+    private static int PeriodOffset(int year,int month)=>Math.Max(0,(DateTime.Today.Year-year)*12+DateTime.Today.Month-month);
+    private async Task ExportReport(string format){try{var payload=exceptionEngine.Export(reportRecords,format);await JS.InvokeVoidAsync("professionalHub.files.downloadBase64",payload.FileName,payload.ContentType,Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(payload.Content)));}catch(Exception ex){reportError=$"Could not export this report: {ex.Message}";}}
+    private void PrintReport(){try{_ = JS.InvokeVoidAsync("professionalHub.files.printText",string.Join(Environment.NewLine,reportRecords.Select(x=>$"{x.Code} [{x.Severity}] {x.EntityKey}: {x.Message}")));}catch{reportError="Could not open the print view.";}}
+    public async ValueTask DisposeAsync(){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",sentinel);}catch{}bridge?.Dispose();}
+    private sealed class TaskPage{public List<ExceptionTask>? Items{get;set;}public int Total{get;set;}public bool HasMore{get;set;}}
+    private sealed class ExceptionTask { public string Id{get;set;}="";public string Status{get;set;}="";public string Title{get;set;}="";public string FileName{get;set;}="";public string Message{get;set;}="";public string StartedUtc{get;set;}="";public string Destination{get;set;}="income-expenses"; }
+}

@@ -1,5 +1,6 @@
 @page "/applications"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@implements IAsyncDisposable
 @inject JobApplicationStore JobApplications
 @inject IJSRuntime JS
 
@@ -17,7 +18,7 @@
         <div><strong>Data Source</strong><small>@folderMessage</small></div>
         <a class="applications-map-link" href="/storage-settings">Open Data Source Settings</a>
         <button @onclick="LoadAsync" disabled="@(!folderReady || busy)">Refresh</button>
-        <input @bind="filter" @bind:event="oninput" placeholder="Filter jobs, companies, locations, skills" />
+        <input @bind="filter" @bind:event="oninput" placeholder="Filter loaded jobs, companies, locations, skills" />
         <select @bind="statusFilter" aria-label="Filter by application status">
             <option value="">All statuses</option>
             <option>Applied</option>
@@ -68,6 +69,8 @@
                 </article>
             }
         </section>
+        <p class="ph-dash-hint">Showing @jobs.Length of @totalJobs newest saved applications. Filters apply to loaded records; scroll for older applications.</p>
+        @if(hasMoreJobs){<div @ref="jobsSentinel" class="ph-task-page-sentinel"><span>Scroll to load older applications</span><button type="button" class="ph-config-secondary" disabled="@loadingMore" @onclick="LoadMoreAsync">Load older applications</button></div>}
     }
 </main>
 
@@ -79,6 +82,8 @@
     private string? error;
     private bool busy = true;
     private bool folderReady;
+    private int totalJobs, pageSize=30; private bool hasMoreJobs, loadingMore;
+    private ElementReference jobsSentinel; private DotNetObjectReference<Applications>? pagingBridge; private bool sentinelAttached;
 
     private IEnumerable<AppliedJobReview> VisibleJobs => jobs
         .Where(job => string.IsNullOrWhiteSpace(statusFilter) ||
@@ -91,6 +96,7 @@
     {
         try
         {
+            pageSize=await JS.InvokeAsync<int>("professionalHub.viewerPaging.pageSize");
             ApplyState(await JobApplications.GetStateAsync());
             if (folderReady) await LoadAsync();
         }
@@ -98,13 +104,23 @@
         finally { busy = false; }
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if(hasMoreJobs&&!sentinelAttached){try{pagingBridge??=DotNetObjectReference.Create(this);sentinelAttached=await JS.InvokeAsync<bool>("professionalHub.viewerPaging.attach",jobsSentinel,pagingBridge,"LoadMoreAsync");}catch{sentinelAttached=false;}}
+        else if(!hasMoreJobs&&sentinelAttached){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",jobsSentinel);}catch{}sentinelAttached=false;}
+    }
+
     private async Task LoadAsync()
     {
         busy = true; error = null;
-        try { jobs = await JobApplications.ListAsync(); }
+        try { jobs = []; totalJobs=0; hasMoreJobs=false; offset=0; await LoadPageAsync(false); }
         catch (JSException) { error = "Could not load your saved applications. Check your Data Source connection in Settings and try again."; }
         finally { busy = false; }
     }
+
+    private int offset;
+    private async Task LoadPageAsync(bool append){var page=await JobApplications.ListPageAsync(offset,pageSize);if(!append)jobs=page.Items;else jobs=jobs.Concat(page.Items).ToArray();offset+=page.Items.Length;totalJobs=page.Total;hasMoreJobs=page.HasMore;}
+    [JSInvokable] public async Task LoadMoreAsync(){if(loadingMore||!hasMoreJobs)return;loadingMore=true;try{await LoadPageAsync(true);await InvokeAsync(StateHasChanged);}catch{error="Could not load older applications. Refresh and try again.";}finally{loadingMore=false;}}
 
     private async Task DownloadResumeAsync(AppliedJobReview job)
     {
@@ -135,4 +151,6 @@
         string.IsNullOrWhiteSpace(value) ? fallback : value;
     private static string FormatDate(string value) =>
         DateTimeOffset.TryParse(value, out var date) ? date.LocalDateTime.ToString("g") : value;
+
+    public async ValueTask DisposeAsync(){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",jobsSentinel);}catch{}pagingBridge?.Dispose();}
 }

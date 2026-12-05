@@ -1,14 +1,16 @@
 @page "/reminder-history"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@implements IAsyncDisposable
 @inject IJSRuntime JS
 
 <PageTitle>Reminder history | Professional Hub</PageTitle>
 <main class="ph-personal-page ph-task-page">
     <header><span class="oes-eyebrow">REMINDER MEMORY</span><h1>Missed reminder history</h1><p>Reminders that became due while Professional Hub was closed appear here when you return. They are stored in this browser and removed after the configured retention period.</p></header>
-    <section class="ph-task-summary"><strong>@history.Count missed occurrence(s)</strong><button class="ph-config-secondary" type="button" @onclick="LoadAsync">Refresh</button><button class="ph-config-secondary" type="button" disabled="@(history.Count == 0)" @onclick="ClearAsync">Clear history</button></section>
+    <section class="ph-task-summary"><strong>@total missed occurrence(s)</strong><span>Showing @history.Count newest first</span><button class="ph-config-secondary" type="button" @onclick="LoadAsync">Refresh</button><button class="ph-config-secondary" type="button" disabled="@(history.Count == 0)" @onclick="ClearAsync">Clear history</button></section>
     @if (!string.IsNullOrWhiteSpace(error)) { <p class="ph-finance-import-status error" role="alert">@error</p> }
     @if (history.Count == 0) { <section class="ph-config-section ph-task-empty"><h2>No missed reminders</h2><p>When you reopen the app after a scheduled reminder time, its missed occurrence will be recorded here.</p></section> }
     else { <div class="ph-task-list">@foreach (var entry in history){<article class="ph-task-card" @key="entry.OccurrenceId"><div class="ph-task-card-head"><div><span class="ph-task-type">Missed reminder · @entry.MissedCount occurrence(s)</span><h2>@entry.Title</h2></div><span class="ph-task-status interrupted">Missed</span></div>@if(!string.IsNullOrWhiteSpace(entry.Body)){<p>@entry.Body</p>}<small>Latest missed time @Format(entry.ScheduledLocal) · App reopened @Format(entry.MissedUtc)</small><p><NavLink href="/reminders">Open reminders</NavLink></p></article>}</div> }
+    @if(hasMore){<div @ref="sentinel" class="ph-task-page-sentinel"><span>Scroll to load older reminder records</span><button type="button" class="ph-config-secondary" @onclick="LoadMoreAsync">Load older reminders</button></div>}
     <p class="ph-task-retention-note">History is kept for @retentionDays days. Change this in <NavLink href="/configuration">Configuration → Task History</NavLink>.</p>
 </main>
 
@@ -16,9 +18,15 @@
     private List<MissedReminder> history=[];
     private string? error;
     private int retentionDays=90;
+    private int total,offset,pageSize=30; private bool hasMore,loadingMore; private ElementReference sentinel; private DotNetObjectReference<ReminderHistory>? bridge; private bool attached;
     protected override async Task OnInitializedAsync() { await LoadAsync(); }
-    private async Task LoadAsync() { try { history=await JS.InvokeAsync<List<MissedReminder>>("professionalHub.reminderHistory.list");retentionDays=await JS.InvokeAsync<int>("professionalHub.reminderHistory.retentionDays");error=null; } catch { error="Could not load reminder history from this browser."; } }
+    private async Task LoadAsync() { try { history.Clear();offset=0;pageSize=await JS.InvokeAsync<int>("professionalHub.viewerPaging.pageSize");retentionDays=await JS.InvokeAsync<int>("professionalHub.reminderHistory.retentionDays");await LoadPageAsync(false);error=null; } catch { error="Could not load reminder history from this browser."; } }
+    private async Task LoadPageAsync(bool append){var page=await JS.InvokeAsync<ReminderPage>("professionalHub.reminderHistory.listPage",offset,pageSize);if(!append)history.Clear();history.AddRange(page.Items??[]);offset+=page.Items?.Count??0;total=page.Total;hasMore=page.HasMore;}
+    [JSInvokable] public async Task LoadMoreAsync(){if(loadingMore||!hasMore)return;loadingMore=true;try{await LoadPageAsync(true);await InvokeAsync(StateHasChanged);}catch{error="Could not load older reminder records. Refresh and try again.";}finally{loadingMore=false;}}
+    protected override async Task OnAfterRenderAsync(bool firstRender){if(hasMore&&!attached){try{bridge??=DotNetObjectReference.Create(this);attached=await JS.InvokeAsync<bool>("professionalHub.viewerPaging.attach",sentinel,bridge,"LoadMoreAsync");}catch{attached=false;}}else if(!hasMore&&attached){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",sentinel);}catch{}attached=false;}}
     private async Task ClearAsync() { try { await JS.InvokeVoidAsync("professionalHub.reminderHistory.clear");await LoadAsync(); } catch { error="Could not clear reminder history."; } }
     private static string Format(string value)=>DateTimeOffset.TryParse(value,out var parsed)?parsed.ToLocalTime().ToString("dd MMM yyyy, HH:mm"):"—";
     public sealed class MissedReminder { public string OccurrenceId{get;set;}="";public string Title{get;set;}="";public string Body{get;set;}="";public string ScheduledLocal{get;set;}="";public string MissedUtc{get;set;}="";public int MissedCount{get;set;}=1; }
+    private sealed class ReminderPage{public List<MissedReminder>? Items{get;set;}public int Total{get;set;}public bool HasMore{get;set;}}
+    public async ValueTask DisposeAsync(){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",sentinel);}catch{}bridge?.Dispose();}
 }

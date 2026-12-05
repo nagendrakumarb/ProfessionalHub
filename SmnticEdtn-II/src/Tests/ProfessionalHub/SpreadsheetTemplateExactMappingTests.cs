@@ -6,7 +6,7 @@ namespace ProfessionalHub.Import.Tests;
 public sealed class SpreadsheetTemplateExactMappingTests
 {
     [Fact]
-    public void UsesExactHeadersAndPreservesUnmatchedColumns()
+    public void UsesExactHeadersAndLeavesUnmatchedColumnsOutsideTheMap()
     {
         var headers = new[] { "Date", "Type", "Category", "Amount (INR)" };
         var source = new[] { "Date", "Item", "Grand Total" };

@@ -47,14 +47,6 @@ public static class SpreadsheetTemplateMatcher
             .OrderByDescending(x => x.Score).ThenByDescending(x => x.Template.Headers.Count).Select(x => x.Template).FirstOrDefault();
     }
 
-    public static int BestHeaderIndex(string target, IReadOnlyList<string> incoming)
-    {
-        if (incoming.Count == 0) return -1;
-        var targetKey = Normalize(target);
-        var best = incoming.Select((header, index) => new { index, score = Similarity(targetKey, Normalize(header)) }).OrderByDescending(x => x.score).First();
-        return best.score >= 0.65 ? best.index : -1;
-    }
-
     private static double Similarity(string a, string b)
     {
         if (a.Length == 0 || b.Length == 0) return 0;
