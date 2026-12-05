@@ -68,7 +68,7 @@
             persistedSnapshots.Clear();foreach(var item in items)persistedSnapshots[item.Id]=System.Text.Json.JsonSerializer.Serialize(item);
             var peopleSnapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Personal","People",x=>x.Id); people=peopleSnapshot.Items.ToList();
             var vaultSnapshot=await CanonicalStore.LoadAsync("personal-vault.yaml","Personal","Vault",x=>x.Id); vaultRecords=vaultSnapshot.Items.ToList();
-            prescriptions = await YamlStore.ReadAsync<List<PrescriptionMedication>>("prescriptions.yaml") ?? [];
+            var prescriptionSnapshot=await CanonicalStore.LoadAsync("prescriptions.yaml","Personal","Prescriptions",x=>x.Id); prescriptions=prescriptionSnapshot.Items.ToList();
             foreach (var item in items)
             {
                 if (!IsLow(item)) { item.AlertState = ""; item.SnoozedUntilUtc = null; }
