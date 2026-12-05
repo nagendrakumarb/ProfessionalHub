@@ -2,6 +2,7 @@ using ProfessionalHub.CanonicalWorkspace;
 using ProfessionalHub.CanonicalInfrastructure.Yaml;
 using ProfessionalHub.Services;
 using Xunit;
+using Microsoft.JSInterop;
 
 namespace ProfessionalHub.Import.Tests;
 
@@ -65,6 +66,32 @@ public class CanonicalWorkspaceTests
     }
     [Fact] public void YamlSerializerLivesInTheInfrastructureAssembly() { var assembly=typeof(YamlDotNetCanonicalSerializer).Assembly;Assert.Contains(assembly.GetReferencedAssemblies(),x=>x.Name?.Contains("YamlDotNet",StringComparison.OrdinalIgnoreCase)==true);Assert.DoesNotContain(typeof(ICanonicalHome<,>).Assembly.GetReferencedAssemblies(),x=>x.Name?.Contains("YamlDotNet",StringComparison.OrdinalIgnoreCase)==true); }
     [Fact] public void CanonicalHomeRazorConsumersUseTheLeaseDisposalBase() { var page=typeof(CareerDocumentHome).Assembly.GetType("ProfessionalHub.Pages.CareerWorkspace");Assert.NotNull(page);Assert.True(typeof(ProfessionalHub.Services.CanonicalComponentBase).IsAssignableFrom(page)); }
+    [Fact] public async Task CanonicalCollectionMigrationIsAdditiveAndDoesNotResurrectDeletedRows()
+    {
+        var legacyItems=new List<QuickCaptureItem>
+        {
+            new(){Id="capture-1",KeyName="Reference",KeyValue="before"},
+            new(){Id="capture-2",KeyName="Reference",KeyValue="remove"}
+        };
+        var runtime=new LegacyYamlRuntime(System.Text.Json.JsonSerializer.Serialize(legacyItems));
+        var storage=new MemoryCanonicalStorage();
+        var store=new CanonicalCollectionStore(new SessionYamlStore(runtime),storage,Yaml);
+        var first=await store.LoadAsync("quick-capture.yaml","Personal","QuickCapture",x=>x.Id);
+        Assert.Equal(2,first.Items.Count);
+
+        var edited=first.Items.Single(x=>x.Id=="capture-1");
+        edited.KeyValue="after";
+        await store.SaveAsync("Personal","QuickCapture",edited,edited.Id,first.Versions[edited.Id]);
+        var removed=first.Items.Single(x=>x.Id=="capture-2");
+        await store.DeleteAsync("Personal","QuickCapture",removed.Id,first.Versions[removed.Id]);
+
+        // The untouched legacy source still contains both rows. The migration marker
+        // prevents it from overwriting the edited record or recreating the deleted one.
+        var reopened=await store.LoadAsync("quick-capture.yaml","Personal","QuickCapture",x=>x.Id);
+        Assert.Single(reopened.Items);
+        Assert.Equal("after",reopened.Items[0].KeyValue);
+    }
+
     [Fact] public void CanonicalCollectionEnvelopeRoundTripsExistingFeatureRecords()
     {
         var item=new QuickCaptureItem { Id="capture-1",KeyName="Reference",KeyValue="value",CapturedUtc=DateTimeOffset.UtcNow };
@@ -95,6 +122,13 @@ public class CanonicalWorkspaceTests
     {
         public Guid Hold(Func<ValueTask> release)=>TrackLease(release);
         public void MarkReturned(Guid id)=>ForgetLease(id);
+    }
+    private sealed class LegacyYamlRuntime(string json) : IJSRuntime
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            ValueTask.FromResult((TValue)(object)json);
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            ValueTask.FromResult((TValue)(object)json);
     }
     private sealed class MemoryCanonicalStorage : ICanonicalStorageProvider
     {
