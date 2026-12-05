@@ -15,9 +15,9 @@
         {
             <label class="ph-config-field">Saved mapper<select @bind="selectedMapperId"><option value="">Choose a mapper</option>@foreach (var mapper in moduleMappers) { <option value="@mapper.Id">@mapper.Name</option> }</select></label>
         }
-        <label class="ph-finance-upload">Upload file to map<InputFile OnChange="SelectFileAsync" accept=".txt,.pdf,.doc,.docx,.xls,.xlsx,.csv,text/plain,application/pdf" /></label>
+        <label class="ph-finance-upload">Upload file to map<InputFile OnChange="SelectFileAsync" accept=".txt,.pdf,.doc,.docx,.xls,.xlsx,.csv,text/plain,application/pdf" disabled="@isOcrProcessing" /></label>
         @if (!string.IsNullOrWhiteSpace(_selectedFileName)) { <small>Selected: @_selectedFileName</small> }
-        <button type="button" class="ph-config-primary" @onclick="SubmitMapperFileAsync" disabled="@(_selectedFileBytes is null || string.IsNullOrWhiteSpace(selectedMapperId) || isSubmitting)">Map into spreadsheet</button>
+        <button type="button" class="ph-config-primary" @onclick="SubmitMapperFileAsync" disabled="@(_selectedFileBytes is null || string.IsNullOrWhiteSpace(selectedMapperId) || isSubmitting || isOcrProcessing)">Map into spreadsheet</button>
     }
     else
     {
@@ -29,7 +29,7 @@
         </fieldset>
         @if (inputMode == "file")
         {
-            <label class="ph-finance-upload">Choose a file<InputFile OnChange="SelectFileAsync" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,application/pdf,application/msword,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain" /></label>
+            <label class="ph-finance-upload">Choose a file<InputFile OnChange="SelectFileAsync" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,application/pdf,application/msword,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain" disabled="@isOcrProcessing" /></label>
             <small>PDF, DOC/DOCX, XLS/XLSX, CSV or TXT. For images, use the image option inside Paste free text.</small>
             @if (!string.IsNullOrWhiteSpace(_selectedFileName)) { <small>Selected: @_selectedFileName</small> }
             @if (fileTextReady)
@@ -357,6 +357,10 @@
             Fail("Choose a non-empty file no larger than 15 MB.");
             return;
         }
+        isOcrProcessing = true;
+        statusMessage = $"Reading '{file.Name}' and extracting its text in this browser…";
+        isError = false;
+        await InvokeAsync(StateHasChanged);
         try
         {
             await using var stream = file.OpenReadStream(MaxUploadBytes);
@@ -381,6 +385,11 @@
             _selectedFileBytes = null;
             fileTextReady = false;
             Fail($"Could not read the selected file: {ex.Message}");
+        }
+        finally
+        {
+            isOcrProcessing = false;
+            await InvokeAsync(StateHasChanged);
         }
     }
 
