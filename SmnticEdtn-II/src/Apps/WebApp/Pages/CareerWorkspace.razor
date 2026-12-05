@@ -28,10 +28,15 @@
                         else if (current.MimeType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true) { <img class="ph-career-image-viewer" alt="@current.Title" src="@DataUrl(current)" @key="current.Key" /> }
                         else if (extension is ".doc" or ".docx") { <section class="ph-career-file-viewer ph-career-word-viewer" aria-label="Word document viewer"><header><strong>Word document · @current.OriginalFileName</strong><span>Browser preview</span></header>@((MarkupString)documentPreviewHtml)</section> }
                         else if (extension is ".xls" or ".xlsx") { <section class="ph-career-file-viewer ph-career-excel-viewer" aria-label="Excel workbook viewer"><header><strong>Excel workbook · @current.OriginalFileName</strong><span>First 500 rows · up to 50 columns</span></header>@((MarkupString)documentPreviewHtml)</section> }
-                        else { <p>Uploaded file: <strong>@current.OriginalFileName</strong>. Download the original file or use the extracted text below.</p> }
+                        else if (extension == ".csv") { <section class="ph-career-file-viewer ph-career-csv-viewer" aria-label="CSV data viewer"><header><strong>CSV data · @current.OriginalFileName</strong><span>First 500 rows · up to 30 columns</span></header>@((MarkupString)documentPreviewHtml)</section> }
+                        else { <p>Uploaded file: <strong>@current.OriginalFileName</strong>. Download the original file or open Edit extracted record text if you need to change its searchable content.</p> }
                     }
-                    <label class="ph-career-label">Extracted or structured record text</label><MultiTabMonacoEditor Value="@editText" ValueChanged="SetEditText" />
-                    <div class="ph-career-actions"><label class="ph-finance-upload">Upload PDF, image, Word, or Excel<InputFile OnChange="UploadSelected" accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.gif,.doc,.docx,.xls,.xlsx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/*" /></label><button class="ph-config-primary" type="button" @onclick="SaveSelectedText">Save record</button></div>
+                    <details class="ph-career-edit-details">
+                        <summary>Edit extracted record text</summary>
+                        <p>Open this only when you need to correct the searchable text or structured record. The original uploaded file remains available for download.</p>
+                        <MultiTabMonacoEditor Value="@editText" ValueChanged="SetEditText" />
+                    </details>
+                    <div class="ph-career-actions"><label class="ph-finance-upload">Upload PDF, image, Word, Excel, or CSV<InputFile OnChange="UploadSelected" accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.gif,.doc,.docx,.xls,.xlsx,.csv,text/csv,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/*" /></label><button class="ph-config-primary" type="button" @onclick="SaveSelectedText">Save record</button></div>
                 </article>
             }
             </section>
@@ -91,6 +96,12 @@
         var extension=Path.GetExtension(doc.OriginalFileName??"").ToLowerInvariant();
         if(extension==".docx")return RenderWordPreview(Convert.FromBase64String(doc.FileContentBase64!));
         if(extension==".doc")return $"<pre>{System.Net.WebUtility.HtmlEncode(doc.Text)}</pre>";
+        if(extension==".csv")
+        {
+            var bytes=Convert.FromBase64String(doc.FileContentBase64!);
+            using var reader=new StreamReader(new MemoryStream(bytes),System.Text.Encoding.UTF8,true);
+            return RenderCsvPreview(reader.ReadToEnd());
+        }
         if(extension is ".xls" or ".xlsx")
         {
             var extraction=await FileIngestion.ExtractAsync(doc.OriginalFileName!,Convert.FromBase64String(doc.FileContentBase64!));
@@ -100,6 +111,44 @@
         }
         return $"<pre>{System.Net.WebUtility.HtmlEncode(doc.Text)}</pre>";
     }
+    private static string RenderCsvPreview(string text)
+    {
+        var rows=new List<List<string>>();
+        var row=new List<string>();
+        var cell=new System.Text.StringBuilder();
+        var quoted=false;
+        for(var i=0;i<text.Length;i++)
+        {
+            var ch=text[i];
+            if(ch=='"')
+            {
+                if(quoted && i+1<text.Length && text[i+1]=='"'){cell.Append('"');i++;}
+                else quoted=!quoted;
+            }
+            else if(ch==',' && !quoted){row.Add(cell.ToString());cell.Clear();}
+            else if((ch=='\\r'||ch=='\\n')&&!quoted)
+            {
+                if(ch=='\\r'&&i+1<text.Length&&text[i+1]=='\\n')i++;
+                row.Add(cell.ToString());cell.Clear();
+                if(row.Any(x=>!string.IsNullOrWhiteSpace(x)))rows.Add(row);
+                row=[];
+                if(rows.Count>=501)break;
+            }
+            else cell.Append(ch);
+        }
+        if(cell.Length>0||row.Count>0){row.Add(cell.ToString());if(row.Any(x=>!string.IsNullOrWhiteSpace(x))&&rows.Count<501)rows.Add(row);}
+        var html=new System.Text.StringBuilder("<div class=\\"ph-career-workbook-scroll\\"><table><tbody>");
+        foreach(var dataRow in rows.Take(500))
+        {
+            html.Append("<tr>");
+            foreach(var value in dataRow.Take(30))html.Append("<td>").Append(System.Net.WebUtility.HtmlEncode(value)).Append("</td>");
+            html.Append("</tr>");
+        }
+        html.Append("</tbody></table></div>");
+        if(rows.Count>500)html.Append("<p class=\\"ph-career-preview-note\\">Preview limited to the first 500 rows.</p>");
+        return rows.Count==0?"<p>This CSV file contains no readable rows.</p>":html.ToString();
+    }
+
     private static string RenderWordPreview(byte[] bytes)
     {
         using var stream=new MemoryStream(bytes,writable:false);using var word=DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(stream,false);var body=word.MainDocumentPart?.Document.Body??throw new InvalidDataException("The Word document has no readable document body.");var html=new System.Text.StringBuilder();
