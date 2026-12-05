@@ -1,7 +1,7 @@
 # Professional Hub — Consolidated Completion Backlog
 
 Updated: 2026-12-05  
-Working branch: `assistant/professionalhub-import-fix-01`  
+Working branch: `completion/professionalhub-final`  
 Scope: final consolidated list from the earlier missing-items review and the latest assigned context.
 
 ## Implemented in the current branch (verification status is stated separately)
@@ -96,3 +96,18 @@ The following call sites were inspected on `assistant/professionalhub-import-fix
 - Keep Local Folder and Google Drive support.
 - No sample data, no OS-specific behavior, no destructive data migration, and no deletion of user data as a side effect.
 - Do not merge to `main`, deploy, or trigger GitHub Pages deployment as part of this branch work.
+
+
+## Files-only branch review — 2026-12-06
+
+Reviewed `assistant/professionalhub-fixes-files-only` against both `main` and the current final branch. Its apparent 295 deletions are treated as packaging/branch-scope artifacts, not requested project deletions. Do not merge the branch wholesale.
+
+- [x] `Applications.razor`: full-history search is already present in the final branch; the files-only copy is byte-for-byte identical.
+- [x] `ExceptionReports.razor`: saved report-rule presets (save/load/reuse through `user-preferences.yaml`) are already present in the final branch. The files-only copy is an older, smaller implementation and must not replace the final-branch version.
+- [x] `MainLayout.razor`: identical to the final branch; no additional startup change to import.
+- [x] `CareerWorkspace.razor`: identical to the final branch. The files-only proposal removes CSV upload/preview support and is not to be imported.
+- [x] `CareerWorkspace.razor.css`: identical to the final branch; no additional styling change to import.
+- [x] `SpreadsheetImportStudio.razor`: the final branch retains the larger import-fix implementation (77,849 bytes) versus the files-only version (66,626 bytes). Keep the final-branch implementation; do not replace it with the older file.
+- [x] No files-only branch changes need to be merged into the final branch after this comparison. The relevant useful functionality is already present in the final branch.
+
+**Verification still required:** test full-history application search against a large saved history; save/reload/reuse exception-rule presets across a refresh and confirm they persist in the selected Data Source; run spreadsheet import regression tests, including pasted Item/Amount text, drag/drop, OCR handoff, and CSV/Excel paths. These are verification tasks, not reasons to replace the current files.
