@@ -69,7 +69,7 @@
     private string alertMinimumSeverity="Warning";
     private List<ExceptionRecord> reportRecords=[];
     private ExceptionReport? reportSummary;
-    private string reportSeverity="",reportEntityFilter="",reportGroupBy="Family",reportSortBy="Severity";
+    private string reportSeverity="",reportEntityFilter="",reportFamilyFilter="",reportGroupBy="Family",reportSortBy="Severity";
     private bool reportDescending=true;
     private readonly ExceptionEngine exceptionEngine=new();
     private List<ExceptionTask> Rows=>tasks.Where(x=>x.Status is "Failed" or "Interrupted").Where(x=>string.IsNullOrEmpty(statusFilter)||x.Status==statusFilter).ToList();
@@ -140,7 +140,7 @@
             var json=preferences.GetValueOrDefault("exceptionAlertRules");
             var current=string.IsNullOrWhiteSpace(json)?new List<ExceptionAlertRule>():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionAlertRule>>(json)??new List<ExceptionAlertRule>();
             current.RemoveAll(x=>x.Name.Equals(name,StringComparison.OrdinalIgnoreCase));
-            current.Insert(0,new ExceptionAlertRule(name,dataSet=="Operations"?"Task / Processing":family,alertMinimumSeverity,true));
+            current.Insert(0,new ExceptionAlertRule(name,dataSet=="Operations"?reportFamilyFilter:family,alertMinimumSeverity,true));
             alertRules=current.Take(50).ToList();
             preferences["exceptionAlertRules"]=System.Text.Json.JsonSerializer.Serialize(alertRules);
             await YamlStore.WriteAsync("user-preferences.yaml",preferences);
@@ -162,13 +162,18 @@
             {
                 var allTasks=await LoadAllTaskEventsForReportAsync();
                 reportRecords=allTasks.Where(x=>x.Status is "Failed" or "Interrupted")
-                    .Select(x=>new ExceptionRecord(
-                        x.Status=="Failed"?"OPS0001":"OPS0002",
-                        "Task / Processing",
+                    .Select(x=>
+                    {
+                        var taskFamily=ClassifyTaskFailure(x);
+                        var code=taskFamily switch{"Ingestion"=>"ING0001","Parsing"=>"PAR0001","Validation"=>"VAL0001","Lease lifecycle"=>"LSE0001","Storage"=>"STO0001","Provider"=>"PRV0001","Conflict"=>"CNF0001","Persistence"=>"PST0001",_=>"OPS0001"};
+                        return new ExceptionRecord(
+                        x.Status=="Failed"?code:"OPS0002",
+                        taskFamily,
                         string.IsNullOrWhiteSpace(x.FileName)?x.Id:$"{x.FileName} · {x.Title}",
                         $"{x.Title}: {x.Message}",
                         x.Status=="Failed"?ExceptionSeverity.Error:ExceptionSeverity.Warning,
-                        1,0))
+                        1,0);
+                    })
                     .ToList();
                 observationsRead=allTasks.Count;
                 var operationAlerts=exceptionEngine.MatchAlerts(reportRecords,alertRules);
@@ -205,6 +210,20 @@
         finally{runningReport=false;}
     }
 
+    private static string ClassifyTaskFailure(ExceptionTask task)
+    {
+        var text=$"{task.Title} {task.Message}".ToLowerInvariant();
+        if(text.Contains("ocr")||text.Contains("ingest")||text.Contains("upload"))return "Ingestion";
+        if(text.Contains("parse")||text.Contains("yaml")||text.Contains("json"))return "Parsing";
+        if(text.Contains("valid")||text.Contains("required field"))return "Validation";
+        if(text.Contains("lease")||text.Contains("checkout"))return "Lease lifecycle";
+        if(text.Contains("provider")||text.Contains("google drive")||text.Contains("local folder"))return "Provider";
+        if(text.Contains("conflict")||text.Contains("changed in another tab"))return "Conflict";
+        if(text.Contains("persist")||text.Contains("save"))return "Persistence";
+        if(text.Contains("storage")||text.Contains("permission")||text.Contains("quota"))return "Storage";
+        return "Task / Processing";
+    }
+
     private async Task<List<ExceptionTask>> LoadAllTaskEventsForReportAsync()
     {
         var all=new List<ExceptionTask>();
@@ -224,7 +243,7 @@
 
     private void ApplyReportView()
     {
-        reportSummary=exceptionEngine.BuildReport(reportRecords,new ExceptionReportOptions(Family:dataSet=="Operations"?"Task / Processing":null,EntityKey:reportEntityFilter,Severity:reportSeverity,GroupBy:reportGroupBy,SortBy:reportSortBy,Descending:reportDescending));
+        reportSummary=exceptionEngine.BuildReport(reportRecords,new ExceptionReportOptions(Family:dataSet=="Operations"?reportFamilyFilter:null,EntityKey:reportEntityFilter,Severity:reportSeverity,GroupBy:reportGroupBy,SortBy:reportSortBy,Descending:reportDescending));
     }
     private static int PeriodOffset(int year,int month)=>Math.Max(0,(DateTime.Today.Year-year)*12+DateTime.Today.Month-month);
     private async Task ExportReport(string format){try{var payload=exceptionEngine.Export(reportSummary?.Items??reportRecords,format);await JS.InvokeVoidAsync("professionalHub.files.downloadBase64",payload.FileName,payload.ContentType,Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(payload.Content)));}catch(Exception ex){reportError=$"Could not export this report: {ex.Message}";}}
