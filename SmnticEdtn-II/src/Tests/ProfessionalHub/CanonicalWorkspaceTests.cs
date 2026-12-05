@@ -76,20 +76,20 @@ public class CanonicalWorkspaceTests
         var runtime=new LegacyYamlRuntime(System.Text.Json.JsonSerializer.Serialize(legacyItems));
         var storage=new MemoryCanonicalStorage();
         var store=new CanonicalCollectionStore(new SessionYamlStore(runtime),storage,Yaml);
-        var first=await store.LoadAsync("quick-capture.yaml","Personal","QuickCapture",x=>x.Id);
+        var first=await store.LoadAsync("quick-capture.yaml","Notes","Captures",x=>x.Id);
         Assert.Equal(2,first.Items.Count);
 
         var edited=first.Items.Single(x=>x.Id=="capture-1");
         edited.KeyValue="after";
-        await store.SaveAsync("Personal","QuickCapture",edited,edited.Id,first.Versions[edited.Id]);
+        await store.SaveAsync("Notes","Captures",edited,edited.Id,first.Versions[edited.Id]);
         var staleCopy=new QuickCaptureItem { Id=edited.Id,KeyName=edited.KeyName,KeyValue="stale edit" };
-        await Assert.ThrowsAsync<CanonicalConflictException>(()=>store.SaveAsync("Personal","QuickCapture",staleCopy,staleCopy.Id,first.Versions[edited.Id]));
+        await Assert.ThrowsAsync<CanonicalConflictException>(()=>store.SaveAsync("Notes","Captures",staleCopy,staleCopy.Id,first.Versions[edited.Id]));
         var removed=first.Items.Single(x=>x.Id=="capture-2");
-        await store.DeleteAsync("Personal","QuickCapture",removed.Id,first.Versions[removed.Id]);
+        await store.DeleteAsync("Notes","Captures",removed.Id,first.Versions[removed.Id]);
 
         // The untouched legacy source still contains both rows. The migration marker
         // prevents it from overwriting the edited record or recreating the deleted one.
-        var reopened=await store.LoadAsync("quick-capture.yaml","Personal","QuickCapture",x=>x.Id);
+        var reopened=await store.LoadAsync("quick-capture.yaml","Notes","Captures",x=>x.Id);
         Assert.Single(reopened.Items);
         Assert.Equal("after",reopened.Items[0].KeyValue);
     }
