@@ -23,9 +23,9 @@
     {
         <fieldset class="ph-import-input-choice">
             <legend>Choose input</legend>
-            <label><input type="radio" name="@radioName" value="file" checked="@(inputMode == "file")" @onchange="SetFileMode" /> Upload a file</label>
-            <label><input type="radio" name="@radioName" value="text" checked="@(inputMode == "text")" @onchange="SetTextMode" /> Paste free text</label>
-            <label><input type="radio" name="@radioName" value="template" checked="@(inputMode == "template")" @onchange="SetTemplateMode" /> Template-based data</label>
+            <label><input type="radio" name="@radioName" value="file" disabled="@isOcrProcessing" checked="@(inputMode == "file")" @onchange="SetFileMode" /> Upload a file</label>
+            <label><input type="radio" name="@radioName" value="text" disabled="@isOcrProcessing" checked="@(inputMode == "text")" @onchange="SetTextMode" /> Paste free text</label>
+            <label><input type="radio" name="@radioName" value="template" disabled="@isOcrProcessing" checked="@(inputMode == "template")" @onchange="SetTemplateMode" /> Template-based data</label>
         </fieldset>
         @if (inputMode == "file")
         {
@@ -52,7 +52,7 @@
         else
         {
             <p class="ph-task-import-helper">Type or paste text below, or upload an image here. Image text is extracted with the existing OCR pipeline and placed here for review before submission.</p>
-            <label class="ph-finance-upload ph-task-import-image-upload">Upload an image for OCR<InputFile OnChange="SelectTextImageAsync" accept="image/*,.png,.jpg,.jpeg,.webp,.bmp,.gif" /></label>
+            <label class="ph-finance-upload ph-task-import-image-upload">Upload an image for OCR<InputFile OnChange="SelectTextImageAsync" accept="image/*,.png,.jpg,.jpeg,.webp,.bmp,.gif" disabled="@isOcrProcessing" /></label>
             @if (!string.IsNullOrWhiteSpace(textImageFileName)) { <small>OCR source: @textImageFileName</small> }
             <label class="ph-task-import-text-label">Text for template matching</label>
             <MultiTabMonacoEditor Value="@pastedText" ValueChanged="OnPastedTextChanged" />
