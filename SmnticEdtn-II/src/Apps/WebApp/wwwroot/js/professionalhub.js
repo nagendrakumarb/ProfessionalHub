@@ -338,6 +338,14 @@ Object.assign(window.professionalHub || {}, {
         async setPageSize(size) { const value=Number(size);if(![10,20,30,50].includes(value))throw new Error("Choose a supported initial task count.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.pageSizeKey]:value}));return value; },
         async setRetentionDays(days) { const value=Number(days);if(![1,3,7,14,30].includes(value))throw new Error("Choose a supported history duration.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.retentionKey]:value}));await this.list();return value; },
         async _purge(items) { const cutoff=Date.now()-(await this.retentionDays())*86400000;return items.filter(x=>x.status==="Running"||Date.parse(x.updatedUtc||x.startedUtc)>=cutoff); },
+        _changeHandler: null,
+        attach(bridge) {
+            this.detach();
+            this._changeHandler=()=>bridge?.invokeMethodAsync("OnTasksChanged").catch(()=>{});
+            window.addEventListener("ph-task-change",this._changeHandler);
+            return true;
+        },
+        detach() { if(this._changeHandler)window.removeEventListener("ph-task-change",this._changeHandler);this._changeHandler=null; },
         async initialize() { return await this.listPage(0,await this.pageSize()); },
         async list() { const previous=await this._read(),items=await this._purge(previous);if(items.length!==previous.length)await this._write(items);return items.sort((a,b)=>(b.startedUtc||"").localeCompare(a.startedUtc||"")).map(({resultText,...item})=>({...item,hasResult:Boolean(resultText)})); },
         async listPage(offset=0, limit=30) { const days=await this.retentionDays(),cutoff=new Date(Date.now()-days*86400000).toISOString(),page=await window.professionalHub.sessionFolder.readCanonicalCollectionPage("background-tasks.yaml",offset,limit,cutoff);const items=(page.items||[]).map(({resultText,...item})=>({...item,hasResult:Boolean(resultText),...(item.status==="Running"&&item.runtimeId!==this.runtimeId?{status:"Interrupted",message:"The app closed before this task finished. Local processing stopped with the browser."}:{})}));return {items,total:page.total||0,hasMore:Boolean(page.hasMore)}; },
