@@ -16,6 +16,7 @@ window.professionalHub.sessionFolder = {
     featureConfigLoadTask: null,
     authorizationBridge: null,
     progressBridge: null,
+    canonicalDrivePageTokens: new Map(),
 
     setAuthorizationBridge(bridge) { this.authorizationBridge = bridge; },
     setProgressBridge(bridge) {
@@ -63,6 +64,7 @@ window.professionalHub.sessionFolder = {
         this.handle = null;
         this.permissionGranted = false;
         this.provider = "";
+        this.canonicalDrivePageTokens.clear();
         this.invalidateFeatureConfig();
         window.professionalHub.googleDrive?.clear();
         this.accountId = accountId;
@@ -120,7 +122,7 @@ window.professionalHub.sessionFolder = {
         return this.status();
     },
 
-    clearActive() { this.handle = null; this.accountId = null; this.activated = false; this.activationTask = null; this.permissionGranted = false; this.provider = ""; this.invalidateFeatureConfig(); window.professionalHub.googleDrive?.clear(); window.professionalHub.googleDrive?.clearSessionToken?.(); },
+    clearActive() { this.handle = null; this.accountId = null; this.activated = false; this.activationTask = null; this.permissionGranted = false; this.provider = ""; this.canonicalDrivePageTokens.clear(); this.invalidateFeatureConfig(); window.professionalHub.googleDrive?.clear(); window.professionalHub.googleDrive?.clearSessionToken?.(); },
 
     isSupported: function () { return typeof window.showDirectoryPicker === "function"; },
 
@@ -430,6 +432,41 @@ window.professionalHub.sessionFolder = {
         const [module,entity]=config,prefix=`${module}/${entity}`,parts=prefix.split("/");let directory=await this.userDataDirectory(false);
         for(const part of parts){if(!directory)return {items:[],total:0,hasMore:false};directory=await this.childDirectory(directory,part,false);}
         if(!directory)return {items:[],total:0,hasMore:false};
+        if (this.provider === "google-drive" && typeof directory.entriesPage === "function") {
+            // Drive's page token is opaque. Cache the token at each numeric page
+            // boundary so scroll requests fetch only the next page instead of
+            // downloading every file in the collection.
+            const pageKey = `${prefix}| ${size}| ${cutoff}`;
+            let cursorOffset = 0;
+            let pageToken = this.canonicalDrivePageTokens.get(`${pageKey}|0`) || "";
+            while (cursorOffset < start) {
+                const priorPage = await directory.entriesPage(pageToken, size, minimumModifiedUtc);
+                if (!priorPage.items.length || !priorPage.nextPageToken)
+                    return { items: [], total: null, hasMore: false };
+                cursorOffset += priorPage.items.length;
+                pageToken = priorPage.nextPageToken;
+                this.canonicalDrivePageTokens.set(`${pageKey}|${cursorOffset}`, pageToken);
+            }
+            const page = await directory.entriesPage(pageToken, size, minimumModifiedUtc);
+            const items = [];
+            for (const [name] of page.items) {
+                const path = `${prefix}/${name}`;
+                const saved = await this.readCanonicalYaml(path);
+                if (!saved) continue;
+                let payload;
+                try { payload = window.professionalHub.yaml.parse(saved.yaml); }
+                catch { throw new Error(`Canonical record ${path} contains invalid YAML.`); }
+                const record = payload?.record ?? payload;
+                const id = payload?.canonical?.entityId ?? record?.[config[2]];
+                if (id == null || !record || path !== `${prefix}/${this.canonicalIdSegment(id)}.yaml`)
+                    throw new Error(`Canonical record ${path} has an invalid identity.`);
+                this.canonicalCollectionVersions.set(path, saved.versionToken);
+                items.push(record);
+            }
+            if (page.nextPageToken)
+                this.canonicalDrivePageTokens.set(`${pageKey}|${start + page.items.length}`, page.nextPageToken);
+            return { items, total: null, hasMore: page.hasMore };
+        }
         const entries=[];
         for await(const [name,entry] of directory.entries()){
             if(entry.kind==="directory"||!name.endsWith(".yaml"))continue;
