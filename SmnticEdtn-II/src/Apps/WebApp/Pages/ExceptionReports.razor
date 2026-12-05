@@ -197,7 +197,7 @@
                 observations=monthly.GroupBy(x=>x.Entity).SelectMany(group=>
                 {
                     var ordered=group.OrderBy(x=>x.Month).ToArray();
-                    return ordered.Select((x,index)=>new MetricObservation(x.Entity,x.Category,metric,x.Amount,Previous:index>0?ordered[index-1].Amount:null,PeriodsAgo:PeriodOffset(x.Month.Year,x.Month.Month)));
+                    return ordered.Select((x,index)=>new MetricObservation(x.Entity,x.Category,metric,x.Amount,Previous:index>0&&ordered[index-1].Month==x.Month.AddMonths(-1)?ordered[index-1].Amount:null,PeriodsAgo:PeriodOffset(x.Month.Year,x.Month.Month)));
                 }).ToList();
             }
             else if(dataSet=="Medical")
