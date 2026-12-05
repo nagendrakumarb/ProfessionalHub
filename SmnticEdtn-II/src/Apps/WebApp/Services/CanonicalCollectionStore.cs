@@ -27,6 +27,8 @@ public sealed class CanonicalCollectionDocument<T>
 /// records, then uses stable canonical paths and optimistic storage versions. The
 /// browser's canonical collection APIs use the same envelope and paths.
 /// </summary>
+public sealed record CanonicalCollectionPage<T>(IReadOnlyList<T> Items,int Total,bool HasMore,IReadOnlyDictionary<string,string?> Versions);
+
 public sealed class CanonicalCollectionStore(
     SessionYamlStore legacyStore,
     ICanonicalStorageProvider storage,
@@ -41,36 +43,7 @@ public sealed class CanonicalCollectionStore(
         Func<T, string> idSelector,
         CancellationToken cancellationToken = default)
     {
-        if (!await legacyStore.IsFeatureEnabledAsync(legacyFile))
-            throw new InvalidOperationException("This feature is turned off in Data Source Settings.");
-        if (!await storage.IsReadyAsync(cancellationToken))
-            throw new InvalidOperationException("The selected canonical data source is not ready.");
-
-        var markerPath = CanonicalRecordPath.Build("ProfessionalHubMigration", "Markers", $"{module}-{entityFolder}");
-        var marker = await storage.ReadAsync(markerPath, cancellationToken);
-        if (marker.Yaml is null)
-        {
-            // readYaml routes registered collections through the existing canonical
-            // collection reader. Each source item is copied only when its stable path
-            // is absent; the source collection is never rewritten or deleted.
-            var legacy = await legacyStore.ReadAsync<List<T>>(legacyFile) ?? [];
-            foreach (var item in legacy)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var id = idSelector(item);
-                if (string.IsNullOrWhiteSpace(id)) continue;
-                var path = BuildPath(module, entityFolder, id);
-                var existing = await storage.ReadAsync(path, cancellationToken);
-                if (existing.Yaml is not null) continue;
-
-                var created = await storage.WriteAsync(path, serializer.Serialize(CreateDocument(module, entityFolder, id, item)), null, cancellationToken);
-                if (!created.Success && !created.ConflictDetected)
-                    throw new IOException($"Could not import canonical record '{id}'.");
-            }
-            var marked = await storage.WriteAsync(markerPath, serializer.Serialize("completed"), null, cancellationToken);
-            if (!marked.Success && !marked.ConflictDetected)
-                throw new IOException($"Could not finalize the legacy import marker for '{legacyFile}'.");
-        }
+        await EnsureMigratedAsync(legacyFile,module,entityFolder,idSelector,cancellationToken);
 
         var paths = await storage.ListAsync($"{module}/{entityFolder}/", cancellationToken);
         var entries = new List<(T Item, DateTimeOffset ModifiedUtc)>();
@@ -99,6 +72,68 @@ public sealed class CanonicalCollectionStore(
         return new Snapshot<T>(
             entries.OrderByDescending(entry => entry.ModifiedUtc).Select(entry => entry.Item).ToArray(),
             versions);
+    }
+
+    public async Task<CanonicalCollectionPage<T>> LoadPageAsync<T>(
+        string legacyFile,
+        string module,
+        string entityFolder,
+        Func<T, string> idSelector,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        await EnsureMigratedAsync(legacyFile,module,entityFolder,idSelector,cancellationToken);
+        var page=await legacyStore.ReadCanonicalPageAsync<T>(legacyFile,Math.Max(0,offset),Math.Clamp(limit,1,100));
+        var versions=new Dictionary<string,string?>(StringComparer.Ordinal);
+        foreach(var item in page.Items)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var id=idSelector(item);
+            if(string.IsNullOrWhiteSpace(id))continue;
+            var read=await storage.ReadAsync(BuildPath(module,entityFolder,id),cancellationToken);
+            versions[id]=read.VersionToken;
+        }
+        return new CanonicalCollectionPage<T>(page.Items,page.Total,page.HasMore,versions);
+    }
+
+    private async Task EnsureMigratedAsync<T>(
+        string legacyFile,
+        string module,
+        string entityFolder,
+        Func<T, string> idSelector,
+        CancellationToken cancellationToken)
+    {
+            if (!await legacyStore.IsFeatureEnabledAsync(legacyFile))
+                throw new InvalidOperationException("This feature is turned off in Data Source Settings.");
+            if (!await storage.IsReadyAsync(cancellationToken))
+                throw new InvalidOperationException("The selected canonical data source is not ready.");
+    
+            var markerPath = CanonicalRecordPath.Build("ProfessionalHubMigration", "Markers", $"{module}-{entityFolder}");
+            var marker = await storage.ReadAsync(markerPath, cancellationToken);
+            if (marker.Yaml is null)
+            {
+                // readYaml routes registered collections through the existing canonical
+                // collection reader. Each source item is copied only when its stable path
+                // is absent; the source collection is never rewritten or deleted.
+                var legacy = await legacyStore.ReadAsync<List<T>>(legacyFile) ?? [];
+                foreach (var item in legacy)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var id = idSelector(item);
+                    if (string.IsNullOrWhiteSpace(id)) continue;
+                    var path = BuildPath(module, entityFolder, id);
+                    var existing = await storage.ReadAsync(path, cancellationToken);
+                    if (existing.Yaml is not null) continue;
+    
+                    var created = await storage.WriteAsync(path, serializer.Serialize(CreateDocument(module, entityFolder, id, item)), null, cancellationToken);
+                    if (!created.Success && !created.ConflictDetected)
+                        throw new IOException($"Could not import canonical record '{id}'.");
+                }
+                var marked = await storage.WriteAsync(markerPath, serializer.Serialize("completed"), null, cancellationToken);
+                if (!marked.Success && !marked.ConflictDetected)
+                    throw new IOException($"Could not finalize the legacy import marker for '{legacyFile}'.");
+            }
     }
 
     public async Task<string?> SaveAsync<T>(
