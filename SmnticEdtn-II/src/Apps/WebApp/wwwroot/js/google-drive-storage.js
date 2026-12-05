@@ -102,7 +102,7 @@ window.professionalHub.googleDrive = (() => {
             const prefix = `${parentId}\u0000${name}\u0000`;
             for (const key of this.childLookupCache.keys()) if (key.startsWith(prefix)) this.childLookupCache.delete(key);
             this.childListCache.delete(parentId);
-            for (const key of this.childPageCache.keys()) if (key.startsWith(`${parentId}\\u0000`)) this.childPageCache.delete(key);
+            for (const key of this.childPageCache.keys()) if (key.startsWith(`${parentId}\u0000`)) this.childPageCache.delete(key);
         },
         _clearLookupCaches() { this.childLookupCache.clear(); this.childListCache.clear(); this.childPageCache.clear(); },
 
