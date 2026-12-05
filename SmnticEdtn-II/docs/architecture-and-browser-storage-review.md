@@ -47,3 +47,20 @@ The legacy specification is a retail reporting suite. Store ranking, sales-versu
 
 These reports reuse the app's selected YAML data source and existing chart/table presentation. They do not synthesize retail concepts such as sales or stock turnover from unrelated personal data.
 
+
+
+## Completion status and tracked follow-up
+
+This review is a foundation assessment, not a claim that application-wide CRA migration is complete. Career Workspace is the current per-record canonical-home integration; most feature pages still use `SessionYamlStore` collection reads/writes and have not yet been migrated to per-record checkout/return leases. The complete remaining work, acceptance criteria, product caption task, theme switch, and verification requirements are tracked in [IMPLEMENTATION-BACKLOG.md](IMPLEMENTATION-BACKLOG.md).
+
+The following items remain open:
+- application-wide CRA entity-family migration and lease lifecycle verification;
+- full architecture dependency governance and fitness-test coverage;
+- exception query-builder/report coverage for ingestion, validation, lease, and storage failures;
+- browser visual verification of Career Workspace and DOC/XLS/print fidelity;
+- manual execution of the exact “18 to review” import case;
+- reproduction and diagnosis of the editor cursor/scroll issue;
+- VS Code-style theme switch while preserving the current theme system;
+- application heading caption/brand line. Proposed direction: “Organize your data. Structure your workspace. Shape what matters.”
+
+No Web API based persistence is permitted. The static Blazor WebAssembly deployment and Local Folder / Google Drive storage adapters remain constraints.
