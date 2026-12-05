@@ -1045,6 +1045,7 @@
         DetectInvalidValueColumns();
         statusMessage = reviewItems.Any(x => x.IsIncompleteRow) ? "Some rows still need an amount or must be excluded." : "Review refreshed. The corrected rows are ready for validation.";
         isError = false;
+        _ = PersistTaskReviewStateAsync();
     }
 
     private void ExcludeIncompleteRow(ImportReviewItem item)
@@ -1056,6 +1057,7 @@
         DetectInvalidValueColumns();
         statusMessage = $"Excluded row {item.SourceRowIndex + 1} from this import.";
         isError = false;
+        _ = PersistTaskReviewStateAsync();
     }
 
     private static bool IsTypedValidationColumn(string header) =>
@@ -1088,6 +1090,7 @@
         item.Resolved = true;
         statusMessage = $"Ignored {item.InvalidCellRows.Count} invalid value(s) in '{matchedTemplate!.Headers[item.TargetColumnIndex]}'. Other valid values were kept.";
         isError = false;
+        _ = PersistTaskReviewStateAsync();
     }
 
     private void DeleteInvalidColumnData(ImportReviewItem item)
@@ -1104,6 +1107,7 @@
         item.Resolved = true;
         statusMessage = $"Deleted all imported data from '{matchedTemplate.Headers[column]}' for this import. The template column remains intact.";
         isError = false;
+        _ = PersistTaskReviewStateAsync();
     }
 
     private void MapColumnFromSelect(ImportReviewItem item, ChangeEventArgs args)
@@ -1125,6 +1129,7 @@
         DetectInvalidValueColumns();
         statusMessage = $"Mapped '{item.Title}' to '{matchedTemplate.Headers[targetColumn]}'. Invalid values, if any, are shown separately for that column.";
         isError = false;
+        _ = PersistTaskReviewStateAsync();
     }
 
     private void IgnoreSourceColumn(ImportReviewItem item)
@@ -1132,6 +1137,7 @@
         item.Resolved = true;
         statusMessage = $"Ignored '{item.Title}'. Its source data was not imported.";
         isError = false;
+        _ = PersistTaskReviewStateAsync();
     }
 
     private void DeleteSourceColumnData(ImportReviewItem item)
@@ -1142,6 +1148,7 @@
         item.Resolved = true;
         statusMessage = $"Deleted the imported source values for '{item.Title}'. No existing records were changed.";
         isError = false;
+        _ = PersistTaskReviewStateAsync();
     }
 
     private void ExcludeReviewItem(ImportReviewItem item)
@@ -1149,6 +1156,7 @@
         item.Resolved = true;
         statusMessage = $"'{item.Title}' was excluded from this import.";
         isError = false;
+        _ = PersistTaskReviewStateAsync();
     }
 
     private void Fail(string message) { statusMessage = message; isError = true; }
