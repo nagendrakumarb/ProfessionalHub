@@ -186,7 +186,7 @@
             var observations=new List<MetricObservation>();
             if(dataSet=="Stock")
             {
-                metric="Quantity";var stockSnapshot=await CanonicalStore.LoadAsync("household-stock.yaml","Stock","Items",x=>x.Id);var rows=stockSnapshot.Items;var total=rows.Sum(x=>Math.Max(0,(double)x.Quantity));
+                metric="Quantity";var stockSnapshot=await CanonicalStore.LoadAsync<HouseholdStockItem>("household-stock.yaml","Stock","Items",x=>x.Id);var rows=stockSnapshot.Items;var total=rows.Sum(x=>Math.Max(0,(double)x.Quantity));
                 observations=rows.Select(x=>new MetricObservation(x.Name,x.Category,metric,(double)x.Quantity,Stock:(double)x.Quantity,ForwardCover:x.DailyUseRate>0?(double)(x.Quantity/x.DailyUseRate):null,ContributionPercent:total>0?(double)x.Quantity*100/total:null,PeriodsAgo:0)).ToList();
             }
             else if(dataSet=="Finance")
