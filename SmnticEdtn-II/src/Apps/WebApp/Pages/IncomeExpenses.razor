@@ -307,7 +307,7 @@
     {
         try
         {
-            var snapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Personal","People",x=>x.Id);
+            var snapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Directory","People",x=>x.Id);
             var directory=snapshot.Items.ToList();
             var changed=new List<DirectoryPerson>();
             foreach(var name in names)
@@ -318,7 +318,7 @@
                 else if(person.EntityType=="Family Member"){person.EntityType="Contributor & Family Member";person.UpdatedUtc=DateTimeOffset.UtcNow;changed.Add(person);}
             }
             foreach(var person in changed)
-                await CanonicalStore.SaveAsync("Personal","People",person,person.Id,snapshot.Versions.GetValueOrDefault(person.Id));
+                await CanonicalStore.SaveAsync("Directory","People",person,person.Id,snapshot.Versions.GetValueOrDefault(person.Id));
         }
         catch { /* Directory is optional and can be enabled independently. */ }
     }
