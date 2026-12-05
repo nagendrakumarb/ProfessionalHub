@@ -51,6 +51,10 @@ The marker is stored outside the collection folder so the browser's existing can
 - Deletes one reminder with its observed version token and restores it in the UI if deletion fails.
 - Finance balance synchronization deletes and recreates only the finance-generated reminders for the requested month; ordinary sticky notes and other months are retained.
 
+## Progressive collection reads
+
+`CanonicalCollectionStore.LoadPageAsync` uses the existing canonical collection page API and returns only the requested record page plus version tokens for those records. The underlying provider uses Local Folder file metadata, Google Drive page tokens, IndexedDB's `prefixModified` index, or localStorage metadata sidecars depending on the selected browser storage mode.
+
 ## LocalStorage paging metadata
 
 IndexedDB continues to use its `prefixModified` index. The last-resort localStorage fallback writes a lightweight `ph-canonical-meta:` sidecar containing the record key, version, collection prefix, and modification time. Existing entries without a sidecar are parsed once to derive metadata and receive a sidecar without rewriting their original YAML payload.
