@@ -72,8 +72,8 @@ The following call sites were inspected on `assistant/professionalhub-import-fix
 | Feature/page | Existing collection or settings access observed | Migration concern |
 | --- | --- | --- |
 | `Directory.razor` | Reads and writes `people-directory.yaml` | Shared person records are consumed by finance, medical, stock, and vault features; migrate this family centrally before its consumers. |
-| `QuickCapture.razor` | Reads and writes `quick-capture.yaml` | Spreadsheet save currently rebuilds and replaces the collection; migrate to stable per-record updates and explicit deletion semantics. |
-| `Reminders.razor` | Reads and writes `sticky-reminders.yaml` | Autosave currently writes the full list; finance-generated reminder synchronization also writes the same collection. |
+| `QuickCapture.razor` | Migrated to `Personal/QuickCapture/{id}.yaml` | Legacy `quick-capture.yaml` is copied once through the additive migration marker and then left untouched; edits and row deletion are per-record and version checked. |
+| `Reminders.razor` | Migrated to `Personal/StickyReminders/{id}.yaml`; finance-generated reminder synchronization uses the same per-record store | Legacy `sticky-reminders.yaml` is copied once through the additive migration marker and then left untouched. Changed notes are saved individually with optimistic versions. |
 | `MedicalRecords.razor` | Reads/writes `prescriptions.yaml`; reads/writes people directory through synchronization | Shared records and imports must not overwrite other tabs or modules. |
 | `Vault.razor` | Reads/writes `personal-vault.yaml`; reads/writes `vault-reminder-state.yaml`; reads people directory | Vault records and reminder states need independent record versions and conflict handling. |
 | `Stock.razor` | Reads/writes `household-stock.yaml`; reads people, vault, and prescriptions | Stock writes must not replace the shared collection; linked records remain read-only dependencies here. |
