@@ -277,6 +277,7 @@
     private async Task OnImportWorkbookChanged(Workbook workbook)
     {
         importWorkbook = workbook;
+        DetectInvalidValueColumns();
         await PersistTaskReviewStateAsync();
     }
 
