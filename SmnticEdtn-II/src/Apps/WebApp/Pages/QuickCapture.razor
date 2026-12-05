@@ -37,7 +37,7 @@
             existing.TryGetValue(id,out var previous);
             var item=new QuickCaptureItem
             {
-                Id=previous?.Id??(string.IsNullOrWhiteSpace(id)?Guid.NewGuid().ToString("N"):id),
+                Id=previous?.Id??Guid.NewGuid().ToString("N"),
                 Date=date,KeyName=string.IsNullOrWhiteSpace(key)?"Custom":key,KeyValue=value,
                 CapturedUtc=previous?.CapturedUtc??DateTimeOffset.UtcNow
             };
@@ -49,13 +49,13 @@
         {
             existing.TryGetValue(item.Id,out var previous);
             var expected=previous is null?null:canonicalVersions.GetValueOrDefault(item.Id);
-            nextVersions[item.Id]=await CanonicalStore.SaveAsync("Personal","QuickCapture",item,item.Id,expected);
+            nextVersions[item.Id]=await CanonicalStore.SaveAsync("Personal","QuickCapture",item,item.Id,expected);\n            canonicalVersions[item.Id]=nextVersions[item.Id];
         }
         if(!preserveMissing)
         foreach(var old in items.Where(x=>updated.All(y=>y.Id!=x.Id)))
         {
             await CanonicalStore.DeleteAsync("Personal","QuickCapture",old.Id,canonicalVersions.GetValueOrDefault(old.Id));
-            nextVersions.Remove(old.Id);
+            nextVersions.Remove(old.Id);\n            canonicalVersions.Remove(old.Id);
         }
         items=updated;canonicalVersions=nextVersions;BuildWorkbook();
         message="Quick capture records saved individually to your canonical data source.";
