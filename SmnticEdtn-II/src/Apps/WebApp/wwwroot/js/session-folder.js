@@ -388,8 +388,8 @@ window.professionalHub.sessionFolder = {
         const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
         if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
         const start=Math.max(0,Number(offset)||0),size=Math.max(1,Math.min(100,Number(limit)||30));
-        // Canonical records are separate YAML files. Enumerate file metadata first,
-        // then read only the requested slice for Local Folder and Google Drive.
+        // Local Folder and Google Drive use file metadata for paging. The browser-only
+        // fallback uses the IndexedDB metadata index and reads only the selected YAML records.
         if(!this.handle){
             try{
                 const [module,entity]=config,prefix=await this.canonicalKey(`${module}/${entity}/`),cutoff=Date.parse(minimumModifiedUtc)||0,range=IDBKeyRange.bound([prefix,cutoff],[prefix,Number.MAX_SAFE_INTEGER]);
@@ -423,7 +423,7 @@ window.professionalHub.sessionFolder = {
                     return {...result,items};
                 }finally{db.close();}
             }catch(error){
-                if(error?.name!=="SecurityError"&&error?.name!=="NotSupportedError")throw error;
+                if(window.indexedDB&&error?.name!=="SecurityError"&&error?.name!=="NotSupportedError")throw error;
                 const all=await this.readCanonicalCollection(fileName);all.sort((a,b)=>String(b.lastModifiedUtc||b.updatedUtc||b.recordedAt||b.completedUtc||b.createdAt||"").localeCompare(String(a.lastModifiedUtc||a.updatedUtc||a.recordedAt||a.completedUtc||a.createdAt||"")));const cutoff=Date.parse(minimumModifiedUtc)||0,filtered=cutoff?all.filter(x=>Date.parse(x.lastModifiedUtc||x.updatedUtc||x.recordedAt||x.completedUtc||x.createdAt||"")>=cutoff):all;return {items:filtered.slice(start,start+size),total:filtered.length,hasMore:start+size<filtered.length};
             }
         }
