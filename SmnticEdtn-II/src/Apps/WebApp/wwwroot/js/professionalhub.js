@@ -356,10 +356,24 @@ Object.assign(window.professionalHub || {}, {
             }
             if (this._scrollObserver && this._scrollSentinel === sentinel) return true;
             this.detachScrollLoader();
+            const owner = this;
+            let requestPending = false;
+            const requestMore = () => {
+                if (requestPending || owner._scrollSentinel !== sentinel) return;
+                requestPending = true;
+                Promise.resolve(bridge?.invokeMethodAsync("OnLoadMoreRequested"))
+                    .then(() => {
+                        if (owner._scrollSentinel !== sentinel || document.getElementById("ph-task-center-scroll-sentinel") !== sentinel) return;
+                        const bounds = sentinel.getBoundingClientRect();
+                        if (bounds.top <= window.innerHeight + 280 && bounds.bottom >= -280)
+                            window.setTimeout(requestMore, 140);
+                    })
+                    .catch(() => {})
+                    .finally(() => { requestPending = false; });
+            };
             this._scrollSentinel = sentinel;
             this._scrollObserver = new IntersectionObserver(entries => {
-                if (entries.some(entry => entry.isIntersecting))
-                    bridge?.invokeMethodAsync("OnLoadMoreRequested").catch(() => {});
+                if (entries.some(entry => entry.isIntersecting)) requestMore();
             }, { rootMargin: "280px 0px" });
             this._scrollObserver.observe(sentinel);
             return true;
