@@ -71,7 +71,7 @@ window.professionalHub.googleDrive = (() => {
                 ...page,
                 items: page.items.map(item => [item.name, item.mimeType === FOLDER_MIME
                     ? new DriveDirectory(this.storage, item.id, item.name)
-                    : new DriveFile(this.storage, item)])
+                    : new DriveFile(this.storage, { ...item, parentId: this.id })])
             };
         }
     }
@@ -310,22 +310,35 @@ window.professionalHub.googleDrive = (() => {
             const cached = this.childPageCache.get(cacheKey);
             if (cached && cached.expiresAt > Date.now()) return cached.page;
 
-            const clauses = [`'${parentId}' in parents`, "trashed = false", "name contains '.yaml'"];
+            const clauses = [`'${parentId}' in parents`, "trashed = false"];
             if (Number.isFinite(cutoff) && cutoff > 0)
                 clauses.push(`modifiedTime > '${new Date(cutoff).toISOString()}'`);
-            const params = new URLSearchParams({
-                q: clauses.join(" and "),
-                pageSize: String(size),
-                orderBy: "modifiedTime desc,name",
-                fields: "files(id,name,mimeType,size,modifiedTime),nextPageToken"
-            });
-            if (pageToken) params.set("pageToken", pageToken);
-            const response = await this.request(`${API}/files?${params.toString()}`);
-            const payload = await response.json();
+            const items = [];
+            let nextPageToken = pageToken || "";
+            // Drive's name-contains operator is not a suffix search. Page the folder
+            // normally and filter canonical YAML filenames client-side. Continue over
+            // non-YAML files until this requested page is full or Drive is exhausted.
+            do {
+                const params = new URLSearchParams({
+                    q: clauses.join(" and "),
+                    pageSize: String(size),
+                    orderBy: "modifiedTime desc,name",
+                    fields: "files(id,name,mimeType,size,modifiedTime),nextPageToken"
+                });
+                if (nextPageToken) params.set("pageToken", nextPageToken);
+                const response = await this.request(`${API}/files?${params.toString()}`);
+                const payload = await response.json();
+                for (const item of payload.files || []) {
+                    if (item.mimeType !== FOLDER_MIME && String(item.name || "").toLowerCase().endsWith(".yaml"))
+                        items.push({ ...item, parentId });
+                }
+                nextPageToken = payload.nextPageToken || "";
+            } while (items.length < size && nextPageToken);
+
             const page = {
-                items: (payload.files || []).filter(item => item.mimeType !== FOLDER_MIME),
-                nextPageToken: payload.nextPageToken || null,
-                hasMore: !!payload.nextPageToken
+                items: items.slice(0, size),
+                nextPageToken: nextPageToken || null,
+                hasMore: !!nextPageToken
             };
             this.childPageCache.set(cacheKey, { page, expiresAt: Date.now() + 15000 });
             return page;
