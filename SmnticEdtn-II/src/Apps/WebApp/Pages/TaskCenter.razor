@@ -64,14 +64,11 @@
     private string errorMessage = "";
     private bool disposed;
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync()
     {
-        try
-        {
-            pageSize = await JS.InvokeAsync<int>("professionalHub.tasks.pageSize");
-            await LoadPageAsync(0, true);
-        }
-        catch (Exception ex) { errorMessage = $"Task Center could not load the task list: {ex.Message}"; }
+        // Render the Task Center shell and loading state before reading task records.
+        loading = true;
+        return Task.CompletedTask;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -79,7 +76,20 @@
         if (!firstRender) return;
         bridge = DotNetObjectReference.Create(this);
         try { await JS.InvokeVoidAsync("professionalHub.tasks.attach", bridge); }
-        catch (Exception ex) { errorMessage = $"Live task updates are unavailable: {ex.Message}"; await InvokeAsync(StateHasChanged); }
+        catch (Exception ex) { errorMessage = $"Live task updates are unavailable: {ex.Message}"; }
+        _ = InitializeTasksAsync();
+    }
+
+    private async Task InitializeTasksAsync()
+    {
+        try
+        {
+            pageSize = await JS.InvokeAsync<int>("professionalHub.tasks.pageSize");
+            loading = false;
+            await LoadPageAsync(0, true);
+        }
+        catch (Exception ex) { loading = false; errorMessage = $"Task Center could not load the task list: {ex.Message}"; }
+        await InvokeAsync(StateHasChanged);
     }
 
     [JSInvokable]
