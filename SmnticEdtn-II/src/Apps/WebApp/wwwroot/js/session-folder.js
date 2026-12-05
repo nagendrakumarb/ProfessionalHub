@@ -402,6 +402,58 @@ window.professionalHub.sessionFolder = {
         if(!result.success)throw new Error(`Could not save canonical settings '${fileName}'.`);
         this.canonicalCollectionVersions.set(path,result.newVersionToken);this.lastSavedUtc=now;return now;
     },
+    async readCanonicalCollectionItem(fileName, id) {
+        const config=this.canonicalCollections[fileName];
+        if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
+        if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
+        const [module,entity,idField]=config;
+        const path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`;
+        const saved=await this.readCanonicalYaml(path);
+        if(!saved)return null;
+        let payload;
+        try{payload=window.professionalHub.yaml.parse(saved.yaml);}catch{throw new Error(`Canonical record ${path} contains invalid YAML.`);}
+        const record=payload?.record??payload,recordId=payload?.canonical?.entityId??record?.[idField];
+        if(!record||String(recordId)!==String(id)||path!==`${module}/${entity}/${this.canonicalIdSegment(recordId)}.yaml`)
+            throw new Error(`Canonical record ${path} has an invalid identity.`);
+        this.canonicalCollectionVersions.set(path,saved.versionToken);
+        return record;
+    },
+    async writeCanonicalCollectionItem(fileName, record) {
+        const config=this.canonicalCollections[fileName];
+        if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
+        if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
+        const [module,entity,idField]=config,id=record?.[idField];
+        if(id==null||String(id).trim()==="")throw new Error(`A ${entity} record is missing its stable ${idField}.`);
+        const path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`;
+        const current=await this.readCanonicalYaml(path),known=this.canonicalCollectionVersions.get(path);
+        const expected=known??current?.versionToken??null;
+        if(current&&known&&known!==current.versionToken)throw new Error(`Record '${id}' changed in another window. Reload the latest data before saving.`);
+        const stable=value=>Array.isArray(value)?`[${value.map(stable).join(",")}]`:value&&typeof value==="object"?`{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`:JSON.stringify(value);
+        if(current){
+            let payload;try{payload=window.professionalHub.yaml.parse(current.yaml);}catch{payload=null;}
+            const prior=payload?.record??payload;
+            if(prior&&stable(prior)===stable(record)){this.canonicalCollectionVersions.set(path,current.versionToken);return this.lastSavedUtc;}
+        }
+        const now=new Date().toISOString();
+        const yaml=window.professionalHub.yaml.stringify({canonical:{moduleName:module,entityFolder:entity,entityId:String(id),lastModifiedUtc:now},record});
+        const result=await this.writeCanonicalYaml(path,yaml,expected);
+        if(!result.success){if(result.conflictDetected)throw new Error(`Record '${id}' changed in storage. Reload the latest data before saving.`);throw new Error(`Could not save canonical ${entity} record '${id}'.`);}
+        this.canonicalCollectionVersions.set(path,result.newVersionToken);
+        this.lastSavedUtc=now;
+        return now;
+    },
+    async deleteCanonicalCollectionItem(fileName, id) {
+        const config=this.canonicalCollections[fileName];
+        if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
+        const [module,entity]=config,path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`;
+        const current=await this.readCanonicalYaml(path);
+        if(!current)return false;
+        const known=this.canonicalCollectionVersions.get(path);
+        if(known&&known!==current.versionToken)throw new Error(`Record '${id}' changed in another window. Reload before deleting it.`);
+        const result=await this.deleteCanonicalYaml(path,known??current.versionToken);
+        this.canonicalCollectionVersions.delete(path);
+        return result;
+    },
     async writeCanonicalCollection(fileName, records) {
         const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
         if(!Array.isArray(records))throw new Error("A canonical collection must be an array.");
