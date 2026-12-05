@@ -53,13 +53,14 @@
             }
         </section>
         <footer class="ph-task-center-footer"><span>Showing @tasks.Count of @total task(s)</span>@if (hasMore){<button type="button" class="ph-config-secondary" @onclick="LoadMoreAsync" disabled="@loading">@(loading ? "Loading…" : "Load more")</button>}</footer>
+        @if (hasMore) { <div id="ph-task-center-scroll-sentinel" class="ph-task-center-scroll-sentinel" aria-hidden="true"></div> }
     }
 </main>
 
 @code {
     private readonly List<TaskItem> tasks = [];
     private DotNetObjectReference<TaskCenter>? bridge;
-    private bool loading, hasMore, refreshPending;
+    private bool loading, hasMore, refreshPending, scrollObserverAttached;
     private int pageSize = 30, total;
     private string errorMessage = "";
     private bool disposed;
@@ -73,11 +74,19 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender) return;
-        bridge = DotNetObjectReference.Create(this);
-        try { await JS.InvokeVoidAsync("professionalHub.tasks.attach", bridge); }
-        catch (Exception ex) { errorMessage = $"Live task updates are unavailable: {ex.Message}"; }
-        _ = InitializeTasksAsync();
+        if (firstRender)
+        {
+            bridge = DotNetObjectReference.Create(this);
+            try { await JS.InvokeVoidAsync("professionalHub.tasks.attach", bridge); }
+            catch (Exception ex) { errorMessage = $"Live task updates are unavailable: {ex.Message}"; }
+            _ = InitializeTasksAsync();
+        }
+
+        if (!scrollObserverAttached && bridge is not null)
+        {
+            try { scrollObserverAttached = await JS.InvokeAsync<bool>("professionalHub.tasks.attachScrollLoader", bridge); }
+            catch { /* The visible Load more button remains available as a fallback. */ }
+        }
     }
 
     private async Task InitializeTasksAsync()
@@ -94,6 +103,13 @@
 
     [JSInvokable]
     public Task OnTasksChanged() => InvokeAsync(async () => { await LoadPageAsync(0, true); StateHasChanged(); });
+
+    [JSInvokable]
+    public Task OnLoadMoreRequested() => InvokeAsync(async () =>
+    {
+        if (!loading && hasMore) await LoadMoreAsync();
+        StateHasChanged();
+    });
 
     private async Task RefreshAsync() => await LoadPageAsync(0, true);
     private async Task LoadMoreAsync() => await LoadPageAsync(tasks.Count, false);
@@ -158,7 +174,12 @@
     public async ValueTask DisposeAsync()
     {
         disposed = true;
-        try { await JS.InvokeVoidAsync("professionalHub.tasks.detach"); } catch (JSDisconnectedException) { }
+        try
+        {
+            await JS.InvokeVoidAsync("professionalHub.tasks.detachScrollLoader");
+            await JS.InvokeVoidAsync("professionalHub.tasks.detach");
+        }
+        catch (JSDisconnectedException) { }
         bridge?.Dispose();
     }
 
