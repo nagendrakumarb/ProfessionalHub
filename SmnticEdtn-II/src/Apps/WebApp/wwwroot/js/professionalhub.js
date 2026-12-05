@@ -319,6 +319,14 @@ Object.assign(window.professionalHub || {}, {
         pageSizeKey: "taskViewerPageSize",
         runtimeId: crypto.randomUUID(),
         async _read() { const value=await window.professionalHub.browserState.get(this.key);return Array.isArray(value)?value:[]; },
+        async _readOne(id) { return await window.professionalHub.sessionFolder.readCanonicalCollectionItem("background-tasks.yaml",id); },
+        async _writeOne(task) {
+            await window.professionalHub.sessionFolder.writeCanonicalCollectionItem("background-tasks.yaml",task);
+            const cache=window.professionalHub.browserState._cache.get(this.key);
+            if(Array.isArray(cache)){const index=cache.findIndex(x=>x.id===task.id);if(index>=0)cache[index]=this._clone(task);else cache.unshift(this._clone(task));}
+            window.dispatchEvent(new CustomEvent("ph-task-change",{detail:{id:task.id,status:task.status,updatedUtc:task.updatedUtc}}));
+        },
+        _clone(value) { return JSON.parse(JSON.stringify(value)); },
         async _write(items) {
             const saved = items.slice(0, 200);
             const resultItems = saved.filter(x => x.resultText).sort((a,b) => (b.updatedUtc || "").localeCompare(a.updatedUtc || ""));
@@ -333,11 +341,11 @@ Object.assign(window.professionalHub || {}, {
         async initialize() { return await this.listPage(0,await this.pageSize()); },
         async list() { const previous=await this._read(),items=await this._purge(previous);if(items.length!==previous.length)await this._write(items);return items.sort((a,b)=>(b.startedUtc||"").localeCompare(a.startedUtc||"")).map(({resultText,...item})=>({...item,hasResult:Boolean(resultText)})); },
         async listPage(offset=0, limit=30) { const days=await this.retentionDays(),cutoff=new Date(Date.now()-days*86400000).toISOString(),page=await window.professionalHub.sessionFolder.readCanonicalCollectionPage("background-tasks.yaml",offset,limit,cutoff);const items=(page.items||[]).map(({resultText,...item})=>({...item,hasResult:Boolean(resultText),...(item.status==="Running"&&item.runtimeId!==this.runtimeId?{status:"Interrupted",message:"The app closed before this task finished. Local processing stopped with the browser."}:{})}));return {items,total:page.total||0,hasMore:Boolean(page.hasMore)}; },
-        async start(title,fileName,handoff) { const items=await this._purge(await this._read());const task={id:crypto.randomUUID(),runtimeId:this.runtimeId,kind:handoff?.kind||"OCR",module:handoff?.module||"",draftText:String(handoff?.draftText||"").slice(0,100000),title:title||"Background task",fileName:fileName||"",destination:handoff?.destination||"income-expenses",useTemplate:Boolean(handoff?.useTemplate),status:"Running",progress:0,message:"Submitted to Task Center…",startedUtc:new Date().toISOString(),updatedUtc:new Date().toISOString()};items.unshift(task);await this._write(items);return task.id; },
-        async update(id,message,progress) { const items=await this._read(),task=items.find(x=>x.id===id);if(task){task.message=message;if(Number.isFinite(Number(progress)))task.progress=Math.max(0,Math.min(100,Number(progress)));task.updatedUtc=new Date().toISOString();await this._write(items);} },
-        async updateDraft(id,draftText) { const items=await this._read(),task=items.find(x=>x.id===id);if(task){task.draftText=String(draftText||"").slice(0,100000);task.updatedUtc=new Date().toISOString();await this._write(items);} },
-        async finish(id,status,message,resultText) { const items=await this._read(),task=items.find(x=>x.id===id);if(task){task.status=status;task.progress=status==="Completed"?100:task.progress;task.message=message;if(typeof resultText==="string"&&resultText.trim())task.resultText=resultText.slice(0,100000);task.updatedUtc=new Date().toISOString();await this._write(items);} },
-        async get(id) { return (await this._read()).find(x=>x.id===id)||null; },
+        async start(title,fileName,handoff) { const now=new Date().toISOString(),task={id:crypto.randomUUID(),runtimeId:this.runtimeId,kind:handoff?.kind||"OCR",module:handoff?.module||"",draftText:String(handoff?.draftText||"").slice(0,100000),title:title||"Background task",fileName:fileName||"",destination:handoff?.destination||"income-expenses",useTemplate:Boolean(handoff?.useTemplate),status:"Running",progress:0,message:"Submitted to Task Center…",startedUtc:now,updatedUtc:now};await this._writeOne(task);return task.id; },
+        async update(id,message,progress) { const task=await this._readOne(id);if(task){task.message=message;if(Number.isFinite(Number(progress)))task.progress=Math.max(0,Math.min(100,Number(progress)));task.updatedUtc=new Date().toISOString();await this._writeOne(task);} },
+        async updateDraft(id,draftText) { const task=await this._readOne(id);if(task){task.draftText=String(draftText||"").slice(0,100000);task.updatedUtc=new Date().toISOString();await this._writeOne(task);} },
+        async finish(id,status,message,resultText) { const task=await this._readOne(id);if(task){task.status=status;task.progress=status==="Completed"?100:task.progress;task.message=message;if(typeof resultText==="string"&&resultText.trim())task.resultText=resultText.slice(0,100000);task.updatedUtc=new Date().toISOString();await this._writeOne(task);} },
+        async get(id) { return await this._readOne(id); },
         async clearHistory() { await this._write((await this._read()).filter(x=>x.status==="Running")); }
     },
     reminderHistory: {
