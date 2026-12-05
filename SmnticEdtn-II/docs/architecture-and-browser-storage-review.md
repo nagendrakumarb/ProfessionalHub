@@ -72,3 +72,5 @@ Career Workspace remains the typed `ICanonicalHome<string, CareerDocument>` inte
 File System Access API canonical write/delete sequences are coordinated across same-origin tabs with Web Locks where supported. IndexedDB retains transaction-based compare-and-swap writes. These controls reduce same-origin races; they do not provide cross-device distributed locking.
 
 This is not yet an application-wide migration. Medical visit records and Finance transactions continue to use the existing monthly canonical collection APIs; remaining work is to review all other feature families, complete lease lifecycle integrations where required, and verify cross-module consistency. See [canonical collection migration](canonical-collection-migration.md) and [implementation backlog](IMPLEMENTATION-BACKLOG.md).
+
+The IndexedDB fallback page index continues to use the `prefixModified` index. The last-resort localStorage mode now uses lightweight `ph-canonical-meta:` sidecars for new writes and lazily backfills metadata for older entries without rewriting their YAML payloads.
