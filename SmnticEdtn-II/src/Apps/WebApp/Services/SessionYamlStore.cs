@@ -15,6 +15,9 @@ public sealed class SessionYamlStore(IJSRuntime js)
     public ValueTask<SessionFolderStatus> StatusAsync() =>
         js.InvokeAsync<SessionFolderStatus>("professionalHub.sessionFolder.status");
 
+    public ValueTask<bool> IsFeatureEnabledAsync(string fileName) =>
+        js.InvokeAsync<bool>("professionalHub.sessionFolder.isFeatureEnabled", fileName);
+
     public ValueTask<SessionFolderStatus> MapFolderAsync() =>
         js.InvokeAsync<SessionFolderStatus>("professionalHub.sessionFolder.map");
 
