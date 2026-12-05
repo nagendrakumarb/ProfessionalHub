@@ -361,9 +361,13 @@
             else rows = await ReadUploadedRowsAsync(_selectedFileBytes!, _selectedFileName, submittedTaskId);
             var isTextBuffer = inputMode is "text" or "template" || inputMode == "file" && fileTextReady;
             var isExcelFile = inputMode == "file" && Path.GetExtension(_selectedFileName).ToLowerInvariant() is ".xls" or ".xlsx";
-            var hasWhitespaceColumns = submittedText.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Any(line => System.Text.RegularExpressions.Regex.IsMatch(line, @"\s{2,}"));
+            var sourceLines = submittedText.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var isItemAmountText = sourceLines.Length > 0
+                && System.Text.RegularExpressions.Regex.IsMatch(sourceLines[0], @"\bitem\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+                && System.Text.RegularExpressions.Regex.IsMatch(sourceLines[0], @"\bamount\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var hasWhitespaceColumns = sourceLines.Any(line => System.Text.RegularExpressions.Regex.IsMatch(line, @"\s{2,}"));
             var hasExplicitDelimitedText = submittedText.Contains(',') || submittedText.Contains('|') || submittedText.Contains(';');
-            if (inputTolerance == "medium" && isTextBuffer && !isExcelFile && rows.Count > 1 && (submittedText.Contains('\t') || hasWhitespaceColumns && !hasExplicitDelimitedText))
+            if (inputTolerance == "medium" && isTextBuffer && !isExcelFile && !isItemAmountText && rows.Count > 1 && (submittedText.Contains('\t') || hasWhitespaceColumns && !hasExplicitDelimitedText))
             {
                 var normalized = MediumImportNormalizer.Normalize(rows);
                 rows = normalized.Rows.Select(x => x.ToArray()).ToList();
