@@ -48,22 +48,40 @@
         }
 
         var nextVersions=new Dictionary<string,string?>(canonicalVersions,StringComparer.Ordinal);
-        foreach(var item in updated)
+        var removed=preserveMissing?[]:items.Where(x=>updated.All(y=>y.Id!=x.Id)).ToArray();
+        try
         {
-            existing.TryGetValue(item.Id,out var previous);
-            var expected=previous is null?null:canonicalVersions.GetValueOrDefault(item.Id);
-            nextVersions[item.Id]=await CanonicalStore.SaveAsync("Notes","Captures",item,item.Id,expected);
-            canonicalVersions[item.Id]=nextVersions[item.Id];
+            foreach(var item in updated)
+            {
+                existing.TryGetValue(item.Id,out var previous);
+                var expected=previous is null?null:canonicalVersions.GetValueOrDefault(item.Id);
+                nextVersions[item.Id]=await CanonicalStore.SaveAsync("Notes","Captures",item,item.Id,expected);
+                canonicalVersions[item.Id]=nextVersions[item.Id];
+            }
+            items=updated;
+            foreach(var old in removed)
+            {
+                await CanonicalStore.DeleteAsync("Notes","Captures",old.Id,canonicalVersions.GetValueOrDefault(old.Id));
+                nextVersions.Remove(old.Id);
+                canonicalVersions.Remove(old.Id);
+            }
+            canonicalVersions=nextVersions;
+            BuildWorkbook();
+            message="Quick capture records saved individually to your canonical data source.";
         }
-        if(!preserveMissing)
-        foreach(var old in items.Where(x=>updated.All(y=>y.Id!=x.Id)))
+        catch
         {
-            await CanonicalStore.DeleteAsync("Notes","Captures",old.Id,canonicalVersions.GetValueOrDefault(old.Id));
-            nextVersions.Remove(old.Id);
-            canonicalVersions.Remove(old.Id);
+            try
+            {
+                var latest=await CanonicalStore.LoadAsync("quick-capture.yaml","Notes","Captures",x=>x.Id);
+                items=latest.Items.ToList();
+                canonicalVersions.Clear();foreach(var pair in latest.Versions)canonicalVersions[pair.Key]=pair.Value;
+                BuildWorkbook();
+            }
+            catch { }
+            message="A capture changed or could not be saved. The latest saved records have been reloaded; review your changes and retry.";
+            throw;
         }
-        items=updated;canonicalVersions=nextVersions;BuildWorkbook();
-        message="Quick capture records saved individually to your canonical data source.";
     }
 
     private async Task SaveTaskCenterCaptureAsync(Workbook workbook)
