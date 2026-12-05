@@ -1,0 +1,168 @@
+@page "/task-center"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+
+<PageTitle>Task Center | Professional Hub</PageTitle>
+<main class="ph-task-center">
+    <header class="ph-task-center-hero">
+        <div><span class="oes-eyebrow">BACKGROUND WORKSPACE</span><h1>Task Center</h1><p>Follow imports and document processing while you continue working elsewhere.</p></div>
+        <div class="ph-task-center-toolbar">
+            <label>Show <select value="@pageSize" @onchange="ChangePageSize"><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option></select></label>
+            <button type="button" class="ph-config-secondary" @onclick="RefreshAsync" disabled="@loading">Refresh</button>
+            <button type="button" class="ph-config-secondary" @onclick="ClearHistoryAsync" disabled="@loading">Clear history</button>
+        </div>
+    </header>
+    @if (!string.IsNullOrWhiteSpace(errorMessage)) { <p class="ph-task-center-error" role="alert">@errorMessage</p> }
+    <section class="ph-task-center-summary" aria-label="Task summary">
+        <article><span>Visible tasks</span><strong>@tasks.Count</strong></article>
+        <article><span>Running</span><strong>@tasks.Count(x => x.status == "Running")</strong></article>
+        <article><span>Completed</span><strong>@tasks.Count(x => x.status == "Completed")</strong></article>
+        <article><span>Needs attention</span><strong>@tasks.Count(x => x.status is "Failed" or "Interrupted")</strong></article>
+    </section>
+    @if (loading && tasks.Count == 0)
+    {
+        <section class="ph-task-center-empty"><span class="ph-task-center-spinner" aria-hidden="true"></span><strong>Loading recent tasks…</strong><p>Only the configured initial page is loaded. Older tasks are fetched when requested.</p></section>
+    }
+    else if (tasks.Count == 0)
+    {
+        <section class="ph-task-center-empty"><span aria-hidden="true">✓</span><strong>No recent tasks</strong><p>When you submit a spreadsheet import or document-processing request, its progress will appear here.</p></section>
+    }
+    else
+    {
+        <section class="ph-task-center-list" aria-label="Background tasks">
+            @foreach (var task in tasks)
+            {
+                <article class="ph-task-center-card">
+                    <div class="ph-task-center-card-head">
+                        <div><span class="ph-task-center-kind">@task.kind</span><h2>@task.title</h2><p>@task.fileName</p></div>
+                        <span class="ph-task-status @StatusClass(task.status)">@task.status</span>
+                    </div>
+                    <p class="ph-task-center-message">@task.message</p>
+                    @if (task.status == "Running")
+                    {
+                        <div class="ph-task-progress" role="progressbar" aria-label="Task progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@task.progress"><span style="width:@($"{Math.Clamp(task.progress, 0, 100)}%")"></span></div>
+                    }
+                    <div class="ph-task-center-meta"><span>Started @FormatDate(task.startedUtc)</span><span>Updated @FormatDate(task.updatedUtc)</span></div>
+                    @if (task.hasResult)
+                    {
+                        <div class="ph-task-center-actions"><button type="button" class="ph-config-primary" @onclick="() => ShowResult(task)">Show results</button></div>
+                    }
+                </article>
+            }
+        </section>
+        <footer class="ph-task-center-footer"><span>Showing @tasks.Count of @total task(s)</span>@if (hasMore){<button type="button" class="ph-config-secondary" @onclick="LoadMoreAsync" disabled="@loading">@(loading ? "Loading…" : "Load more")</button>}</footer>
+    }
+</main>
+
+@code {
+    private readonly List<TaskItem> tasks = [];
+    private DotNetObjectReference<TaskCenter>? bridge;
+    private bool loading, hasMore;
+    private int pageSize = 30, total;
+    private string errorMessage = "";
+    private bool disposed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            pageSize = await JS.InvokeAsync<int>("professionalHub.tasks.pageSize");
+            await LoadPageAsync(0, true);
+        }
+        catch (Exception ex) { errorMessage = $"Task Center could not load the task list: {ex.Message}"; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        bridge = DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync("professionalHub.tasks.attach", bridge); }
+        catch (Exception ex) { errorMessage = $"Live task updates are unavailable: {ex.Message}"; await InvokeAsync(StateHasChanged); }
+    }
+
+    [JSInvokable]
+    public Task OnTasksChanged() => InvokeAsync(async () => { await LoadPageAsync(0, true); StateHasChanged(); });
+
+    private async Task RefreshAsync() => await LoadPageAsync(0, true);
+    private async Task LoadMoreAsync() => await LoadPageAsync(tasks.Count, false);
+
+    private async Task LoadPageAsync(int offset, bool replace)
+    {
+        if (loading || disposed) return;
+        loading = true; errorMessage = "";
+        try
+        {
+            var page = await JS.InvokeAsync<TaskPage>("professionalHub.tasks.listPage", offset, pageSize);
+            if (replace) tasks.Clear();
+            if (page.items is not null) tasks.AddRange(page.items);
+            total = page.total; hasMore = page.hasMore;
+        }
+        catch (Exception ex) { errorMessage = $"Could not refresh tasks: {ex.Message}"; }
+        finally { loading = false; }
+    }
+
+    private async Task ChangePageSize(ChangeEventArgs args)
+    {
+        if (!int.TryParse(args.Value?.ToString(), out var value)) return;
+        try { pageSize = await JS.InvokeAsync<int>("professionalHub.tasks.setPageSize", value); await LoadPageAsync(0, true); }
+        catch (Exception ex) { errorMessage = ex.Message; }
+    }
+
+    private async Task ClearHistoryAsync()
+    {
+        if (loading) return;
+        try { loading = true; await JS.InvokeVoidAsync("professionalHub.tasks.clearHistory"); await LoadPageAsync(0, true); }
+        catch (Exception ex) { errorMessage = $"Could not clear task history: {ex.Message}"; }
+        finally { loading = false; }
+    }
+
+    private void ShowResult(TaskItem task)
+    {
+        var destination = task.destination switch
+        {
+            "medical-records" => "/medical-records",
+            "stock" => "/stock",
+            "income-expenses" => "/income-expenses",
+            _ => "/income-expenses"
+        };
+        Navigation.NavigateTo($"{destination}?ocrTask={Uri.EscapeDataString(task.id)}");
+    }
+
+    private static string StatusClass(string status) => status.ToLowerInvariant() switch
+    {
+        "running" => "running", "completed" => "completed", "failed" => "failed", "interrupted" => "interrupted", _ => "other"
+    };
+
+    private static string FormatDate(string? value) => DateTimeOffset.TryParse(value, out var date) ? date.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") : "—";
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        try { await JS.InvokeVoidAsync("professionalHub.tasks.detach"); } catch (JSDisconnectedException) { }
+        bridge?.Dispose();
+    }
+
+    private sealed class TaskPage
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("items")] public List<TaskItem>? items { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("total")] public int total { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("hasMore")] public bool hasMore { get; set; }
+    }
+
+    private sealed class TaskItem
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("id")] public string id { get; set; } = "";
+        [System.Text.Json.Serialization.JsonPropertyName("kind")] public string kind { get; set; } = "Task";
+        [System.Text.Json.Serialization.JsonPropertyName("title")] public string title { get; set; } = "Background task";
+        [System.Text.Json.Serialization.JsonPropertyName("fileName")] public string fileName { get; set; } = "";
+        [System.Text.Json.Serialization.JsonPropertyName("destination")] public string destination { get; set; } = "income-expenses";
+        [System.Text.Json.Serialization.JsonPropertyName("status")] public string status { get; set; } = "";
+        [System.Text.Json.Serialization.JsonPropertyName("progress")] public int progress { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("message")] public string message { get; set; } = "";
+        [System.Text.Json.Serialization.JsonPropertyName("startedUtc")] public string startedUtc { get; set; } = "";
+        [System.Text.Json.Serialization.JsonPropertyName("updatedUtc")] public string updatedUtc { get; set; } = "";
+        [System.Text.Json.Serialization.JsonPropertyName("hasResult")] public bool hasResult { get; set; }
+    }
+}
