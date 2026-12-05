@@ -89,7 +89,11 @@
                     @foreach (var accent in AccentOptions) { <option value="@accent.Id">@accent.Name</option> }
                 </select>
             </label>
-            <label class="ph-storage-theme ph-theme-background-toggle"><input type="checkbox" @bind="applyThemeToPageBackground" @bind:after="PreviewThemeAsync" disabled="@ThemeControlDisabled" /> Apply the selected theme to the full page background</label>
+            <label class="ph-theme-workbench-switch">
+                <input type="checkbox" @bind="applyThemeToPageBackground" @bind:after="PreviewThemeAsync" disabled="@ThemeControlDisabled" />
+                <span class="ph-theme-switch-track" aria-hidden="true"><span></span></span>
+                <span class="ph-theme-switch-copy"><strong>Apply theme to the full application background</strong><small>Extend the selected editor theme to the page canvas, navigation, workspace panels and spreadsheet surfaces.</small></span>
+            </label>
             <div class="ph-theme-preview" aria-live="polite"><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Surface"></span><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Page"></span><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Accent"></span><span><strong>@CurrentTheme.Name</strong><small>Preview applies now; select Apply settings to save it to your account.</small></span></div>
         </div>
         <small class="ph-storage-theme-help">Choose from @ThemeOptions.Length editor-inspired color themes and @AccentOptions.Length accent colors. Your selection is saved to your account when Appearance and theme is enabled and you select Apply settings.</small>
