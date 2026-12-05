@@ -185,7 +185,7 @@
             records=vaultSnapshot.Items.ToList();
             canonicalRecordVersions.Clear();foreach(var pair in vaultSnapshot.Versions)canonicalRecordVersions[pair.Key]=pair.Value;
             persistedRecordSnapshots.Clear();foreach(var record in records)persistedRecordSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record);
-            var reminderSnapshot=await CanonicalStore.LoadAsync("vault-reminder-state.yaml","Vault","ReminderState",x=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(x.Key))));
+            var reminderSnapshot=await CanonicalStore.LoadAsync("vault-reminder-state.yaml","Vault","ReminderState",x=>x.Key);
             reminderStates=reminderSnapshot.Items.ToList();
             reminderStateVersions.Clear();foreach(var pair in reminderSnapshot.Versions)reminderStateVersions[pair.Key]=pair.Value;
             BuildVaultWorkbook();
@@ -297,7 +297,7 @@
         if(state is null){state=new(){Key=key};reminderStates.Add(state);}
         state.SnoozedUntilUtc=snooze?DateTimeOffset.UtcNow.AddDays(1):null;
         state.AcknowledgedUtc=snooze?null:DateTimeOffset.UtcNow;
-        var id=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)));
+        var id=key;
         reminderStateVersions[id]=await CanonicalStore.SaveAsync("Vault","ReminderState",state,id,reminderStateVersions.GetValueOrDefault(id));
     }
 }
