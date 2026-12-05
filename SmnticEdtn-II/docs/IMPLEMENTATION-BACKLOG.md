@@ -71,7 +71,7 @@ The following call sites were inspected on `assistant/professionalhub-import-fix
 
 | Feature/page | Existing collection or settings access observed | Migration concern |
 | --- | --- | --- |
-| `Directory.razor` | Reads and writes `people-directory.yaml` | Shared person records are consumed by finance, medical, stock, and vault features; migrate this family centrally before its consumers. |
+| `Directory.razor` and dependent pages | Migrated to `Personal/People/{id}.yaml`; finance, medical, vault, and stock readers/synchronizers use the same canonical collection | Inspected pages no longer read or write the legacy `people-directory.yaml` collection directly. The legacy file remains untouched after additive import. |
 | `QuickCapture.razor` | Migrated to `Personal/QuickCapture/{id}.yaml` | Legacy `quick-capture.yaml` is copied once through the additive migration marker and then left untouched; edits and row deletion are per-record and version checked. |
 | `Reminders.razor` | Migrated to `Personal/StickyReminders/{id}.yaml`; finance-generated reminder synchronization uses the same per-record store | Legacy `sticky-reminders.yaml` is copied once through the additive migration marker and then left untouched. Changed notes are saved individually with optimistic versions. |
 | `MedicalRecords.razor` | Reads/writes `prescriptions.yaml`; reads/writes people directory through synchronization | Shared records and imports must not overwrite other tabs or modules. |
@@ -82,7 +82,7 @@ The following call sites were inspected on `assistant/professionalhub-import-fix
 | `Dashboard.razor` | Uses canonical paged reads for attempts, certificates, and analyses | Validate page-scoped summary semantics and owner filtering. |
 | `Configuration.razor` / `Communications.razor` | Reads/writes spreadsheet templates, template mappers, and communication settings | Settings documents are distinct from user record collections; retain atomic document updates and avoid unnecessary record-model conversion. |
 
-**Migration order:** shared People Directory first; then the dependent Medical/Finance/Stock/Vault flows; then Quick Capture and Reminders (including finance-generated reminders); then read-side Insights/Dashboard reconciliation. Do not delete or rewrite legacy YAML collections during migration. Use create-if-absent canonical copies, stable IDs, versioned checkout/return, and explicit conflict handling; retain the original collection until a separately verified compatibility/retirement decision.
+**Migration order:** Quick Capture, Sticky Reminders, and the shared People Directory reader/writer family are migrated. Continue with the remaining Medical/Finance/Stock/Vault entity collections, then read-side Insights/Dashboard reconciliation. Do not delete or rewrite legacy YAML collections during migration. Use create-if-absent canonical copies, stable IDs, versioned checkout/return, and explicit conflict handling; retain the original collection until a separately verified compatibility/retirement decision.
 
 ## Non-negotiable constraints
 
