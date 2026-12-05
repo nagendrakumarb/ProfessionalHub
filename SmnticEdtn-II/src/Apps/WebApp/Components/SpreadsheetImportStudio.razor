@@ -412,16 +412,15 @@
             using var memory = new MemoryStream();
             await stream.CopyToAsync(memory);
             var bytes = memory.ToArray();
-            if (ImportFileValidator.DetectImageExtension(bytes) is null)
-                throw new InvalidDataException("The selected file is not a supported image. Choose a PNG, JPG, WebP, BMP or GIF image.");
-            ImportFileValidator.ValidateImage(bytes, file.Name);
+            var detectedExtension = ImportFileValidator.ValidateImage(bytes, file.Name);
+            var extractionFileName = Path.GetFileNameWithoutExtension(file.Name) + detectedExtension;
 
             // Use the shared multi-format extractor and Rust/WASM OCR, but give it
             // a preview correlation ID so OCR does not create a second Task Center
-            // task. The reviewed text is submitted once through this component's
-            // normal Spreadsheet Import task below.
+            // task. Normalize the extractor extension from the image signature so
+            // renamed images still use the correct OCR adapter.
             var previewId = $"preview-{Guid.NewGuid():N}";
-            var extracted = await FileIngestion.ExtractAsync(file.Name, bytes, new FileIngestionContext(previewId, Destination, Module));
+            var extracted = await FileIngestion.ExtractAsync(extractionFileName, bytes, new FileIngestionContext(previewId, Destination, Module));
             var text = extracted.Text;
             if (string.IsNullOrWhiteSpace(text) && extracted.Rows.Count > 0)
                 text = string.Join(Environment.NewLine, extracted.Rows.Select(row => string.Join('\t', row)));
