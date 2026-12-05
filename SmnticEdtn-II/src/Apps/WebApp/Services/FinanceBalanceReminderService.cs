@@ -2,14 +2,19 @@ using Microsoft.JSInterop;
 
 namespace ProfessionalHub.Services;
 
-public sealed class FinanceBalanceReminderService(SessionYamlStore yaml, IJSRuntime js, ILogger<FinanceBalanceReminderService> logger)
+public sealed class FinanceBalanceReminderService(CanonicalCollectionStore canonical, IJSRuntime js, ILogger<FinanceBalanceReminderService> logger)
 {
     public async Task<bool> SyncMonthAsync(IReadOnlyCollection<FinanceRecord> records, IReadOnlyCollection<FinanceContributor> contributors, int year, int month)
     {
         try
         {
-            var notes = await yaml.ReadAsync<List<StickyReminderSchedule>>("sticky-reminders.yaml") ?? [];
-            notes.RemoveAll(note => note.IsFinanceBalanceReminder && note.LinkedFinanceRecordDate.Year == year && note.LinkedFinanceRecordDate.Month == month);
+            var snapshot=await canonical.LoadAsync("sticky-reminders.yaml","Personal","StickyReminders",x=>x.Id);
+            var notes=snapshot.Items.ToList();
+            var versions=snapshot.Versions.ToDictionary(x=>x.Key,x=>x.Value,StringComparer.Ordinal);
+            var removed=notes.Where(note=>note.IsFinanceBalanceReminder&&note.LinkedFinanceRecordDate.Year==year&&note.LinkedFinanceRecordDate.Month==month).ToArray();
+            foreach(var note in removed)
+                await canonical.DeleteAsync("Personal","StickyReminders",note.Id,versions.GetValueOrDefault(note.Id));
+            notes.RemoveAll(note=>removed.Any(x=>x.Id==note.Id));
             var contributorNames = contributors.ToDictionary(x => x.Id, x => x.Name, StringComparer.Ordinal);
             void AddReminder(FinanceRecord record, string contributorId, string contributorName, string shareId, string paidBy, decimal amount, decimal settled, DateOnly? dueDate)
             {
@@ -46,7 +51,8 @@ public sealed class FinanceBalanceReminderService(SessionYamlStore yaml, IJSRunt
                 foreach (var share in record.Contributions) AddReminder(record, share.ContributorId, share.ContributorName, share.Id, share.PaidBy, share.Amount, share.SettledAmount, share.DueDate);
                 foreach (var line in record.BillItems) AddReminder(record, line.ContributorId, line.ContributorName, line.Id, line.PaidBy, line.Amount, line.SettledAmount, line.DueDate);
             }
-            await yaml.WriteAsync("sticky-reminders.yaml", notes);
+            foreach(var note in notes.Where(x=>x.IsFinanceBalanceReminder&&x.LinkedFinanceRecordDate.Year==year&&x.LinkedFinanceRecordDate.Month==month&&!removed.Any(old=>old.Id==x.Id)))
+                await canonical.SaveAsync("Personal","StickyReminders",note,note.Id,null);
             try
             {
                 await js.InvokeVoidAsync("professionalHub.reminders.configure", notes.Select(x => new { id = x.Id, title = x.Title, body = x.Body, isScheduled = x.IsScheduled, repeatMode = x.RepeatMode, cron = x.Cron, startDate = x.StartDate.ToString("yyyy-MM-dd"), endDate = x.EndDate?.ToString("yyyy-MM-dd"), noExpiry = x.NoExpiry, scheduledAtLocal = x.ScheduledAtLocal?.ToString("O") }).ToArray());
