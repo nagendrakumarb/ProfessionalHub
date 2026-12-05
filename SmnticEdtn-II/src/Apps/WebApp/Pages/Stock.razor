@@ -62,13 +62,13 @@
         try
         {
             var auth=(await AuthState.GetAuthenticationStateAsync()).User;signedInUserName=auth.Identity?.Name?.Trim()??"You";var status=await YamlStore.StatusAsync();var config=UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));readinessMessage=!status.Mapped?"Sign in and choose a Data Source.":!status.PermissionGranted?"Your selected Data Source needs access restored.":!config.Features.GetValueOrDefault("Household stock and low-stock reminders")?"Enable Household stock and low-stock reminders to continue.":"Household stock is unavailable.";ready=status.Mapped&&status.PermissionGranted&&config.Features.GetValueOrDefault("Household stock and low-stock reminders");if(!ready)return;
-            var stockSnapshot=await CanonicalStore.LoadAsync("household-stock.yaml","Personal","HouseholdStock",x=>x.Id);
+            var stockSnapshot=await CanonicalStore.LoadAsync("household-stock.yaml","Stock","Items",x=>x.Id);
             items=stockSnapshot.Items.ToList();
             canonicalVersions.Clear();foreach(var pair in stockSnapshot.Versions)canonicalVersions[pair.Key]=pair.Value;
             persistedSnapshots.Clear();foreach(var item in items)persistedSnapshots[item.Id]=System.Text.Json.JsonSerializer.Serialize(item);
-            var peopleSnapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Personal","People",x=>x.Id); people=peopleSnapshot.Items.ToList();
-            var vaultSnapshot=await CanonicalStore.LoadAsync("personal-vault.yaml","Personal","Vault",x=>x.Id); vaultRecords=vaultSnapshot.Items.ToList();
-            var prescriptionSnapshot=await CanonicalStore.LoadAsync("prescriptions.yaml","Personal","Prescriptions",x=>x.Id); prescriptions=prescriptionSnapshot.Items.ToList();
+            var peopleSnapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Directory","People",x=>x.Id); people=peopleSnapshot.Items.ToList();
+            var vaultSnapshot=await CanonicalStore.LoadAsync("personal-vault.yaml","Vault","Entries",x=>x.Id); vaultRecords=vaultSnapshot.Items.ToList();
+            var prescriptionSnapshot=await CanonicalStore.LoadAsync("prescriptions.yaml","Health","Prescriptions",x=>x.Id); prescriptions=prescriptionSnapshot.Items.ToList();
             foreach (var item in items)
             {
                 if (!IsLow(item)) { item.AlertState = ""; item.SnoozedUntilUtc = null; }
@@ -107,12 +107,12 @@
             if(persistedSnapshots.TryGetValue(item.Id,out var previous)&&previous==serialized)continue;
             item.UpdatedUtc=DateTimeOffset.UtcNow;
             serialized=System.Text.Json.JsonSerializer.Serialize(item);
-            canonicalVersions[item.Id]=await CanonicalStore.SaveAsync("Personal","HouseholdStock",item,item.Id,canonicalVersions.GetValueOrDefault(item.Id));
+            canonicalVersions[item.Id]=await CanonicalStore.SaveAsync("Stock","Items",item,item.Id,canonicalVersions.GetValueOrDefault(item.Id));
             persistedSnapshots[item.Id]=serialized;
         }
         foreach(var removedId in persistedSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
         {
-            await CanonicalStore.DeleteAsync("Personal","HouseholdStock",removedId,canonicalVersions.GetValueOrDefault(removedId));
+            await CanonicalStore.DeleteAsync("Stock","Items",removedId,canonicalVersions.GetValueOrDefault(removedId));
             persistedSnapshots.Remove(removedId);
             canonicalVersions.Remove(removedId);
         }
