@@ -436,7 +436,8 @@ window.professionalHub.sessionFolder = {
             // Drive's page token is opaque. Cache the token at each numeric page
             // boundary so scroll requests fetch only the next page instead of
             // downloading every file in the collection.
-            const pageKey = `${prefix}| ${size}| ${cutoff}`;
+            const cutoffStamp = Date.parse(minimumModifiedUtc) || 0;
+            const pageKey = `${prefix}|${size}|${cutoffStamp}`;
             let cursorOffset = 0;
             let pageToken = this.canonicalDrivePageTokens.get(`${pageKey}|0`) || "";
             while (cursorOffset < start) {
