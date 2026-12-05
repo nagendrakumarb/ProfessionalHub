@@ -190,11 +190,27 @@
             }
             else if(dataSet=="Finance")
             {
-                metric="Amount";var rows=await YamlStore.ReadAsync<List<FinanceRecord>>("finance-records.yaml")??[];observations=rows.Select(x=>new MetricObservation(string.IsNullOrWhiteSpace(x.Merchant)?x.Category:x.Merchant,x.Category,metric,(double)x.Amount,PeriodsAgo:PeriodOffset(x.TransactionDate.Year,x.TransactionDate.Month))).ToList();
+                metric="Amount";
+                var rows=await YamlStore.ReadAsync<List<FinanceRecord>>("finance-records.yaml")??[];
+                var monthly=rows.GroupBy(x=>new{Entity=string.IsNullOrWhiteSpace(x.Merchant)?x.Category:x.Merchant,Month=new DateOnly(x.TransactionDate.Year,x.TransactionDate.Month,1),x.Category})
+                    .Select(g=>new{g.Key.Entity,g.Key.Month,g.Key.Category,Amount=(double)g.Sum(x=>x.Amount)}).ToArray();
+                observations=monthly.GroupBy(x=>x.Entity).SelectMany(group=>
+                {
+                    var ordered=group.OrderBy(x=>x.Month).ToArray();
+                    return ordered.Select((x,index)=>new MetricObservation(x.Entity,x.Category,metric,x.Amount,Previous:index>0?ordered[index-1].Amount:null,PeriodsAgo:PeriodOffset(x.Month.Year,x.Month.Month)));
+                }).ToList();
             }
             else if(dataSet=="Medical")
             {
-                var rows=await YamlStore.ReadAsync<List<MedicalRecord>>("medical-records.yaml")??[];observations=rows.Where(x=>double.TryParse(x.Value,NumberStyles.Float,CultureInfo.InvariantCulture,out _)).Select(x=>new MetricObservation(x.FamilyMemberName+" · "+x.TestName,x.ClinicalCategory,x.TestName,double.Parse(x.Value,NumberStyles.Float,CultureInfo.InvariantCulture),PeriodsAgo:PeriodOffset(x.RecordedDate.Year,x.RecordedDate.Month))).ToList();
+                var rows=await YamlStore.ReadAsync<List<MedicalRecord>>("medical-records.yaml")??[];
+                var numeric=rows.Select(x=>new{Record=x,Parsed=double.TryParse(x.Value,NumberStyles.Float,CultureInfo.InvariantCulture,out var value),Value=value})
+                    .Where(x=>x.Parsed).ToArray();
+                observations=numeric.GroupBy(x=>new{Entity=x.Record.FamilyMemberName+" · "+x.Record.TestName,Metric=x.Record.TestName})
+                    .SelectMany(group=>
+                    {
+                        var ordered=group.OrderBy(x=>x.Record.RecordedDate).ToArray();
+                        return ordered.Select((x,index)=>new MetricObservation(group.Key.Entity,x.Record.ClinicalCategory,group.Key.Metric,x.Value,Previous:index>0?ordered[index-1].Value:null,PeriodsAgo:PeriodOffset(x.Record.RecordedDate.Year,x.Record.RecordedDate.Month)));
+                    }).ToList();
             }
             else
             {
