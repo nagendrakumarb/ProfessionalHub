@@ -291,6 +291,28 @@ public sealed class ExceptionEngine
                 else if(x.ContributionPercent is double contribution && contribution > query.Threshold){code="SCE0005";actual=contribution;description="contribution percentage exceeds threshold";isMatch=true;}
             }
             else if(query.Operator.Equals("rise",StringComparison.OrdinalIgnoreCase)
+                    && x.Rank is int currentRankForRise
+                    && x.PreviousRank is int previousRankForRise)
+            {
+                code="GLE0005";
+                var rankRise=previousRankForRise-currentRankForRise;
+                isMatch=rankRise>=query.Threshold;
+                description=$"rank rose by {rankRise} places";
+                actual=rankRise;
+                reportedThreshold=query.Threshold;
+            }
+            else if(query.Operator.Equals("fall",StringComparison.OrdinalIgnoreCase)
+                     && x.Rank is int currentRankForFall
+                     && x.PreviousRank is int previousRankForFall)
+            {
+                code="GLE0006";
+                var rankFall=currentRankForFall-previousRankForFall;
+                isMatch=rankFall>=query.Threshold;
+                description=$"rank fell by {rankFall} places";
+                actual=rankFall;
+                reportedThreshold=query.Threshold;
+            }
+            else if(query.Operator.Equals("rise",StringComparison.OrdinalIgnoreCase)
                     && x.Previous is double previousForRise)
             {
                 code="GLE0005";
