@@ -206,29 +206,78 @@
     }
 
     [JSInvokable]
-    public Task OnSpreadsheetCellDrop(int rowIndex, int columnIndex)
+    public async Task OnSpreadsheetCellDrop(string sourceItemId, string sourceValueId, int rowIndex, int columnIndex, string operationId)
     {
-        if (draggedRowItem is null || draggedRowValueIndex < 0 || importWorkbook.Sheets.Count == 0 || matchedTemplate is null)
-            return Task.CompletedTask;
+        if (string.IsNullOrWhiteSpace(operationId) || completedDropOperations.Contains(operationId)) return;
+        if (importWorkbook.Sheets.Count == 0 || matchedTemplate is null)
+        {
+            statusMessage = "The spreadsheet is not ready to receive a value.";
+            isError = true;
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        var item = reviewItems.FirstOrDefault(x => x.Id == sourceItemId && !x.Resolved);
+        var valueIndex = item?.FindValueIndex(sourceValueId) ?? -1;
+        if (item is null || valueIndex < 0)
+        {
+            statusMessage = "This source value is no longer available. Refresh the review panel and try again.";
+            isError = true;
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
         if (rowIndex <= 0 || rowIndex >= importWorkbook.Sheets[0].RowCount || columnIndex < 0 || columnIndex >= matchedTemplate.Headers.Count)
         {
             statusMessage = "Drop the value into a data cell below the template headings.";
-            isError = false;
-            return InvokeAsync(StateHasChanged);
+            isError = true;
+            await InvokeAsync(StateHasChanged);
+            return;
         }
 
-        var item = draggedRowItem;
-        var index = draggedRowValueIndex;
-        if (index >= item.Values.Count) return Task.CompletedTask;
-        importWorkbook.Sheets[0].Cells[rowIndex, columnIndex].Value = NormalizeMappedValue(matchedTemplate.Headers[columnIndex], item.Values[index]);
-        item.Values.RemoveAt(index);
+        var cell = importWorkbook.Sheets[0].Cells[rowIndex, columnIndex];
+        var existingValue = SpreadsheetWorkbookSetup.CellText(cell);
+        if (!string.IsNullOrWhiteSpace(existingValue))
+        {
+            statusMessage = "That cell already contains a value. Clear it first if you want to move this source value there.";
+            isError = true;
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        var previousValue = cell.Value;
+        var incomingValue = NormalizeMappedValue(matchedTemplate.Headers[columnIndex], item.Values[valueIndex]);
+        try
+        {
+            cell.Value = incomingValue;
+            var confirmedValue = SpreadsheetWorkbookSetup.CellText(cell);
+            if (!string.Equals(confirmedValue, incomingValue, StringComparison.Ordinal))
+                throw new InvalidOperationException("The spreadsheet did not confirm the cell update.");
+        }
+        catch (Exception ex)
+        {
+            cell.Value = previousValue;
+            statusMessage = $"The spreadsheet could not accept this value: {ex.Message}. The source item is still available.";
+            isError = true;
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        // A MOVE is complete only after the spreadsheet model confirms the value.
+        // Remove the source item after that confirmation, never on drag start/drop alone.
+        item.RemoveValueAt(valueIndex);
         if (item.Values.Count == 0) item.Resolved = true;
-        draggedRowItem = null;
-        draggedRowValueIndex = -1;
+        completedDropOperations.Add(operationId);
         DetectInvalidValueColumns();
-        statusMessage = $"Placed the value in {matchedTemplate.Headers[columnIndex]}, row {rowIndex + 1}.";
+        statusMessage = $"Moved the value into {matchedTemplate.Headers[columnIndex]}, row {rowIndex + 1}.";
         isError = false;
-        return InvokeAsync(StateHasChanged);
+        await InvokeAsync(StateHasChanged);
+        await PersistTaskReviewStateAsync();
+    }
+
+    private async Task OnImportWorkbookChanged(Workbook workbook)
+    {
+        importWorkbook = workbook;
+        await PersistTaskReviewStateAsync();
     }
 
     public async ValueTask DisposeAsync()
@@ -1017,12 +1066,6 @@
         isError = false;
     }
 
-    private void BeginRowValueDrag(ImportReviewItem item, int valueIndex)
-    {
-        draggedRowItem = item;
-        draggedRowValueIndex = valueIndex;
-    }
-
     private void IgnoreSourceColumn(ImportReviewItem item)
     {
         item.Resolved = true;
@@ -1048,7 +1091,37 @@
     }
 
     private void Fail(string message) { statusMessage = message; isError = true; }
-    private sealed class ImportReviewItem { public string Title { get; set; } = ""; public string Details { get; set; } = ""; public List<string> Values { get; set; } = []; public bool Resolved { get; set; } public int SourceColumnIndex { get; set; } = -1; public int SourceRowIndex { get; set; } = -1; public bool IsRow { get; set; } public bool IsIncompleteRow { get; set; } public int SelectedTargetColumn { get; set; } = -1; public List<int> TargetColumns { get; set; } = []; public bool IsInvalidValueColumn { get; set; } public int TargetColumnIndex { get; set; } = -1; public List<int> InvalidCellRows { get; set; } = []; public List<string> InvalidExamples { get; set; } = []; }
+    private sealed class ImportReviewItem
+    {
+        public string Id { get; set; } = Guid.NewGuid().ToString("N");
+        public string Title { get; set; } = "";
+        public string Details { get; set; } = "";
+        public List<string> Values { get; set; } = [];
+        public List<string> ValueIds { get; set; } = [];
+        public string GetValueId(int index)
+        {
+            while (ValueIds.Count <= index) ValueIds.Add(Guid.NewGuid().ToString("N"));
+            return ValueIds[index];
+        }
+        public int FindValueIndex(string valueId) => ValueIds.FindIndex(x => string.Equals(x, valueId, StringComparison.Ordinal));
+        public void RemoveValueAt(int index)
+        {
+            if (index < 0 || index >= Values.Count) return;
+            Values.RemoveAt(index);
+            if (index < ValueIds.Count) ValueIds.RemoveAt(index);
+        }
+        public bool Resolved { get; set; }
+        public int SourceColumnIndex { get; set; } = -1;
+        public int SourceRowIndex { get; set; } = -1;
+        public bool IsRow { get; set; }
+        public bool IsIncompleteRow { get; set; }
+        public int SelectedTargetColumn { get; set; } = -1;
+        public List<int> TargetColumns { get; set; } = [];
+        public bool IsInvalidValueColumn { get; set; }
+        public int TargetColumnIndex { get; set; } = -1;
+        public List<int> InvalidCellRows { get; set; } = [];
+        public List<string> InvalidExamples { get; set; } = [];
+    }
     private sealed class TaskSheetResult { public string Module { get; set; } = ""; public string TemplateId { get; set; } = ""; public string TemplateName { get; set; } = ""; public List<string> Headers { get; set; } = []; public List<string[]> Rows { get; set; } = []; public List<SpreadsheetFieldMapping> Mappings { get; set; } = []; public List<ImportReviewItem> ReviewItems { get; set; } = []; }
     private sealed class SavedTask { public string Kind { get; set; } = ""; public string Status { get; set; } = ""; public string ResultText { get; set; } = ""; public string DraftText { get; set; } = ""; }
 }
