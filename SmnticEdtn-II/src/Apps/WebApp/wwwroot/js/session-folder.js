@@ -655,12 +655,66 @@ window.professionalHub.sessionFolder = {
         this.lastSavedUtc=now;return now;
     },
     async listCanonicalYaml(folderPrefix = "") {
-        if(!this.handle){const owner=this.accountId||"anonymous",digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(owner)),account=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join(""),prefix=`${account}/`,base=folderPrefix?`${folderPrefix.replace(/\/$/,"")}/`:"";try{const db=await this.canonicalDb();try{const rows=await new Promise((resolve,reject)=>{const tx=db.transaction("records","readonly"),req=tx.objectStore("records").getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);tx.oncomplete=()=>db.close();tx.onerror=()=>reject(tx.error);});return rows.map(x=>x.key).filter(x=>x.startsWith(prefix)).map(x=>x.slice(prefix.length)).filter(x=>x.endsWith(".yaml")&&x.startsWith(base)).sort();}catch(error){db.close();throw error;}}catch{const out=[];try{for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i)||"";if(!key.startsWith(`ph-canonical:${prefix}`))continue;const path=key.slice(`ph-canonical:${prefix}`.length);if(path.endsWith(".yaml")&&path.startsWith(base))out.push(path);}}catch{}return out.sort();}}
-        const base=folderPrefix?`${folderPrefix.replace(/\/$/,"")}/`:"";const out=[];
-        const walk=async(dir,prefix)=>{for await(const [name,entry] of dir.entries()){const path=`${prefix}${name}`;if(entry.kind==="directory")await walk(entry,`${path}/`);else if(name.endsWith(".yaml")&&path.startsWith(base))out.push(path);}};
-        const root=await this.userDataDirectory(false);if(root)await walk(root,"");return out.sort();
+        const base=folderPrefix?folderPrefix.replace(/\/$/,"")+"/":"";
+        if(!this.handle){
+            const owner=this.accountId||"anonymous";
+            const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(owner));
+            const account=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("");
+            const accountPrefix=account+"/";
+            try{
+                const db=await this.canonicalDb();
+                try{
+                    // Enumerate primary keys only. getAll() also materialized every YAML
+                    // payload, defeating the lightweight-index design on large stores.
+                    const keys=await new Promise((resolve,reject)=>{
+                        const tx=db.transaction("records","readonly");
+                        const store=tx.objectStore("records");
+                        const range=IDBKeyRange.bound(accountPrefix,accountPrefix+"\uffff");
+                        const request=store.openKeyCursor(range);
+                        const found=[];
+                        request.onsuccess=()=>{
+                            const cursor=request.result;
+                            if(!cursor)return;
+                            found.push(String(cursor.primaryKey));
+                            cursor.continue();
+                        };
+                        request.onerror=()=>reject(request.error);
+                        tx.oncomplete=()=>resolve(found);
+                        tx.onerror=()=>reject(tx.error);
+                        tx.onabort=()=>reject(tx.error||new Error("Canonical key listing was aborted."));
+                    });
+                    return keys
+                        .filter(key=>key.startsWith(accountPrefix))
+                        .map(key=>key.slice(accountPrefix.length))
+                        .filter(path=>path.endsWith(".yaml")&&path.startsWith(base))
+                        .sort();
+                }finally{db.close();}
+            }catch{
+                const out=[];
+                try{
+                    for(let i=0;i<localStorage.length;i++){
+                        const key=localStorage.key(i)||"";
+                        if(!key.startsWith("ph-canonical:"+accountPrefix))continue;
+                        const path=key.slice(("ph-canonical:"+accountPrefix).length);
+                        if(path.endsWith(".yaml")&&path.startsWith(base))out.push(path);
+                    }
+                }catch{}
+                return out.sort();
+            }
+        }
+        const out=[];
+        const walk=async(dir,prefix)=>{
+            for await(const [name,entry] of dir.entries()){
+                const path=prefix+name;
+                if(entry.kind==="directory")await walk(entry,path+"/");
+                else if(name.endsWith(".yaml")&&path.startsWith(base))out.push(path);
+            }
+        };
+        const root=await this.userDataDirectory(false);
+        if(root)await walk(root,"");
+        return out.sort();
     },
-
+    
     getRecordMonth(fileName, item) {
         const stamp = fileName === "resume-analysis.yaml" ? item.createdAt
             : fileName === "exam-library.yaml" ? item.addedUtc
