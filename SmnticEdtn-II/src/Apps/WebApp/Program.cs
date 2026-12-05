@@ -27,6 +27,7 @@ builder.Services.AddScoped<BrowserExamStore>();
 builder.Services.AddScoped<GlobalProgressService>();
 builder.Services.AddScoped<GlobalToastService>();
 builder.Services.AddScoped<SessionYamlStore>();
+builder.Services.AddScoped<CanonicalCollectionStore>();
 builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.IngestionService>();
 builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.ExceptionEngine>();
 builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.ICanonicalStorageProvider, BrowserCanonicalStorageProvider>();
