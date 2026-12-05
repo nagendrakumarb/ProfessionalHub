@@ -43,7 +43,7 @@
     private bool driveAuthorizationNeeded;
     private string lastNavigationUri = "";
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync()
     {
         Progress.Changed += OnProgressChanged;
         Navigation.LocationChanged += OnLocationChanged;
@@ -52,6 +52,7 @@
         // Do not hold the first interactive render while reading several YAML
         // collections (reminders, stock, vault and preferences) from the selected
         // folder/Drive. The shell and navigation should become usable immediately.
+        return Task.CompletedTask;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
