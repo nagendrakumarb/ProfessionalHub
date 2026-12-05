@@ -1,50 +1,74 @@
-# Professional Hub — Implementation Backlog
+# Professional Hub — Consolidated Completion Backlog
 
 Updated: 2026-12-05  
-Working branch: `assistant/professionalhub-import-fix-01`
+Working branch: `assistant/professionalhub-import-fix-01`  
+Scope: final consolidated list from the earlier missing-items review and the latest assigned context.
 
-This is the tracked completion list for the current Canonical Return Architecture (CRA), import, viewer, reporting, and presentation work. Items are not marked complete until implementation and the relevant verification are recorded.
+## Implemented in the current branch (verification status is stated separately)
 
-## Architecture and data lifecycle
+- [x] Canonical YAML record model, storage abstraction, YAML serializer separation, stable record paths, optimistic version checks, and the Career Workspace canonical-home integration.
+- [x] Local Folder and Google Drive storage adapters remain available.
+- [x] Canonical collection page API with newest-first ordering; IndexedDB uses a `prefixModified` index; Local Folder uses a cached filename/modified-time listing and reads only selected YAML files; Google Drive uses Drive page tokens.
+- [x] Progressive page-size setting and page loading in Task Center and the named viewer areas already changed in this branch (Dashboard records, Applied Jobs, Exception Reports task failures, Reminder History, and Vault audit).
+- [x] Career Workspace document-key listing with selected-document content reads; browser state startup was changed to avoid loading all state files.
+- [x] Initial exception rule builder and CSV/JSON/print output; Task Center failed/interrupted operations are displayed separately.
+- [x] Import review drag/drop foundation and unified Task Center handoff changes; OCR preview uses a preview correlation ID to avoid intentionally creating a second Task Center task.
+- [x] Existing theme selection is preserved. The separate full-application-background switch is present in Data Source Settings; the theme CSS applies palette tokens to application surfaces. Additional app-shell, navigation, Radzen overlay, dialog, form, spreadsheet, and card surface coverage was added.
+- [x] Product heading caption refined to **“ORGANIZE YOUR FOLDERS · MAKE YOUR DATA WORK”**.
+- [x] Google Drive child-page cache invalidation helper corrected and centralized; canonical page tokens are invalidated when records are written.
 
-- [ ] **Application-wide CRA migration:** inventory every feature page/service that reads or writes feature collections through `SessionYamlStore`; migrate each entity family to `ICanonicalHome` checkout/return semantics, stable entity IDs/version checks, and lease release through `CanonicalComponentBase` (or an equivalent scoped application workflow). Keep existing YAML data readable and preserve Local Folder and Google Drive adapters.
-- [ ] **CRA migration sequence and compatibility:** migrate one entity family at a time with backward-compatible reads and explicit verification. Do not introduce Web API persistence, a server dependency, silent data rewrites, or an unverified dual-write path.
-- [ ] **Architecture governance:** expand dependency/isolation rules and automated architecture fitness tests. Cover forbidden UI/YAML dependencies in the core assembly, allowed dependency direction, module boundaries, persistence abstraction usage, and static-hosting constraints.
-- [ ] **Lease lifecycle hardening:** test success, validation failure, exception, cancellation, conflict, navigation away, component disposal, and repeated checkout/return. Ensure every lease is returned or released exactly once.
+## Still outstanding — implementation required
 
-## Import, OCR, and Task Center
+### 1. Application-wide Canonical Return Architecture
+- [ ] Inventory every feature page and service that reads/writes feature collections through `SessionYamlStore`.
+- [ ] Move each entity family to per-record `ICanonicalHome` checkout/return semantics with stable IDs and optimistic version checks. Use `CanonicalComponentBase` or an equivalent scoped workflow to track and release leases.
+- [ ] Cover list, detail, editor, grid, autosave, bulk update, delete, and navigation/disposal paths. Do not leave collection-level read/modify/write flows that can overwrite unrelated concurrent edits.
+- [ ] Preserve the current YAML files and user data. No Web API persistence, no destructive migration, no compatibility rewrite, and no sample data.
+- [ ] Review login/logout, account switching, storage provider switching, Google Drive reauthorization, tab/window concurrency, and session teardown as one lifecycle.
 
-- [ ] **End-to-end import verification:** manually run the exact “18 to review” screenshot/input through the UI in each supported tolerance mode; verify that only genuinely missing/invalid values are flagged and no values are invented.
-- [ ] **Import move workflow regression:** verify repeated drag/drop operations, failed/cancelled drops, invalid destinations, duplicate drops, occupied cells, save, and Task Center restore against the actual spreadsheet model.
-- [ ] **Unified OCR/task flow:** verify image OCR and supported document imports create one reviewable Task Center workflow, preserve source metadata and edited text, and do not create duplicate preview tasks.
-- [ ] **Import screen regression:** verify file/text mode switching, multi-file selection, prescription medicines flow, and that the explicitly excluded Family Members, Health Records, and Record History areas remain unchanged.
+### 2. Real paging and viewer behavior
+- [ ] Audit every remaining viewer/list/grid path for eager full-collection reads. Convert read-only paths to page-at-a-time access; separately design safe editing/autosave paths.
+- [ ] The IndexedDB page index is available. The last-resort localStorage fallback still has to inspect stored envelopes to obtain modified-time metadata; document this limitation or add a safe metadata sidecar for new writes without modifying existing user records.
+- [ ] File System Access API does not provide server-side directory paging: retain the cached lightweight filename/modified-time index and fetch only the selected page's YAML. Test very large directories and cache invalidation.
+- [ ] Correct dashboard summary semantics: summaries calculated from loaded rows must be explicitly recent/page-scoped or use a separate aggregate strategy. Applied Jobs search currently needs all-page search or clearly scoped UI.
+- [ ] Review Excel row caps, DOC/XLS legacy preview fidelity, DOCX/XLSX previews, print output, and download/export behavior.
 
-## Exception reporting
+### 3. Import, OCR, and Task Center
+- [ ] Run the exact screenshot/input that produced **“18 to review”** through the actual UI in Strict and Medium modes. Verify that only genuinely missing/invalid values are flagged; never invent missing values.
+- [ ] Browser-test repeated drag/drop (first, second, tenth and later drops), cancel, invalid target, occupied cell, duplicate drop, simulated model-update failure, save, and Task Center restore. Confirm source removal happens only after the spreadsheet model accepts the value.
+- [ ] Verify OCR preview, edited OCR text, file upload, free-text input, multi-file selection, and prescription-medicines flow all create one reviewable Task Center task with source metadata retained.
+- [ ] Verify that ignored/deleted source values remain excluded after restore and that the explicitly excluded Family Members, Health Records, and Record History screens are unchanged.
+- [ ] Verify all save-readiness rules, required fields, invalid values, and failure recovery against the actual spreadsheet component and persistence model.
 
-- [ ] **Full exception query/report experience:** complete the query builder, filter/group/sort, report preview and exports for ingestion, validation, lease, storage, conflict, and provider exceptions. Keep Task Center runtime failures visible as a separate operational input where appropriate.
-- [ ] **Exception coverage:** add representative and boundary tests for every exception family, severity, query operator, lookback, comparison, ranking, and export format.
+### 4. Exception reporting
+- [ ] Complete the query builder and report experience for ingestion, parsing, validation, lease lifecycle, storage, provider, conflict, and persistence exceptions—not only Task Center failures and saved-record metric rules.
+- [ ] Add filter/group/sort, severity, time window/lookback, comparisons, ranking, alerting, persisted rules, report preview, and export coverage.
+- [ ] Add tests for each exception family, operators, boundary conditions, and export format. Keep runtime task failures distinguishable from domain/data exceptions.
 
-## Viewer and editor
+### 5. Editor and workspace
+- [ ] Reproduce the reported mouse/caret movement issue. Inspect pointer handlers, scroll containers, pointer capture, zoom, editor focus, and browser behavior before attributing it to Visual Studio 2026.
+- [ ] Verify Career Workspace visually in a real browser at desktop and narrow widths: loading, paging, empty/error states, preview, print, and navigation.
+- [ ] Confirm Monaco/editor behavior is preserved while theme surface colors are applied around it.
 
-- [ ] **Career Workspace visual verification:** inspect `/career-workspace` in a real browser at desktop and narrow widths; verify loading, paging, empty/error states, preview, print, and navigation.
-- [ ] **Legacy format fidelity:** document and improve the DOC/XLS preview limitations; verify DOCX/XLSX previews and print output separately.
-- [ ] **Editor cursor/scroll investigation:** reproduce the reported pointer/cursor movement issue with a controlled test case. Verify editor event handlers, scroll containers, pointer capture, zoom, and browser/Visual Studio 2026 interaction before attributing a cause.
+### 6. Theme and product identity
+- [x] Keep the current theme picker and selected palette behavior unchanged.
+- [x] Keep the separate page-background/workbench switch and expand surface-token coverage without replacing the existing theme system.
+- [x] Add the product promise caption to the application heading: **“ORGANIZE YOUR FOLDERS · MAKE YOUR DATA WORK”**.
+- [ ] Perform browser visual checks across light, dark, high-contrast, and editor-inspired palettes, with the workbench switch both on and off. Check body, header, navigation, menus, panels, cards, dialogs, inputs, controls, tables, spreadsheet and responsive layout.
 
-## Appearance and product identity
+## Build and verification gates
 
-- [ ] **VS Code-style theme switch:** add the requested separate switch/behavior while preserving the existing theme system and its current selections. Apply the selected workbench surface palette coherently to body, menus, navigation, panels, editor surfaces, cards, borders, dialogs, inputs, and controls. Do not replace or regress existing themes.
-- [ ] **Application heading caption / brand line:** add a concise, distinctive, professional caption that communicates the product promise: organizing data, structuring folders, and shaping information into something useful. Proposed direction: **“Organize your data. Structure your workspace. Shape what matters.”** Review placement, hierarchy, and responsive wrapping before finalizing.
+- [ ] Resolve the reported .NET 11 WebAssembly MSBuild task-host failure (**MSB4216 / MSB4027**) in the build environment or SDK/tool installation. Do not hide it by changing project configuration or suppressing the WebAssembly asset task.
+- [ ] Run the full .NET build after the task-host environment is corrected and record the exact command and result. The latest reported build did not succeed, so no end-to-end build pass is claimed.
+- [ ] Review the existing NuGet vulnerability advisories, including `System.Security.Cryptography.Pkcs 8.0.1`; determine safe compatible updates and test them rather than blindly upgrading transitive packages.
+- [ ] Run automated C# tests, JavaScript syntax/behavior tests, and browser integration tests for Local Folder and Google Drive.
+- [ ] Record which checks were actually run. Do not claim browser verification, full build success, or completed application-wide CRA without evidence.
+- [ ] Deliver a changed/new-file-only ZIP with repository-relative paths and a complete file list after the implementation pass is stable.
 
-## Verification and delivery
+## Non-negotiable constraints
 
-- [ ] Run the available automated tests and JavaScript syntax/behavior checks; record exactly what was run and what could not be run.
-- [ ] Perform browser-level regression checks for Local Folder and Google Drive. Do not claim visual or full integration verification without running it.
-- [ ] Deliver the complete changed-file list and a ZIP containing only changed/new files with original repository paths, once the implementation pass is ready.
-
-## Explicit constraints
-
-- Static Blazor WebAssembly / GitHub Pages deployment remains the target.
-- **No Web API based persistence.** No server-side persistence dependency is to be introduced.
+- Static Blazor WebAssembly / GitHub Pages remains the deployment target.
+- **No Web API based persistence.**
 - Keep Local Folder and Google Drive support.
-- Preserve existing YAML records and existing feature behavior; no destructive migrations.
-- Do not push to `main`, merge, deploy, or trigger GitHub Pages deployment as part of this work.
+- No sample data, no OS-specific behavior, no destructive data migration, and no deletion of user data as a side effect.
+- Do not merge to `main`, deploy, or trigger GitHub Pages deployment as part of this branch work.
