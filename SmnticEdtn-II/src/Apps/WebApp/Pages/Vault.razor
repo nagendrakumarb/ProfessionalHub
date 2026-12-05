@@ -181,12 +181,12 @@
                 : "The personal vault is unavailable.";
             ready = status.Mapped && status.PermissionGranted && config.Features.GetValueOrDefault("People directory and personal vault");
             if (!ready) return;
-            var peopleSnapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Personal","People",x=>x.Id); people=peopleSnapshot.Items.ToList();
-            var vaultSnapshot=await CanonicalStore.LoadAsync("personal-vault.yaml","Personal","Vault",x=>x.Id);
+            var peopleSnapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Directory","People",x=>x.Id); people=peopleSnapshot.Items.ToList();
+            var vaultSnapshot=await CanonicalStore.LoadAsync("personal-vault.yaml","Vault","Entries",x=>x.Id);
             records=vaultSnapshot.Items.ToList();
             canonicalRecordVersions.Clear();foreach(var pair in vaultSnapshot.Versions)canonicalRecordVersions[pair.Key]=pair.Value;
             persistedRecordSnapshots.Clear();foreach(var record in records)persistedRecordSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record);
-            var reminderSnapshot=await CanonicalStore.LoadAsync("vault-reminder-state.yaml","Personal","VaultReminderState",x=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(x.Key))));
+            var reminderSnapshot=await CanonicalStore.LoadAsync("vault-reminder-state.yaml","Vault","ReminderState",x=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(x.Key))));
             reminderStates=reminderSnapshot.Items.ToList();
             reminderStateVersions.Clear();foreach(var pair in reminderSnapshot.Versions)reminderStateVersions[pair.Key]=pair.Value;
             persistedReminderStateSnapshots.Clear();foreach(var state in reminderStates)persistedReminderStateSnapshots[Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(state.Key)))]=System.Text.Json.JsonSerializer.Serialize(state);
@@ -213,12 +213,12 @@
             if(persistedRecordSnapshots.TryGetValue(record.Id,out var previous)&&previous==serialized)continue;
             record.UpdatedUtc=DateTimeOffset.UtcNow;
             serialized=System.Text.Json.JsonSerializer.Serialize(record);
-            canonicalRecordVersions[record.Id]=await CanonicalStore.SaveAsync("Personal","Vault",record,record.Id,canonicalRecordVersions.GetValueOrDefault(record.Id));
+            canonicalRecordVersions[record.Id]=await CanonicalStore.SaveAsync("Vault","Entries",record,record.Id,canonicalRecordVersions.GetValueOrDefault(record.Id));
             persistedRecordSnapshots[record.Id]=serialized;
         }
         foreach(var removedId in persistedRecordSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
         {
-            await CanonicalStore.DeleteAsync("Personal","Vault",removedId,canonicalRecordVersions.GetValueOrDefault(removedId));
+            await CanonicalStore.DeleteAsync("Vault","Entries",removedId,canonicalRecordVersions.GetValueOrDefault(removedId));
             persistedRecordSnapshots.Remove(removedId);
             canonicalRecordVersions.Remove(removedId);
         }
@@ -300,7 +300,7 @@
         state.SnoozedUntilUtc=snooze?DateTimeOffset.UtcNow.AddDays(1):null;
         state.AcknowledgedUtc=snooze?null:DateTimeOffset.UtcNow;
         var id=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)));
-        reminderStateVersions[id]=await CanonicalStore.SaveAsync("Personal","VaultReminderState",state,id,reminderStateVersions.GetValueOrDefault(id));
+        reminderStateVersions[id]=await CanonicalStore.SaveAsync("Vault","ReminderState",state,id,reminderStateVersions.GetValueOrDefault(id));
         persistedReminderStateSnapshots[id]=System.Text.Json.JsonSerializer.Serialize(state);
     }
 }
