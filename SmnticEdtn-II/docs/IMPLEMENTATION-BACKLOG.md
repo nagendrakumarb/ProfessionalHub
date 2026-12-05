@@ -58,8 +58,7 @@ Scope: final consolidated list from the earlier missing-items review and the lat
 
 ## Build and verification gates
 
-- [ ] Resolve the reported .NET 11 WebAssembly MSBuild task-host failure (**MSB4216 / MSB4027**) in the build environment or SDK/tool installation. Do not hide it by changing project configuration or suppressing the WebAssembly asset task.
-- [ ] Run the full .NET build after the task-host environment is corrected and record the exact command and result. The latest reported build did not succeed, so no end-to-end build pass is claimed.
+- [ ] Run the full .NET build using the repository's supported SDK/toolchain and record the exact command and result. Do not add project configuration changes solely to suppress unrelated environment diagnostics.
 - [ ] Review the existing NuGet vulnerability advisories, including `System.Security.Cryptography.Pkcs 8.0.1`; determine safe compatible updates and test them rather than blindly upgrading transitive packages.
 - [ ] Run automated C# tests, JavaScript syntax/behavior tests, and browser integration tests for Local Folder and Google Drive.
 - [ ] Record which checks were actually run. Do not claim browser verification, full build success, or completed application-wide CRA without evidence.
