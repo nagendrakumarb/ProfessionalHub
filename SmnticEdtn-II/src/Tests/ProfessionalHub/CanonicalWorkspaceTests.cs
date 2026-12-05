@@ -45,13 +45,46 @@ public class CanonicalWorkspaceTests
 
     private sealed class StubExtractor(string extension) : IFileContentExtractor { public string Extension=>extension; public ValueTask<FileExtraction> ExtractAsync(string fileName,ReadOnlyMemory<byte> bytes,CancellationToken cancellationToken=default)=>ValueTask.FromResult(new FileExtraction(fileName,extension,"text",[])); }
     [Fact] public async Task FileRouterRejectsUnknownAndRoutesKnownFormats() { var router=new MultiFormatIngestionRouter([new StubExtractor(".txt"),new StubExtractor(".pdf")]);Assert.Equal("text",(await router.ExtractAsync("sample.txt",new byte[]{1})).Text);await Assert.ThrowsAsync<NotSupportedException>(()=>router.ExtractAsync("sample.docx",new byte[]{1}).AsTask());await Assert.ThrowsAsync<InvalidDataException>(()=>router.ExtractAsync("sample.txt",ReadOnlyMemory<byte>.Empty).AsTask()); }
-    [Fact] public void CoreAssemblyHasNoBlazorYamlOrWebUiReferences() { var refs=typeof(ICanonicalHome<,>).Assembly.GetReferencedAssemblies().Select(x=>x.Name??"");Assert.DoesNotContain(refs,x=>x.StartsWith("Microsoft.AspNetCore.Components",StringComparison.Ordinal));Assert.DoesNotContain(refs,x=>x.Contains("Radzen",StringComparison.OrdinalIgnoreCase));Assert.DoesNotContain(refs,x=>x.Contains("YamlDotNet",StringComparison.OrdinalIgnoreCase)); }
+    [Fact] public void CoreAssemblyHasNoBlazorYamlOrWebUiReferences() { var refs=typeof(ICanonicalHome<,>).Assembly.GetReferencedAssemblies().Select(x=>x.Name??"");Assert.DoesNotContain(refs,x=>x.StartsWith("Microsoft.AspNetCore",StringComparison.Ordinal));Assert.DoesNotContain(refs,x=>x.Equals("Microsoft.JSInterop",StringComparison.Ordinal));Assert.DoesNotContain(refs,x=>x.Contains("Radzen",StringComparison.OrdinalIgnoreCase));Assert.DoesNotContain(refs,x=>x.Contains("YamlDotNet",StringComparison.OrdinalIgnoreCase)); }
+
+    [Fact] public void CanonicalCoreDoesNotDependOnWebPersistenceOrBrowserAdapters()
+    {
+        var references=typeof(ICanonicalHome<,>).Assembly.GetReferencedAssemblies().Select(x=>x.Name??"").ToArray();
+        Assert.DoesNotContain(references,x=>x.Contains("Http",StringComparison.OrdinalIgnoreCase)&&x.Contains("AspNet",StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(references,x=>x.Contains("WebApp",StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(references,x=>x.Contains("Browser",StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(typeof(ICanonicalStorageProvider).Assembly.GetTypes(),x=>x==typeof(ICanonicalHome<,>));
+    }
+
+    [Fact] public void YamlInfrastructureDependsOnCanonicalCoreWithoutReferencingTheWebHost()
+    {
+        var references=typeof(YamlDotNetCanonicalSerializer).Assembly.GetReferencedAssemblies().Select(x=>x.Name??"").ToArray();
+        Assert.Contains(references,x=>x.Contains("CanonicalWorkspace",StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(references,x=>x.StartsWith("Microsoft.AspNetCore",StringComparison.Ordinal));
+        Assert.DoesNotContain(references,x=>x.Contains("ProfessionalHub",StringComparison.OrdinalIgnoreCase)&&!x.Contains("CanonicalWorkspace",StringComparison.OrdinalIgnoreCase));
+    }
     [Fact] public void YamlSerializerLivesInTheInfrastructureAssembly() { var assembly=typeof(YamlDotNetCanonicalSerializer).Assembly;Assert.Contains(assembly.GetReferencedAssemblies(),x=>x.Name?.Contains("YamlDotNet",StringComparison.OrdinalIgnoreCase)==true);Assert.DoesNotContain(typeof(ICanonicalHome<,>).Assembly.GetReferencedAssemblies(),x=>x.Name?.Contains("YamlDotNet",StringComparison.OrdinalIgnoreCase)==true); }
     [Fact] public void CanonicalHomeRazorConsumersUseTheLeaseDisposalBase() { var page=typeof(CareerDocumentHome).Assembly.GetType("ProfessionalHub.Pages.CareerWorkspace");Assert.NotNull(page);Assert.True(typeof(ProfessionalHub.Services.CanonicalComponentBase).IsAssignableFrom(page)); }
     [Fact] public void YamlCodecRoundTripsCanonicalEntities() { var original=new CareerDocument("career/01","Resume","Resume","Example text");var yaml=Yaml.Serialize(original);var restored=Yaml.Deserialize<CareerDocument>(yaml);Assert.Equal(original.LastModifiedUtc,restored!.LastModifiedUtc);Assert.Equal(original,restored); }
     [Fact] public async Task CanonicalComponentDisposalReleasesItsLease() { var home=new InMemoryCanonicalHome<string,string>();home.Seed("k","before");var lease=await home.CheckoutAsync("k");var component=new LeaseComponent();component.Hold(()=>home.ReleaseWithoutChangesAsync(lease));await component.DisposeAsync();await Assert.ThrowsAsync<InvalidOperationException>(()=>home.ReturnAsync(lease,"after").AsTask()); }
 
-    private sealed class LeaseComponent : ProfessionalHub.Services.CanonicalComponentBase { public void Hold(Func<ValueTask> release)=>TrackLease(release); }
+    [Fact] public async Task CanonicalComponentReleasesOutstandingLeasesInReverseOrderAndSkipsReturnedLeases()
+    {
+        var released=new List<int>();var component=new LeaseComponent();
+        component.Hold(()=>{released.Add(1);return ValueTask.CompletedTask;});
+        var returned=component.Hold(()=>{released.Add(2);return ValueTask.CompletedTask;});
+        component.MarkReturned(returned);
+        component.Hold(()=>{released.Add(3);return ValueTask.CompletedTask;});
+        await component.DisposeAsync();
+        await component.DisposeAsync();
+        Assert.Equal(new[]{3,1},released);
+    }
+
+    private sealed class LeaseComponent : ProfessionalHub.Services.CanonicalComponentBase
+    {
+        public Guid Hold(Func<ValueTask> release)=>TrackLease(release);
+        public void MarkReturned(Guid id)=>ForgetLease(id);
+    }
     private sealed class MemoryCanonicalStorage : ICanonicalStorageProvider
     {
         private readonly Dictionary<string,(string Yaml,string Version)> files=[];
