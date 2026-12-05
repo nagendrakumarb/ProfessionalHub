@@ -614,8 +614,12 @@
                 Headers = restoredHeaders
             };
             activeMappings = result.Mappings ?? [];
+            submittedTaskId = taskId;
             BuildStandardWorkbook(result.Rows, matchedTemplate);
+            if (result.WorkbookRows is { Count: > 0 })
+                BuildWorkbookFromSnapshot(result.WorkbookRows, matchedTemplate);
             if (result.ReviewItems is { Count: > 0 }) reviewItems = result.ReviewItems;
+            DetectInvalidValueColumns();
             statusMessage = $"Returned from Task Center and loaded into the {matchedTemplate.Name} spreadsheet draft.";
             showWorkbook = true; taskFinished = true; handoffMessage = statusMessage;
         }
@@ -726,6 +730,63 @@
         DetectInvalidValueColumns();
         if (reviewItems.Count > 0 && string.IsNullOrWhiteSpace(mappingWarning))
             mappingWarning = "Some source data needs review. Map, repair, or explicitly exclude the affected data before saving.";
+    }
+
+    private void BuildWorkbookFromSnapshot(List<string[]> rows, SpreadsheetTemplateDefinition template)
+    {
+        importWorkbook = new Workbook();
+        var sheet = importWorkbook.AddSheet(template.Name, Math.Max(40, rows.Count + 5), template.Headers.Count);
+        for (var column = 0; column < template.Headers.Count; column++)
+            sheet.Cells[0, column].Value = template.Headers[column];
+        for (var row = 1; row < rows.Count; row++)
+            for (var column = 0; column < template.Headers.Count && column < rows[row].Length; column++)
+                sheet.Cells[row, column].Value = rows[row][column];
+    }
+
+    private List<string[]> CaptureWorkbookRows()
+    {
+        if (matchedTemplate is null || importWorkbook.Sheets.Count == 0) return [];
+        var sheet = importWorkbook.Sheets[0];
+        var lastRow = sheet.RowCount - 1;
+        while (lastRow > 0 && Enumerable.Range(0, matchedTemplate.Headers.Count)
+            .All(column => string.IsNullOrWhiteSpace(SpreadsheetWorkbookSetup.CellText(sheet.Cells[lastRow, column]))))
+            lastRow--;
+        var rows = new List<string[]> { matchedTemplate.Headers.ToArray() };
+        for (var row = 1; row <= lastRow; row++)
+            rows.Add(Enumerable.Range(0, matchedTemplate.Headers.Count)
+                .Select(column => SpreadsheetWorkbookSetup.CellText(sheet.Cells[row, column])).ToArray());
+        return rows;
+    }
+
+    private async Task PersistTaskReviewStateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(submittedTaskId) || matchedTemplate is null || importWorkbook.Sheets.Count == 0)
+            return;
+        try
+        {
+            foreach (var item in reviewItems)
+                for (var index = 0; index < item.Values.Count; index++)
+                    _ = item.GetValueId(index);
+            var result = new TaskSheetResult
+            {
+                Module = Module,
+                TemplateId = matchedTemplate.Id,
+                TemplateName = matchedTemplate.Name,
+                Headers = matchedTemplate.Headers.ToList(),
+                Rows = sourceRows.Select(row => row.ToArray()).ToList(),
+                WorkbookRows = CaptureWorkbookRows(),
+                Mappings = activeMappings.ToList(),
+                ReviewItems = reviewItems.ToList()
+            };
+            var json = System.Text.Json.JsonSerializer.Serialize(result);
+            if (json.Length <= 90000)
+                await JS.InvokeVoidAsync("professionalHub.tasks.updateResult", submittedTaskId, json);
+        }
+        catch
+        {
+            // Keep the live spreadsheet usable if optional Task Center snapshot
+            // persistence is unavailable; the in-memory result remains intact.
+        }
     }
 
     private static List<string[]> PreserveAsRawRows(string text)
@@ -1122,6 +1183,6 @@
         public List<int> InvalidCellRows { get; set; } = [];
         public List<string> InvalidExamples { get; set; } = [];
     }
-    private sealed class TaskSheetResult { public string Module { get; set; } = ""; public string TemplateId { get; set; } = ""; public string TemplateName { get; set; } = ""; public List<string> Headers { get; set; } = []; public List<string[]> Rows { get; set; } = []; public List<SpreadsheetFieldMapping> Mappings { get; set; } = []; public List<ImportReviewItem> ReviewItems { get; set; } = []; }
+    private sealed class TaskSheetResult { public string Module { get; set; } = ""; public string TemplateId { get; set; } = ""; public string TemplateName { get; set; } = ""; public List<string> Headers { get; set; } = []; public List<string[]> Rows { get; set; } = []; public List<string[]> WorkbookRows { get; set; } = []; public List<SpreadsheetFieldMapping> Mappings { get; set; } = []; public List<ImportReviewItem> ReviewItems { get; set; } = []; }
     private sealed class SavedTask { public string Kind { get; set; } = ""; public string Status { get; set; } = ""; public string ResultText { get; set; } = ""; public string DraftText { get; set; } = ""; }
 }
