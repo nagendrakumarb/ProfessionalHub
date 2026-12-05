@@ -12,7 +12,7 @@ Each collection uses a deterministic path:
 - `Stock/Items/{record-id}.yaml`
 - `Vault/Entries/{record-id}.yaml`
 - `Health/Prescriptions/{record-id}.yaml`
-- `Vault/ReminderState/{hashed-key}.yaml`
+- `Vault/ReminderState/{encoded-key}.yaml`
 
 Each file uses the same `{ canonical: { moduleName, entityFolder, entityId, lastModifiedUtc }, record }` envelope as the browser's existing canonical collection reader, so paged viewers and legacy read adapters can see the same per-record files. The storage provider's version token is retained by the UI and supplied on updates and deletes. The storage provider's version token is retained by the UI and supplied on updates and deletes.
 
@@ -42,7 +42,7 @@ The marker is stored outside the collection folder so the browser's existing can
 - Stock items use `Stock/Items/{id}.yaml`; Insights reads the same canonical collection.
 - Vault entries use `Vault/Entries/{id}.yaml`; Stock resolves linked vault records from that collection.
 - Prescription medicines use `Health/Prescriptions/{id}.yaml`; Stock resolves linked prescriptions from that collection.
-- Vault reminder states use a SHA-256-derived safe path key under `Vault/ReminderState` while retaining the original composite key in the record.
+- Vault reminder states use their existing composite key as the canonical identity; the browser-compatible path segment encoding safely escapes its separators.
 
 ### Sticky Reminders and finance-linked reminders
 
