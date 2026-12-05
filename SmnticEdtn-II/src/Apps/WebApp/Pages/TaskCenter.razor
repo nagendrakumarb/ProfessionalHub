@@ -82,7 +82,7 @@
             _ = InitializeTasksAsync();
         }
 
-        if (!scrollObserverAttached && bridge is not null)
+        if (bridge is not null)
         {
             try { scrollObserverAttached = await JS.InvokeAsync<bool>("professionalHub.tasks.attachScrollLoader", bridge); }
             catch { /* The visible Load more button remains available as a fallback. */ }
