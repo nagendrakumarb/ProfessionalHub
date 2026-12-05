@@ -19,7 +19,7 @@
             <button class="ph-config-secondary" type="button" @onclick="SaveRuleAsync" disabled="@string.IsNullOrWhiteSpace(ruleName)">Save rule</button>
             <label>Alert minimum severity<select @bind="alertMinimumSeverity"><option>Info</option><option>Warning</option><option>Error</option><option>Critical</option></select></label>
             <button class="ph-config-secondary" type="button" @onclick="SaveAlertRuleAsync" disabled="@string.IsNullOrWhiteSpace(ruleName)">Save alert</button>
-            <label>Records<select @bind="dataSet"><option value="Stock">Household stock</option><option value="Finance">Income &amp; expenditure</option><option value="Medical">Medical records</option><option value="Resume">Resume analyses</option></select></label>
+            <label>Records<select @bind="dataSet"><option value="Operations">Application operations</option><option value="Stock">Household stock</option><option value="Finance">Income &amp; expenditure</option><option value="Medical">Medical records</option><option value="Resume">Resume analyses</option></select></label>
             <label>Exception family<select @bind="family"><option value="Threshold">Greater / lesser / threshold</option><option value="Stock / Availability / Activity">Stock / availability / activity</option><option value="Comparison">Comparison to reference</option><option value="Ranking">Top / bottom ranking</option></select></label>
             <label>Metric<input @bind="metric" placeholder="Amount, Quantity, Score, or test name" /></label>
             <label>Operator<select @bind="comparisonOperator"><option>&gt;</option><option>&gt;=</option><option>&lt;</option><option>&lt;=</option><option>=</option><option value="rise">rise</option><option value="fall">fall</option></select></label>
@@ -155,13 +155,31 @@
     private static string FormatTime(string value)=>DateTimeOffset.TryParse(value,out var date)?date.ToLocalTime().ToString("dd MMM yyyy, HH:mm"):"Time unavailable";
     private async Task RunReportAsync()
     {
-        runningReport=true;reportError="";reportRecords=[];
+        runningReport=true;reportError="";reportRecords=[];reportSummary=null;
         try
         {
+            if(dataSet=="Operations")
+            {
+                var allTasks=await LoadAllTaskEventsForReportAsync();
+                reportRecords=allTasks.Where(x=>x.Status is "Failed" or "Interrupted")
+                    .Select(x=>new ExceptionRecord(
+                        x.Status=="Failed"?"OPS0001":"OPS0002",
+                        "Task / Processing",
+                        string.IsNullOrWhiteSpace(x.FileName)?x.Id:$"{x.FileName} · {x.Title}",
+                        $"{x.Title}: {x.Message}",
+                        x.Status=="Failed"?ExceptionSeverity.Error:ExceptionSeverity.Warning,
+                        1,0))
+                    .ToList();
+                observationsRead=allTasks.Count;
+                var operationAlerts=exceptionEngine.MatchAlerts(reportRecords,alertRules);
+                if(operationAlerts.Count>0)reportError=$"{operationAlerts.Count} failed or interrupted task(s) matched saved alert rules.";
+                reportRan=true;ApplyReportView();return;
+            }
+
             var observations=new List<MetricObservation>();
             if(dataSet=="Stock")
             {
-                metric="Quantity";var rows=await YamlStore.ReadAsync<List<HouseholdStockItem>>("household-stock.yaml")??[];var total=rows.Sum(x=>Math.Max(0,(double)x.Quantity));
+                metric="Quantity";var stockSnapshot=await CanonicalStore.LoadAsync("household-stock.yaml","Stock","Items",x=>x.Id);var rows=stockSnapshot.Items;var total=rows.Sum(x=>Math.Max(0,(double)x.Quantity));
                 observations=rows.Select(x=>new MetricObservation(x.Name,x.Category,metric,(double)x.Quantity,Stock:(double)x.Quantity,ForwardCover:x.DailyUseRate>0?(double)(x.Quantity/x.DailyUseRate):null,ContributionPercent:total>0?(double)x.Quantity*100/total:null,PeriodsAgo:0)).ToList();
             }
             else if(dataSet=="Finance")
@@ -185,6 +203,23 @@
         }
         catch(Exception ex){reportError=$"Could not run this report against the selected records: {ex.Message}";reportRan=false;}
         finally{runningReport=false;}
+    }
+
+    private async Task<List<ExceptionTask>> LoadAllTaskEventsForReportAsync()
+    {
+        var all=new List<ExceptionTask>();
+        var nextOffset=0;
+        var effectivePageSize=Math.Clamp(pageSize,10,200);
+        while(all.Count<100000)
+        {
+            var page=await JS.InvokeAsync<TaskPage>("professionalHub.tasks.listPage",nextOffset,effectivePageSize);
+            var pageItems=page.Items??[];
+            if(pageItems.Count==0)break;
+            all.AddRange(pageItems);
+            nextOffset+=pageItems.Count;
+            if(!page.HasMore)break;
+        }
+        return all;
     }
 
     private void ApplyReportView()
