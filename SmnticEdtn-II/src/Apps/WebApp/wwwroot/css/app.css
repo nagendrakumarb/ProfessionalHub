@@ -3433,3 +3433,8 @@ html[data-theme] .ph-standard-template-tools .ph-finance-upload input {
 /* Optional VS Code-style theme switch: preserve all existing palette tokens while letting users control the outer page canvas. */
 html[data-theme-page-background="false"] body,html[data-theme-page-background="false"] #app{background:#fff!important;background-image:none!important;color:#172b4d!important}
 
+
+
+/* Lightweight text editor used by spreadsheet import and template entry. */
+.ph-import-plain-editor{display:block;width:100%;min-height:260px;resize:vertical;padding:1rem;border:1px solid var(--ph-border,#cbd8e0);border-radius:.75rem;background:var(--ph-surface,#fff);color:var(--ph-text,#183448);font:500 .92rem/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:4;white-space:pre;overflow:auto;outline-offset:2px}
+.ph-import-plain-editor:focus{border-color:var(--ph-accent,#21877e);box-shadow:0 0 0 3px color-mix(in srgb,var(--ph-accent,#21877e) 15%,transparent)}
