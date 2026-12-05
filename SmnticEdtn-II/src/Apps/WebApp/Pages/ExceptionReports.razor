@@ -141,6 +141,7 @@
     public async ValueTask DisposeAsync(){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",sentinel);}catch{}bridge?.Dispose();}
     private sealed class ExceptionRulePreset
     {
+        public ExceptionRulePreset() { }
         public string Id{get;set;}="";
         public string Name{get;set;}="";
         public string DataSet{get;set;}="Stock";
