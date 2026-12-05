@@ -186,7 +186,10 @@
             records=vaultSnapshot.Items.ToList();
             canonicalRecordVersions.Clear();foreach(var pair in vaultSnapshot.Versions)canonicalRecordVersions[pair.Key]=pair.Value;
             persistedRecordSnapshots.Clear();foreach(var record in records)persistedRecordSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record);
-            var reminderSnapshot=await CanonicalStore.LoadAsync("vault-reminder-state.yaml","Personal","VaultReminderState",x=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(x.Key))));\n            reminderStates=reminderSnapshot.Items.ToList();\n            reminderStateVersions.Clear();foreach(var pair in reminderSnapshot.Versions)reminderStateVersions[pair.Key]=pair.Value;\n            persistedReminderStateSnapshots.Clear();foreach(var state in reminderStates)persistedReminderStateSnapshots[Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(state.Key)))]=System.Text.Json.JsonSerializer.Serialize(state);
+            var reminderSnapshot=await CanonicalStore.LoadAsync("vault-reminder-state.yaml","Personal","VaultReminderState",x=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(x.Key))));
+            reminderStates=reminderSnapshot.Items.ToList();
+            reminderStateVersions.Clear();foreach(var pair in reminderSnapshot.Versions)reminderStateVersions[pair.Key]=pair.Value;
+            persistedReminderStateSnapshots.Clear();foreach(var state in reminderStates)persistedReminderStateSnapshots[Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(state.Key)))]=System.Text.Json.JsonSerializer.Serialize(state);
             BuildVaultWorkbook();
             await ScanMilestonesAsync();
             await PublishMilestonesAsync();
