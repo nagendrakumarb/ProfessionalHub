@@ -2,6 +2,7 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @implements IDisposable
 @inject SessionYamlStore YamlStore
+@inject CanonicalCollectionStore CanonicalStore
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 
@@ -26,6 +27,7 @@
     [SupplyParameterFromQuery(Name = "ocrTask")] public string? OcrTaskId { get; set; }
     private int DirectoryTabIndex { get; set; }
     private List<DirectoryPerson> people = [];
+    private readonly Dictionary<string,string?> canonicalVersions=new(StringComparer.Ordinal);
     private static readonly string[] DirectoryHeaders = ["Name", "Entity type", "Relationship", "Mobile", "WhatsApp", "Email", "Birthday", "Address", "Notes", "Record ID (keep unchanged)"];
     private Workbook directoryWorkbook = new();
     private List<StoredGalleryPhoto> photos = [];
@@ -50,7 +52,7 @@
                 : "The directory is unavailable.";
             ready = status.Mapped && status.PermissionGranted && config.Features.GetValueOrDefault("People directory and personal vault");
             if (!ready) return;
-            people = await YamlStore.ReadAsync<List<DirectoryPerson>>("people-directory.yaml") ?? [];
+            var snapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Personal","People",x=>x.Id);\n            people=snapshot.Items.ToList();\n            canonicalVersions.Clear();foreach(var pair in snapshot.Versions)canonicalVersions[pair.Key]=pair.Value;
             BuildDirectoryWorkbook();
             await LoadPhotosAsync();
         }
@@ -58,19 +60,74 @@
         finally { loading = false; }
     }
     private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
-    private Task OnWorkbookChanged(Workbook _) { autoSave.Queue(SaveDirectorySheetAsync); return Task.CompletedTask; }
+    private Task OnWorkbookChanged(Workbook _) { autoSave.Queue(() => SaveDirectorySheetAsync()); return Task.CompletedTask; }
     private void BuildDirectoryWorkbook(){directoryWorkbook=new Workbook();var sheet=directoryWorkbook.AddSheet("People",Math.Max(120,people.Count+20),10);var headers=new[]{"Name","Entity type","Relationship","Mobile","WhatsApp","Email","Birthday","Address","Notes","Record ID (keep unchanged)"};for(var c=0;c<headers.Length;c++)sheet.Cells[0,c].Value=headers[c];for(var i=0;i<people.Count;i++){var p=people[i];var r=i+1;sheet.Cells[r,0].Value=p.Name;sheet.Cells[r,1].Value=p.EntityType;sheet.Cells[r,2].Value=p.Relationship;sheet.Cells[r,3].Value=p.Mobile;sheet.Cells[r,4].Value=p.WhatsApp;sheet.Cells[r,5].Value=p.Email;sheet.Cells[r,6].Value=p.Birthday?.ToDateTime(TimeOnly.MinValue);sheet.Cells[r,7].Value=p.Address;sheet.Cells[r,8].Value=p.Notes;sheet.Cells[r,9].Value=p.Id;}SpreadsheetWorkbookSetup.SetDateColumn(sheet,6);SpreadsheetWorkbookSetup.SetDropdownColumn(sheet,1,["Family Member","Contributor","Business Partner","Friend","Person","Organization","Employer","School","Doctor","Pharmacy","Other"],"Choose an entity type or enter a custom value.");SpreadsheetWorkbookSetup.SetDropdownColumn(sheet,2,["Self","Spouse","Child","Parent","Sibling","Grandparent","Relative","Friend","Colleague","Client","Other"],"Choose a relationship or enter a custom value.");}
-    private async Task SaveDirectorySheetAsync(){var sheet=directoryWorkbook.Sheets[0];var existing=people.ToDictionary(x=>x.Id,StringComparer.Ordinal);var updated=new List<DirectoryPerson>();for(var r=1;r<sheet.RowCount;r++){string Cell(int c)=>SpreadsheetWorkbookSetup.CellText(sheet.Cells[r,c]);var name=Cell(0);var entity=Cell(1);var relationship=Cell(2);var mobile=Cell(3);var whatsapp=Cell(4);var email=Cell(5);var birthdayText=Cell(6);var address=Cell(7);var notes=Cell(8);var id=Cell(9);if(new[]{name,entity,relationship,mobile,whatsapp,email,birthdayText,address,notes}.All(string.IsNullOrWhiteSpace))continue;if(string.IsNullOrWhiteSpace(name))continue;DateOnly? birthday=DateOnly.TryParse(birthdayText,System.Globalization.CultureInfo.InvariantCulture,out var parsed)?parsed:null;existing.TryGetValue(id,out var old);var person=new DirectoryPerson{Id=old?.Id??(string.IsNullOrWhiteSpace(id)?Guid.NewGuid().ToString("N"):id),Name=name,EntityType=string.IsNullOrWhiteSpace(entity)?"Other":entity,Relationship=relationship,Mobile=mobile,WhatsApp=whatsapp,Email=email,Address=address,Notes=notes,Birthday=birthday,UpdatedUtc=DateTimeOffset.UtcNow};updated.Add(person);sheet.Cells[r,9].Value=person.Id;}people=updated;await YamlStore.WriteAsync("people-directory.yaml",people);}
-    private async Task DeletePersonAsync(DirectoryPerson p){people.Remove(p);await YamlStore.WriteAsync("people-directory.yaml",people);BuildDirectoryWorkbook();message="Directory entry deleted. Existing linked records retain their saved person name.";}
+    private async Task SaveDirectorySheetAsync(bool preserveMissing=false)
+    {
+        var sheet=directoryWorkbook.Sheets[0];
+        var existing=people.ToDictionary(x=>x.Id,StringComparer.Ordinal);
+        var updated=new List<DirectoryPerson>();
+        var seenIds=new HashSet<string>(StringComparer.Ordinal);
+        for(var r=1;r<sheet.RowCount;r++)
+        {
+            string Cell(int c)=>SpreadsheetWorkbookSetup.CellText(sheet.Cells[r,c]);
+            var name=Cell(0);var entity=Cell(1);var relationship=Cell(2);var mobile=Cell(3);var whatsapp=Cell(4);
+            var email=Cell(5);var birthdayText=Cell(6);var address=Cell(7);var notes=Cell(8);var id=Cell(9);
+            if(new[]{name,entity,relationship,mobile,whatsapp,email,birthdayText,address,notes}.All(string.IsNullOrWhiteSpace))continue;
+            if(string.IsNullOrWhiteSpace(name))continue;
+            DateOnly? birthday=DateOnly.TryParse(birthdayText,System.Globalization.CultureInfo.InvariantCulture,out var parsed)?parsed:null;
+            var resolvedId=existing.ContainsKey(id)&&!seenIds.Contains(id)?id:Guid.NewGuid().ToString("N");
+            seenIds.Add(resolvedId);
+            existing.TryGetValue(resolvedId,out var old);
+            var person=new DirectoryPerson{Id=old?.Id??resolvedId,Name=name,EntityType=string.IsNullOrWhiteSpace(entity)?"Other":entity,Relationship=relationship,Mobile=mobile,WhatsApp=whatsapp,Email=email,Address=address,Notes=notes,Birthday=birthday,UpdatedUtc=DateTimeOffset.UtcNow};
+            updated.Add(person);sheet.Cells[r,9].Value=person.Id;
+        }
+        foreach(var person in updated)
+        {
+            existing.TryGetValue(person.Id,out var old);
+            if(old is not null&&System.Text.Json.JsonSerializer.Serialize(old)==System.Text.Json.JsonSerializer.Serialize(person))continue;
+            canonicalVersions[person.Id]=await CanonicalStore.SaveAsync("Personal","People",person,person.Id,canonicalVersions.GetValueOrDefault(person.Id));
+        }
+        if(!preserveMissing)
+        foreach(var old in people.Where(x=>updated.All(y=>y.Id!=x.Id)))
+        {
+            await CanonicalStore.DeleteAsync("Personal","People",old.Id,canonicalVersions.GetValueOrDefault(old.Id));
+            canonicalVersions.Remove(old.Id);
+        }
+        people=updated;
+        BuildDirectoryWorkbook();
+    }
+    private async Task DeletePersonAsync(DirectoryPerson person)
+    {
+        var index=people.IndexOf(person);
+        if(index<0)return;
+        people.RemoveAt(index);
+        try
+        {
+            await CanonicalStore.DeleteAsync("Personal","People",person.Id,canonicalVersions.GetValueOrDefault(person.Id));
+            canonicalVersions.Remove(person.Id);
+            BuildDirectoryWorkbook();
+            message="Directory entry deleted. Existing linked records retain their saved person name.";
+        }
+        catch
+        {
+            people.Insert(Math.Min(index,people.Count),person);
+            message="Could not delete this directory entry because it changed elsewhere. Reload and try again.";
+        }
+    }
     private async Task LoadPhotosAsync(){var media=await JS.InvokeAsync<StoredGalleryPhoto[]>("professionalHub.vaultFiles.list",galleryOwner);photos=media.ToList();foreach(var photo in photos)photo.Url=await JS.InvokeAsync<string>("professionalHub.vaultFiles.url",galleryOwner,photo.FileId);}
     private async Task UploadPhotoAsync(InputFileChangeEventArgs e){var f=e.File;if(!f.ContentType.StartsWith("image/",StringComparison.OrdinalIgnoreCase)||f.Size>15*1024*1024){message="Choose a JPEG, PNG or WebP image up to 15 MB.";return;}try{using var s=f.OpenReadStream(15*1024*1024);using var m=new MemoryStream();await s.CopyToAsync(m);var b64=Convert.ToBase64String(m.ToArray());var id=Guid.NewGuid().ToString("N");var caption=string.IsNullOrWhiteSpace(photoLabel)?f.Name:photoLabel.Trim();await JS.InvokeVoidAsync("professionalHub.vaultFiles.put",galleryOwner,id,new{fileName=f.Name,contentType=f.ContentType,size=f.Size,personId=photoPersonId,label=caption},b64,false);photoLabel="";await LoadPhotosAsync();message="Photo added to your selected data source.";}catch{message="Could not store the photo in your selected data source. Check its available space and access.";}}
     private async Task DeletePhotoAsync(StoredGalleryPhoto p){await JS.InvokeVoidAsync("professionalHub.vaultFiles.remove",galleryOwner,p.FileId);await LoadPhotosAsync();message="Photo deleted.";}
 
     private async Task SaveTaskCenterDirectoryAsync(Workbook workbook)
     {
-        var existing = people.ToList(); directoryWorkbook = workbook; await SaveDirectorySheetAsync();
-        var imported = people; people = existing.Where(old => !imported.Any(row => row.Id == old.Id)).Concat(imported).ToList();
-        await YamlStore.WriteAsync("people-directory.yaml", people); BuildDirectoryWorkbook(); message = "Imported directory records saved to your YAML data store.";
+        var existing=people.ToList();
+        directoryWorkbook=workbook;
+        await SaveDirectorySheetAsync(preserveMissing:true);
+        var importedIds=people.Select(x=>x.Id).ToHashSet(StringComparer.Ordinal);
+        people=existing.Where(x=>!importedIds.Contains(x.Id)).Concat(people).ToList();
+        BuildDirectoryWorkbook();
+        message="Imported directory records saved individually.";
     }
     public void Dispose(){autoSave.StatusChanged-=OnAutoSaveStatusChanged;autoSave.Dispose();}
 }
