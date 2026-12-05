@@ -59,7 +59,7 @@
             <p class="ph-task-import-reminder">Submit the text to run the same mapping and validation pipeline used for uploaded files. The input is cleared after submission; the result remains in the spreadsheet draft below.</p>
         }
         <fieldset class="ph-import-tolerance"><legend>Text matching tolerance</legend><label><input type="radio" name="tolerance-@radioName" value="strict" checked="@(inputTolerance == "strict")" @onchange='() => inputTolerance = "strict"' /> Strict <small>Keep exact columns and send uncertain rows to review.</small></label><label><input type="radio" name="tolerance-@radioName" value="medium" checked="@(inputTolerance == "medium")" @onchange='() => inputTolerance = "medium"' /> Medium <small>Repair spacing and separator columns; use clear header matches, while keeping incomplete values for review.</small></label></fieldset>
-        <button type="button" class="ph-config-primary ph-task-submit" @onclick="SubmitToTaskCenterAsync" disabled="@(!CanSubmit || isSubmitting)">@(isSubmitting ? "Task Center is processing…" : "Submit to Task Center")</button>
+        <button type="button" class="ph-config-primary ph-task-submit" @onclick="SubmitToTaskCenterAsync" disabled="@(!CanSubmit || isSubmitting || isOcrProcessing)">@(isSubmitting ? "Task Center is processing…" : isOcrProcessing ? "Extracting image text…" : "Submit to Task Center")</button>
     }
 
     @if (isSubmitting || !string.IsNullOrWhiteSpace(submittedTaskId))
@@ -166,7 +166,7 @@
     private string selectedMapperId = "";
     private string selectedTemplateId = "";
     private string inputMode = "file", inputTolerance = "medium", pastedText = "", statusMessage = "", handoffMessage = "", submittedTaskId = "", restoredTaskId = "", ocrTaskId = "", textImageFileName = "";
-    private bool isError, showWorkbook, isSubmitting, taskFinished, taskFailed, fileTextReady;
+    private bool isError, showWorkbook, isSubmitting, isOcrProcessing, taskFinished, taskFailed, fileTextReady;
     private List<SpreadsheetFieldMapping> activeMappings = [];
     private List<ImportReviewItem> reviewItems = [];
     private List<string[]> sourceRows = [];
@@ -347,7 +347,7 @@
             ImportFileValidator.ValidateDocument(bytes, file.Name);
             _selectedFileBytes = bytes;
             _selectedFileName = file.Name;
-            var extracted = await FileIngestion.ExtractAsync(file.Name,_selectedFileBytes,new FileIngestionContext("",Destination,Module));
+            var extracted = await FileIngestion.ExtractAsync(file.Name,_selectedFileBytes,new FileIngestionContext($"preview-{Guid.NewGuid():N}",Destination,Module));
             pastedText = extracted.Text;
             if (string.IsNullOrWhiteSpace(pastedText) && extracted.Rows.Count > 0) pastedText = string.Join(Environment.NewLine,extracted.Rows.Select(row=>string.Join('\t',row)));
             fileTextReady = !string.IsNullOrWhiteSpace(pastedText);
@@ -372,6 +372,10 @@
             return;
         }
 
+        isOcrProcessing = true;
+        statusMessage = $"Extracting text from '{file.Name}' in this browser…";
+        isError = false;
+        await InvokeAsync(StateHasChanged);
         try
         {
             await using var stream = file.OpenReadStream(MaxUploadBytes);
@@ -382,7 +386,12 @@
                 throw new InvalidDataException("The selected file is not a supported image. Choose a PNG, JPG, WebP, BMP or GIF image.");
             ImportFileValidator.ValidateImage(bytes, file.Name);
 
-            var extracted = await FileIngestion.ExtractAsync(file.Name, bytes, new FileIngestionContext("", Destination, Module));
+            // Use the shared multi-format extractor and Rust/WASM OCR, but give it
+            // a preview correlation ID so OCR does not create a second Task Center
+            // task. The reviewed text is submitted once through this component's
+            // normal Spreadsheet Import task below.
+            var previewId = $"preview-{Guid.NewGuid():N}";
+            var extracted = await FileIngestion.ExtractAsync(file.Name, bytes, new FileIngestionContext(previewId, Destination, Module));
             var text = extracted.Text;
             if (string.IsNullOrWhiteSpace(text) && extracted.Rows.Count > 0)
                 text = string.Join(Environment.NewLine, extracted.Rows.Select(row => string.Join('\t', row)));
@@ -393,11 +402,15 @@
             textImageFileName = file.Name;
             statusMessage = $"Text was extracted from '{file.Name}' and added to the free-text area. Review or edit it below, then submit it through Task Center.";
             isError = false;
-            await InvokeAsync(StateHasChanged);
         }
         catch (Exception ex)
         {
             Fail($"Could not extract text from the selected image: {ex.Message}");
+        }
+        finally
+        {
+            isOcrProcessing = false;
+            await InvokeAsync(StateHasChanged);
         }
     }
 
@@ -441,7 +454,7 @@
 
     private async Task SubmitToTaskCenterAsync()
     {
-        if (!CanSubmit || isSubmitting) return;
+        if (!CanSubmit || isSubmitting || isOcrProcessing) return;
         isSubmitting = true; isError = false; taskFinished = taskFailed = false; statusMessage = ""; submittedTaskId = "";
         var fileName = inputMode == "file" ? _selectedFileName
             : !string.IsNullOrWhiteSpace(textImageFileName) ? textImageFileName : "Pasted text";
@@ -533,7 +546,7 @@
         isSubmitting = true; isError = false; taskFailed = false; statusMessage = "";
         try
         {
-            var rows = await ReadUploadedRowsAsync(_selectedFileBytes!, _selectedFileName, "");
+            var rows = await ReadUploadedRowsAsync(_selectedFileBytes!, _selectedFileName, $"preview-{Guid.NewGuid():N}");
             if (rows.Count < 2) throw new InvalidDataException("The file needs a header row and at least one data row.");
             var mapper = moduleMappers.FirstOrDefault(x => x.Id == selectedMapperId) ?? throw new InvalidDataException("Choose a saved mapper for this module.");
             var matchedCount = mapper.Mappings.Count(x => rows[0].Any(h => SpreadsheetTemplateMatcher.Normalize(h) == SpreadsheetTemplateMatcher.Normalize(x.SourceField)));
