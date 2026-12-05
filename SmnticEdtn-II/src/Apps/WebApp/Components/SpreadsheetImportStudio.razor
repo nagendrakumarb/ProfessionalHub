@@ -260,13 +260,14 @@
         }
 
         var previousValue = cell.Value;
-        var incomingValue = NormalizeMappedValue(matchedTemplate.Headers[columnIndex], item.Values[valueIndex]);
         try
         {
+            var incomingValue = NormalizeMappedValue(matchedTemplate.Headers[columnIndex], item.Values[valueIndex]);
             cell.Value = incomingValue;
             var confirmedValue = SpreadsheetWorkbookSetup.CellText(cell);
             if (cell.Value is null || string.IsNullOrWhiteSpace(confirmedValue))
                 throw new InvalidOperationException("The spreadsheet did not confirm the cell update.");
+            DetectInvalidValueColumns();
         }
         catch (Exception ex)
         {
@@ -282,7 +283,6 @@
         item.RemoveValueAt(valueIndex);
         if (item.Values.Count == 0) item.Resolved = true;
         completedDropOperations.Add(operationId);
-        DetectInvalidValueColumns();
         statusMessage = $"Moved the value into {matchedTemplate.Headers[columnIndex]}, row {rowIndex + 1}.";
         isError = false;
         await InvokeAsync(StateHasChanged);
