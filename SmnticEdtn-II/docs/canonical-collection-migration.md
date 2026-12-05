@@ -6,8 +6,8 @@
 
 Each collection uses a deterministic path:
 
-- `Personal/QuickCapture/{record-id}.yaml`
-- `Personal/StickyReminders/{record-id}.yaml`
+- `Notes/Captures/{record-id}.yaml`
+- `Reminders/Sticky/{record-id}.yaml`
 
 Each file contains a small envelope with the stable record ID, the feature record, and its last-modified timestamp. The storage provider's version token is retained by the UI and supplied on updates and deletes.
 
@@ -27,6 +27,11 @@ The marker is important: once the feature has moved to canonical records, an exp
 - Preserves existing captures when the Task Center import callback adds newly imported rows.
 - Rejects duplicate spreadsheet row IDs by assigning a new ID to the duplicate row.
 
+### People Directory
+
+- Uses the shared `Directory/People/{id}.yaml` collection for the Directory page and dependent finance, medical, vault, and stock readers/synchronizers.
+- Person updates are version checked; deleting a person does not delete linked finance, medical, vault, or stock records.
+
 ### Sticky Reminders and finance-linked reminders
 
 - Loads sticky notes from canonical per-record files.
@@ -40,4 +45,4 @@ For File System Access API-backed Local Folder and Google Drive handles, canonic
 
 ## Remaining migration
 
-This is a feature-by-feature migration, not an application-wide completion claim. Shared data families such as People Directory, Medical Records, Finance, Stock, and Vault still require coordinated migration of all writers and readers before their legacy collection files can be retired. Their original YAML data must remain untouched during that work.
+This is a feature-by-feature migration, not an application-wide completion claim. The shared People, Quick Capture, Sticky Reminder, Stock, Vault-entry, Prescription, and Vault reminder-state collections use the same canonical namespaces and envelope as the browser's existing canonical collection APIs. Medical Records and Finance use the existing browser canonical collection implementation. Additional feature families and remaining editor/lease lifecycle integrations still require review before the application-wide CRA objective can be considered complete. Original data is preserved during migration.
