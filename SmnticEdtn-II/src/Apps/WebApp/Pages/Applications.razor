@@ -18,7 +18,8 @@
         <div><strong>Data Source</strong><small>@folderMessage</small></div>
         <a class="applications-map-link" href="/storage-settings">Open Data Source Settings</a>
         <button @onclick="LoadAsync" disabled="@(!folderReady || busy)">Refresh</button>
-        <input @bind="filter" @bind:event="oninput" placeholder="Filter loaded jobs, companies, locations, skills" />
+        <input @bind="filter" @bind:event="oninput" placeholder="Filter jobs, companies, locations, skills" />
+        <button type="button" @onclick="SearchAllAsync" disabled="@(!folderReady || busy)">Search all saved applications</button>
         <select @bind="statusFilter" aria-label="Filter by application status">
             <option value="">All statuses</option>
             <option>Applied</option>
@@ -69,7 +70,7 @@
                 </article>
             }
         </section>
-        <p class="ph-dash-hint">Showing @jobs.Length of @totalJobs newest saved applications. Filters apply to loaded records; scroll for older applications.</p>
+        <p class="ph-dash-hint">@(globalSearchActive ? $"Search checked all saved applications and found {totalJobs} match(es)." : $"Showing {jobs.Length} of {totalJobs} newest saved applications. Quick filters apply to loaded records; use Search all saved applications to search your complete history.")</p>
         @if(hasMoreJobs){<div @ref="jobsSentinel" class="ph-task-page-sentinel"><span>Scroll to load older applications</span><button type="button" class="ph-config-secondary" disabled="@loadingMore" @onclick="LoadMoreAsync">Load older applications</button></div>}
     }
 </main>
@@ -112,10 +113,35 @@
 
     private async Task LoadAsync()
     {
-        busy = true; error = null;
+        busy = true; error = null; globalSearchActive=false;
         try { jobs = []; totalJobs=0; hasMoreJobs=false; offset=0; await LoadPageAsync(false); }
         catch (JSException) { error = "Could not load your saved applications. Check your Data Source connection in Settings and try again."; }
         finally { busy = false; }
+    }
+
+    private async Task SearchAllAsync()
+    {
+        if(!folderReady||busy)return;
+        var query=filter.Trim(),status=statusFilter;
+        busy=true;error=null;globalSearchActive=false;
+        try
+        {
+            var matches=new List<AppliedJobReview>();
+            var searchOffset=0;
+            const int searchPageSize=100;
+            while(true)
+            {
+                var page=await JobApplications.ListPageAsync(searchOffset,searchPageSize);
+                matches.AddRange(page.Items.Where(job=>
+                    (string.IsNullOrWhiteSpace(status)||job.Status.Equals(status,StringComparison.OrdinalIgnoreCase))
+                    &&(string.IsNullOrWhiteSpace(query)||$"{job.Title} {job.Company} {job.Location} {job.Source} {string.Join(' ',job.Skills)}".Contains(query,StringComparison.OrdinalIgnoreCase))));
+                searchOffset+=page.Items.Length;
+                if(!page.HasMore||page.Items.Length==0)break;
+            }
+            jobs=matches.ToArray();totalJobs=matches.Count;hasMoreJobs=false;offset=searchOffset;globalSearchActive=true;
+        }
+        catch(Exception ex){error=$"Could not search all saved applications: {ex.Message}";}
+        finally{busy=false;await InvokeAsync(StateHasChanged);}
     }
 
     private int offset;
