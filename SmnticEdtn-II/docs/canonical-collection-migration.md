@@ -8,14 +8,19 @@ Each collection uses a deterministic path:
 
 - `Notes/Captures/{record-id}.yaml`
 - `Reminders/Sticky/{record-id}.yaml`
+- `Directory/People/{record-id}.yaml`
+- `Stock/Items/{record-id}.yaml`
+- `Vault/Entries/{record-id}.yaml`
+- `Health/Prescriptions/{record-id}.yaml`
+- `Vault/ReminderState/{hashed-key}.yaml`
 
-Each file contains a small envelope with the stable record ID, the feature record, and its last-modified timestamp. The storage provider's version token is retained by the UI and supplied on updates and deletes.
+Each file uses the same `{ canonical: { moduleName, entityFolder, entityId, lastModifiedUtc }, record }` envelope as the browser's existing canonical collection reader, so paged viewers and legacy read adapters can see the same per-record files. The storage provider's version token is retained by the UI and supplied on updates and deletes. The storage provider's version token is retained by the UI and supplied on updates and deletes.
 
 ## Non-destructive first-use migration
 
 On the first load, the store reads the old collection YAML and copies records that do not already exist at their canonical paths. It never overwrites an existing canonical record from the legacy collection. After the copy succeeds, it writes `_migration.yaml` in the collection folder.
 
-The marker is important: once the feature has moved to canonical records, an explicitly deleted record must not be recreated from the untouched legacy file on the next visit. If import is interrupted before the marker is written, a later load retries only missing records. The legacy collection file is deliberately left unchanged and is not deleted.
+The marker is stored outside the collection folder so the browser's existing canonical collection reader never mistakes it for a feature record. It is important: once the feature has moved to canonical records, an explicitly deleted record must not be recreated from the untouched legacy collection on the next visit. If import is interrupted before the marker is written, a later load retries only missing records. The legacy collection file is deliberately left unchanged and is not deleted.
 
 ## Migrated feature families
 
@@ -31,6 +36,13 @@ The marker is important: once the feature has moved to canonical records, an exp
 
 - Uses the shared `Directory/People/{id}.yaml` collection for the Directory page and dependent finance, medical, vault, and stock readers/synchronizers.
 - Person updates are version checked; deleting a person does not delete linked finance, medical, vault, or stock records.
+
+### Stock, Vault, and prescription records
+
+- Stock items use `Stock/Items/{id}.yaml`; Insights reads the same canonical collection.
+- Vault entries use `Vault/Entries/{id}.yaml`; Stock resolves linked vault records from that collection.
+- Prescription medicines use `Health/Prescriptions/{id}.yaml`; Stock resolves linked prescriptions from that collection.
+- Vault reminder states use a SHA-256-derived safe path key under `Vault/ReminderState` while retaining the original composite key in the record.
 
 ### Sticky Reminders and finance-linked reminders
 
