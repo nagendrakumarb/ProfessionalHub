@@ -20,7 +20,7 @@
             <label>Alert minimum severity<select @bind="alertMinimumSeverity"><option>Info</option><option>Warning</option><option>Error</option><option>Critical</option></select></label>
             <button class="ph-config-secondary" type="button" @onclick="SaveAlertRuleAsync" disabled="@string.IsNullOrWhiteSpace(ruleName)">Save alert</button>
             <label>Records<select @bind="dataSet"><option value="Operations">Application operations</option><option value="Stock">Household stock</option><option value="Finance">Income &amp; expenditure</option><option value="Medical">Medical records</option><option value="Resume">Resume analyses</option></select></label>
-            <label>Exception family<select @bind="family"><option value="Threshold">Greater / lesser / threshold</option><option value="Stock / Availability / Activity">Stock / availability / activity</option><option value="Comparison">Comparison to reference</option><option value="Ranking">Top / bottom ranking</option></select></label>
+            <label>Exception family<select @bind="family"><option value="Threshold">Greater / lesser / threshold</option><option value="Stock / Availability / Activity">Stock / availability / activity</option><option value="Comparison">Comparison to reference</option><option value="Ranking">Top / bottom ranking</option><option value="Task / Processing">Task / processing failures</option></select></label>
             <label>Metric<input @bind="metric" placeholder="Amount, Quantity, Score, or test name" /></label>
             <label>Operator<select @bind="comparisonOperator"><option>&gt;</option><option>&gt;=</option><option>&lt;</option><option>&lt;=</option><option>=</option><option value="rise">rise</option><option value="fall">fall</option></select></label>
             <label>Threshold<input type="number" step="any" @bind="threshold" /></label>
@@ -140,7 +140,7 @@
             var json=preferences.GetValueOrDefault("exceptionAlertRules");
             var current=string.IsNullOrWhiteSpace(json)?new List<ExceptionAlertRule>():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionAlertRule>>(json)??new List<ExceptionAlertRule>();
             current.RemoveAll(x=>x.Name.Equals(name,StringComparison.OrdinalIgnoreCase));
-            current.Insert(0,new ExceptionAlertRule(name,family,alertMinimumSeverity,true));
+            current.Insert(0,new ExceptionAlertRule(name,dataSet=="Operations"?"Task / Processing":family,alertMinimumSeverity,true));
             alertRules=current.Take(50).ToList();
             preferences["exceptionAlertRules"]=System.Text.Json.JsonSerializer.Serialize(alertRules);
             await YamlStore.WriteAsync("user-preferences.yaml",preferences);
