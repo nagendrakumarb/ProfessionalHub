@@ -336,10 +336,16 @@ window.professionalHub.sessionFolder = {
     },
     async readCanonicalYaml(relativePath) {
         const parts=this.canonicalPath(relativePath);
-        if (!this.handle) { const entry=await this.canonicalFallbackRead(await this.canonicalKey(relativePath)); return entry ? { yaml:entry.yaml, versionToken:entry.version } : null; }
+        if (!this.handle) {
+            const entry=await this.canonicalFallbackRead(await this.canonicalKey(relativePath));
+            if(!entry){this.canonicalCollectionVersions.delete(relativePath);return null;}
+            const result={yaml:entry.yaml,versionToken:entry.version};
+            this.canonicalCollectionVersions.set(relativePath,result.versionToken);
+            return result;
+        }
         let directory=await this.userDataDirectory(false);
-        if (!directory) return null;
-        for (const segment of parts.slice(0,-1)) { directory=await this.childDirectory(directory,segment,false); if(!directory)return null; }
+        if (!directory) { this.canonicalCollectionVersions.delete(relativePath); return null; }
+        for (const segment of parts.slice(0,-1)) { directory=await this.childDirectory(directory,segment,false); if(!directory){this.canonicalCollectionVersions.delete(relativePath);return null;} }
         try {
             const handle=await directory.getFileHandle(parts.at(-1));
             const file=await handle.getFile();
@@ -347,8 +353,10 @@ window.professionalHub.sessionFolder = {
             let version;
             if(this.provider==="google-drive")version=await window.professionalHub.googleDrive.canonicalVersion(handle.id);
             else {const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(yaml));version=`${file.lastModified}:${Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("")}`;}
-            return { yaml, versionToken:version };
-        } catch(error) { if(error?.name==="NotFoundError")return null; throw error; }
+            const result={yaml,versionToken:version};
+            this.canonicalCollectionVersions.set(relativePath,version);
+            return result;
+        } catch(error) { if(error?.name==="NotFoundError"){this.canonicalCollectionVersions.delete(relativePath);return null;} throw error; }
     },
     async writeCanonicalYaml(relativePath, yaml, expectedVersion = null) {
         const parts=this.canonicalPath(relativePath);
