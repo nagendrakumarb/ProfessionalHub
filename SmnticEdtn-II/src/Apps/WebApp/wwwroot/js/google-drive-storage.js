@@ -30,7 +30,7 @@ window.professionalHub.googleDrive = (() => {
                     const blob = content instanceof Blob ? content : new Blob([content], { type: mimeFor(this.fileName) });
                     await this.storage.upload(this.fileId, blob, expectedVersion, this.parentId);
                 },
-                storage: this.storage, fileId: this.id, fileName: this.name
+                storage: this.storage, fileId: this.id, fileName: this.name, parentId: this.parentId
             };
         }
     }
