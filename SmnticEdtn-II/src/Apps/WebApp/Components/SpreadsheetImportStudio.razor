@@ -451,7 +451,7 @@
         var normalizationSummary = "";
         try
         {
-            submittedTaskId = await JS.InvokeAsync<string>("professionalHub.tasks.start", $"{Module} spreadsheet import", fileName, new { kind = "Spreadsheet Import", destination, mode = inputMode, module = Module, tolerance = inputTolerance, sourceType, sourceFileName = textImageFileName });
+            submittedTaskId = await JS.InvokeAsync<string>("professionalHub.tasks.start", $"{Module} spreadsheet import", fileName, new { kind = "Spreadsheet Import", destination, mode = inputMode, module = Module, tolerance = inputTolerance, sourceType, sourceFileName = textImageFileName, draftText = submittedText });
             if (inputMode == "text") { pastedText = ""; await OnTextChangedAsync(); }
             handoffMessage = "Your request is queued. Keep this tab open while it runs, or open Task Center to follow its progress.";
             await InvokeAsync(StateHasChanged);
