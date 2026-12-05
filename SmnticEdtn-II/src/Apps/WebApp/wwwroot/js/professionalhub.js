@@ -339,6 +339,8 @@ Object.assign(window.professionalHub || {}, {
         async setRetentionDays(days) { const value=Number(days);if(![1,3,7,14,30].includes(value))throw new Error("Choose a supported history duration.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.retentionKey]:value}));await this.list();return value; },
         async _purge(items) { const cutoff=Date.now()-(await this.retentionDays())*86400000;return items.filter(x=>x.status==="Running"||Date.parse(x.updatedUtc||x.startedUtc)>=cutoff); },
         _changeHandler: null,
+        _scrollObserver: null,
+        _scrollSentinel: null,
         attach(bridge) {
             this.detach();
             this._changeHandler=()=>bridge?.invokeMethodAsync("OnTasksChanged").catch(()=>{});
@@ -346,6 +348,27 @@ Object.assign(window.professionalHub || {}, {
             return true;
         },
         detach() { if(this._changeHandler)window.removeEventListener("ph-task-change",this._changeHandler);this._changeHandler=null; },
+        attachScrollLoader(bridge) {
+            const sentinel = document.getElementById("ph-task-center-scroll-sentinel");
+            if (!sentinel || typeof IntersectionObserver === "undefined") {
+                this.detachScrollLoader();
+                return false;
+            }
+            if (this._scrollObserver && this._scrollSentinel === sentinel) return true;
+            this.detachScrollLoader();
+            this._scrollSentinel = sentinel;
+            this._scrollObserver = new IntersectionObserver(entries => {
+                if (entries.some(entry => entry.isIntersecting))
+                    bridge?.invokeMethodAsync("OnLoadMoreRequested").catch(() => {});
+            }, { rootMargin: "280px 0px" });
+            this._scrollObserver.observe(sentinel);
+            return true;
+        },
+        detachScrollLoader() {
+            this._scrollObserver?.disconnect();
+            this._scrollObserver = null;
+            this._scrollSentinel = null;
+        },
         async initialize() { return await this.listPage(0,await this.pageSize()); },
         async list() { const previous=await this._read(),items=await this._purge(previous);if(items.length!==previous.length)await this._write(items);return items.sort((a,b)=>(b.startedUtc||"").localeCompare(a.startedUtc||"")).map(({resultText,...item})=>({...item,hasResult:Boolean(resultText)})); },
         async listPage(offset=0, limit=30) { const days=await this.retentionDays(),cutoff=new Date(Date.now()-days*86400000).toISOString(),page=await window.professionalHub.sessionFolder.readCanonicalCollectionPage("background-tasks.yaml",offset,limit,cutoff);const items=(page.items||[]).map(({resultText,...item})=>({...item,hasResult:Boolean(resultText),...(item.status==="Running"&&item.runtimeId!==this.runtimeId?{status:"Interrupted",message:"The app closed before this task finished. Local processing stopped with the browser."}:{})}));return {items,total:page.total||0,hasMore:Boolean(page.hasMore)}; },
