@@ -95,6 +95,21 @@ public class CanonicalWorkspaceTests
         Assert.Equal("after",reopened.Items[0].KeyValue);
     }
 
+    [Theory]
+    [InlineData("OCR upload","image processing failed","Ingestion")]
+    [InlineData("Read YAML","parse error","Parsing")]
+    [InlineData("Import row","required field is missing","Validation")]
+    [InlineData("Save document","lease expired","Lease lifecycle")]
+    [InlineData("Connect storage","Google Drive permission denied","Provider")]
+    [InlineData("Save record","version conflict","Conflict")]
+    [InlineData("Save record","persistence save failed","Persistence")]
+    [InlineData("Open folder","storage quota exceeded","Storage")]
+    [InlineData("Background job","unexpected failure","Task / Processing")]
+    public void TaskFailureClassificationUsesRecordedFailureText(string title,string message,string expectedFamily)
+    {
+        Assert.Equal(expectedFamily,ExceptionEngine.ClassifyTaskFailure(title,message));
+    }
+
     [Fact] public void ExceptionReportsFilterGroupAndSortResults()
     {
         var engine=new ExceptionEngine();
