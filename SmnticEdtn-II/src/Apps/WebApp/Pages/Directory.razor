@@ -84,21 +84,37 @@
             var person=new DirectoryPerson{Id=old?.Id??resolvedId,Name=name,EntityType=string.IsNullOrWhiteSpace(entity)?"Other":entity,Relationship=relationship,Mobile=mobile,WhatsApp=whatsapp,Email=email,Address=address,Notes=notes,Birthday=birthday,UpdatedUtc=old?.UpdatedUtc??DateTimeOffset.UtcNow};
             updated.Add(person);sheet.Cells[r,9].Value=person.Id;
         }
-        foreach(var person in updated)
+        var removed=preserveMissing?Array.Empty<DirectoryPerson>():people.Where(x=>updated.All(y=>y.Id!=x.Id)).ToArray();
+        try
         {
-            existing.TryGetValue(person.Id,out var old);
-            if(old is not null&&System.Text.Json.JsonSerializer.Serialize(old)==System.Text.Json.JsonSerializer.Serialize(person))continue;
-            person.UpdatedUtc=DateTimeOffset.UtcNow;
-            canonicalVersions[person.Id]=await CanonicalStore.SaveAsync("Directory","People",person,person.Id,canonicalVersions.GetValueOrDefault(person.Id));
+            foreach(var person in updated)
+            {
+                existing.TryGetValue(person.Id,out var old);
+                if(old is not null&&System.Text.Json.JsonSerializer.Serialize(old)==System.Text.Json.JsonSerializer.Serialize(person))continue;
+                person.UpdatedUtc=DateTimeOffset.UtcNow;
+                canonicalVersions[person.Id]=await CanonicalStore.SaveAsync("Directory","People",person,person.Id,canonicalVersions.GetValueOrDefault(person.Id));
+            }
+            people=updated;
+            foreach(var old in removed)
+            {
+                await CanonicalStore.DeleteAsync("Directory","People",old.Id,canonicalVersions.GetValueOrDefault(old.Id));
+                canonicalVersions.Remove(old.Id);
+            }
+            BuildDirectoryWorkbook();
         }
-        if(!preserveMissing)
-        foreach(var old in people.Where(x=>updated.All(y=>y.Id!=x.Id)))
+        catch
         {
-            await CanonicalStore.DeleteAsync("Directory","People",old.Id,canonicalVersions.GetValueOrDefault(old.Id));
-            canonicalVersions.Remove(old.Id);
+            try
+            {
+                var latest=await CanonicalStore.LoadAsync("people-directory.yaml","Directory","People",x=>x.Id);
+                people=latest.Items.ToList();
+                canonicalVersions.Clear();foreach(var pair in latest.Versions)canonicalVersions[pair.Key]=pair.Value;
+                BuildDirectoryWorkbook();
+            }
+            catch { }
+            message="A directory record changed or could not be saved. The latest saved records have been reloaded; review your changes and retry.";
+            throw;
         }
-        people=updated;
-        BuildDirectoryWorkbook();
     }
     private async Task DeletePersonAsync(DirectoryPerson person)
     {
