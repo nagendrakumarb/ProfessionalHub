@@ -180,12 +180,12 @@
                 : "The personal vault is unavailable.";
             ready = status.Mapped && status.PermissionGranted && config.Features.GetValueOrDefault("People directory and personal vault");
             if (!ready) return;
-            var peopleSnapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Directory","People",x=>x.Id); people=peopleSnapshot.Items.ToList();
-            var vaultSnapshot=await CanonicalStore.LoadAsync("personal-vault.yaml","Vault","Entries",x=>x.Id);
+            var peopleSnapshot=await CanonicalStore.LoadAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id); people=peopleSnapshot.Items.ToList();
+            var vaultSnapshot=await CanonicalStore.LoadAsync<VaultRecord>("personal-vault.yaml","Vault","Entries",x=>x.Id);
             records=vaultSnapshot.Items.ToList();
             canonicalRecordVersions.Clear();foreach(var pair in vaultSnapshot.Versions)canonicalRecordVersions[pair.Key]=pair.Value;
             persistedRecordSnapshots.Clear();foreach(var record in records)persistedRecordSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record);
-            var reminderSnapshot=await CanonicalStore.LoadAsync("vault-reminder-state.yaml","Vault","ReminderState",x=>x.Key);
+            var reminderSnapshot=await CanonicalStore.LoadAsync<VaultReminderState>("vault-reminder-state.yaml","Vault","ReminderState",x=>x.Key);
             reminderStates=reminderSnapshot.Items.ToList();
             reminderStateVersions.Clear();foreach(var pair in reminderSnapshot.Versions)reminderStateVersions[pair.Key]=pair.Value;
             BuildVaultWorkbook();
