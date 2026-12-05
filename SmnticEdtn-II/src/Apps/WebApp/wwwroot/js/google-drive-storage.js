@@ -65,6 +65,15 @@ window.professionalHub.googleDrive = (() => {
                     ? new DriveDirectory(this.storage, item.id, item.name)
                     : new DriveFile(this.storage, item)];
         }
+        async entriesPage(pageToken = "", pageSize = 30, minimumModifiedUtc = "") {
+            const page = await this.storage.listChildrenPage(this.id, pageToken, pageSize, minimumModifiedUtc);
+            return {
+                ...page,
+                items: page.items.map(item => [item.name, item.mimeType === FOLDER_MIME
+                    ? new DriveDirectory(this.storage, item.id, item.name)
+                    : new DriveFile(this.storage, item)])
+            };
+        }
     }
 
     const storage = {
@@ -82,6 +91,7 @@ window.professionalHub.googleDrive = (() => {
         duplicateFolderWarnings: new Set(),
         childLookupCache: new Map(),
         childListCache: new Map(),
+        childPageCache: new Map(),
         progressReporter: null,
 
         _childKey(parentId, name, mimeType) { return `${parentId}\u0000${name}\u0000${mimeType || "file"}`; },
@@ -92,8 +102,9 @@ window.professionalHub.googleDrive = (() => {
             const prefix = `${parentId}\u0000${name}\u0000`;
             for (const key of this.childLookupCache.keys()) if (key.startsWith(prefix)) this.childLookupCache.delete(key);
             this.childListCache.delete(parentId);
+            for (const key of this.childPageCache.keys()) if (key.startsWith(`${parentId}\\u0000`)) this.childPageCache.delete(key);
         },
-        _clearLookupCaches() { this.childLookupCache.clear(); this.childListCache.clear(); },
+        _clearLookupCaches() { this.childLookupCache.clear(); this.childListCache.clear(); this.childPageCache.clear(); },
 
         cacheSessionToken() {
             if (!this.accessToken || !this.signedInSubject || !this.expiresAt) return;
@@ -288,6 +299,36 @@ window.professionalHub.googleDrive = (() => {
             } while(pageToken);
             this.childListCache.set(parentId, { items, expiresAt: Date.now() + 15000 });
             return items;
+        },
+
+        // Fetch only the requested Drive page. The legacy listChildren method
+        // remains for operations that genuinely need to traverse a whole folder.
+        async listChildrenPage(parentId, pageToken = "", pageSize = 30, minimumModifiedUtc = "") {
+            const size = Math.max(1, Math.min(1000, Number(pageSize) || 30));
+            const cutoff = Date.parse(minimumModifiedUtc);
+            const cacheKey = `${parentId}\\u0000${pageToken || "first"}\\u0000${size}\\u0000${Number.isFinite(cutoff) ? cutoff : 0}`;
+            const cached = this.childPageCache.get(cacheKey);
+            if (cached && cached.expiresAt > Date.now()) return cached.page;
+
+            const clauses = [`'${parentId}' in parents`, "trashed = false", "name contains '.yaml'"];
+            if (Number.isFinite(cutoff) && cutoff > 0)
+                clauses.push(`modifiedTime > '${new Date(cutoff).toISOString()}'`);
+            const params = new URLSearchParams({
+                q: clauses.join(" and "),
+                pageSize: String(size),
+                orderBy: "modifiedTime desc,name",
+                fields: "files(id,name,mimeType,size,modifiedTime),nextPageToken"
+            });
+            if (pageToken) params.set("pageToken", pageToken);
+            const response = await this.request(`${API}/files?${params.toString()}`);
+            const payload = await response.json();
+            const page = {
+                items: (payload.files || []).filter(item => item.mimeType !== FOLDER_MIME),
+                nextPageToken: payload.nextPageToken || null,
+                hasMore: !!payload.nextPageToken
+            };
+            this.childPageCache.set(cacheKey, { page, expiresAt: Date.now() + 15000 });
+            return page;
         },
 
         async withFolderCreationLock(parentId, name, createOrFind) {
