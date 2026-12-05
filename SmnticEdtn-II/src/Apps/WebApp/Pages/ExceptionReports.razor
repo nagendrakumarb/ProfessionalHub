@@ -33,20 +33,21 @@
     </section>
     @if (!string.IsNullOrEmpty(error)) { <p class="ph-finance-import-status error" role="alert">@error</p> }
     @if (Rows.Count == 0) { <section class="ph-config-section ph-task-empty"><h2>@(hasMore ? "No recent operations need review" : "No operations need review")</h2><p>Processing issues are listed newest first. Scroll to load older task records.</p></section> }
-    else { <section class="ph-config-section"><p>@Rows.Count of @total task(s) loaded need review</p>@foreach(var row in Rows){<article class="ph-exception-row"><div><strong>@row.Title</strong><small>@row.FileName · @FormatTime(row.StartedUtc)</small></div><span class="ph-exception-severity @row.Status.ToLowerInvariant()">@row.Status</span><p>@row.Message</p><a href="@($"/{row.Destination}")">Open originating feature</a></article>}</section> }
+    else { <section class="ph-config-section"><p>@TaskCountSummary</p>@foreach(var row in Rows){<article class="ph-exception-row"><div><strong>@row.Title</strong><small>@row.FileName · @FormatTime(row.StartedUtc)</small></div><span class="ph-exception-severity @row.Status.ToLowerInvariant()">@row.Status</span><p>@row.Message</p><a href="@($"/{row.Destination}")">Open originating feature</a></article>}</section> }
     @if(hasMore){<div @ref="sentinel" class="ph-task-page-sentinel"><span>Scroll to inspect older task records</span><button class="ph-config-secondary" type="button" @onclick="LoadMoreAsync">Load older records</button></div>}
 </main>
 
 @code {
     private List<ExceptionTask> tasks=[];
     private string statusFilter="", error="";
-    private int offset,total,pageSize=30; private bool hasMore, loading; private ElementReference sentinel; private DotNetObjectReference<ExceptionReports>? bridge; private bool attached;
+    private int offset,pageSize=30; private int? total; private bool hasMore, loading; private ElementReference sentinel; private DotNetObjectReference<ExceptionReports>? bridge; private bool attached;
     private string dataSet="Stock", family="Threshold", metric="Quantity", comparisonOperator=">", comparisonMode="Average", rankingMode="Top", reportError="", selectedRuleId="", ruleName="";
     private double threshold=0; private int lookback=1,topBottomCount=10,observationsRead; private bool runningReport,reportRan;
     private List<ExceptionRulePreset> savedRules=[];
     private List<ExceptionRecord> reportRecords=[];
     private readonly ExceptionEngine exceptionEngine=new();
     private List<ExceptionTask> Rows=>tasks.Where(x=>x.Status is "Failed" or "Interrupted").Where(x=>string.IsNullOrEmpty(statusFilter)||x.Status==statusFilter).ToList();
+    private string TaskCountSummary => total.HasValue ? $"{Rows.Count} of {total.Value} task(s) loaded need review" : $"{Rows.Count} task(s) loaded need review";
     protected override async Task OnInitializedAsync()
     {
         try { pageSize = await JS.InvokeAsync<int>("professionalHub.tasks.pageSize"); }
@@ -156,6 +157,6 @@
         public string RankingMode{get;set;}="Top";
         public int TopBottomCount{get;set;}=10;
     }
-    private sealed class TaskPage{public List<ExceptionTask>? Items{get;set;}public int Total{get;set;}public bool HasMore{get;set;}}
+    private sealed class TaskPage{public List<ExceptionTask>? Items{get;set;}public int? Total{get;set;}public bool HasMore{get;set;}}
     private sealed class ExceptionTask { public string Id{get;set;}="";public string Status{get;set;}="";public string Title{get;set;}="";public string FileName{get;set;}="";public string Message{get;set;}="";public string StartedUtc{get;set;}="";public string Destination{get;set;}="income-expenses"; }
 }
