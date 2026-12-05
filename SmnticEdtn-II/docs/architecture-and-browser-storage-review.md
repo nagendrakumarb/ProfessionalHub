@@ -64,3 +64,11 @@ The following items remain open:
 - application heading caption/brand line. Proposed direction: “Organize your data. Structure your workspace. Shape what matters.”
 
 No Web API based persistence is permitted. The static Blazor WebAssembly deployment and Local Folder / Google Drive storage adapters remain constraints.
+
+## Canonical collection migration progress
+
+Career Workspace remains the typed `ICanonicalHome<string, CareerDocument>` integration. In addition, the WebApp now has a reusable `CanonicalCollectionStore` for feature families that are being migrated from a single collection YAML file to one stable YAML file per record. Quick Capture and Sticky Reminders (including finance-generated reminders) now use this per-record store with additive first-use import markers and optimistic storage version tokens. The old collection YAML files are left untouched.
+
+File System Access API canonical write/delete sequences are coordinated across same-origin tabs with Web Locks where supported. IndexedDB retains transaction-based compare-and-swap writes. These controls reduce same-origin races; they do not provide cross-device distributed locking.
+
+This is not yet an application-wide migration. People Directory, Medical Records, Finance, Stock, and Vault still have coordinated readers/writers to migrate. See [canonical collection migration](canonical-collection-migration.md) and [implementation backlog](IMPLEMENTATION-BACKLOG.md).
