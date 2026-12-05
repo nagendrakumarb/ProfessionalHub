@@ -2,6 +2,7 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @implements IDisposable
 @inject SessionYamlStore YamlStore
+@inject CanonicalCollectionStore CanonicalStore
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 
@@ -59,7 +60,7 @@
         {
             var auth=(await AuthState.GetAuthenticationStateAsync()).User;signedInUserName=auth.Identity?.Name?.Trim()??"You";var status=await YamlStore.StatusAsync();var config=UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));readinessMessage=!status.Mapped?"Sign in and choose a Data Source.":!status.PermissionGranted?"Your selected Data Source needs access restored.":!config.Features.GetValueOrDefault("Household stock and low-stock reminders")?"Enable Household stock and low-stock reminders to continue.":"Household stock is unavailable.";ready=status.Mapped&&status.PermissionGranted&&config.Features.GetValueOrDefault("Household stock and low-stock reminders");if(!ready)return;
             items = await YamlStore.ReadAsync<List<HouseholdStockItem>>("household-stock.yaml") ?? [];
-            people = await YamlStore.ReadAsync<List<DirectoryPerson>>("people-directory.yaml") ?? [];
+            var peopleSnapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Personal","People",x=>x.Id); people=peopleSnapshot.Items.ToList();
             vaultRecords = await YamlStore.ReadAsync<List<VaultRecord>>("personal-vault.yaml") ?? [];
             prescriptions = await YamlStore.ReadAsync<List<PrescriptionMedication>>("prescriptions.yaml") ?? [];
             foreach (var item in items)
