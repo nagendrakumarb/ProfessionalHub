@@ -90,7 +90,7 @@
             };
             var preferences=await YamlStore.ReadAsync<Dictionary<string,string>>("user-preferences.yaml")??[];
             var currentJson=preferences.GetValueOrDefault("exceptionReportRules");
-            var current=string.IsNullOrWhiteSpace(currentJson)?[]:System.Text.Json.JsonSerializer.Deserialize<List<ExceptionRulePreset>>(currentJson)??[];
+            List<ExceptionRulePreset> current=string.IsNullOrWhiteSpace(currentJson)?new():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionRulePreset>>(currentJson)??new();
             current.RemoveAll(x=>x.Id==rule.Id||x.Name.Equals(name,StringComparison.OrdinalIgnoreCase));
             current.Insert(0,rule);
             preferences["exceptionReportRules"]=System.Text.Json.JsonSerializer.Serialize(current.Take(50));
