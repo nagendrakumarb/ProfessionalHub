@@ -52,7 +52,9 @@
                 : "The directory is unavailable.";
             ready = status.Mapped && status.PermissionGranted && config.Features.GetValueOrDefault("People directory and personal vault");
             if (!ready) return;
-            var snapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Personal","People",x=>x.Id);\n            people=snapshot.Items.ToList();\n            canonicalVersions.Clear();foreach(var pair in snapshot.Versions)canonicalVersions[pair.Key]=pair.Value;
+            var snapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Personal","People",x=>x.Id);
+            people=snapshot.Items.ToList();
+            canonicalVersions.Clear();foreach(var pair in snapshot.Versions)canonicalVersions[pair.Key]=pair.Value;
             BuildDirectoryWorkbook();
             await LoadPhotosAsync();
         }
