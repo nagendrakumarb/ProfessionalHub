@@ -86,6 +86,8 @@
     private sealed record Milestone(VaultRecord Record,string Kind,DateOnly Date,int Days);
     private sealed class ProtectedPayload { public string Value{get;set;}="";public string Iv{get;set;}="";public string Salt{get;set;}=""; }
     private List<DirectoryPerson> people=[];private List<VaultRecord> records=[];private List<VaultAuditEntry> audit=[];private List<Milestone> milestones=[];private List<VaultReminderState> reminderStates=[];private Workbook vaultWorkbook=new();
+    private readonly Dictionary<string,string?> canonicalRecordVersions=new(StringComparer.Ordinal);
+    private readonly Dictionary<string,string> persistedRecordSnapshots=new(StringComparer.Ordinal);
     private readonly SpreadsheetAutoSaveCoordinator autoSave=new();
     private readonly Dictionary<string,string> revealed=[];
     private string message="",passphrase="",proofLabel="",proofTargetId="",search="",categoryFilter="",personFilter="",auditSearch="",auditCategory="",auditPerson="",auditAction="",integrityMessage="Not checked",storageOwnerId="local";
@@ -154,7 +156,7 @@
             row.MaturityDate = DateOnly.TryParse(Cell(4), System.Globalization.CultureInfo.InvariantCulture, out var mat) ? mat : null;
             row.ExpiryDate = DateOnly.TryParse(Cell(5), System.Globalization.CultureInfo.InvariantCulture, out var exp) ? exp : null;
             row.RenewalDate = DateOnly.TryParse(Cell(6), System.Globalization.CultureInfo.InvariantCulture, out var renewalDate) ? renewalDate : null;
-            row.UpdatedUtc = DateTimeOffset.UtcNow; updated.Add(row); sheet.Cells[rowIndex, 8].Value = row.Id;
+            row.UpdatedUtc = old?.UpdatedUtc ?? DateTimeOffset.UtcNow; updated.Add(row); sheet.Cells[rowIndex, 8].Value = row.Id;
         }
         records = updated; await SaveRecordsAsync(false); await ScanMilestonesAsync(); await PublishMilestonesAsync();
     }
@@ -178,7 +180,10 @@
             ready = status.Mapped && status.PermissionGranted && config.Features.GetValueOrDefault("People directory and personal vault");
             if (!ready) return;
             var peopleSnapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Personal","People",x=>x.Id); people=peopleSnapshot.Items.ToList();
-            records = await YamlStore.ReadAsync<List<VaultRecord>>("personal-vault.yaml") ?? [];
+            var vaultSnapshot=await CanonicalStore.LoadAsync("personal-vault.yaml","Personal","Vault",x=>x.Id);
+            records=vaultSnapshot.Items.ToList();
+            canonicalRecordVersions.Clear();foreach(var pair in vaultSnapshot.Versions)canonicalRecordVersions[pair.Key]=pair.Value;
+            persistedRecordSnapshots.Clear();foreach(var record in records)persistedRecordSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record);
             reminderStates = await YamlStore.ReadAsync<List<VaultReminderState>>("vault-reminder-state.yaml") ?? [];
             BuildVaultWorkbook();
             await ScanMilestonesAsync();
@@ -194,12 +199,43 @@
     protected override async Task OnAfterRenderAsync(bool firstRender){if(VaultTabIndex==2&&auditHasMore&&!auditObserverAttached){try{pagingBridge??=DotNetObjectReference.Create(this);auditObserverAttached=await JS.InvokeAsync<bool>("professionalHub.viewerPaging.attach",auditSentinel,pagingBridge,"LoadMoreAuditAsync");}catch{auditObserverAttached=false;}}else if((VaultTabIndex!=2||!auditHasMore)&&auditObserverAttached){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",auditSentinel);}catch{}auditObserverAttached=false;}}
     private async Task UnlockAsync(){try{await JS.InvokeVoidAsync("professionalHub.vaultFiles.unlock",passphrase);foreach(var r in records.Where(x=>x.ProtectDetails&&x.EncryptedSecret is not null))revealed[r.Id]=await JS.InvokeAsync<string>("professionalHub.vaultFiles.decrypt",r.EncryptedSecret!,r.SecretIv!,r.SecretSalt!);unlocked=true;passphrase="";BuildVaultWorkbook();message="Vault unlocked for this browser tab.";}catch{unlocked=false;revealed.Clear();BuildVaultWorkbook();message="Could not unlock. Check the passphrase; protected data cannot be recovered if it is forgotten.";}}
     private void LockVault(){_ = JS.InvokeVoidAsync("professionalHub.vaultFiles.lock");unlocked=false;revealed.Clear();BuildVaultWorkbook();message="Vault locked.";}
-    private async Task SaveRecordsAsync(bool rebuildWorkbook=true){await YamlStore.WriteAsync("personal-vault.yaml",records);if(rebuildWorkbook)BuildVaultWorkbook();}
+    private async Task SaveRecordsAsync(bool rebuildWorkbook=true)
+    {
+        var currentIds=records.Select(x=>x.Id).ToHashSet(StringComparer.Ordinal);
+        foreach(var record in records)
+        {
+            var serialized=System.Text.Json.JsonSerializer.Serialize(record);
+            if(persistedRecordSnapshots.TryGetValue(record.Id,out var previous)&&previous==serialized)continue;
+            record.UpdatedUtc=DateTimeOffset.UtcNow;
+            serialized=System.Text.Json.JsonSerializer.Serialize(record);
+            canonicalRecordVersions[record.Id]=await CanonicalStore.SaveAsync("Personal","Vault",record,record.Id,canonicalRecordVersions.GetValueOrDefault(record.Id));
+            persistedRecordSnapshots[record.Id]=serialized;
+        }
+        foreach(var removedId in persistedRecordSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
+        {
+            await CanonicalStore.DeleteAsync("Personal","Vault",removedId,canonicalRecordVersions.GetValueOrDefault(removedId));
+            persistedRecordSnapshots.Remove(removedId);
+            canonicalRecordVersions.Remove(removedId);
+        }
+        if(rebuildWorkbook)BuildVaultWorkbook();
+    }
     private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
     private Task OnVaultWorkbookChanged(Workbook _) { autoSave.Queue(SaveVaultSheetAsync); return Task.CompletedTask; }
     private static VaultRecord Clone(VaultRecord r)=>new(){Id=r.Id,Name=r.Name,Category=r.Category,PersonId=r.PersonId,PersonName=r.PersonName,Details=r.Details,ProtectDetails=r.ProtectDetails,EncryptedSecret=r.EncryptedSecret,SecretIv=r.SecretIv,SecretSalt=r.SecretSalt,MaturityDate=r.MaturityDate,ExpiryDate=r.ExpiryDate,RenewalDate=r.RenewalDate,Proofs=r.Proofs.ToList(),CreatedUtc=r.CreatedUtc,UpdatedUtc=r.UpdatedUtc};
     private string ProofOwner(string recordId)=>$"{storageOwnerId}:{recordId}";
-    private async Task DeleteRecordAsync(VaultRecord r){records.Remove(r);foreach(var p in r.Proofs)await JS.InvokeVoidAsync("professionalHub.vaultFiles.remove",ProofOwner(r.Id),p.Id);revealed.Remove(r.Id);await SaveRecordsAsync();await AppendAuditAsync(r.Id,"Deleted","Record",r.Name,"");await ScanMilestonesAsync();await PublishMilestonesAsync();message="Record and proof files deleted.";}
+    private async Task DeleteRecordAsync(VaultRecord r)
+    {
+        var index=records.IndexOf(r);if(index<0)return;
+        records.RemoveAt(index);
+        try{await SaveRecordsAsync();}
+        catch{records.Insert(Math.Min(index,records.Count),r);message="Could not delete this record because it changed elsewhere. Reload and try again.";return;}
+        foreach(var proof in r.Proofs)
+            try{await JS.InvokeVoidAsync("professionalHub.vaultFiles.remove",ProofOwner(r.Id),proof.Id);}catch{}
+        revealed.Remove(r.Id);
+        await AppendAuditAsync(r.Id,"Deleted","Record",r.Name,"");
+        await ScanMilestonesAsync();await PublishMilestonesAsync();
+        message="Record and proof files deleted.";
+    }
     private void PrepareProof(VaultRecord r){proofTargetId=r.Id;proofLabel="";}
     private async Task UploadProofAsync(VaultRecord r,InputFileChangeEventArgs e)
     {
