@@ -59,7 +59,7 @@
         {
             var preferences=await YamlStore.ReadAsync<Dictionary<string,string>>("user-preferences.yaml")??[];
             var json=preferences.GetValueOrDefault("exceptionReportRules");
-            savedRules=string.IsNullOrWhiteSpace(json)?[]:System.Text.Json.JsonSerializer.Deserialize<List<ExceptionRulePreset>>(json)??[];
+            savedRules=string.IsNullOrWhiteSpace(json)?new List<ExceptionRulePreset>():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionRulePreset>>(json)??new List<ExceptionRulePreset>();
         }
         catch { savedRules=[]; }
     }
