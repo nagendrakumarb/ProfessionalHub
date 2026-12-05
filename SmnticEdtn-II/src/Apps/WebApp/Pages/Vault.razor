@@ -3,6 +3,7 @@
 @implements IDisposable
 @implements IAsyncDisposable
 @inject SessionYamlStore YamlStore
+@inject CanonicalCollectionStore CanonicalStore
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 
@@ -176,7 +177,7 @@
                 : "The personal vault is unavailable.";
             ready = status.Mapped && status.PermissionGranted && config.Features.GetValueOrDefault("People directory and personal vault");
             if (!ready) return;
-            people = await YamlStore.ReadAsync<List<DirectoryPerson>>("people-directory.yaml") ?? [];
+            var peopleSnapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Personal","People",x=>x.Id); people=peopleSnapshot.Items.ToList();
             records = await YamlStore.ReadAsync<List<VaultRecord>>("personal-vault.yaml") ?? [];
             reminderStates = await YamlStore.ReadAsync<List<VaultReminderState>>("vault-reminder-state.yaml") ?? [];
             BuildVaultWorkbook();
