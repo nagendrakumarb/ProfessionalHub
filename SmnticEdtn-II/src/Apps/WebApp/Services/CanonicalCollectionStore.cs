@@ -8,7 +8,20 @@ namespace ProfessionalHub.Services;
 /// Subsequent writes use provider version tokens so concurrent editors cannot
 /// silently overwrite one another.
 /// </summary>
-public sealed record CanonicalCollectionDocument<T>(string Id, T Item, DateTimeOffset LastModifiedUtc);
+public sealed class CanonicalCollectionDocument<T>
+{
+    public string Id { get; set; } = "";
+    public T Item { get; set; } = default!;
+    public DateTimeOffset LastModifiedUtc { get; set; }
+
+    public CanonicalCollectionDocument() { }
+    public CanonicalCollectionDocument(string id, T item, DateTimeOffset lastModifiedUtc)
+    {
+        Id=id;
+        Item=item;
+        LastModifiedUtc=lastModifiedUtc;
+    }
+}
 
 public sealed class CanonicalCollectionStore(
     SessionYamlStore legacyStore,
