@@ -59,7 +59,7 @@
 @code {
     private readonly List<TaskItem> tasks = [];
     private DotNetObjectReference<TaskCenter>? bridge;
-    private bool loading, hasMore;
+    private bool loading, hasMore, refreshPending;
     private int pageSize = 30, total;
     private string errorMessage = "";
     private bool disposed;
@@ -90,7 +90,8 @@
 
     private async Task LoadPageAsync(int offset, bool replace)
     {
-        if (loading || disposed) return;
+        if (disposed) return;
+        if (loading) { if (replace) refreshPending = true; return; }
         loading = true; errorMessage = "";
         try
         {
@@ -100,7 +101,11 @@
             total = page.total; hasMore = page.hasMore;
         }
         catch (Exception ex) { errorMessage = $"Could not refresh tasks: {ex.Message}"; }
-        finally { loading = false; }
+        finally
+        {
+            loading = false;
+            if (refreshPending && !disposed) { refreshPending = false; await LoadPageAsync(0, true); }
+        }
     }
 
     private async Task ChangePageSize(ChangeEventArgs args)
@@ -113,9 +118,10 @@
     private async Task ClearHistoryAsync()
     {
         if (loading) return;
-        try { loading = true; await JS.InvokeVoidAsync("professionalHub.tasks.clearHistory"); await LoadPageAsync(0, true); }
+        try { loading = true; await JS.InvokeVoidAsync("professionalHub.tasks.clearHistory"); }
         catch (Exception ex) { errorMessage = $"Could not clear task history: {ex.Message}"; }
         finally { loading = false; }
+        await LoadPageAsync(0, true);
     }
 
     private void ShowResult(TaskItem task)
