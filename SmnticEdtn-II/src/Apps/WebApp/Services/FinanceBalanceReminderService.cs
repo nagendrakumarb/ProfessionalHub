@@ -8,7 +8,7 @@ public sealed class FinanceBalanceReminderService(CanonicalCollectionStore canon
     {
         try
         {
-            var snapshot=await canonical.LoadAsync("sticky-reminders.yaml","Reminders","Sticky",x=>x.Id);
+            var snapshot=await canonical.LoadAsync<StickyReminderSchedule>("sticky-reminders.yaml","Reminders","Sticky",x=>x.Id);
             var notes=snapshot.Items.ToList();
             var versions=snapshot.Versions.ToDictionary(x=>x.Key,x=>x.Value,StringComparer.Ordinal);
             var removed=notes.Where(note=>note.IsFinanceBalanceReminder&&note.LinkedFinanceRecordDate.Year==year&&note.LinkedFinanceRecordDate.Month==month).ToArray();
