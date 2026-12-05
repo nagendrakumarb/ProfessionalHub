@@ -81,7 +81,10 @@ public sealed class CanonicalCollectionStore(
             var read = await storage.ReadAsync(path, cancellationToken);
             if (string.IsNullOrWhiteSpace(read.Yaml)) continue;
             var document = serializer.Deserialize<CanonicalCollectionDocument<T>>(read.Yaml);
-            if (document is null || document.Record is null) continue;
+            if (document is null || document.Canonical is null || document.Record is null) continue;
+            if (!string.Equals(document.Canonical.ModuleName,module,StringComparison.Ordinal)
+                || !string.Equals(document.Canonical.EntityFolder,entityFolder,StringComparison.Ordinal))
+                throw new InvalidDataException($"Canonical collection record '{path}' has mismatched collection metadata.");
             var id = document.Canonical.EntityId;
             if (string.IsNullOrWhiteSpace(id) || !string.Equals(idSelector(document.Record), id, StringComparison.Ordinal))
                 throw new InvalidDataException($"Canonical collection record '{path}' has inconsistent identity metadata.");
