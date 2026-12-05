@@ -388,9 +388,9 @@
             if (string.IsNullOrWhiteSpace(text))
                 throw new InvalidDataException("OCR did not find readable text in this image. Try a sharper, well-lit image.");
 
-            pastedText = text;
+            pastedText = string.IsNullOrWhiteSpace(pastedText) ? text : $"{pastedText.TrimEnd()}{Environment.NewLine}{Environment.NewLine}{text}";
             textImageFileName = file.Name;
-            statusMessage = $"Text was extracted from '{file.Name}'. Review or edit it below, then submit it through Task Center.";
+            statusMessage = $"Text was extracted from '{file.Name}' and added to the free-text area. Review or edit it below, then submit it through Task Center.";
             isError = false;
             await InvokeAsync(StateHasChanged);
         }
