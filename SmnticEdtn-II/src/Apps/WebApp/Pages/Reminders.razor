@@ -97,7 +97,7 @@
             featureEnabled = config.Features.GetValueOrDefault("Sticky notes and reminders");
             ready = featureEnabled;
             if (!ready) return;
-            var snapshot=await CanonicalStore.LoadAsync("sticky-reminders.yaml","Personal","StickyReminders",x=>x.Id);
+            var snapshot=await CanonicalStore.LoadAsync("sticky-reminders.yaml","Reminders","Sticky",x=>x.Id);
             notes=snapshot.Items.ToList();
             canonicalVersions.Clear();foreach(var pair in snapshot.Versions)canonicalVersions[pair.Key]=pair.Value;
             persistedSnapshots.Clear();foreach(var note in notes)persistedSnapshots[note.Id]=System.Text.Json.JsonSerializer.Serialize(note);
@@ -189,12 +189,12 @@
             {
                 var serialized=System.Text.Json.JsonSerializer.Serialize(note);
                 if(persistedSnapshots.TryGetValue(note.Id,out var previous)&&previous==serialized)continue;
-                canonicalVersions[note.Id]=await CanonicalStore.SaveAsync("Personal","StickyReminders",note,note.Id,canonicalVersions.GetValueOrDefault(note.Id));
+                canonicalVersions[note.Id]=await CanonicalStore.SaveAsync("Reminders","Sticky",note,note.Id,canonicalVersions.GetValueOrDefault(note.Id));
                 persistedSnapshots[note.Id]=serialized;
             }
             foreach(var removedId in persistedSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
             {
-                await CanonicalStore.DeleteAsync("Personal","StickyReminders",removedId,canonicalVersions.GetValueOrDefault(removedId));
+                await CanonicalStore.DeleteAsync("Reminders","Sticky",removedId,canonicalVersions.GetValueOrDefault(removedId));
                 persistedSnapshots.Remove(removedId);
                 canonicalVersions.Remove(removedId);
             }
