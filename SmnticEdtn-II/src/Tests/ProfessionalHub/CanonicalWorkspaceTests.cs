@@ -112,6 +112,24 @@ public class CanonicalWorkspaceTests
         Assert.Equal(1,report.Groups["Validation"]);
     }
 
+    [Fact] public void ExceptionRiseAndFallUsePreviousMetricValues()
+    {
+        var engine=new ExceptionEngine();
+        var source=new[]
+        {
+            new MetricObservation("merchant-a","Retail","Amount",18,Previous:10),
+            new MetricObservation("merchant-b","Retail","Amount",4,Previous:10)
+        };
+        var rises=engine.EvaluateObservations(source,new ExceptionQuery("Finance","Amount","rise",5));
+        var falls=engine.EvaluateObservations(source,new ExceptionQuery("Finance","Amount","fall",5));
+        Assert.Single(rises);
+        Assert.Equal("merchant-a",rises[0].EntityKey);
+        Assert.Equal(8,rises[0].Actual);
+        Assert.Single(falls);
+        Assert.Equal("merchant-b",falls[0].EntityKey);
+        Assert.Equal(6,falls[0].Actual);
+    }
+
     [Fact] public void ExceptionAlertsRespectFamilyAndMinimumSeverity()
     {
         var engine=new ExceptionEngine();
