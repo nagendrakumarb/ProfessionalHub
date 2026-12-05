@@ -165,7 +165,7 @@
     private IEnumerable<SpreadsheetTemplateMapperDefinition> moduleMappers => mappers.Where(x => x.Module.Equals(Module, StringComparison.OrdinalIgnoreCase));
     private string selectedMapperId = "";
     private string selectedTemplateId = "";
-    private string inputMode = "file", inputTolerance = "medium", pastedText = "", statusMessage = "", handoffMessage = "", submittedTaskId = "", restoredTaskId = "", ocrTaskId = "", textImageFileName = "";
+    private string inputMode = "file", inputTolerance = "medium", pastedText = "", statusMessage = "", handoffMessage = "", submittedTaskId = "", reviewTaskId = "", restoredTaskId = "", ocrTaskId = "", textImageFileName = "";
     private bool isError, showWorkbook, isSubmitting, isOcrProcessing, taskFinished, taskFailed, fileTextReady;
     private List<SpreadsheetFieldMapping> activeMappings = [];
     private List<ImportReviewItem> reviewItems = [];
@@ -658,6 +658,7 @@
             };
             activeMappings = result.Mappings ?? [];
             submittedTaskId = taskId;
+            reviewTaskId = taskId;
             BuildStandardWorkbook(result.Rows, matchedTemplate);
             if (result.WorkbookRows is { Count: > 0 })
                 BuildWorkbookFromSnapshot(result.WorkbookRows, matchedTemplate);
@@ -803,7 +804,7 @@
 
     private async Task PersistTaskReviewStateAsync()
     {
-        if (string.IsNullOrWhiteSpace(submittedTaskId) || matchedTemplate is null || importWorkbook.Sheets.Count == 0)
+        if (string.IsNullOrWhiteSpace(reviewTaskId) || matchedTemplate is null || importWorkbook.Sheets.Count == 0)
             return;
         try
         {
@@ -823,7 +824,7 @@
             };
             var json = System.Text.Json.JsonSerializer.Serialize(result);
             if (json.Length <= 90000)
-                await JS.InvokeVoidAsync("professionalHub.tasks.updateResult", submittedTaskId, json);
+                await JS.InvokeVoidAsync("professionalHub.tasks.updateResult", reviewTaskId, json);
         }
         catch
         {
