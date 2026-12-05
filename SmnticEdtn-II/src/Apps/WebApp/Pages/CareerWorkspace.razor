@@ -126,9 +126,9 @@
                 else quoted=!quoted;
             }
             else if(ch==',' && !quoted){row.Add(cell.ToString());cell.Clear();}
-            else if((ch=='\\r'||ch=='\\n')&&!quoted)
+            else if((ch=='\r'||ch=='\n')&&!quoted)
             {
-                if(ch=='\\r'&&i+1<text.Length&&text[i+1]=='\\n')i++;
+                if(ch=='\r'&&i+1<text.Length&&text[i+1]=='\n')i++;
                 row.Add(cell.ToString());cell.Clear();
                 if(row.Any(x=>!string.IsNullOrWhiteSpace(x)))rows.Add(row);
                 row=[];
@@ -137,7 +137,7 @@
             else cell.Append(ch);
         }
         if(cell.Length>0||row.Count>0){row.Add(cell.ToString());if(row.Any(x=>!string.IsNullOrWhiteSpace(x))&&rows.Count<501)rows.Add(row);}
-        var html=new System.Text.StringBuilder("<div class=\\"ph-career-workbook-scroll\\"><table><tbody>");
+        var html=new System.Text.StringBuilder("<div class=\"ph-career-workbook-scroll\\"><table><tbody>");
         foreach(var dataRow in rows.Take(500))
         {
             html.Append("<tr>");
@@ -145,7 +145,7 @@
             html.Append("</tr>");
         }
         html.Append("</tbody></table></div>");
-        if(rows.Count>500)html.Append("<p class=\\"ph-career-preview-note\\">Preview limited to the first 500 rows.</p>");
+        if(rows.Count>500)html.Append("<p class=\"ph-career-preview-note\\">Preview limited to the first 500 rows.</p>");
         return rows.Count==0?"<p>This CSV file contains no readable rows.</p>":html.ToString();
     }
 
