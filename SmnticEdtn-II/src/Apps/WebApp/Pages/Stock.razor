@@ -3,6 +3,7 @@
 @implements IDisposable
 @inject SessionYamlStore YamlStore
 @inject CanonicalCollectionStore CanonicalStore
+@inject CanonicalCollectionStore CanonicalStore
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 
@@ -36,6 +37,8 @@
 
 @code {
     private List<HouseholdStockItem> items = [];
+    private readonly Dictionary<string,string?> canonicalVersions=new(StringComparer.Ordinal);
+    private readonly Dictionary<string,string> persistedSnapshots=new(StringComparer.Ordinal);
     private static readonly string[] InventoryHeaders=["Item","Stock type","Custom type","Quantity","Unit","Low-stock threshold","Average daily use","Supplier lead days","For person","Notes","Record ID (keep unchanged)","Linked vault record","Linked prescription"];
     private List<DirectoryPerson> people = [];
     private List<VaultRecord> vaultRecords = [];
@@ -59,7 +62,7 @@
         try
         {
             var auth=(await AuthState.GetAuthenticationStateAsync()).User;signedInUserName=auth.Identity?.Name?.Trim()??"You";var status=await YamlStore.StatusAsync();var config=UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));readinessMessage=!status.Mapped?"Sign in and choose a Data Source.":!status.PermissionGranted?"Your selected Data Source needs access restored.":!config.Features.GetValueOrDefault("Household stock and low-stock reminders")?"Enable Household stock and low-stock reminders to continue.":"Household stock is unavailable.";ready=status.Mapped&&status.PermissionGranted&&config.Features.GetValueOrDefault("Household stock and low-stock reminders");if(!ready)return;
-            items = await YamlStore.ReadAsync<List<HouseholdStockItem>>("household-stock.yaml") ?? [];
+            var stockSnapshot=await CanonicalStore.LoadAsync("household-stock.yaml","Personal","HouseholdStock",x=>x.Id);\n            items=stockSnapshot.Items.ToList();\n            canonicalVersions.Clear();foreach(var pair in stockSnapshot.Versions)canonicalVersions[pair.Key]=pair.Value;\n            persistedSnapshots.Clear();foreach(var item in items)persistedSnapshots[item.Id]=System.Text.Json.JsonSerializer.Serialize(item);
             var peopleSnapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Personal","People",x=>x.Id); people=peopleSnapshot.Items.ToList();
             vaultRecords = await YamlStore.ReadAsync<List<VaultRecord>>("personal-vault.yaml") ?? [];
             prescriptions = await YamlStore.ReadAsync<List<PrescriptionMedication>>("prescriptions.yaml") ?? [];
@@ -83,12 +86,31 @@
     private async Task RestockAsync(HouseholdStockItem item) { item.Quantity = Math.Max(item.Quantity, item.LowStockThreshold + Math.Max(1, item.DailyUseRate * Math.Max(1, item.SupplierLeadDays))); item.AlertState = ""; item.SnoozedUntilUtc = null; item.UpdatedUtc = DateTimeOffset.UtcNow; await PersistAsync(); SetMessage($"{item.Name} marked as restocked. Adjust its quantity if needed."); }
     private async Task SnoozeAsync(HouseholdStockItem item) { item.SnoozedUntilUtc = DateTimeOffset.UtcNow.AddHours(Math.Clamp(snoozeHours,1,72)); item.UpdatedUtc=DateTimeOffset.UtcNow; await PersistAsync(); SetMessage($"Alert for {item.Name} snoozed for {snoozeHours} hour(s)."); }
     private async Task DismissAsync(HouseholdStockItem item) { item.AlertState = "dismissed"; item.SnoozedUntilUtc = null; await PersistAsync(); SetMessage($"Alert for {item.Name} dismissed until its stock changes."); }
-    private async Task DeleteAsync(HouseholdStockItem item) { items.Remove(item); await PersistAsync(); SetMessage("Inventory item deleted."); }
+    private async Task DeleteAsync(HouseholdStockItem item)
+    {
+        var index=items.IndexOf(item);if(index<0)return;
+        items.RemoveAt(index);
+        try{await PersistAsync();SetMessage("Inventory item deleted.");}
+        catch{items.Insert(Math.Min(index,items.Count),item);SetMessage("Could not delete this item because it changed elsewhere. Reload and try again.",true);}
+    }
     private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
     private Task OnInventoryWorkbookChanged(Workbook _) { autoSave.Queue(SaveInventorySheetAsync); return Task.CompletedTask; }
     private async Task PersistAsync(bool rebuildWorkbook = true)
     {
-        await YamlStore.WriteAsync("household-stock.yaml", items);
+        var currentIds=items.Select(x=>x.Id).ToHashSet(StringComparer.Ordinal);
+        foreach(var item in items)
+        {
+            var serialized=System.Text.Json.JsonSerializer.Serialize(item);
+            if(persistedSnapshots.TryGetValue(item.Id,out var previous)&&previous==serialized)continue;
+            canonicalVersions[item.Id]=await CanonicalStore.SaveAsync("Personal","HouseholdStock",item,item.Id,canonicalVersions.GetValueOrDefault(item.Id));
+            persistedSnapshots[item.Id]=serialized;
+        }
+        foreach(var removedId in persistedSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
+        {
+            await CanonicalStore.DeleteAsync("Personal","HouseholdStock",removedId,canonicalVersions.GetValueOrDefault(removedId));
+            persistedSnapshots.Remove(removedId);
+            canonicalVersions.Remove(removedId);
+        }
         try { await JS.InvokeVoidAsync("professionalHub.reminders.setInventory", items.Select(x => new { id=x.Id, name=x.Name, category=x.Category, quantity=x.Quantity, unit=x.Unit, lowStockThreshold=x.LowStockThreshold, dailyUseRate=x.DailyUseRate, supplierLeadDays=x.SupplierLeadDays, personName=x.PersonName, alertState=x.AlertState, snoozedUntilUtc=x.SnoozedUntilUtc?.ToString("O"), updatedUtc=x.UpdatedUtc.ToString("O") }).ToArray()); } catch { }
         if (rebuildWorkbook) BuildInventoryWorkbook();
     }
