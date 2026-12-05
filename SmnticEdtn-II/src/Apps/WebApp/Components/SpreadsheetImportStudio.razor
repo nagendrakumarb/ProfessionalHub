@@ -4,7 +4,7 @@
 @inject MultiFormatIngestionRouter FileIngestion
 
 <section class="ph-config-section ph-task-import" aria-label="Template matched file import">
-    <div class="ph-config-section-title"><span class="ph-config-icon">XLS</span><div><h3>@(MapperOnly ? "Map a file into this spreadsheet" : "Import file or paste text")</h3><p>@(MapperOnly ? "Upload TXT, PDF, DOCX, XLSX, CSV, or a supported image. Extracted content is checked against your saved mapper, then matching fields are added to this spreadsheet." : "Upload a file or paste text. Professional Hub automatically maps it to this feature’s standard spreadsheet; saved templates are optional.") @if (MapperOnly) { <a href="/configuration?section=templates">Configure templates and mappers</a> }</p></div></div>
+    <div class="ph-config-section-title"><span class="ph-config-icon">XLS</span><div><h3>@(MapperOnly ? "Map a file into this spreadsheet" : "Import file or paste text")</h3><p>@(MapperOnly ? "Upload TXT, PDF, DOCX, XLSX or CSV. Extracted content is checked against your saved mapper, then matching fields are added to this spreadsheet." : "Upload a file or paste text. Professional Hub automatically maps it to this feature’s standard spreadsheet; saved templates are optional.") @if (MapperOnly) { <a href="/configuration?section=templates">Configure templates and mappers</a> }</p></div></div>
     @if (!string.IsNullOrWhiteSpace(loadMessage))
     {
         <p class="ph-finance-import-status error" role="status" aria-live="assertive">@loadMessage</p>
@@ -15,7 +15,7 @@
         {
             <label class="ph-config-field">Saved mapper<select @bind="selectedMapperId"><option value="">Choose a mapper</option>@foreach (var mapper in moduleMappers) { <option value="@mapper.Id">@mapper.Name</option> }</select></label>
         }
-        <label class="ph-finance-upload">Upload file to map<InputFile OnChange="SelectFileAsync" accept=".txt,.pdf,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg,.webp,.bmp,.gif,text/plain,application/pdf,image/*" /></label>
+        <label class="ph-finance-upload">Upload file to map<InputFile OnChange="SelectFileAsync" accept=".txt,.pdf,.doc,.docx,.xls,.xlsx,.csv,text/plain,application/pdf" /></label>
         @if (!string.IsNullOrWhiteSpace(_selectedFileName)) { <small>Selected: @_selectedFileName</small> }
         <button type="button" class="ph-config-primary" @onclick="SubmitMapperFileAsync" disabled="@(_selectedFileBytes is null || string.IsNullOrWhiteSpace(selectedMapperId) || isSubmitting)">Map into spreadsheet</button>
     }
@@ -29,8 +29,8 @@
         </fieldset>
         @if (inputMode == "file")
         {
-            <label class="ph-finance-upload">Choose a file<InputFile OnChange="SelectFileAsync" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.webp,.bmp,.gif,application/pdf,application/msword,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain,image/*" /></label>
-            <small>PDF (including scanned), DOC/DOCX, XLS/XLSX, CSV, TXT, JPG, PNG, WebP, BMP or GIF. Images use the shared OCR and mapping pipeline.</small>
+            <label class="ph-finance-upload">Choose a file<InputFile OnChange="SelectFileAsync" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,application/pdf,application/msword,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain" /></label>
+            <small>PDF, DOC/DOCX, XLS/XLSX, CSV or TXT. For images, use the image option inside Paste free text.</small>
             @if (!string.IsNullOrWhiteSpace(_selectedFileName)) { <small>Selected: @_selectedFileName</small> }
             @if (fileTextReady)
             {
@@ -51,7 +51,9 @@
         }
         else
         {
-            <p class="ph-task-import-helper">Type or paste text below. To import an image, choose “Upload a file” and select the image; it will use the same OCR and mapping pipeline.</p>
+            <p class="ph-task-import-helper">Type or paste text below, or upload an image here. Image text is extracted with the existing OCR pipeline and placed here for review before submission.</p>
+            <label class="ph-finance-upload ph-task-import-image-upload">Upload an image for OCR<InputFile OnChange="SelectTextImageAsync" accept="image/*,.png,.jpg,.jpeg,.webp,.bmp,.gif" /></label>
+            @if (!string.IsNullOrWhiteSpace(textImageFileName)) { <small>OCR source: @textImageFileName</small> }
             <label class="ph-task-import-text-label">Text for template matching</label>
             <MultiTabMonacoEditor Value="@pastedText" ValueChanged="OnPastedTextChanged" />
             <p class="ph-task-import-reminder">Submit the text to run the same mapping and validation pipeline used for uploaded files. The input is cleared after submission; the result remains in the spreadsheet draft below.</p>
@@ -76,7 +78,7 @@
         <div class="ph-import-workspace">
             <div class="ph-import-grid-panel">
                 <div class="ph-import-panel-heading"><div><h4>Matched template</h4><p>Drag a value from here and drop it directly onto a spreadsheet cell.</p></div><span class="ph-import-template-tag">@matchedTemplate.Headers.Count columns</span></div>
-                <div class="ph-radzen-sheet" @ref="spreadsheetDropZone"><RadzenSpreadsheet Workbook="@importWorkbook" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Imported data review spreadsheet. Drop a review value into a cell." ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div>
+                <div class="ph-radzen-sheet" @ref="spreadsheetDropZone"><RadzenSpreadsheet Workbook="@importWorkbook" WorkbookChanged="@OnImportWorkbookChanged" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Imported data review spreadsheet. Drop a review value into a cell." ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div>
             </div>
             <aside class="ph-import-review" aria-labelledby="import-review-heading">
                 <div class="ph-import-panel-heading"><div><h4 id="import-review-heading">Review import items</h4><p>Map what you need, or ignore/delete anything you do not want to import.</p></div><span class="ph-import-count">@reviewItems.Count(x => !x.Resolved) to review</span></div>
@@ -123,7 +125,7 @@
                                     {
                                         var valueIndex = v;
                                         <div class="ph-import-row-value">
-                                            <span class="ph-import-value-text" draggable="true" title="Drag this value onto a spreadsheet cell" data-drag-value="@item.Values[valueIndex]" @ondragstart="() => BeginRowValueDrag(item, valueIndex)"><span aria-hidden="true">⠿</span>@item.Values[valueIndex]</span>
+                                            <span class="ph-import-value-text" draggable="true" title="Drag this value onto a spreadsheet cell" data-source-item-id="@item.Id" data-source-value-id="@item.GetValueId(valueIndex)" data-drag-value="@item.Values[valueIndex]"><span aria-hidden="true">⠿</span>@item.Values[valueIndex]</span>
                                             <small>Drag into a spreadsheet cell</small>
                                         </div>
                                     }
@@ -163,13 +165,12 @@
     private IEnumerable<SpreadsheetTemplateMapperDefinition> moduleMappers => mappers.Where(x => x.Module.Equals(Module, StringComparison.OrdinalIgnoreCase));
     private string selectedMapperId = "";
     private string selectedTemplateId = "";
-    private string inputMode = "file", inputTolerance = "medium", pastedText = "", statusMessage = "", handoffMessage = "", submittedTaskId = "", restoredTaskId = "", ocrTaskId = "";
+    private string inputMode = "file", inputTolerance = "medium", pastedText = "", statusMessage = "", handoffMessage = "", submittedTaskId = "", restoredTaskId = "", ocrTaskId = "", textImageFileName = "";
     private bool isError, showWorkbook, isSubmitting, taskFinished, taskFailed, fileTextReady;
     private List<SpreadsheetFieldMapping> activeMappings = [];
     private List<ImportReviewItem> reviewItems = [];
     private List<string[]> sourceRows = [];
-    private ImportReviewItem? draggedRowItem;
-    private int draggedRowValueIndex = -1;
+    private readonly HashSet<string> completedDropOperations = new(StringComparer.Ordinal);
     private ElementReference spreadsheetDropZone;
     private IJSObjectReference? spreadsheetDropModule;
     private DotNetObjectReference<SpreadsheetImportStudio>? spreadsheetDropReference;
@@ -266,7 +267,7 @@
     private void SetInputMode(string mode)
     {
         inputMode = mode;
-        _selectedFileBytes = null; _selectedFileName = ""; fileTextReady = false; pastedText = "";
+        _selectedFileBytes = null; _selectedFileName = ""; fileTextReady = false; pastedText = ""; textImageFileName = "";
         submittedTaskId = handoffMessage = statusMessage = "";
         isError = taskFinished = taskFailed = false;
         // Keep the last matched template, result grid and review queue while the user
