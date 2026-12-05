@@ -48,7 +48,7 @@
         }
 
         var nextVersions=new Dictionary<string,string?>(canonicalVersions,StringComparer.Ordinal);
-        var removed=preserveMissing?[]:items.Where(x=>updated.All(y=>y.Id!=x.Id)).ToArray();
+        var removed=preserveMissing?Array.Empty<QuickCaptureItem>():items.Where(x=>updated.All(y=>y.Id!=x.Id)).ToArray();
         try
         {
             foreach(var item in updated)
