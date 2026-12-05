@@ -90,7 +90,7 @@ public class CanonicalWorkspaceTests
 
         // The untouched legacy source still contains both rows. The migration marker
         // prevents it from overwriting the edited record or recreating the deleted one.
-        var reopened=await store.LoadAsync("quick-capture.yaml","Notes","Captures",x=>x.Id);
+        var reopened=await store.LoadAsync<QuickCaptureItem>("quick-capture.yaml","Notes","Captures",x=>x.Id);
         Assert.Single(reopened.Items);
         Assert.Equal("after",reopened.Items[0].KeyValue);
     }
