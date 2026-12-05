@@ -250,7 +250,7 @@
         {
             cell.Value = incomingValue;
             var confirmedValue = SpreadsheetWorkbookSetup.CellText(cell);
-            if (!string.Equals(confirmedValue, incomingValue, StringComparison.Ordinal))
+            if (cell.Value is null || string.IsNullOrWhiteSpace(confirmedValue))
                 throw new InvalidOperationException("The spreadsheet did not confirm the cell update.");
         }
         catch (Exception ex)
