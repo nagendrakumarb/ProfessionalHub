@@ -52,7 +52,7 @@
                 : "The directory is unavailable.";
             ready = status.Mapped && status.PermissionGranted && config.Features.GetValueOrDefault("People directory and personal vault");
             if (!ready) return;
-            var snapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Personal","People",x=>x.Id);
+            var snapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Directory","People",x=>x.Id);
             people=snapshot.Items.ToList();
             canonicalVersions.Clear();foreach(var pair in snapshot.Versions)canonicalVersions[pair.Key]=pair.Value;
             BuildDirectoryWorkbook();
@@ -89,12 +89,12 @@
             existing.TryGetValue(person.Id,out var old);
             if(old is not null&&System.Text.Json.JsonSerializer.Serialize(old)==System.Text.Json.JsonSerializer.Serialize(person))continue;
             person.UpdatedUtc=DateTimeOffset.UtcNow;
-            canonicalVersions[person.Id]=await CanonicalStore.SaveAsync("Personal","People",person,person.Id,canonicalVersions.GetValueOrDefault(person.Id));
+            canonicalVersions[person.Id]=await CanonicalStore.SaveAsync("Directory","People",person,person.Id,canonicalVersions.GetValueOrDefault(person.Id));
         }
         if(!preserveMissing)
         foreach(var old in people.Where(x=>updated.All(y=>y.Id!=x.Id)))
         {
-            await CanonicalStore.DeleteAsync("Personal","People",old.Id,canonicalVersions.GetValueOrDefault(old.Id));
+            await CanonicalStore.DeleteAsync("Directory","People",old.Id,canonicalVersions.GetValueOrDefault(old.Id));
             canonicalVersions.Remove(old.Id);
         }
         people=updated;
@@ -107,7 +107,7 @@
         people.RemoveAt(index);
         try
         {
-            await CanonicalStore.DeleteAsync("Personal","People",person.Id,canonicalVersions.GetValueOrDefault(person.Id));
+            await CanonicalStore.DeleteAsync("Directory","People",person.Id,canonicalVersions.GetValueOrDefault(person.Id));
             canonicalVersions.Remove(person.Id);
             BuildDirectoryWorkbook();
             message="Directory entry deleted. Existing linked records retain their saved person name.";
