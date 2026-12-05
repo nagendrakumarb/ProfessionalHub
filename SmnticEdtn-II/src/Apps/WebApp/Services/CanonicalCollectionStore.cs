@@ -92,6 +92,7 @@ public sealed class CanonicalCollectionStore(
             var id=idSelector(item);
             if(string.IsNullOrWhiteSpace(id))continue;
             var read=await storage.ReadAsync(BuildPath(module,entityFolder,id),cancellationToken);
+            if(string.IsNullOrWhiteSpace(read.Yaml))throw new CanonicalConflictException(id);
             versions[id]=read.VersionToken;
         }
         return new CanonicalCollectionPage<T>(page.Items,page.Total,page.HasMore,versions);
