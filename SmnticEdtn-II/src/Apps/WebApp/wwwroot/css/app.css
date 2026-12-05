@@ -3698,3 +3698,8 @@ html[data-theme-page-background="false"] #app {
     background-image: none !important;
     color: #172b4d !important;
 }
+
+
+.ph-exception-report-filters{margin-top:1rem;padding-top:1rem;border-top:1px solid var(--ph-border)}
+.ph-exception-groups{display:flex;flex-wrap:wrap;gap:.5rem;margin:.75rem 0}
+.ph-exception-groups>span{padding:.35rem .65rem;border:1px solid var(--ph-border);border-radius:999px;background:var(--ph-surface);color:var(--ph-text);font-size:.85rem}
