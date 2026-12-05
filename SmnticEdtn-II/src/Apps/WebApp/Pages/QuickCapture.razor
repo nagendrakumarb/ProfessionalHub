@@ -23,7 +23,7 @@
     private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
     private Task OnWorkbookChanged(Workbook _) { autoSave.Queue(SaveSheetAsync); return Task.CompletedTask; }
     private void BuildWorkbook(){captureWorkbook=new Workbook();var sheet=captureWorkbook.AddSheet("Captures",Math.Max(120,items.Count+20),5);var headers=new[]{"Date","Key","Value","Captured","Record ID (keep unchanged)"};for(var c=0;c<headers.Length;c++)sheet.Cells[0,c].Value=headers[c];for(var i=0;i<items.Count;i++){var item=items[i];var row=i+1;sheet.Cells[row,0].Value=item.Date?.ToDateTime(TimeOnly.MinValue);sheet.Cells[row,1].Value=item.KeyName;sheet.Cells[row,2].Value=item.KeyValue;sheet.Cells[row,3].Value=item.CapturedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm");sheet.Cells[row,4].Value=item.Id;}SpreadsheetWorkbookSetup.SetDateColumn(sheet,0);SpreadsheetWorkbookSetup.SetDropdownColumn(sheet,1,["Courier waybill","Apollo OTP","Gas booking OTP","Order reference","Account reference","Custom"],"Choose a key type or Custom.");}
-    private async Task SaveSheetAsync()
+    private async Task SaveSheetAsync(bool preserveMissing=false)
     {
         var sheet=captureWorkbook.Sheets[0];
         var existing=items.ToDictionary(x=>x.Id,StringComparer.Ordinal);
@@ -51,6 +51,7 @@
             var expected=previous is null?null:canonicalVersions.GetValueOrDefault(item.Id);
             nextVersions[item.Id]=await CanonicalStore.SaveAsync("Personal","QuickCapture",item,item.Id,expected);
         }
+        if(!preserveMissing)
         foreach(var old in items.Where(x=>updated.All(y=>y.Id!=x.Id)))
         {
             await CanonicalStore.DeleteAsync("Personal","QuickCapture",old.Id,canonicalVersions.GetValueOrDefault(old.Id));
@@ -64,16 +65,12 @@
     {
         var existing=items.ToList();
         captureWorkbook=workbook;
-        await SaveSheetAsync();
+        await SaveSheetAsync(preserveMissing:true);
         var importedIds=items.Select(x=>x.Id).ToHashSet(StringComparer.Ordinal);
-        foreach(var old in existing.Where(x=>!importedIds.Contains(x.Id)))
-        {
-            canonicalVersions[old.Id]=await CanonicalStore.SaveAsync("Personal","QuickCapture",old,old.Id,canonicalVersions.GetValueOrDefault(old.Id));
-            items.Add(old);
-        }
-        items=items.OrderByDescending(x=>x.CapturedUtc).ToList();
+        items=existing.Where(x=>!importedIds.Contains(x.Id)).Concat(items).OrderByDescending(x=>x.CapturedUtc).ToList();
         BuildWorkbook();
         message="Imported quick-capture records saved individually.";
     }
+
     public void Dispose(){autoSave.StatusChanged-=OnAutoSaveStatusChanged;autoSave.Dispose();}
 }
