@@ -7,6 +7,7 @@ Scope: final consolidated list from the earlier missing-items review and the lat
 ## Implemented in the current branch (verification status is stated separately)
 
 - [x] Canonical YAML record model, storage abstraction, YAML serializer separation, stable record paths, optimistic version checks, and the Career Workspace canonical-home integration.
+- [x] Audit the existing browser `canonicalCollections` registry: core feature arrays and monthly Finance/Medical records already persist as individual YAML records with version checks, even where the UI still calls collection-shaped `SessionYamlStore` APIs. Documented in `architecture-and-browser-storage-review.md`.
 - [x] Local Folder and Google Drive storage adapters remain available.
 - [x] Canonical collection page API with newest-first ordering; IndexedDB uses a `prefixModified` index; Local Folder uses a cached filename/modified-time listing and reads only selected YAML files; Google Drive uses Drive page tokens.
 - [x] Progressive page-size setting and page loading in Task Center and the named viewer areas already changed in this branch (Dashboard records, Applied Jobs, Exception Reports task failures, Reminder History, and Vault audit).
@@ -19,9 +20,9 @@ Scope: final consolidated list from the earlier missing-items review and the lat
 
 ## Still outstanding — implementation required
 
-### 1. Application-wide Canonical Return Architecture
-- [ ] Inventory every feature page and service that reads/writes feature collections through `SessionYamlStore`.
-- [ ] Move each entity family to per-record `ICanonicalHome` checkout/return semantics with stable IDs and optimistic version checks. Use `CanonicalComponentBase` or an equivalent scoped workflow to track and release leases.
+### 1. Application-wide Canonical Record Architecture
+- [ ] Complete the inventory of every feature page and service that uses `SessionYamlStore`, distinguishing registered per-record canonical collections from plain YAML documents and unregistered collections.
+- [ ] Move remaining feature workflows to explicit per-record checkout/return semantics using `CanonicalCollectionStore` or `ICanonicalHome` as appropriate. Use `CanonicalComponentBase` or an equivalent scoped workflow where leases must be tracked and released; do not add redundant lease layers over existing version-checked canonical writes.
 - [ ] Cover list, detail, editor, grid, autosave, bulk update, delete, and navigation/disposal paths. Do not leave collection-level read/modify/write flows that can overwrite unrelated concurrent edits.
 - [ ] Preserve the current YAML files and user data. No Web API persistence, no destructive migration, no compatibility rewrite, and no sample data.
 - [ ] Review login/logout, account switching, storage provider switching, Google Drive reauthorization, tab/window concurrency, and session teardown as one lifecycle.
