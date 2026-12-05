@@ -3438,3 +3438,165 @@ html[data-theme-page-background="false"] body,html[data-theme-page-background="f
 /* Lightweight text editor used by spreadsheet import and template entry. */
 .ph-import-plain-editor{display:block;width:100%;min-height:260px;resize:vertical;padding:1rem;border:1px solid var(--ph-border,#cbd8e0);border-radius:.75rem;background:var(--ph-surface,#fff);color:var(--ph-text,#183448);font:500 .92rem/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:4;white-space:pre;overflow:auto;outline-offset:2px}
 .ph-import-plain-editor:focus{border-color:var(--ph-accent,#21877e);box-shadow:0 0 0 3px color-mix(in srgb,var(--ph-accent,#21877e) 15%,transparent)}
+
+
+/* VS Code-style full workbench theme. The existing theme palette remains intact;
+   this switch extends it to the application canvas and shared workspace surfaces. */
+html[data-theme-page-background="true"] {
+    background: var(--ph-page, #f5f8fc) !important;
+    color: var(--ph-text, #172b4d) !important;
+    --rz-base-background-color: var(--ph-surface, #fff);
+    --rz-base-100: color-mix(in srgb, var(--ph-surface, #fff) 88%, var(--ph-page, #f5f8fc));
+    --rz-base-200: color-mix(in srgb, var(--ph-surface, #fff) 74%, var(--ph-page, #f5f8fc));
+    --rz-text-color: var(--ph-text, #172b4d);
+    --rz-text-secondary-color: var(--ph-muted, #64748b);
+    --rz-border-color: var(--ph-border, #d7e0ea);
+    --rz-primary: var(--ph-user-accent, #147d72);
+}
+html[data-theme-page-background="true"] body,
+html[data-theme-page-background="true"] #app,
+html[data-theme-page-background="true"] .page-shell,
+html[data-theme-page-background="true"] .page-shell > main {
+    min-height: 100%;
+    background: var(--ph-page, #f5f8fc) !important;
+    background-image: none !important;
+    color: var(--ph-text, #172b4d) !important;
+}
+html[data-theme-page-background="true"] body { min-height: 100vh; }
+html[data-theme-page-background="true"] .page-shell { min-height: calc(100vh - 68px); }
+html[data-theme-page-background="true"] .site-header,
+html[data-theme-page-background="true"] .crawler-header,
+html[data-theme-page-background="true"] .ph-scroll-footer,
+html[data-theme-page-background="true"] .ph-nav-menu,
+html[data-theme-page-background="true"] .ph-nav-more-btn,
+html[data-theme-page-background="true"] .ph-config-section,
+html[data-theme-page-background="true"] .ph-storage-card,
+html[data-theme-page-background="true"] .ph-dash,
+html[data-theme-page-background="true"] .ph-feedback-panel,
+html[data-theme-page-background="true"] .ph-panel,
+html[data-theme-page-background="true"] .panel,
+html[data-theme-page-background="true"] .ph-import-grid-panel,
+html[data-theme-page-background="true"] .ph-import-review,
+html[data-theme-page-background="true"] .ph-import-review-card,
+html[data-theme-page-background="true"] .ph-import-savebar,
+html[data-theme-page-background="true"] .ph-task-center-card,
+html[data-theme-page-background="true"] .ph-task-center-summary article,
+html[data-theme-page-background="true"] .ph-theme-preview,
+html[data-theme-page-background="true"] .ph-radzen-sheet,
+html[data-theme-page-background="true"] .rz-dialog,
+html[data-theme-page-background="true"] .rz-popup,
+html[data-theme-page-background="true"] .rz-tabview,
+html[data-theme-page-background="true"] .rz-card {
+    background: var(--ph-surface, #fff) !important;
+    color: var(--ph-text, #172b4d) !important;
+    border-color: var(--ph-border, #d7e0ea) !important;
+}
+html[data-theme-page-background="true"] .ph-personal-page,
+html[data-theme-page-background="true"] .ph-task-center,
+html[data-theme-page-background="true"] .ph-import-workspace,
+html[data-theme-page-background="true"] .ph-storage-page {
+    color: var(--ph-text, #172b4d) !important;
+}
+html[data-theme-page-background="true"] .ph-personal-page > header,
+html[data-theme-page-background="true"] .ph-task-center-hero,
+html[data-theme-page-background="true"] .ph-import-panel-heading,
+html[data-theme-page-background="true"] .ph-storage-section-head {
+    color: var(--ph-text, #172b4d) !important;
+    border-color: var(--ph-border, #d7e0ea) !important;
+}
+html[data-theme-page-background="true"] .ph-personal-page p,
+html[data-theme-page-background="true"] .ph-task-center p,
+html[data-theme-page-background="true"] .ph-import-workspace p,
+html[data-theme-page-background="true"] .ph-storage-card p,
+html[data-theme-page-background="true"] .ph-storage-card small {
+    color: var(--ph-muted, #64748b);
+}
+html[data-theme-page-background="true"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme-page-background="true"] textarea,
+html[data-theme-page-background="true"] select,
+html[data-theme-page-background="true"] .rz-inputtext,
+html[data-theme-page-background="true"] .rz-dropdown,
+html[data-theme-page-background="true"] .rz-textarea {
+    background: var(--ph-page, #f5f8fc) !important;
+    color: var(--ph-text, #172b4d) !important;
+    border-color: var(--ph-border, #d7e0ea) !important;
+}
+html[data-theme-page-background="true"] .ph-config-secondary,
+html[data-theme-page-background="true"] .ph-storage-secondary,
+html[data-theme-page-background="true"] .ph-task-center-toolbar button,
+html[data-theme-page-background="true"] .ph-import-secondary-action {
+    background: var(--ph-surface, #fff) !important;
+    color: var(--ph-text, #172b4d) !important;
+    border-color: var(--ph-border, #d7e0ea) !important;
+}
+html[data-theme-page-background="true"] .ph-radzen-sheet .rz-spreadsheet,
+html[data-theme-page-background="true"] .ph-radzen-sheet .rz-spreadsheet-sheet,
+html[data-theme-page-background="true"] .ph-radzen-sheet .rz-spreadsheet-cell {
+    background-color: var(--ph-surface, #fff) !important;
+    color: var(--ph-text, #172b4d) !important;
+    border-color: var(--ph-border, #d7e0ea) !important;
+}
+html[data-theme-page-background="true"] .ph-radzen-sheet .rz-spreadsheet-cell.ph-import-drop-target {
+    outline: 2px solid var(--ph-user-accent, #147d72) !important;
+    outline-offset: -2px;
+    background: color-mix(in srgb, var(--ph-user-accent, #147d72) 18%, var(--ph-surface, #fff)) !important;
+}
+.ph-import-value-text { cursor: grab; }
+.ph-import-value-text:active { cursor: grabbing; }
+.ph-task-import-image-upload { margin: .5rem 0 .75rem; }
+.ph-theme-workbench-switch {
+    display: flex;
+    align-items: center;
+    gap: .8rem;
+    margin: .8rem 0;
+    padding: .85rem 1rem;
+    border: 1px solid var(--ph-border, #d7e0ea);
+    border-radius: 12px;
+    background: var(--ph-surface, #fff);
+    color: var(--ph-text, #172b4d);
+    cursor: pointer;
+}
+.ph-theme-workbench-switch > input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+.ph-theme-switch-track {
+    position: relative;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 25px;
+    border-radius: 999px;
+    background: var(--ph-border, #94a3b8);
+    transition: background .18s ease, box-shadow .18s ease;
+}
+.ph-theme-switch-track > span {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,.28);
+    transition: transform .18s ease;
+}
+.ph-theme-workbench-switch > input:checked + .ph-theme-switch-track {
+    background: var(--ph-user-accent, #147d72);
+}
+.ph-theme-workbench-switch > input:checked + .ph-theme-switch-track > span {
+    transform: translateX(19px);
+}
+.ph-theme-workbench-switch > input:focus-visible + .ph-theme-switch-track {
+    outline: 3px solid color-mix(in srgb, var(--ph-user-accent, #147d72) 35%, transparent);
+    outline-offset: 3px;
+}
+.ph-theme-switch-copy { display: grid; gap: .18rem; }
+.ph-theme-switch-copy strong { font-size: .9rem; }
+.ph-theme-switch-copy small { color: var(--ph-muted, #64748b); line-height: 1.4; }
+.ph-theme-workbench-switch:has(input:disabled) { opacity: .55; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) {
+    .ph-theme-switch-track, .ph-theme-switch-track > span { transition: none; }
+}
