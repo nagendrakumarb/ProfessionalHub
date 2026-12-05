@@ -131,10 +131,12 @@ public class CanonicalWorkspaceTests
     }
     private sealed class LegacyYamlRuntime(string json) : IJSRuntime
     {
+        private static TValue Result<TValue>(string identifier, string json) =>
+            identifier == "professionalHub.sessionFolder.isFeatureEnabled" ? (TValue)(object)true : (TValue)(object)json;
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
-            ValueTask.FromResult((TValue)(object)json);
+            ValueTask.FromResult(Result<TValue>(identifier, json));
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
-            ValueTask.FromResult((TValue)(object)json);
+            ValueTask.FromResult(Result<TValue>(identifier, json));
     }
     private sealed class MemoryCanonicalStorage : ICanonicalStorageProvider
     {
