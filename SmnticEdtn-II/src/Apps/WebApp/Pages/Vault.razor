@@ -90,6 +90,8 @@
     private readonly Dictionary<string,string> persistedRecordSnapshots=new(StringComparer.Ordinal);
     private readonly SpreadsheetAutoSaveCoordinator autoSave=new();
     private readonly Dictionary<string,string> revealed=[];
+    private readonly Dictionary<string,string?> reminderStateVersions=new(StringComparer.Ordinal);
+    private readonly Dictionary<string,string> persistedReminderStateSnapshots=new(StringComparer.Ordinal);
     private string message="",passphrase="",proofLabel="",proofTargetId="",search="",categoryFilter="",personFilter="",auditSearch="",auditCategory="",auditPerson="",auditAction="",integrityMessage="Not checked",storageOwnerId="local";
     private DateOnly? auditFrom,auditTo;
     private bool ready,unlocked,loading=true; private int auditTotal,auditOffset,auditPageSize=50; private bool auditHasMore,auditLoading; private ElementReference auditSentinel; private DotNetObjectReference<Vault>? pagingBridge; private bool auditObserverAttached;
@@ -184,7 +186,7 @@
             records=vaultSnapshot.Items.ToList();
             canonicalRecordVersions.Clear();foreach(var pair in vaultSnapshot.Versions)canonicalRecordVersions[pair.Key]=pair.Value;
             persistedRecordSnapshots.Clear();foreach(var record in records)persistedRecordSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record);
-            reminderStates = await YamlStore.ReadAsync<List<VaultReminderState>>("vault-reminder-state.yaml") ?? [];
+            var reminderSnapshot=await CanonicalStore.LoadAsync("vault-reminder-state.yaml","Personal","VaultReminderState",x=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(x.Key))));\n            reminderStates=reminderSnapshot.Items.ToList();\n            reminderStateVersions.Clear();foreach(var pair in reminderSnapshot.Versions)reminderStateVersions[pair.Key]=pair.Value;\n            persistedReminderStateSnapshots.Clear();foreach(var state in reminderStates)persistedReminderStateSnapshots[Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(state.Key)))]=System.Text.Json.JsonSerializer.Serialize(state);
             BuildVaultWorkbook();
             await ScanMilestonesAsync();
             await PublishMilestonesAsync();
@@ -287,5 +289,15 @@
     }
     private async Task SnoozeAsync(Milestone m){await SetReminderStateAsync(m,snooze:true);await AppendAuditAsync(m.Record.Id,"Reminder snoozed",$"{m.Kind}:{m.Date:yyyy-MM-dd}","active","24 hours");await PublishMilestonesAsync();milestones.Remove(m);message=$"{m.Record.Name} reminder snoozed for one day.";}
     private async Task AcknowledgeAsync(Milestone m){await SetReminderStateAsync(m,snooze:false);await AppendAuditAsync(m.Record.Id,"Reminder acknowledged",$"{m.Kind}:{m.Date:yyyy-MM-dd}","active","acknowledged");await PublishMilestonesAsync();milestones.Remove(m);message="Reminder acknowledged.";}
-    private async Task SetReminderStateAsync(Milestone m,bool snooze){var key=$"{m.Record.Id}:{m.Kind}:{m.Date:yyyy-MM-dd}";var state=reminderStates.FirstOrDefault(x=>x.Key==key);if(state is null){state=new(){Key=key};reminderStates.Add(state);}state.SnoozedUntilUtc=snooze?DateTimeOffset.UtcNow.AddDays(1):null;state.AcknowledgedUtc=snooze?null:DateTimeOffset.UtcNow;await YamlStore.WriteAsync("vault-reminder-state.yaml",reminderStates);}
+    private async Task SetReminderStateAsync(Milestone m,bool snooze)
+    {
+        var key=$"{m.Record.Id}:{m.Kind}:{m.Date:yyyy-MM-dd}";
+        var state=reminderStates.FirstOrDefault(x=>x.Key==key);
+        if(state is null){state=new(){Key=key};reminderStates.Add(state);}
+        state.SnoozedUntilUtc=snooze?DateTimeOffset.UtcNow.AddDays(1):null;
+        state.AcknowledgedUtc=snooze?null:DateTimeOffset.UtcNow;
+        var id=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)));
+        reminderStateVersions[id]=await CanonicalStore.SaveAsync("Personal","VaultReminderState",state,id,reminderStateVersions.GetValueOrDefault(id));
+        persistedReminderStateSnapshots[id]=System.Text.Json.JsonSerializer.Serialize(state);
+    }
 }
