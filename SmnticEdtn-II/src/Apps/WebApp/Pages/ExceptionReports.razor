@@ -29,7 +29,26 @@
             @if(reportRecords.Count>0){<button type="button" class="ph-config-secondary" @onclick='()=>ExportReport("csv")'>Download CSV</button><button type="button" class="ph-config-secondary" @onclick='()=>ExportReport("json")'>Download JSON</button><button type="button" class="ph-config-secondary" @onclick="PrintReport">Print report</button>}
         </div>
         @if (!string.IsNullOrWhiteSpace(reportError)) { <p role="alert" class="ph-finance-import-status error">@reportError</p> }
-        @if(reportRan){<p>@reportRecords.Count exception(s) found across @observationsRead saved record(s).</p><div class="ph-exception-results">@foreach(var row in reportRecords){<article class="ph-exception-row"><strong>@row.Code · @row.EntityKey</strong><span class="ph-exception-severity @row.Severity.ToString().ToLowerInvariant()">@row.Severity</span><p>@row.Message</p></article>}</div>}
+        @if(reportRan)
+        {
+            <div class="ph-exception-builder ph-exception-report-filters">
+                <label>Severity<select @bind="reportSeverity"><option value="">All severities</option><option>Info</option><option>Warning</option><option>Error</option><option>Critical</option></select></label>
+                <label>Entity contains<input @bind="reportEntityFilter" placeholder="Filter by entity or record" /></label>
+                <label>Group by<select @bind="reportGroupBy"><option>Family</option><option>Severity</option><option>Code</option><option>All</option></select></label>
+                <label>Sort by<select @bind="reportSortBy"><option>Severity</option><option>Entity</option><option>Code</option><option>Family</option></select></label>
+                <label class="ph-reminder-check"><input type="checkbox" @bind="reportDescending" /> Descending</label>
+                <button type="button" class="ph-config-secondary" @onclick="ApplyReportView">Apply report filters</button>
+            </div>
+            @if(reportSummary is not null)
+            {
+                <p>@reportSummary.Items.Count result(s) after filters · @observationsRead source record(s) evaluated</p>
+                <div class="ph-exception-groups">
+                    @foreach(var group in reportSummary.Groups){<span>@group.Key: @group.Value</span>}
+                    @foreach(var severity in reportSummary.SeverityCounts){<span>@severity.Key: @severity.Value</span>}
+                </div>
+                <div class="ph-exception-results">@foreach(var row in reportSummary.Items){<article class="ph-exception-row"><strong>@row.Code · @row.EntityKey</strong><span class="ph-exception-severity @row.Severity.ToString().ToLowerInvariant()">@row.Severity</span><p>@row.Message</p></article>}</div>
+            }
+        }
     </section>
     @if (!string.IsNullOrEmpty(error)) { <p class="ph-finance-import-status error" role="alert">@error</p> }
     @if (Rows.Count == 0) { <section class="ph-config-section ph-task-empty"><h2>@(hasMore ? "No recent operations need review" : "No operations need review")</h2><p>Processing issues are listed newest first. Scroll to load older task records.</p></section> }
