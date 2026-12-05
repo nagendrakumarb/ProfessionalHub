@@ -98,11 +98,17 @@ window.professionalHub.googleDrive = (() => {
         _cacheChild(parentId, name, mimeType, value, ttlMs = 5 * 60 * 1000) {
             this.childLookupCache.set(this._childKey(parentId, name, mimeType), { value, expiresAt: Date.now() + ttlMs });
         },
+        _invalidateChildPages(parentId) {
+            const prefix = `${parentId}\u0000`;
+            for (const key of this.childPageCache.keys())
+                if (key.startsWith(prefix)) this.childPageCache.delete(key);
+        },
         _invalidateChild(parentId, name) {
             const prefix = `${parentId}\u0000${name}\u0000`;
-            for (const key of this.childLookupCache.keys()) if (key.startsWith(prefix)) this.childLookupCache.delete(key);
+            for (const key of this.childLookupCache.keys())
+                if (key.startsWith(prefix)) this.childLookupCache.delete(key);
             this.childListCache.delete(parentId);
-            for (const key of this.childPageCache.keys()) if (key.startsWith(`${parentId}\u0000`)) this.childPageCache.delete(key);
+            this._invalidateChildPages(parentId);
         },
         _clearLookupCaches() { this.childLookupCache.clear(); this.childListCache.clear(); this.childPageCache.clear(); },
 
