@@ -300,6 +300,20 @@ public sealed class ExceptionEngine
         return results;
     }
 
+    public static string ClassifyTaskFailure(string? title,string? message)
+    {
+        var text=$"{title} {message}".ToLowerInvariant();
+        if(text.Contains("ocr")||text.Contains("ingest")||text.Contains("upload"))return "Ingestion";
+        if(text.Contains("parse")||text.Contains("yaml")||text.Contains("json"))return "Parsing";
+        if(text.Contains("valid")||text.Contains("required field"))return "Validation";
+        if(text.Contains("lease")||text.Contains("checkout"))return "Lease lifecycle";
+        if(text.Contains("provider")||text.Contains("google drive")||text.Contains("local folder"))return "Provider";
+        if(text.Contains("conflict")||text.Contains("changed in another tab"))return "Conflict";
+        if(text.Contains("persist")||text.Contains("save"))return "Persistence";
+        if(text.Contains("storage")||text.Contains("permission")||text.Contains("quota"))return "Storage";
+        return "Task / Processing";
+    }
+
     public IReadOnlyList<ExceptionRecord> MatchAlerts(IEnumerable<ExceptionRecord> records,IEnumerable<ExceptionAlertRule> alertRules)
     {
         var enabled=alertRules.Where(x=>x.Enabled).ToArray();
