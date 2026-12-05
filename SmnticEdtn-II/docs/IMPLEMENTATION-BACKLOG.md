@@ -111,3 +111,11 @@ Reviewed `assistant/professionalhub-fixes-files-only` against both `main` and th
 - [x] No files-only branch changes need to be merged into the final branch after this comparison. The relevant useful functionality is already present in the final branch.
 
 **Verification still required:** test full-history application search against a large saved history; save/reload/reuse exception-rule presets across a refresh and confirm they persist in the selected Data Source; run spreadsheet import regression tests, including pasted Item/Amount text, drag/drop, OCR handoff, and CSV/Excel paths. These are verification tasks, not reasons to replace the current files.
+
+
+## Execution log — 2026-12-06
+
+- [x] Started implementation on `completion/professionalhub-final`.
+- [x] Optimized IndexedDB canonical-file enumeration in `wwwroot/js/session-folder.js`: `listCanonicalYaml` now uses an IndexedDB primary-key cursor rather than `getAll()`, so listing a collection no longer materializes every YAML payload merely to obtain file paths. Selected YAML records are still read separately by the paging/read paths.
+- [ ] Run JavaScript syntax checks and targeted browser tests for IndexedDB key enumeration, account-prefix isolation, folder-prefix filtering, localStorage fallback, and Local Folder/Google Drive behavior.
+- [ ] Continue the remaining audit and implementation items below. This change is implemented in source but is not yet marked verified.
