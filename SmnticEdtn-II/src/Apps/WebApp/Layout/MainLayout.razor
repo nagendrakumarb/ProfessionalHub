@@ -49,16 +49,26 @@
         Navigation.LocationChanged += OnLocationChanged;
         lastNavigationUri = Navigation.Uri;
         schedulerRef = DotNetObjectReference.Create(this);
-        try { await JS.InvokeVoidAsync("professionalHub.reminders.attachExamReconciler", schedulerRef); } catch { }
-        try { await JS.InvokeVoidAsync("professionalHub.sessionFolder.setAuthorizationBridge", schedulerRef); } catch { }
-        await Task.WhenAll(ApplySavedThemeAsync(), ApplyReminderSchedulesAsync(), ReconcileScheduledExamsAsync());
-        await RefreshDriveAuthorizationStatusAsync();
+        // Do not hold the first interactive render while reading several YAML
+        // collections (reminders, stock, vault and preferences) from the selected
+        // folder/Drive. The shell and navigation should become usable immediately.
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
         try { await JS.InvokeVoidAsync("professionalHub.footerMotion.attach"); } catch { }
+        _ = InitializeBackgroundServicesAsync();
+    }
+
+    private async Task InitializeBackgroundServicesAsync()
+    {
+        try { await JS.InvokeVoidAsync("professionalHub.reminders.attachExamReconciler", schedulerRef); } catch { }
+        try { await JS.InvokeVoidAsync("professionalHub.sessionFolder.setAuthorizationBridge", schedulerRef); } catch { }
+        // Run independent startup tasks together after the first paint. A slow or
+        // unavailable optional reminder source must not delay the main interface.
+        await Task.WhenAll(ApplySavedThemeAsync(), ApplyReminderSchedulesAsync(), ReconcileScheduledExamsAsync(), RefreshDriveAuthorizationStatusAsync());
+        await InvokeAsync(StateHasChanged);
     }
 
     private void OnProgressChanged() => _ = InvokeAsync(StateHasChanged);
