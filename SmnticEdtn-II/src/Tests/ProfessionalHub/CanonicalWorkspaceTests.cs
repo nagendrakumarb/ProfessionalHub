@@ -85,6 +85,7 @@ public class CanonicalWorkspaceTests
         var staleCopy=new QuickCaptureItem { Id=edited.Id,KeyName=edited.KeyName,KeyValue="stale edit" };
         await Assert.ThrowsAsync<CanonicalConflictException>(()=>store.SaveAsync("Notes","Captures",staleCopy,staleCopy.Id,first.Versions[edited.Id]));
         var removed=first.Items.Single(x=>x.Id=="capture-2");
+        await Assert.ThrowsAsync<CanonicalConflictException>(()=>store.DeleteAsync("Notes","Captures",removed.Id,"stale-version"));
         await store.DeleteAsync("Notes","Captures",removed.Id,first.Versions[removed.Id]);
 
         // The untouched legacy source still contains both rows. The migration marker
@@ -181,7 +182,7 @@ public class CanonicalWorkspaceTests
             if((expectedVersionToken is null&&old.Version is not null)||(expectedVersionToken is not null&&old.Version!=expectedVersionToken))return ValueTask.FromResult(new CanonicalStorageWrite(false,true,old.Version));
             var version=Guid.NewGuid().ToString("N");files[path]=(yaml,version);return ValueTask.FromResult(new CanonicalStorageWrite(true,false,version));
         }
-        public ValueTask DeleteAsync(string path,string? expectedVersionToken=null,CancellationToken ct=default){files.Remove(path);return ValueTask.CompletedTask;}
+        public ValueTask DeleteAsync(string path,string? expectedVersionToken=null,CancellationToken ct=default){if(files.TryGetValue(path,out var existing)&&expectedVersionToken is not null&&existing.Version!=expectedVersionToken)throw new CanonicalConflictException(path);files.Remove(path);return ValueTask.CompletedTask;}
         public ValueTask<IReadOnlyList<string>> ListAsync(string prefix,CancellationToken ct=default)=>ValueTask.FromResult<IReadOnlyList<string>>(files.Keys.Where(x=>x.StartsWith(prefix,StringComparison.Ordinal)).ToArray());
     }
 }
