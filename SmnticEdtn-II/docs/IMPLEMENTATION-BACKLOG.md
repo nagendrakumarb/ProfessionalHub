@@ -28,7 +28,7 @@ Scope: final consolidated list from the earlier missing-items review and the lat
 
 ### 2. Real paging and viewer behavior
 - [ ] Audit every remaining viewer/list/grid path for eager full-collection reads. Convert read-only paths to page-at-a-time access; separately design safe editing/autosave paths.
-- [ ] The IndexedDB page index is available. The last-resort localStorage fallback still has to inspect stored envelopes to obtain modified-time metadata; document this limitation or add a safe metadata sidecar for new writes without modifying existing user records.
+- [x] Keep the IndexedDB page index and add a lightweight `ph-canonical-meta:` sidecar for localStorage fallback writes. Existing localStorage records without a sidecar are read once to derive metadata and receive a sidecar only; their YAML payloads are not rewritten.
 - [ ] File System Access API does not provide server-side directory paging: retain the cached lightweight filename/modified-time index and fetch only the selected page's YAML. Test very large directories and cache invalidation.
 - [ ] Correct dashboard summary semantics: summaries calculated from loaded rows must be explicitly recent/page-scoped or use a separate aggregate strategy. Applied Jobs search currently needs all-page search or clearly scoped UI.
 - [ ] Review Excel row caps, DOC/XLS legacy preview fidelity, DOCX/XLSX previews, print output, and download/export behavior.
