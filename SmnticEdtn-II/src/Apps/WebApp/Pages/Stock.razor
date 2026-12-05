@@ -105,6 +105,8 @@
         {
             var serialized=System.Text.Json.JsonSerializer.Serialize(item);
             if(persistedSnapshots.TryGetValue(item.Id,out var previous)&&previous==serialized)continue;
+            item.UpdatedUtc=DateTimeOffset.UtcNow;
+            serialized=System.Text.Json.JsonSerializer.Serialize(item);
             canonicalVersions[item.Id]=await CanonicalStore.SaveAsync("Personal","HouseholdStock",item,item.Id,canonicalVersions.GetValueOrDefault(item.Id));
             persistedSnapshots[item.Id]=serialized;
         }
