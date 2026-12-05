@@ -177,7 +177,7 @@
             if (!sourceMapped || !sourcePermission) return;
             var config = await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml") ?? UserStorageConfiguration.Defaults();
             ready = config.Features.GetValueOrDefault("Doctor visits and medical reports");
-            if (ready) { familyMembers = await Records.GetMedicalFamilyMembersAsync(); var prescriptionSnapshot=await CanonicalStore.LoadAsync("prescriptions.yaml","Personal","Prescriptions",x=>x.Id); prescriptions=prescriptionSnapshot.Items.ToList(); prescriptionVersions.Clear();foreach(var pair in prescriptionSnapshot.Versions)prescriptionVersions[pair.Key]=pair.Value; persistedPrescriptionSnapshots.Clear();foreach(var record in prescriptions)persistedPrescriptionSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record); BuildPrescriptionWorkbook(); await SyncDirectoryAsync(familyMembers.Where(x => !x.IsArchived).Select(x => (x.Name,x.Relationship))); await LoadMonthAsync(); BuildMedicalWorkbook(); await RestoreOcrResultAsync(); }
+            if (ready) { familyMembers = await Records.GetMedicalFamilyMembersAsync(); var prescriptionSnapshot=await CanonicalStore.LoadAsync("prescriptions.yaml","Health","Prescriptions",x=>x.Id); prescriptions=prescriptionSnapshot.Items.ToList(); prescriptionVersions.Clear();foreach(var pair in prescriptionSnapshot.Versions)prescriptionVersions[pair.Key]=pair.Value; persistedPrescriptionSnapshots.Clear();foreach(var record in prescriptions)persistedPrescriptionSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record); BuildPrescriptionWorkbook(); await SyncDirectoryAsync(familyMembers.Where(x => !x.IsArchived).Select(x => (x.Name,x.Relationship))); await LoadMonthAsync(); BuildMedicalWorkbook(); await RestoreOcrResultAsync(); }
         }
         catch { SetMessage("Could not load the Personal Health Journal. Check your Data Source connection and retry.", true); }
         finally { loading = false; }
@@ -310,13 +310,13 @@
         {
             var serialized=System.Text.Json.JsonSerializer.Serialize(record);
             if(persistedPrescriptionSnapshots.TryGetValue(record.Id,out var previous)&&previous==serialized)continue;
-            prescriptionVersions[record.Id]=await CanonicalStore.SaveAsync("Personal","Prescriptions",record,record.Id,prescriptionVersions.GetValueOrDefault(record.Id));
+            prescriptionVersions[record.Id]=await CanonicalStore.SaveAsync("Health","Prescriptions",record,record.Id,prescriptionVersions.GetValueOrDefault(record.Id));
             persistedPrescriptionSnapshots[record.Id]=serialized;
         }
         if(!preserveMissing)
         foreach(var removedId in persistedPrescriptionSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
         {
-            await CanonicalStore.DeleteAsync("Personal","Prescriptions",removedId,prescriptionVersions.GetValueOrDefault(removedId));
+            await CanonicalStore.DeleteAsync("Health","Prescriptions",removedId,prescriptionVersions.GetValueOrDefault(removedId));
             persistedPrescriptionSnapshots.Remove(removedId);
             prescriptionVersions.Remove(removedId);
         }
@@ -327,7 +327,7 @@
     {
         try
         {
-            var snapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Personal","People",x=>x.Id);
+            var snapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Directory","People",x=>x.Id);
             var directory=snapshot.Items.ToList();
             var changed=new List<DirectoryPerson>();
             foreach(var entry in entries)
@@ -337,7 +337,7 @@
                 else if(string.IsNullOrWhiteSpace(person.Relationship)){person.Relationship=entry.Relationship;person.UpdatedUtc=DateTimeOffset.UtcNow;changed.Add(person);}
             }
             foreach(var person in changed)
-                await CanonicalStore.SaveAsync("Personal","People",person,person.Id,snapshot.Versions.GetValueOrDefault(person.Id));
+                await CanonicalStore.SaveAsync("Directory","People",person,person.Id,snapshot.Versions.GetValueOrDefault(person.Id));
         }
         catch { /* Directory is optional and can be enabled independently. */ }
     }
