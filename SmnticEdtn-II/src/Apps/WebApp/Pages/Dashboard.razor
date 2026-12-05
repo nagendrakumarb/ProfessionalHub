@@ -224,24 +224,30 @@
             loading = false;
             return;
         }
-        try { activity = await LocalActivity.GetSummaryAsync(ownerId); }
-        catch { activity = new LocalActivitySummary(); }
         try
         {
             attempts.Clear(); certificates.Clear(); analyses.Clear();
             attemptsOffset = certificatesOffset = analysesOffset = 0;
             pageSize = await JS.InvokeAsync<int>("professionalHub.viewerPaging.pageSize");
-            var attemptPage = await YamlStore.ReadCanonicalPageAsync<StoredAttempt>("exam-attempts.yaml", 0, pageSize);
-            var certificatePage = await YamlStore.ReadCanonicalPageAsync<StoredCertificate>("exam-certificates.yaml", 0, pageSize);
-            var analysisPage = await YamlStore.ReadCanonicalPageAsync<AnalysisRecord>("resume-analysis.yaml", 0, pageSize);
+            // These collections are independent. Fetch their first pages together
+            // instead of making navigation wait for three sequential storage reads.
+            var activityTask = LocalActivity.GetSummaryAsync(ownerId);
+            var attemptTask = YamlStore.ReadCanonicalPageAsync<StoredAttempt>("exam-attempts.yaml", 0, pageSize);
+            var certificateTask = YamlStore.ReadCanonicalPageAsync<StoredCertificate>("exam-certificates.yaml", 0, pageSize);
+            var analysisTask = YamlStore.ReadCanonicalPageAsync<AnalysisRecord>("resume-analysis.yaml", 0, pageSize);
+            await Task.WhenAll(attemptTask, certificateTask, analysisTask);
+            var attemptPage = await attemptTask;
+            var certificatePage = await certificateTask;
+            var analysisPage = await analysisTask;
             attempts = attemptPage.Items.Where(a => string.IsNullOrEmpty(a.OwnerId) || a.OwnerId == ownerId).ToList();
             certificates = certificatePage.Items.Where(c => string.IsNullOrEmpty(c.OwnerId) || c.OwnerId == ownerId).ToList();
             analyses = analysisPage.Items;
             attemptTotal = attemptPage.Total; certificateTotal = certificatePage.Total; analysisTotal = analysisPage.Total;
             attemptsHasMore = attemptPage.HasMore; certificatesHasMore = certificatePage.HasMore; analysesHasMore = analysisPage.HasMore;
             attemptsOffset = attemptPage.Items.Count; certificatesOffset = certificatePage.Items.Count; analysesOffset = analysisPage.Items.Count;
+            try { activity = await activityTask; } catch { activity = new LocalActivitySummary(); }
         }
-        catch { SetNotice("Could not load exam records. Check your Data Source connection in Settings, then refresh."); }
+        catch { SetNotice("Could not load exam records. Check your Data Source connection in Settings, then refresh."); activity = new LocalActivitySummary(); }
         try
         {
             var folder = await JobApplications.GetStateAsync();
@@ -255,12 +261,6 @@
             }
         }
         catch { appliedJobsAvailable = false; }
-        try
-        {
-            var storage = await ExamStore.GetStorageStatusAsync();
-            storageNote = storage.Persisted ? "" : "Your Data Source needs attention. Open Data Source Settings to reconnect it.";
-        }
-        catch { storageNote = ""; }
         loading = false;
     }
 
