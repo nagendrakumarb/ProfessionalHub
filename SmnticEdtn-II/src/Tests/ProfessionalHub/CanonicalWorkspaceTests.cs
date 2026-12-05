@@ -65,6 +65,17 @@ public class CanonicalWorkspaceTests
     }
     [Fact] public void YamlSerializerLivesInTheInfrastructureAssembly() { var assembly=typeof(YamlDotNetCanonicalSerializer).Assembly;Assert.Contains(assembly.GetReferencedAssemblies(),x=>x.Name?.Contains("YamlDotNet",StringComparison.OrdinalIgnoreCase)==true);Assert.DoesNotContain(typeof(ICanonicalHome<,>).Assembly.GetReferencedAssemblies(),x=>x.Name?.Contains("YamlDotNet",StringComparison.OrdinalIgnoreCase)==true); }
     [Fact] public void CanonicalHomeRazorConsumersUseTheLeaseDisposalBase() { var page=typeof(CareerDocumentHome).Assembly.GetType("ProfessionalHub.Pages.CareerWorkspace");Assert.NotNull(page);Assert.True(typeof(ProfessionalHub.Services.CanonicalComponentBase).IsAssignableFrom(page)); }
+    [Fact] public void CanonicalCollectionEnvelopeRoundTripsExistingFeatureRecords()
+    {
+        var item=new QuickCaptureItem { Id="capture-1",KeyName="Reference",KeyValue="value",CapturedUtc=DateTimeOffset.UtcNow };
+        var original=new CanonicalCollectionDocument<QuickCaptureItem>(item.Id,item,DateTimeOffset.UtcNow);
+        var yaml=Yaml.Serialize(original);
+        var restored=Yaml.Deserialize<CanonicalCollectionDocument<QuickCaptureItem>>(yaml);
+        Assert.NotNull(restored);
+        Assert.Equal(item.Id,restored!.Id);
+        Assert.Equal(item.KeyValue,restored.Item.KeyValue);
+        Assert.Equal(item.CapturedUtc,restored.Item.CapturedUtc);
+    }
     [Fact] public void YamlCodecRoundTripsCanonicalEntities() { var original=new CareerDocument("career/01","Resume","Resume","Example text");var yaml=Yaml.Serialize(original);var restored=Yaml.Deserialize<CareerDocument>(yaml);Assert.Equal(original.LastModifiedUtc,restored!.LastModifiedUtc);Assert.Equal(original,restored); }
     [Fact] public async Task CanonicalComponentDisposalReleasesItsLease() { var home=new InMemoryCanonicalHome<string,string>();home.Seed("k","before");var lease=await home.CheckoutAsync("k");var component=new LeaseComponent();component.Hold(()=>home.ReleaseWithoutChangesAsync(lease));await component.DisposeAsync();await Assert.ThrowsAsync<InvalidOperationException>(()=>home.ReturnAsync(lease,"after").AsTask()); }
 
