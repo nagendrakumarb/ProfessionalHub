@@ -124,6 +124,7 @@
     {
         if(!folderReady||busy)return;
         var query=filter.Trim(),status=statusFilter;
+        if(string.IsNullOrWhiteSpace(query)&&string.IsNullOrWhiteSpace(status)){error="Enter a search term or choose an application status before searching all records.";return;}
         busy=true;error=null;globalSearchActive=false;
         try
         {
