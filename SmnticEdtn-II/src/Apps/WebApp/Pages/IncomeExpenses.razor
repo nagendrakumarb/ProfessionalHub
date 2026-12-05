@@ -5,6 +5,7 @@
 @inject PersonalRecordsService Records
 @inject FinanceBalanceReminderService BalanceReminders
 @inject SessionYamlStore YamlStore
+@inject CanonicalCollectionStore CanonicalStore
 @inject ResumeParserService ResumeParser
 @inject IJSRuntime JS
 @inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthenticationStateProvider
@@ -304,7 +305,22 @@
 
     private async Task SyncDirectoryAsync(IEnumerable<string> names)
     {
-        try { var directory=await YamlStore.ReadAsync<List<DirectoryPerson>>("people-directory.yaml")??[];var changed=false;foreach(var name in names){if(string.IsNullOrWhiteSpace(name))continue;var person=directory.FirstOrDefault(x=>x.Name.Equals(name,StringComparison.OrdinalIgnoreCase));if(person is null){directory.Add(new DirectoryPerson{Name=name,EntityType="Contributor"});changed=true;}else if(person.EntityType=="Family Member"){person.EntityType="Contributor & Family Member";changed=true;}}if(changed)await YamlStore.WriteAsync("people-directory.yaml",directory); } catch { /* Directory is optional and can be enabled independently. */ }
+        try
+        {
+            var snapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Personal","People",x=>x.Id);
+            var directory=snapshot.Items.ToList();
+            var changed=new List<DirectoryPerson>();
+            foreach(var name in names)
+            {
+                if(string.IsNullOrWhiteSpace(name))continue;
+                var person=directory.FirstOrDefault(x=>x.Name.Equals(name,StringComparison.OrdinalIgnoreCase));
+                if(person is null){person=new DirectoryPerson{Name=name,EntityType="Contributor"};directory.Add(person);changed.Add(person);}
+                else if(person.EntityType=="Family Member"){person.EntityType="Contributor & Family Member";person.UpdatedUtc=DateTimeOffset.UtcNow;changed.Add(person);}
+            }
+            foreach(var person in changed)
+                await CanonicalStore.SaveAsync("Personal","People",person,person.Id,snapshot.Versions.GetValueOrDefault(person.Id));
+        }
+        catch { /* Directory is optional and can be enabled independently. */ }
     }
 
     private async Task OnContributorKeyDown(KeyboardEventArgs e)
