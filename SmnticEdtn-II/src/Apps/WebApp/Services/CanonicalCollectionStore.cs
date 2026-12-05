@@ -41,6 +41,8 @@ public sealed class CanonicalCollectionStore(
         Func<T, string> idSelector,
         CancellationToken cancellationToken = default)
     {
+        if (!await legacyStore.IsFeatureEnabledAsync(legacyFile))
+            throw new InvalidOperationException("This feature is turned off in Data Source Settings.");
         if (!await storage.IsReadyAsync(cancellationToken))
             throw new InvalidOperationException("The selected canonical data source is not ready.");
 
@@ -105,6 +107,7 @@ public sealed class CanonicalCollectionStore(
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A stable record ID is required.", nameof(id));
+        await EnsureFeatureEnabledAsync(module, entityFolder);
         var result = await storage.WriteAsync(BuildPath(module, entityFolder, id), serializer.Serialize(CreateDocument(module, entityFolder, id, item)), expectedVersionToken, cancellationToken);
         if (result.ConflictDetected) throw new CanonicalConflictException(id);
         if (!result.Success) throw new IOException($"Could not save canonical record '{id}'.");
@@ -118,7 +121,25 @@ public sealed class CanonicalCollectionStore(
         string? expectedVersionToken,
         CancellationToken cancellationToken = default)
     {
+        await EnsureFeatureEnabledAsync(module, entityFolder);
         await storage.DeleteAsync(BuildPath(module, entityFolder, id), expectedVersionToken, cancellationToken);
+    }
+
+    private async Task EnsureFeatureEnabledAsync(string module, string entityFolder)
+    {
+        var fileName=(module,entityFolder) switch
+        {
+            ("Notes","Captures")=>"quick-capture.yaml",
+            ("Reminders","Sticky")=>"sticky-reminders.yaml",
+            ("Directory","People")=>"people-directory.yaml",
+            ("Stock","Items")=>"household-stock.yaml",
+            ("Vault","Entries")=>"personal-vault.yaml",
+            ("Vault","ReminderState")=>"vault-reminder-state.yaml",
+            ("Health","Prescriptions")=>"prescriptions.yaml",
+            _=>throw new ArgumentException($"Unknown canonical collection '{module}/{entityFolder}'.")
+        };
+        if(!await legacyStore.IsFeatureEnabledAsync(fileName))
+            throw new InvalidOperationException("This feature is turned off in Data Source Settings.");
     }
 
     private static CanonicalCollectionDocument<T> CreateDocument<T>(string module, string entityFolder, string id, T item) => new()
