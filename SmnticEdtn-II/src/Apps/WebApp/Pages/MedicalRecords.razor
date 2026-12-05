@@ -148,6 +148,8 @@
     private string rawImportText = string.Empty;
     private List<MedicalFamilyMember> familyMembers = new();
     private List<PrescriptionMedication> prescriptions = new();
+    private readonly Dictionary<string,string?> prescriptionVersions=new(StringComparer.Ordinal);
+    private readonly Dictionary<string,string> persistedPrescriptionSnapshots=new(StringComparer.Ordinal);
     private static readonly string[] PrescriptionHeaders =
     [
         "Brand / medicine", "Generic equivalent", "Composition", "Dosage", "Frequency",
@@ -175,7 +177,7 @@
             if (!sourceMapped || !sourcePermission) return;
             var config = await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml") ?? UserStorageConfiguration.Defaults();
             ready = config.Features.GetValueOrDefault("Doctor visits and medical reports");
-            if (ready) { familyMembers = await Records.GetMedicalFamilyMembersAsync(); prescriptions = await YamlStore.ReadAsync<List<PrescriptionMedication>>("prescriptions.yaml") ?? []; BuildPrescriptionWorkbook(); await SyncDirectoryAsync(familyMembers.Where(x => !x.IsArchived).Select(x => (x.Name,x.Relationship))); await LoadMonthAsync(); BuildMedicalWorkbook(); await RestoreOcrResultAsync(); }
+            if (ready) { familyMembers = await Records.GetMedicalFamilyMembersAsync(); var prescriptionSnapshot=await CanonicalStore.LoadAsync("prescriptions.yaml","Personal","Prescriptions",x=>x.Id); prescriptions=prescriptionSnapshot.Items.ToList(); prescriptionVersions.Clear();foreach(var pair in prescriptionSnapshot.Versions)prescriptionVersions[pair.Key]=pair.Value; persistedPrescriptionSnapshots.Clear();foreach(var record in prescriptions)persistedPrescriptionSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record); BuildPrescriptionWorkbook(); await SyncDirectoryAsync(familyMembers.Where(x => !x.IsArchived).Select(x => (x.Name,x.Relationship))); await LoadMonthAsync(); BuildMedicalWorkbook(); await RestoreOcrResultAsync(); }
         }
         catch { SetMessage("Could not load the Personal Health Journal. Check your Data Source connection and retry.", true); }
         finally { loading = false; }
@@ -275,7 +277,51 @@
         return false;
     }
     private Task OnMedicalWorkbookChanged(Workbook _) { medicalAutoSave.Queue(SaveMedicalGridAsync); return Task.CompletedTask; }
-    private async Task SavePrescriptionSheetAsync(){var sheet=prescriptionWorkbook.Sheets[0];var existing=prescriptions.ToDictionary(x=>x.Id,StringComparer.Ordinal);var updated=new List<PrescriptionMedication>();for(var r=1;r<sheet.RowCount;r++){string Cell(int c)=>SpreadsheetWorkbookSetup.CellText(sheet.Cells[r,c]);var brand=Cell(0);var generic=Cell(1);var composition=Cell(2);var dosage=Cell(3);var frequency=Cell(4);var timing=Cell(5);var person=Cell(6);var prescriber=Cell(7);var dateText=Cell(8);var notes=Cell(9);var id=Cell(10);if(new[]{brand,generic,composition,dosage,frequency,timing,person,prescriber,dateText,notes,id}.All(string.IsNullOrWhiteSpace))continue;if(string.IsNullOrWhiteSpace(brand))continue;existing.TryGetValue(id,out var old);DateOnly? date=DateOnly.TryParse(dateText,System.Globalization.CultureInfo.InvariantCulture,out var parsed)?parsed:null;var member=ActiveFamilyMembers.FirstOrDefault(x=>x.Name.Equals(person,StringComparison.OrdinalIgnoreCase));var self=string.IsNullOrWhiteSpace(person)||person.Equals("YOU",StringComparison.OrdinalIgnoreCase)||person.Equals(CurrentUserLabel,StringComparison.OrdinalIgnoreCase);var record=new PrescriptionMedication{Id=old?.Id??(string.IsNullOrWhiteSpace(id)?Guid.NewGuid().ToString("N"):id),BrandName=brand,GenericName=generic,Composition=composition,Dosage=dosage,Frequency=frequency,Timing=timing,PersonName=self?CurrentUserLabel:person,PersonId=self?"":member?.Id??"",Prescriber=prescriber,PrescribedOn=date,Notes=notes};updated.Add(record);sheet.Cells[r,10].Value=record.Id;}prescriptions=updated;await YamlStore.WriteAsync("prescriptions.yaml",prescriptions);}
+    private async Task SavePrescriptionSheetAsync(bool preserveMissing=false)
+    {
+        var sheet=prescriptionWorkbook.Sheets[0];
+        var existing=prescriptions.ToDictionary(x=>x.Id,StringComparer.Ordinal);
+        var updated=new List<PrescriptionMedication>();
+        var seenIds=new HashSet<string>(StringComparer.Ordinal);
+        for(var r=1;r<sheet.RowCount;r++)
+        {
+            string Cell(int c)=>SpreadsheetWorkbookSetup.CellText(sheet.Cells[r,c]);
+            var brand=Cell(0);var generic=Cell(1);var composition=Cell(2);var dosage=Cell(3);var frequency=Cell(4);
+            var timing=Cell(5);var person=Cell(6);var prescriber=Cell(7);var dateText=Cell(8);var notes=Cell(9);var id=Cell(10);
+            if(new[]{brand,generic,composition,dosage,frequency,timing,person,prescriber,dateText,notes,id}.All(string.IsNullOrWhiteSpace)||string.IsNullOrWhiteSpace(brand))continue;
+            var resolvedId=existing.ContainsKey(id)&&!seenIds.Contains(id)?id:Guid.NewGuid().ToString("N");
+            seenIds.Add(resolvedId);
+            existing.TryGetValue(resolvedId,out var old);
+            DateOnly? date=DateOnly.TryParse(dateText,System.Globalization.CultureInfo.InvariantCulture,out var parsed)?parsed:null;
+            var member=ActiveFamilyMembers.FirstOrDefault(x=>x.Name.Equals(person,StringComparison.OrdinalIgnoreCase));
+            var self=string.IsNullOrWhiteSpace(person)||person.Equals("YOU",StringComparison.OrdinalIgnoreCase)||person.Equals(CurrentUserLabel,StringComparison.OrdinalIgnoreCase);
+            var record=new PrescriptionMedication{Id=old?.Id??resolvedId,BrandName=brand,GenericName=generic,Composition=composition,Dosage=dosage,Frequency=frequency,Timing=timing,PersonName=self?CurrentUserLabel:person,PersonId=self?"":member?.Id??"",Prescriber=prescriber,PrescribedOn=date,Notes=notes};
+            updated.Add(record);sheet.Cells[r,10].Value=record.Id;
+        }
+        prescriptions=updated;
+        await PersistPrescriptionsAsync(preserveMissing);
+        BuildPrescriptionWorkbook();
+    }
+
+    private async Task PersistPrescriptionsAsync(bool preserveMissing=false)
+    {
+        var currentIds=prescriptions.Select(x=>x.Id).ToHashSet(StringComparer.Ordinal);
+        foreach(var record in prescriptions)
+        {
+            var serialized=System.Text.Json.JsonSerializer.Serialize(record);
+            if(persistedPrescriptionSnapshots.TryGetValue(record.Id,out var previous)&&previous==serialized)continue;
+            prescriptionVersions[record.Id]=await CanonicalStore.SaveAsync("Personal","Prescriptions",record,record.Id,prescriptionVersions.GetValueOrDefault(record.Id));
+            persistedPrescriptionSnapshots[record.Id]=serialized;
+        }
+        if(!preserveMissing)
+        foreach(var removedId in persistedPrescriptionSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
+        {
+            await CanonicalStore.DeleteAsync("Personal","Prescriptions",removedId,prescriptionVersions.GetValueOrDefault(removedId));
+            persistedPrescriptionSnapshots.Remove(removedId);
+            prescriptionVersions.Remove(removedId);
+        }
+    }
+
 
     private async Task SyncDirectoryAsync(IEnumerable<(string Name,string Relationship)> entries)
     {
@@ -655,9 +701,13 @@
 
     private async Task SaveTaskCenterPrescriptionAsync(Workbook workbook)
     {
-        var existing = prescriptions.ToList(); prescriptionWorkbook = workbook; await SavePrescriptionSheetAsync();
-        var imported = prescriptions; prescriptions = existing.Where(old => !imported.Any(row => row.Id == old.Id)).Concat(imported).ToList();
-        await YamlStore.WriteAsync("prescriptions.yaml", prescriptions); BuildPrescriptionWorkbook(); message = "Imported prescription records saved to your YAML data store.";
+        var existing=prescriptions.ToList();
+        prescriptionWorkbook=workbook;
+        await SavePrescriptionSheetAsync(preserveMissing:true);
+        var importedIds=prescriptions.Select(x=>x.Id).ToHashSet(StringComparer.Ordinal);
+        prescriptions=existing.Where(x=>!importedIds.Contains(x.Id)).Concat(prescriptions).ToList();
+        BuildPrescriptionWorkbook();
+        message="Imported prescription records saved individually.";
     }
 
     private async Task SaveTaskCenterMedicalAsync(Workbook workbook)
