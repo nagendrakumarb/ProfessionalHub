@@ -35,7 +35,7 @@
             @if (fileTextReady)
             {
                 <p class="ph-task-import-helper">Extracted file text is open in Monaco. Edit the buffer before submitting; the edited text will be mapped into this spreadsheet.</p>
-                <textarea class="ph-import-plain-editor" value="@pastedText" @oninput="HandlePastedTextInput" rows="14" spellcheck="false" aria-label="Import text editor"></textarea>
+                <MultiTabMonacoEditor Value="@pastedText" ValueChanged="OnPastedTextChanged" />
             }
         }
         else if (inputMode == "template")
@@ -47,13 +47,13 @@
                 </select>
             </label>
             <p class="ph-task-import-helper">The template headings are loaded into Monaco. Add or paste rows below, then submit through the same validation and mapping pipeline.</p>
-            <textarea class="ph-import-plain-editor" value="@pastedText" @oninput="HandlePastedTextInput" rows="14" spellcheck="false" aria-label="Import text editor"></textarea>
+            <MultiTabMonacoEditor Value="@pastedText" ValueChanged="OnPastedTextChanged" />
         }
         else
         {
             <p class="ph-task-import-helper">Type or paste text below. To import an image, choose “Upload a file” and select the image; it will use the same OCR and mapping pipeline.</p>
             <label class="ph-task-import-text-label">Text for template matching</label>
-            <textarea class="ph-import-plain-editor" value="@pastedText" @oninput="HandlePastedTextInput" rows="14" spellcheck="false" aria-label="Import text editor"></textarea>
+            <MultiTabMonacoEditor Value="@pastedText" ValueChanged="OnPastedTextChanged" />
             <p class="ph-task-import-reminder">Submit the text to run the same mapping and validation pipeline used for uploaded files. The input is cleared after submission; the result remains in the spreadsheet draft below.</p>
         }
         <fieldset class="ph-import-tolerance"><legend>Text matching tolerance</legend><label><input type="radio" name="tolerance-@radioName" value="strict" checked="@(inputTolerance == "strict")" @onchange='() => inputTolerance = "strict"' /> Strict <small>Keep exact columns and send uncertain rows to review.</small></label><label><input type="radio" name="tolerance-@radioName" value="medium" checked="@(inputTolerance == "medium")" @onchange='() => inputTolerance = "medium"' /> Medium <small>Repair spacing and separator columns; use clear header matches, while keeping incomplete values for review.</small></label></fieldset>
