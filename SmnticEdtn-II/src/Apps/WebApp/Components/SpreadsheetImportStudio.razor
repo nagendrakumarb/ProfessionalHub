@@ -746,6 +746,27 @@
     {
         var lines = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (lines.Length == 0) return [];
+
+        // Expense text is commonly pasted from chat, notes, or aligned plain-text
+        // columns. Descriptions may contain spaces and hyphens, so split only at
+        // the final numeric amount instead of splitting every row on whitespace.
+        if (System.Text.RegularExpressions.Regex.IsMatch(lines[0], @"\\bitem\\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            && System.Text.RegularExpressions.Regex.IsMatch(lines[0], @"\\bamount\\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+        {
+            var expenseRows = new List<string[]> { new[] { "Item", "Amount" } };
+            foreach (var line in lines.Skip(1))
+            {
+                var match = System.Text.RegularExpressions.Regex.Match(
+                    line,
+                    @"^(?<item>.+?)(?:\\s*-\\s*|\\s+)(?<amount>(?:₹|Rs\\.?\\s*)?[0-9][0-9,]*(?:\\.[0-9]{1,2})?)\\s*$",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (match.Success)
+                    expenseRows.Add(new[] { match.Groups["item"].Value.Trim().TrimEnd('-').Trim(), match.Groups["amount"].Value.Trim() });
+                else
+                    expenseRows.Add(new[] { line.Trim(), "" });
+            }
+            return expenseRows;
+        }
         if (lines.All(line => line.Contains(':') && line.IndexOf(':') > 0))
         {
             var pairs = lines.Select(line => { var splitAt = line.IndexOf(':'); return (Header: line[..splitAt].Trim(), Value: line[(splitAt + 1)..].Trim()); }).Where(x => x.Header.Length > 0).ToList();
