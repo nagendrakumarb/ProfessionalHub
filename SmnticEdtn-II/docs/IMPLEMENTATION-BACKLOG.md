@@ -71,9 +71,9 @@ The following call sites were inspected on `assistant/professionalhub-import-fix
 
 | Feature/page | Existing collection or settings access observed | Migration concern |
 | --- | --- | --- |
-| `Directory.razor` and dependent pages | Migrated to `Personal/People/{id}.yaml`; finance, medical, vault, and stock readers/synchronizers use the same canonical collection | Inspected pages no longer read or write the legacy `people-directory.yaml` collection directly. The legacy file remains untouched after additive import. |
+| `Directory.razor` and dependent pages | Migrated to `Directory/People/{id}.yaml`; finance, medical, vault, and stock readers/synchronizers use the same canonical collection | Inspected pages no longer read or write the legacy `people-directory.yaml` collection directly. The legacy file remains untouched after additive import. |
 | `QuickCapture.razor` | Migrated to `Personal/QuickCapture/{id}.yaml` | Legacy `quick-capture.yaml` is copied once through the additive migration marker and then left untouched; edits and row deletion are per-record and version checked. |
-| `Reminders.razor` | Migrated to `Personal/StickyReminders/{id}.yaml`; finance-generated reminder synchronization uses the same per-record store | Legacy `sticky-reminders.yaml` is copied once through the additive migration marker and then left untouched. Changed notes are saved individually with optimistic versions. |
+| `Reminders.razor` | Migrated to `Reminders/Sticky/{id}.yaml`; finance-generated reminder synchronization uses the same per-record store | Legacy `sticky-reminders.yaml` is copied once through the additive migration marker and then left untouched. Changed notes are saved individually with optimistic versions. |
 | `MedicalRecords.razor` | Reads/writes `prescriptions.yaml`; reads/writes people directory through synchronization | Shared records and imports must not overwrite other tabs or modules. |
 | `Vault.razor` | Reads/writes `personal-vault.yaml`; reads/writes `vault-reminder-state.yaml`; reads people directory | Vault records and reminder states need independent record versions and conflict handling. |
 | `Stock.razor` | Reads/writes `household-stock.yaml`; reads people, vault, and prescriptions | Stock writes must not replace the shared collection; linked records remain read-only dependencies here. |
