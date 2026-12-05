@@ -365,7 +365,7 @@ window.professionalHub.sessionFolder = {
             try {
                 db=await this.canonicalDb();
             } catch {
-                const commit=()=>{const storageKey=`ph-canonical:${key}`;let current=null;try{current=JSON.parse(localStorage.getItem(storageKey)||"null");}catch{}if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion))return {success:false,conflictDetected:true,newVersionToken:current?.version||null};localStorage.setItem(storageKey,JSON.stringify({key,yaml,version}));return {success:true,conflictDetected:false,newVersionToken:version};};
+                const commit=()=>{const storageKey=`ph-canonical:${key}`;let current=null;try{current=JSON.parse(localStorage.getItem(storageKey)||"null");}catch{}if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion))return {success:false,conflictDetected:true,newVersionToken:current?.version||null};const modified=Date.now(),slash=key.lastIndexOf("/");localStorage.setItem(storageKey,JSON.stringify({key,yaml,version}));localStorage.setItem("ph-canonical-meta:"+key,JSON.stringify({key,version,modified,prefix:slash>=0?key.slice(0,slash+1):""}));return {success:true,conflictDetected:false,newVersionToken:version};};
                 const result=window.navigator?.locks?.request?await window.navigator.locks.request(`ph-canonical:${key}`,{mode:"exclusive"},commit):commit();
                 if(result?.success)this.canonicalCollectionVersions.set(relativePath,result.newVersionToken);
                 return result;
@@ -407,7 +407,7 @@ window.professionalHub.sessionFolder = {
             const current=await this.readCanonicalYaml(relativePath);
             if(!current)return;
             if(expectedVersion!==null&&current.versionToken!==expectedVersion)throw new Error("This canonical record changed after checkout. Reload before deleting it.");
-            if(!this.handle){const key=await this.canonicalKey(relativePath);try{const db=await this.canonicalDb();await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite");tx.objectStore("records").delete(key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();}catch{localStorage.removeItem(`ph-canonical:${key}`);}this.canonicalCollectionVersions.delete(relativePath);return;}
+            if(!this.handle){const key=await this.canonicalKey(relativePath);try{const db=await this.canonicalDb();await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite");tx.objectStore("records").delete(key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();}catch{localStorage.removeItem(`ph-canonical:${key}`);localStorage.removeItem("ph-canonical-meta:"+key);}this.canonicalCollectionVersions.delete(relativePath);return;}
             const parts=this.canonicalPath(relativePath);let directory=await this.userDataDirectory(false);for(const segment of parts.slice(0,-1))directory=await this.childDirectory(directory,segment,false);if(directory)await directory.removeEntry(parts.at(-1));
             this.invalidateCanonicalMetadata(relativePath);
             this.canonicalCollectionVersions.delete(relativePath);
@@ -482,12 +482,19 @@ window.professionalHub.sessionFolder = {
                     for(let i=0;i<localStorage.length;i++){
                         const storageKey=localStorage.key(i)||"";
                         if(!storageKey.startsWith(storagePrefix)||!storageKey.endsWith(".yaml"))continue;
-                        const raw=localStorage.getItem(storageKey);
-                        if(!raw)continue;
-                        let entry;try{entry=JSON.parse(raw);}catch{continue;}
-                        const match=String(entry?.yaml||"").match(/lastModifiedUtc:\s*["']?([^"'\r\n]+)["']?/i);
-                        const modified=Date.parse(match?.[1]?.trim()||"")||0;
-                        if(!cutoff||modified>=cutoff)entries.push({key:storageKey.slice("ph-canonical:".length),modified});
+                        const key=storageKey.slice("ph-canonical:".length);
+                        const metaKey="ph-canonical-meta:"+key;
+                        let metadata=null;try{metadata=JSON.parse(localStorage.getItem(metaKey)||"null");}catch{}
+                        let modified=Number(metadata?.modified)||0;
+                        if(!metadata||!Number.isFinite(modified)){
+                            const raw=localStorage.getItem(storageKey);
+                            if(!raw)continue;
+                            let entry;try{entry=JSON.parse(raw);}catch{continue;}
+                            const match=String(entry?.yaml||"").match(/lastModifiedUtc:\s*["']?([^"'\r\n]+)["']?/i);
+                            modified=Date.parse(match?.[1]?.trim()||"")||0;
+                            if(entry?.version)localStorage.setItem(metaKey,JSON.stringify({key,version:entry.version,modified,prefix:key.slice(0,key.lastIndexOf("/")+1)}));
+                        }
+                        if(!cutoff||modified>=cutoff)entries.push({key,modified});
                     }
                 }catch(error){throw new Error(`Browser storage could not enumerate canonical records: ${error.message}`);}
                 entries.sort((a,b)=>b.modified-a.modified||b.key.localeCompare(a.key));
