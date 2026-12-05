@@ -76,7 +76,7 @@ public class CanonicalWorkspaceTests
         var runtime=new LegacyYamlRuntime(System.Text.Json.JsonSerializer.Serialize(legacyItems));
         var storage=new MemoryCanonicalStorage();
         var store=new CanonicalCollectionStore(new SessionYamlStore(runtime),storage,Yaml);
-        var first=await store.LoadAsync("quick-capture.yaml","Notes","Captures",x=>x.Id);
+        var first=await store.LoadAsync<QuickCaptureItem>("quick-capture.yaml","Notes","Captures",x=>x.Id);
         Assert.Equal(2,first.Items.Count);
 
         var edited=first.Items.Single(x=>x.Id=="capture-1");
