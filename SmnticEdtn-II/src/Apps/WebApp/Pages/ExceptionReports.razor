@@ -17,6 +17,8 @@
             <label>Saved rule<select value="@selectedRuleId" @onchange="ApplySavedRule"><option value="">Choose a saved rule</option>@foreach(var rule in savedRules){<option value="@rule.Id">@rule.Name</option>}</select></label>
             <label>Rule name<input @bind="ruleName" placeholder="e.g. Low household stock" /></label>
             <button class="ph-config-secondary" type="button" @onclick="SaveRuleAsync" disabled="@string.IsNullOrWhiteSpace(ruleName)">Save rule</button>
+            <label>Alert minimum severity<select @bind="alertMinimumSeverity"><option>Info</option><option>Warning</option><option>Error</option><option>Critical</option></select></label>
+            <button class="ph-config-secondary" type="button" @onclick="SaveAlertRuleAsync" disabled="@string.IsNullOrWhiteSpace(ruleName)">Save alert</button>
             <label>Records<select @bind="dataSet"><option value="Stock">Household stock</option><option value="Finance">Income &amp; expenditure</option><option value="Medical">Medical records</option><option value="Resume">Resume analyses</option></select></label>
             <label>Exception family<select @bind="family"><option value="Threshold">Greater / lesser / threshold</option><option value="Stock / Availability / Activity">Stock / availability / activity</option><option value="Comparison">Comparison to reference</option><option value="Ranking">Top / bottom ranking</option></select></label>
             <label>Metric<input @bind="metric" placeholder="Amount, Quantity, Score, or test name" /></label>
@@ -63,6 +65,8 @@
     private string dataSet="Stock", family="Threshold", metric="Quantity", comparisonOperator=">", comparisonMode="Average", rankingMode="Top", reportError="", selectedRuleId="", ruleName="";
     private double threshold=0; private int lookback=1,topBottomCount=10,observationsRead; private bool runningReport,reportRan;
     private List<ExceptionRulePreset> savedRules=[];
+    private List<ExceptionAlertRule> alertRules=[];
+    private string alertMinimumSeverity="Warning";
     private List<ExceptionRecord> reportRecords=[];
     private ExceptionReport? reportSummary;
     private string reportSeverity="",reportEntityFilter="",reportGroupBy="Family",reportSortBy="Severity";
@@ -85,6 +89,8 @@
             var preferences=await YamlStore.ReadAsync<Dictionary<string,string>>("user-preferences.yaml")??[];
             var json=preferences.GetValueOrDefault("exceptionReportRules");
             savedRules=string.IsNullOrWhiteSpace(json)?new List<ExceptionRulePreset>():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionRulePreset>>(json)??new List<ExceptionRulePreset>();
+            var alertJson=preferences.GetValueOrDefault("exceptionAlertRules");
+            alertRules=string.IsNullOrWhiteSpace(alertJson)?new List<ExceptionAlertRule>():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionAlertRule>>(alertJson)??new List<ExceptionAlertRule>();
         }
         catch { savedRules=[]; }
     }
@@ -125,6 +131,23 @@
         }
         catch(Exception ex){reportError=$"Could not save this report rule: {ex.Message}";}
     }
+    private async Task SaveAlertRuleAsync()
+    {
+        var name=ruleName.Trim();if(name.Length==0)return;
+        try
+        {
+            var preferences=await YamlStore.ReadAsync<Dictionary<string,string>>("user-preferences.yaml")??[];
+            var json=preferences.GetValueOrDefault("exceptionAlertRules");
+            var current=string.IsNullOrWhiteSpace(json)?new List<ExceptionAlertRule>():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionAlertRule>>(json)??new List<ExceptionAlertRule>();
+            current.RemoveAll(x=>x.Name.Equals(name,StringComparison.OrdinalIgnoreCase));
+            current.Insert(0,new ExceptionAlertRule(name,family,alertMinimumSeverity,true));
+            alertRules=current.Take(50).ToList();
+            preferences["exceptionAlertRules"]=System.Text.Json.JsonSerializer.Serialize(alertRules);
+            await YamlStore.WriteAsync("user-preferences.yaml",preferences);
+            reportError="";
+        }
+        catch(Exception ex){reportError=$"Could not save this alert rule: {ex.Message}";}
+    }
     private async Task Refresh(){try{offset=0;await LoadPageAsync(false);error="";}catch(Exception ex){error=$"Could not load application task events: {ex.Message}";}}
     private async Task LoadPageAsync(bool append){if(loading)return;loading=true;try{var page=await JS.InvokeAsync<TaskPage>("professionalHub.tasks.listPage",offset,pageSize);if(!append)tasks.Clear();tasks.AddRange(page.Items??[]);offset+=page.Items?.Count??0;total=page.Total;hasMore=page.HasMore;}finally{loading=false;}}
     [JSInvokable] public async Task LoadMoreAsync(){try{await LoadPageAsync(true);await InvokeAsync(StateHasChanged);}catch{error="Could not load older task records. Refresh to try again.";}}
@@ -155,7 +178,10 @@
             }
             observationsRead=observations.Count;
             var query=new ExceptionQuery(family,metric,comparisonOperator,threshold,LookbackPeriods:Math.Clamp(lookback,1,120),RankingMode:family=="Ranking"?rankingMode:"",TopBottomCount:Math.Clamp(topBottomCount,1,100),ReferenceValue:threshold,ComparisonMode:comparisonMode);
-            reportRecords=exceptionEngine.EvaluateObservations(observations,query).ToList();reportRan=true;ApplyReportView();
+            reportRecords=exceptionEngine.EvaluateObservations(observations,query).ToList();
+            var triggeredAlerts=exceptionEngine.MatchAlerts(reportRecords,alertRules);
+            if(triggeredAlerts.Count>0)reportError=$"{triggeredAlerts.Count} record(s) matched your saved alert rules.";
+            reportRan=true;ApplyReportView();
         }
         catch(Exception ex){reportError=$"Could not run this report against the selected records: {ex.Message}";reportRan=false;}
         finally{runningReport=false;}
