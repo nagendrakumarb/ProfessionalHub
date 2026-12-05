@@ -55,7 +55,7 @@ public sealed class CanonicalCollectionStore(
         }
 
         var paths = await storage.ListAsync($"{module}/{entityFolder}/", cancellationToken);
-        var items = new List<T>();
+        var entries = new List<(T Item, DateTimeOffset ModifiedUtc)>();
         var versions = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var path in paths)
         {
@@ -65,12 +65,12 @@ public sealed class CanonicalCollectionStore(
             if (string.IsNullOrWhiteSpace(read.Yaml)) continue;
             var document = serializer.Deserialize<CanonicalCollectionDocument<T>>(read.Yaml);
             if (document is null || string.IsNullOrWhiteSpace(document.Id)) continue;
-            items.Add(document.Item);
+            entries.Add((document.Item, document.LastModifiedUtc));
             versions[document.Id] = read.VersionToken;
         }
 
         return new Snapshot<T>(
-            items.OrderByDescending(item => GetModifiedUtc(item)).ToArray(),
+            entries.OrderByDescending(entry => entry.ModifiedUtc).Select(entry => entry.Item).ToArray(),
             versions);
     }
 
@@ -101,16 +101,4 @@ public sealed class CanonicalCollectionStore(
         await storage.DeleteAsync(path, expectedVersionToken, cancellationToken);
     }
 
-    private static DateTimeOffset GetModifiedUtc<T>(T item)
-    {
-        var property = typeof(T).GetProperty("UpdatedUtc")
-            ?? typeof(T).GetProperty("CapturedUtc")
-            ?? typeof(T).GetProperty("CreatedUtc");
-        return property?.GetValue(item) switch
-        {
-            DateTimeOffset value => value,
-            DateTime value => new DateTimeOffset(value),
-            _ => DateTimeOffset.MinValue
-        };
-    }
 }
