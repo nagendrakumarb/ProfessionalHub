@@ -562,22 +562,45 @@ window.professionalHub.sessionFolder = {
         if (!metadata || metadata.expiresAt <= Date.now()) {
             const entries = [];
             for await (const [name, entry] of directory.entries()) {
-                if (entry.kind === "directory" || !name.endsWith(".yaml")) continue;
-                let modified = Number(entry.modifiedTime) || Date.parse(entry.modifiedTime || "") || 0;
-                if (!modified && typeof entry.getFile === "function") {
-                    try { modified = (await entry.getFile()).lastModified || 0; } catch { }
-                }
-                entries.push({ path: `${prefix}/${name}`, modified });
+                if (entry.kind === "directory" || !name.toLowerCase().endsWith(".yaml")) continue;
+                entries.push({ path: `${prefix}/${name}`, modified: 0, handle: entry });
             }
-            entries.sort((a, b) => b.modified - a.modified || b.path.localeCompare(a.path));
+            // File System Access has no directory paging API. Enumerate only the
+            // requested shelf, but never open every YAML file just to sort page one.
+            // The deterministic key order gives stable paging without payload reads.
+            entries.sort((a, b) => a.path.localeCompare(b.path));
             metadata = { entries, expiresAt: Date.now() + 15000 };
             this.canonicalLocalMetadataCache.set(prefix, metadata);
         }
         const cutoff = Date.parse(minimumModifiedUtc) || 0;
-        const eligible = cutoff ? metadata.entries.filter(x => x.modified >= cutoff) : metadata.entries;
+        let eligible = metadata.entries;
+        if (cutoff) {
+            const dated = [];
+            for (let offset = 0; offset < eligible.length; offset += 12) {
+                const batch = await Promise.all(eligible.slice(offset, offset + 12).map(async entry => {
+                    try { const file = await entry.handle?.getFile?.(); return { ...entry, modified: file?.lastModified || 0 }; }
+                    catch { return { ...entry, modified: 0 }; }
+                }));
+                dated.push(...batch);
+            }
+            eligible = dated.filter(x => x.modified >= cutoff);
+        }
         const selected = eligible.slice(start, start + size), items = [];
-        for(const entry of selected){const saved=await this.readCanonicalYaml(entry.path);if(!saved)continue;let payload;try{payload=window.professionalHub.yaml.parse(saved.yaml);}catch{throw new Error(`Canonical record ${entry.path} contains invalid YAML.`);}const record=payload?.record??payload,id=payload?.canonical?.entityId??record?.[config[2]];if(id==null||!record||entry.path!==`${prefix}/${this.canonicalIdSegment(id)}.yaml`)throw new Error(`Canonical record ${entry.path} has an invalid identity.`);this.canonicalCollectionVersions.set(entry.path,saved.versionToken);items.push(record);}
-        return {items,total:eligible.length,hasMore:start+size<eligible.length};
+        for (let offset = 0; offset < selected.length; offset += 8) {
+            const batch = await Promise.all(selected.slice(offset, offset + 8).map(async entry => {
+                const saved = await this.readCanonicalYaml(entry.path);
+                if (!saved) return null;
+                let payload; try { payload = window.professionalHub.yaml.parse(saved.yaml); }
+                catch { throw new Error(`Canonical record ${entry.path} contains invalid YAML.`); }
+                const record = payload?.record ?? payload, id = payload?.canonical?.entityId ?? record?.[config[2]];
+                if (id == null || !record || entry.path !== `${prefix}/${this.canonicalIdSegment(id)}.yaml`)
+                    throw new Error(`Canonical record ${entry.path} has an invalid identity.`);
+                this.canonicalCollectionVersions.set(entry.path, saved.versionToken);
+                return record;
+            }));
+            items.push(...batch.filter(Boolean));
+        }
+        return { items, total: eligible.length, hasMore: start + size < eligible.length };
     },
     async readCanonicalState(fileName) {
         const config=this.canonicalStates[fileName];if(!config)throw new Error(`No canonical state is registered for ${fileName}.`);
