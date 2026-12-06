@@ -3,44 +3,107 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.JSInterop;
 using ProfessionalHub.Models;
+using ProfessionalHub.CanonicalWorkspace;
 
 namespace ProfessionalHub.Services;
 
-public sealed partial class JobApplicationStore(IJSRuntime jsRuntime)
+public sealed partial class JobApplicationStore(
+    IJSRuntime jsRuntime,
+    ICanonicalShelfCatalog<AppliedJobRecord> catalog,
+    ICanonicalHome<string,AppliedJobRecord> home,
+    ICanonicalCreatableHome<string,AppliedJobRecord> createHome)
 {
     public ValueTask<JobFolderState> GetStateAsync() =>
         jsRuntime.InvokeAsync<JobFolderState>("professionalHub.jobLedger.getState");
 
-    public ValueTask<string[]> LoadFingerprintsAsync() =>
-        jsRuntime.InvokeAsync<string[]>("professionalHub.jobLedger.loadFingerprints");
+    public async ValueTask<string[]> LoadFingerprintsAsync() =>
+        (await catalog.ReadAllPagesAsync()).Select(x=>x.Fingerprint).Where(x=>!string.IsNullOrWhiteSpace(x))
+            .Distinct(StringComparer.Ordinal).ToArray();
 
-    public ValueTask<AppliedJobReview[]> ListAsync() =>
-        jsRuntime.InvokeAsync<AppliedJobReview[]>("professionalHub.jobLedger.list");
+    public async ValueTask<AppliedJobReview[]> ListAsync() =>
+        (await catalog.ReadAllPagesAsync()).OrderByDescending(x=>x.RecordedAt,StringComparer.Ordinal)
+            .Select(ToReview).ToArray();
 
-    public ValueTask<AppliedJobsPage> ListPageAsync(int offset, int limit) =>
-        jsRuntime.InvokeAsync<AppliedJobsPage>("professionalHub.jobLedger.listPage", offset, limit);
+    public async ValueTask<AppliedJobsPage> ListPageAsync(int offset, int limit)
+    {
+        var page=await catalog.ReadPageAsync(offset,limit);
+        return new AppliedJobsPage
+        {
+            Items=page.Items.Select(ToReview).ToArray(),
+            Total=page.Total??0,
+            HasMore=page.HasMore
+        };
+    }
 
-    public ValueTask<StoredJobResume> GetResumeAsync(string postedDate, string fingerprint) =>
-        jsRuntime.InvokeAsync<StoredJobResume>("professionalHub.jobLedger.getResume", postedDate, fingerprint);
+    public async ValueTask<StoredJobResume> GetResumeAsync(string postedDate, string fingerprint)
+    {
+        var record=await home.LocateAsync(fingerprint);
+        if(string.IsNullOrWhiteSpace(record?.ResumeBase64))
+            throw new Error("No tailored resume is stored for this job.");
+        return new StoredJobResume(
+            string.IsNullOrWhiteSpace(record.ResumeFileName)?"Job-Tailored-Resume.docx":record.ResumeFileName,
+            record.ResumeBase64);
+    }
 
-    public ValueTask<JobSaveResult> SaveAsync(
+    public async ValueTask<JobSaveResult> SaveAsync(
         IEnumerable<NormalizedJob> jobs,
         string status,
         byte[]? resumeBytes = null,
         string resumeFileName = "")
     {
         var resumeBase64 = resumeBytes is { Length: > 0 } ? Convert.ToBase64String(resumeBytes) : "";
-        var records = jobs.Select(job => ToRecord(job, status, resumeFileName, resumeBase64)).ToArray();
-        // Keep the collection as one JavaScript argument. Passing the array
-        // directly to the params overload expands its records into arguments.
-        return jsRuntime.InvokeAsync<JobSaveResult>(
-            "professionalHub.jobLedger.save",
-            (object?)records);
+        var incoming = jobs.Select(job => ToRecord(job, status, resumeFileName, resumeBase64)).ToArray();
+        if(incoming.Length==0)throw new InvalidOperationException("No valid job records were supplied for saving.");
+        var saved=0;var updated=0;
+        foreach(var record in incoming)
+        {
+            var prior=await home.LocateAsync(record.Fingerprint);
+            if(prior is null)
+            {
+                var created=await createHome.CreateAsync(record);
+                if(created.Success){saved++;continue;}
+                if(!created.ConflictDetected)throw new IOException($"Could not create applied job '{record.Fingerprint}'.");
+            }
+            var lease=await home.CheckoutAsync(record.Fingerprint,"Applied jobs");
+            try
+            {
+                var returned=await home.ReturnAsync(lease,record);
+                if(!returned.Success)throw new CanonicalConflictException(record.Fingerprint);
+                updated++;
+            }
+            finally
+            {
+                if(!lease.IsReleased)await home.ReleaseWithoutChangesAsync(lease);
+            }
+        }
+        var count=await catalog.ReadPageAsync(0,1);
+        var total=count.Total??(saved+updated);
+        return new JobSaveResult(saved,updated,total,$"{saved} job(s) saved and {updated} updated in applied jobs.");
     }
 
-    public ValueTask<JobSaveResult> UpdateStatusAsync(IEnumerable<string> fingerprints, string status) =>
-        jsRuntime.InvokeAsync<JobSaveResult>(
-            "professionalHub.jobLedger.updateStatus", (object?)fingerprints.ToArray(), status);
+    public async ValueTask<JobSaveResult> UpdateStatusAsync(IEnumerable<string> fingerprints, string status)
+    {
+        var updated=0;
+        foreach(var fingerprint in fingerprints.Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal))
+        {
+            var lease=await home.CheckoutAsync(fingerprint,"Applied jobs status");
+            try
+            {
+                var current=lease.WorkingCopy;
+                if(current.Status.Equals(status,StringComparison.OrdinalIgnoreCase))continue;
+                var changed=current with{Status=status,RecordedAt=DateTimeOffset.UtcNow.ToString("O")};
+                var returned=await home.ReturnAsync(lease,changed);
+                if(!returned.Success)throw new CanonicalConflictException(fingerprint);
+                updated++;
+            }
+            finally
+            {
+                if(!lease.IsReleased)await home.ReleaseWithoutChangesAsync(lease);
+            }
+        }
+        var count=await catalog.ReadPageAsync(0,1);
+        return new JobSaveResult(0,updated,count.Total??updated,$"{updated} record(s) set to {status}.");
+    }
 
     public static string Fingerprint(NormalizedJob job)
     {
@@ -67,6 +130,11 @@ public sealed partial class JobApplicationStore(IJSRuntime jsRuntime)
             job.PostedAt, postedDate, job.Description, ExtractSkills(job), status,
             DateTimeOffset.UtcNow.ToString("O"), resumeFileName, resumeBase64);
     }
+
+    private static AppliedJobReview ToReview(AppliedJobRecord record) =>
+        new(record.Fingerprint,record.ProviderJobId,record.Title,record.Company,record.Location,
+            record.Url,record.Source,record.PostedAt,record.PostedDate,record.Skills,record.Status,
+            record.RecordedAt,!string.IsNullOrWhiteSpace(record.ResumeBase64),record.ResumeFileName);
 
     private static string Normalize(string value) =>
         WhitespaceRegex().Replace(value ?? "", " ").Trim().ToLowerInvariant();
