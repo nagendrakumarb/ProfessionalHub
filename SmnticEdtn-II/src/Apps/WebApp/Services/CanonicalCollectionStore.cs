@@ -131,6 +131,7 @@ public sealed class CanonicalCollectionStore(
             ("Exams", "Attempts") => "exam-attempts.yaml",
             ("Exams", "Certificates") => "exam-certificates.yaml",
             ("Exams", "Scheduled") => "scheduled-exams.yaml",
+            ("Career", "ResumeAnalysis") => "resume-analysis.yaml",
             _ => throw new ArgumentException($"Unknown canonical collection '{module}/{entityFolder}'.")
         };
         if (!await sessionStore.IsFeatureEnabledAsync(featureFile))
@@ -279,6 +280,7 @@ public sealed class CanonicalCollectionStore(
             ("Exams","Attempts")=>"exam-attempts.yaml",
             ("Exams","Certificates")=>"exam-certificates.yaml",
             ("Exams","Scheduled")=>"scheduled-exams.yaml",
+            ("Career","ResumeAnalysis")=>"resume-analysis.yaml",
             _=>throw new ArgumentException($"Unknown canonical collection '{module}/{entityFolder}'.")
         };
         if(!await sessionStore.IsFeatureEnabledAsync(fileName))
