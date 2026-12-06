@@ -51,7 +51,7 @@ public sealed class CanonicalCollectionStore(
         var entry = await ReadOneAsync<T>(module, entityFolder, id, cancellationToken)
             ?? throw new KeyNotFoundException($"Canonical record '{id}' was not found.");
         var lease = new CheckoutLease<string, T>(
-            Guid.NewGuid(), id, entry.Value.Item, entry.Value.VersionToken ?? string.Empty,
+            Guid.NewGuid(), id, entry.Item, entry.VersionToken ?? string.Empty,
             leaseId => activeLeases.TryRemove(leaseId, out _), borrowerComponent);
         activeLeases[lease.LeaseId] = lease;
         return lease;
