@@ -5,6 +5,7 @@
 @inject CanonicalCollectionStore CanonicalStore
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,HouseholdStockItem> StockHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,HouseholdStockItem> StockDeleteHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,HouseholdStockItem> StockCreateHome
 @inject CanonicalCollectionStore CanonicalStore
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
@@ -121,7 +122,9 @@
             serialized=System.Text.Json.JsonSerializer.Serialize(item);
             if (previous is null)
             {
-                canonicalVersions[item.Id]=await CanonicalStore.SaveAsync("Stock","Items",item,item.Id,null);
+                var created=await StockCreateHome.CreateAsync(item);
+                if(!created.Success)throw new IOException("Could not create the stock record.");
+                canonicalVersions[item.Id]=created.NewVersionToken;
             }
             else
             {
