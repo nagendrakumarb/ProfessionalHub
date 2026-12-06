@@ -3812,3 +3812,29 @@ html[data-theme="high-contrast"] .rz-popup {
 /* Final positioning guard: Google Drive renewal and all shared operations use the true viewport centre. */
 body .ph-progress-mask{position:fixed!important;inset:0!important;top:0!important;right:0!important;bottom:0!important;left:0!important;display:grid!important;place-items:center!important;align-items:initial!important;justify-content:initial!important;padding:20px!important;pointer-events:all!important}
 body .ph-progress-dialog{margin:auto!important;justify-self:center!important;align-self:center!important;display:flex!important;flex-direction:column!important;align-items:center!important;text-align:center!important;width:min(92vw,360px)!important;max-width:calc(100vw - 40px)!important}
+
+
+/* Progress illustration sizing: keep the animated chair artwork prominent
+   while retaining the viewport-centred progress dialog. */
+body .ph-progress-dialog {
+    width: min(420px, calc(100vw - 40px)) !important;
+    min-height: 150px !important;
+    padding: 1.25rem 1.5rem !important;
+    gap: 1rem !important;
+}
+body .ph-progress-dialog .ph-progress-chair-svg {
+    width: 4.5rem !important;
+    height: 4.5rem !important;
+    min-width: 4.5rem !important;
+    min-height: 4.5rem !important;
+    flex: 0 0 4.5rem !important;
+    max-width: none !important;
+    max-height: none !important;
+}
+body .ph-progress-dialog .ph-progress-chair {
+    font-size: 4rem !important;
+    line-height: 1 !important;
+}
+body .ph-progress-dialog strong {
+    font-size: 1rem !important;
+}
