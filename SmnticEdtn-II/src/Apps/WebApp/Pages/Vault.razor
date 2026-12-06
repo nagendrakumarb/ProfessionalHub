@@ -9,6 +9,9 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,VaultRecord> VaultCreateHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,VaultReminderState> VaultReminderHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,VaultReminderState> VaultReminderCreateHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<VaultRecord> VaultCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<DirectoryPerson> PeopleCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<VaultReminderState> VaultReminderCatalog
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 
@@ -90,7 +93,7 @@
     private static readonly string[] VaultHeaders=["Record name","Category","Person","Details (protected values require unlock)","Maturity date","Expiry date","Renewal date","Protect details?","Record ID (keep unchanged)"];
     private sealed record Milestone(VaultRecord Record,string Kind,DateOnly Date,int Days);
     private sealed class ProtectedPayload { public string Value{get;set;}="";public string Iv{get;set;}="";public string Salt{get;set;}=""; }
-    private List<DirectoryPerson> people=[];private List<VaultRecord> records=[];private List<VaultAuditEntry> audit=[];private List<Milestone> milestones=[];private List<VaultReminderState> reminderStates=[];private Workbook vaultWorkbook=new();
+    private List<DirectoryPerson> people=[];private List<VaultRecord> records=[];private const int VaultPageSize=50;private int vaultOffset,reminderStateOffset;private bool vaultHasMore,reminderStateHasMore,loadingRemainingData;private List<VaultAuditEntry> audit=[];private List<Milestone> milestones=[];private List<VaultReminderState> reminderStates=[];private Workbook vaultWorkbook=new();
     private readonly Dictionary<string,string?> canonicalRecordVersions=new(StringComparer.Ordinal);
     private readonly Dictionary<string,string> persistedRecordSnapshots=new(StringComparer.Ordinal);
     private readonly SpreadsheetAutoSaveCoordinator autoSave=new();
@@ -187,22 +190,22 @@
             if (!ready) return;
             // People, vault records and reminder state are independent reads.
             // Fetch them concurrently instead of serializing three collection scans.
-            var peopleTask=CanonicalStore.LoadAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id);
-            var vaultTask=CanonicalStore.LoadAsync<VaultRecord>("personal-vault.yaml","Vault","Entries",x=>x.Id);
-            var reminderTask=CanonicalStore.LoadAsync<VaultReminderState>("vault-reminder-state.yaml","Vault","ReminderState",x=>x.Key);
+            var peopleTask=PeopleCatalog.ReadPageAsync(0,100).AsTask();
+            var vaultTask=VaultCatalog.ReadPageAsync(0,50).AsTask();
+            var reminderTask=VaultReminderCatalog.ReadPageAsync(0,100).AsTask();
             await Task.WhenAll(peopleTask,vaultTask,reminderTask);
             var peopleSnapshot=await peopleTask;
             var vaultSnapshot=await vaultTask;
             var reminderSnapshot=await reminderTask;
             people=peopleSnapshot.Items.ToList();
             records=vaultSnapshot.Items.ToList();
+            vaultOffset=records.Count;vaultHasMore=vaultSnapshot.HasMore;
             canonicalRecordVersions.Clear();foreach(var pair in vaultSnapshot.Versions)canonicalRecordVersions[pair.Key]=pair.Value;
             persistedRecordSnapshots.Clear();foreach(var record in records)persistedRecordSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record);
             reminderStates=reminderSnapshot.Items.ToList();
+            reminderStateOffset=reminderStates.Count;reminderStateHasMore=reminderSnapshot.HasMore;
             reminderStateVersions.Clear();foreach(var pair in reminderSnapshot.Versions)reminderStateVersions[pair.Key]=pair.Value;
             BuildVaultWorkbook();
-            await ScanMilestonesAsync();
-            await PublishMilestonesAsync();
         }
         catch { readinessMessage = "Could not load your personal vault. Check Data Source access in"; message = "Vault data could not be loaded."; }
         finally { loading = false; }
@@ -211,7 +214,47 @@
     private async Task OnVaultTabChangedAsync(){if(VaultTabIndex==2&&auditOffset==0)await LoadAuditPageAsync(false);}
     private async Task LoadAuditPageAsync(bool append){if(auditLoading)return;auditLoading=true;try{auditPageSize=await JS.InvokeAsync<int>("professionalHub.viewerPaging.pageSize");var page=await YamlStore.ReadCanonicalPageAsync<VaultAuditEntry>("vault-audit.yaml",auditOffset,auditPageSize);if(!append)audit.Clear();audit.AddRange(page.Items);auditOffset+=page.Items.Count;auditTotal=page.Total;auditHasMore=page.HasMore;await InvokeAsync(StateHasChanged);}catch{message="The audit trail could not be loaded. Check your Data Source and try again.";}finally{auditLoading=false;}}
     [JSInvokable] public async Task LoadMoreAuditAsync(){if(!auditHasMore)return;await LoadAuditPageAsync(true);}
-    protected override async Task OnAfterRenderAsync(bool firstRender){if(VaultTabIndex==2&&auditHasMore&&!auditObserverAttached){try{pagingBridge??=DotNetObjectReference.Create(this);auditObserverAttached=await JS.InvokeAsync<bool>("professionalHub.viewerPaging.attach",auditSentinel,pagingBridge,"LoadMoreAuditAsync");}catch{auditObserverAttached=false;}}else if((VaultTabIndex!=2||!auditHasMore)&&auditObserverAttached){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",auditSentinel);}catch{}auditObserverAttached=false;}}
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if(firstRender) _ = LoadRemainingVaultDataAsync();
+        if(VaultTabIndex==2&&auditHasMore&&!auditObserverAttached){try{pagingBridge??=DotNetObjectReference.Create(this);auditObserverAttached=await JS.InvokeAsync<bool>("professionalHub.viewerPaging.attach",auditSentinel,pagingBridge,"LoadMoreAuditAsync");}catch{auditObserverAttached=false;}}
+        else if((VaultTabIndex!=2||!auditHasMore)&&auditObserverAttached){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",auditSentinel);}catch{}auditObserverAttached=false;}
+    }
+    private async Task LoadRemainingVaultDataAsync()
+    {
+        if(loadingRemainingData)return;
+        loadingRemainingData=true;
+        try
+        {
+            while(vaultHasMore)
+            {
+                var page=await VaultCatalog.ReadPageAsync(vaultOffset,VaultPageSize);
+                foreach(var record in page.Items)
+                {
+                    if(records.Any(x=>x.Id==record.Id))continue;
+                    records.Add(record);
+                    persistedRecordSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record);
+                }
+                foreach(var pair in page.Versions)canonicalRecordVersions[pair.Key]=pair.Value;
+                vaultOffset+=page.Items.Count;vaultHasMore=page.HasMore;
+                await InvokeAsync(StateHasChanged);
+            }
+            while(reminderStateHasMore)
+            {
+                var page=await VaultReminderCatalog.ReadPageAsync(reminderStateOffset,100);
+                foreach(var state in page.Items)if(reminderStates.All(x=>x.Key!=state.Key))reminderStates.Add(state);
+                foreach(var pair in page.Versions)reminderStateVersions[pair.Key]=pair.Value;
+                reminderStateOffset+=page.Items.Count;reminderStateHasMore=page.HasMore;
+            }
+            BuildVaultWorkbook();
+            await ScanMilestonesAsync();
+            await PublishMilestonesAsync();
+            await InvokeAsync(StateHasChanged);
+        }
+        catch(Exception ex){Logger.LogWarning(ex,"Remaining vault records could not be loaded in the background.");}
+        finally{loadingRemainingData=false;}
+    }
+
     private async Task UnlockAsync(){try{await JS.InvokeVoidAsync("professionalHub.vaultFiles.unlock",passphrase);foreach(var r in records.Where(x=>x.ProtectDetails&&x.EncryptedSecret is not null))revealed[r.Id]=await JS.InvokeAsync<string>("professionalHub.vaultFiles.decrypt",r.EncryptedSecret!,r.SecretIv!,r.SecretSalt!);unlocked=true;passphrase="";BuildVaultWorkbook();message="Vault unlocked for this browser tab.";}catch{unlocked=false;revealed.Clear();BuildVaultWorkbook();message="Could not unlock. Check the passphrase; protected data cannot be recovered if it is forgotten.";}}
     private void LockVault(){_ = JS.InvokeVoidAsync("professionalHub.vaultFiles.lock");unlocked=false;revealed.Clear();BuildVaultWorkbook();message="Vault locked.";}
     private async Task SaveRecordsAsync(bool rebuildWorkbook=true)
