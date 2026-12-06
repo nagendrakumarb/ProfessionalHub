@@ -5,6 +5,7 @@
 @inject CanonicalCollectionStore CanonicalStore
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,DirectoryPerson> DirectoryHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,DirectoryPerson> DirectoryDeleteHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,DirectoryPerson> DirectoryCreateHome
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 
@@ -129,7 +130,9 @@
                 person.UpdatedUtc=DateTimeOffset.UtcNow;
                 if (old is null)
                 {
-                    canonicalVersions[person.Id]=await CanonicalStore.SaveAsync("Directory","People",person,person.Id,null);
+                    var created=await DirectoryCreateHome.CreateAsync(person);
+                    if(!created.Success)throw new IOException("Could not create the directory record.");
+                    canonicalVersions[person.Id]=created.NewVersionToken;
                 }
                 else
                 {
