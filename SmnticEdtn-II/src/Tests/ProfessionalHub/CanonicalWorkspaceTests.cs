@@ -3,6 +3,7 @@ using ProfessionalHub.CanonicalInfrastructure.Yaml;
 using ProfessionalHub.Services;
 using Xunit;
 using Xunit.Abstractions;
+using NetArchTest.Rules;
 using Microsoft.JSInterop;
 
 namespace ProfessionalHub.Import.Tests;
@@ -69,6 +70,18 @@ public class CanonicalWorkspaceTests(ITestOutputHelper output)
     private sealed class StubExtractor(string extension) : IFileContentExtractor { public string Extension=>extension; public ValueTask<FileExtraction> ExtractAsync(string fileName,ReadOnlyMemory<byte> bytes,CancellationToken cancellationToken=default)=>ValueTask.FromResult(new FileExtraction(fileName,extension,"text",[])); }
     [Fact] public async Task FileRouterRejectsUnknownAndRoutesKnownFormats() { var router=new MultiFormatIngestionRouter([new StubExtractor(".txt"),new StubExtractor(".pdf")]);Assert.Equal("text",(await router.ExtractAsync("sample.txt",new byte[]{1})).Text);await Assert.ThrowsAsync<NotSupportedException>(()=>router.ExtractAsync("sample.docx",new byte[]{1}).AsTask());await Assert.ThrowsAsync<InvalidDataException>(()=>router.ExtractAsync("sample.txt",ReadOnlyMemory<byte>.Empty).AsTask()); }
     [Fact] public void CoreAssemblyHasNoBlazorYamlOrWebUiReferences() { var refs=typeof(ICanonicalHome<,>).Assembly.GetReferencedAssemblies().Select(x=>x.Name??"");Assert.DoesNotContain(refs,x=>x.StartsWith("Microsoft.AspNetCore",StringComparison.Ordinal));Assert.DoesNotContain(refs,x=>x.Equals("Microsoft.JSInterop",StringComparison.Ordinal));Assert.DoesNotContain(refs,x=>x.Contains("Radzen",StringComparison.OrdinalIgnoreCase));Assert.DoesNotContain(refs,x=>x.Contains("YamlDotNet",StringComparison.OrdinalIgnoreCase)); }
+
+    [Fact] public void CanonicalCorePassesNetArchTestDependencyBoundaries()
+    {
+        var result=Types.InAssembly(typeof(ICanonicalHome<,>).Assembly)
+            .That().AreClasses()
+            .ShouldNot().HaveDependencyOn("Microsoft.AspNetCore")
+            .AndShouldNot().HaveDependencyOn("Microsoft.JSInterop")
+            .AndShouldNot().HaveDependencyOn("YamlDotNet")
+            .AndShouldNot().HaveDependencyOn("Radzen")
+            .GetResult();
+        Assert.True(result.IsSuccessful);
+    }
 
     [Fact] public void CanonicalCoreDoesNotDependOnWebPersistenceOrBrowserAdapters()
     {
