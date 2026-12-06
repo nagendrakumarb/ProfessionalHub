@@ -30,7 +30,7 @@
                 <div class="ph-sticky-card-footer">
                     @if (note.IsFinanceBalanceReminder) { <a class="ph-sticky-schedule-link" href="/income-expenses">Due @note.ScheduledAtLocal?.ToString("dd MMM yyyy") · Open finance entry</a> }
                     else if (note.IsScheduled) { <button type="button" class="ph-sticky-schedule-link" @onclick="() => OpenScheduleAsync(note)">◷ @ScheduleSummary(note)</button> }
-                    else { <button type="button" class="ph-sticky-calendar" title="Schedule this note" aria-label="Schedule this note" @onclick="() => OpenSchedule(note)">▦</button> }
+                    else { <button type="button" class="ph-sticky-calendar" title="Schedule this note" aria-label="Schedule this note" @onclick="() => OpenScheduleAsync(note)">▦</button> }
                     <small>@(note.IsFinanceBalanceReminder ? "Auto-updated from the open finance balance" : note.IsScheduled ? "Scheduled · browser must be open for live alerts" : "Saved automatically")</small>
                 </div>
             </article>
@@ -149,11 +149,11 @@
         if (note is not null) { note.Body = body; QueueSave(note); }
     }
     [JSInvokable]
-    public Task OpenStickyDateLink(string noteId, string stamp)
+    public async Task OpenStickyDateLink(string noteId, string stamp)
     {
         var note = notes.FirstOrDefault(x => x.Id == noteId);
-        if (note is not null) OpenDateLink(note, stamp);
-        return InvokeAsync(StateHasChanged);
+        if (note is not null) await OpenDateLinkAsync(note, stamp);
+        await InvokeAsync(StateHasChanged);
     }
     private async Task AddNote()
     {
@@ -306,7 +306,18 @@
         html=System.Text.RegularExpressions.Regex.Replace(html,@"(?m)^\s*(\d+)[.)]\s+(.+)$","<ol start=\"$1\"><li>$2</li></ol>");
         return html.Replace("\n","<br>");
     }
-    private void OpenDateLink(StickyReminderSchedule note,string stamp){OpenSchedule(note);if(DateTime.TryParseExact(stamp,"yyyy-MM-dd HH:mm",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out var parsed)){scheduleDateTime=parsed;note.ScheduledAtLocal=parsed;note.IsScheduled=true;repeat="once";note.RepeatMode="once";}}
+    private async Task OpenDateLinkAsync(StickyReminderSchedule note,string stamp)
+    {
+        await OpenScheduleAsync(note);
+        if(DateTime.TryParseExact(stamp,"yyyy-MM-dd HH:mm",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out var parsed))
+        {
+            scheduleDateTime=parsed;
+            scheduleNote!.ScheduledAtLocal=parsed;
+            scheduleNote.IsScheduled=true;
+            repeat="once";
+            scheduleNote.RepeatMode="once";
+        }
+    }
     private static string CronDescription(string cron) => cron switch { "0 9 * * *" => "Daily at 9:00 AM", "0 9 * * 1-5" => "Weekdays at 9:00 AM", "0 9 * * 1" => "Weekly on Monday at 9:00 AM", "0 9 1 * *" => "Monthly on day 1 at 9:00 AM", _ => "Custom recurring schedule" };
     private async Task InsertListAsync(string id, bool numbered) => await JS.InvokeVoidAsync("professionalHub.stickyNotes.insertList", "body-" + id, numbered);
     private async Task InsertDateLinkAsync(string id) => await JS.InvokeVoidAsync("professionalHub.stickyNotes.insertDateTime", "body-" + id);
