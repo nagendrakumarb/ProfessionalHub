@@ -1,6 +1,9 @@
 @page "/communications"
+@inherits CanonicalComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,CommunicationSettings> CommunicationHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,CommunicationSettings> CommunicationCreateHome
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 @inject IConfiguration Configuration
@@ -59,7 +62,7 @@
             if (!status.PermissionGranted) { readinessMessage = "Restore access to your selected Data Source in "; return; }
             var config = UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));
             if (!config.Features.GetValueOrDefault("Communications and publishing")) { readinessMessage = "Enable Communications and publishing in "; return; }
-            settings = await YamlStore.ReadAsync<CommunicationSettings>("communication-settings.yaml") ?? new();
+            settings = await CommunicationHome.LocateAsync("current") ?? new();
             settings.SenderEmail = authenticatedEmail;
             settings.SenderName = user.FindFirst("name")?.Value ?? user.Identity?.Name ?? settings.SenderName;
             ready = true;
@@ -70,7 +73,31 @@
 
     private async Task SaveSettingsAsync()
     {
-        try { await YamlStore.WriteAsync("communication-settings.yaml", settings); message = "Communications settings saved to your Data Source."; }
+        try
+        {
+            var existing=await CommunicationHome.LocateAsync("current");
+            if(existing is null)
+            {
+                var created=await CommunicationCreateHome.CreateAsync(settings);
+                if(!created.Success && !created.ConflictDetected)
+                    throw new IOException("The communications settings record could not be created.");
+                if(created.ConflictDetected)
+                {
+                    var lease=await BorrowAsync(CommunicationHome,"current","Communications");
+                    var updated=System.Text.Json.JsonSerializer.Deserialize<CommunicationSettings>(System.Text.Json.JsonSerializer.Serialize(settings))!;
+                    var returned=await ReturnBorrowedAsync(CommunicationHome,lease,updated);
+                    if(!returned.Success)throw new CanonicalConflictException("current");
+                }
+            }
+            else
+            {
+                var lease=await BorrowAsync(CommunicationHome,"current","Communications");
+                var updated=System.Text.Json.JsonSerializer.Deserialize<CommunicationSettings>(System.Text.Json.JsonSerializer.Serialize(settings))!;
+                var returned=await ReturnBorrowedAsync(CommunicationHome,lease,updated);
+                if(!returned.Success)throw new CanonicalConflictException("current");
+            }
+            message = "Communications settings saved to your Data Source.";
+        }
         catch { message = "Could not save communication settings. Check Data Source access."; }
     }
 
