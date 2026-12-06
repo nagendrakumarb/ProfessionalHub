@@ -2,7 +2,6 @@
 @implements IDisposable
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
-@inject CanonicalCollectionStore CanonicalStore
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,StickyReminderSchedule> ReminderHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,StickyReminderSchedule> ReminderDeleteHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,StickyReminderSchedule> ReminderCreateHome
