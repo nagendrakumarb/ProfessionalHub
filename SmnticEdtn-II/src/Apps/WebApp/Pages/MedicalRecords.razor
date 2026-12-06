@@ -372,13 +372,13 @@
             }
             else
             {
-                var lease=await PrescriptionHome.CheckoutAsync(record.Id,"Medical records prescriptions");
+                var lease=await BorrowAsync(PrescriptionHome, record.Id,"Medical records prescriptions");
                 var working=lease.WorkingCopy;
                 working.BrandName=record.BrandName;working.GenericName=record.GenericName;working.Composition=record.Composition;
                 working.Dosage=record.Dosage;working.Frequency=record.Frequency;working.Timing=record.Timing;
                 working.PersonId=record.PersonId;working.PersonName=record.PersonName;working.Prescriber=record.Prescriber;
                 working.PrescribedOn=record.PrescribedOn;working.Notes=record.Notes;
-                var returned=await PrescriptionHome.ReturnAsync(lease,working);
+                var returned=await ReturnBorrowedAsync(PrescriptionHome, lease,working);
                 if(!returned.Success)throw new CanonicalConflictException(record.Id);
                 prescriptionVersions[record.Id]=returned.NewVersionToken;
             }
@@ -423,10 +423,10 @@
                     if(!created.Success)throw new IOException("Could not create the family directory record.");
                     continue;
                 }
-                var lease=await DirectoryHome.CheckoutAsync(person.Id,"Medical family member sync");
+                var lease=await BorrowAsync(DirectoryHome, person.Id,"Medical family member sync");
                 lease.WorkingCopy.Relationship=person.Relationship;
                 lease.WorkingCopy.UpdatedUtc=person.UpdatedUtc;
-                var returned=await DirectoryHome.ReturnAsync(lease,lease.WorkingCopy);
+                var returned=await ReturnBorrowedAsync(DirectoryHome, lease,lease.WorkingCopy);
                 if(!returned.Success)throw new CanonicalConflictException(person.Id);
             }
         }
