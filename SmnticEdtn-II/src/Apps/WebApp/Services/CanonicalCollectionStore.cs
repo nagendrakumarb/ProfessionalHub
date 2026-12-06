@@ -65,11 +65,11 @@ public sealed class CanonicalCollectionStore(
     {
         if (lease.IsReleased || !activeLeases.ContainsKey(lease.LeaseId))
             throw new InvalidOperationException("The canonical checkout lease is no longer active.");
-        if (!string.Equals(idSelector(updated), lease.EntityId, StringComparison.Ordinal))
-            throw new InvalidOperationException("A canonical entity cannot change its identity while checked out.");
 
         try
         {
+            if (!string.Equals(idSelector(updated), lease.EntityId, StringComparison.Ordinal))
+                throw new InvalidOperationException("A canonical entity cannot change its identity while checked out.");
             var result = await storage.WriteAsync(
                 BuildPath(module, entityFolder, lease.EntityId),
                 serializer.Serialize(CreateDocument(module, entityFolder, lease.EntityId, updated)),
