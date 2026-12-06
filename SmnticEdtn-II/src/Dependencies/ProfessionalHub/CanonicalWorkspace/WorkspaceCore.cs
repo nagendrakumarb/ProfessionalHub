@@ -248,6 +248,12 @@ public interface ICanonicalCreatableHome<TKey, TItem> where TKey : notnull
 {
     ValueTask<ReturnResult> CreateAsync(TItem item, CancellationToken ct = default);
 }
+
+/// <summary>Read-only paged catalog contract published by the owner of one canonical shelf.</summary>
+public interface ICanonicalShelfCatalog<TItem>
+{
+    ValueTask<CanonicalStoragePage<TItem>> ReadPageAsync(int offset = 0, int limit = 30, CancellationToken ct = default);
+}
 public sealed class CanonicalYamlHome<TKey,TItem>(ICanonicalStorageProvider storage,ICanonicalYamlSerializer serializer,Func<TKey,string> pathForKey,Func<TItem,TKey> keyForItem) : ICanonicalHome<TKey,TItem> where TKey:notnull
 {
     private readonly ConcurrentDictionary<Guid,CheckoutLease<TKey,TItem>> leases=new();
