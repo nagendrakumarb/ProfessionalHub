@@ -4,6 +4,7 @@
 @implements IDisposable
 @inject PersonalRecordsService Records
 @inject SessionYamlStore YamlStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,PrescriptionMedication> PrescriptionHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,PrescriptionMedication> PrescriptionDeleteHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,PrescriptionMedication> PrescriptionCreateHome
@@ -186,7 +187,7 @@
             sourceMapped = status.Mapped;
             sourcePermission = status.PermissionGranted;
             if (!sourceMapped || !sourcePermission) return;
-            var config = await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml") ?? UserStorageConfiguration.Defaults();
+            var config = await StorageConfigurationHome.LocateAsync("current") ?? UserStorageConfiguration.Defaults();
             ready = config.Features.GetValueOrDefault("Doctor visits and medical reports");
             if (ready) { var familyPage=await MedicalFamilyCatalog.ReadPageAsync(0,100);familyMembers=familyPage.Items.ToList();familyMemberOffset=familyMembers.Count;familyMemberHasMore=familyPage.HasMore; var prescriptionSnapshot=await PrescriptionCatalog.ReadPageAsync(0,PrescriptionPageSize); prescriptions=prescriptionSnapshot.Items.ToList();prescriptionOffset=prescriptions.Count;prescriptionHasMore=prescriptionSnapshot.HasMore; prescriptionVersions.Clear();foreach(var pair in prescriptionSnapshot.Versions)prescriptionVersions[pair.Key]=pair.Value; persistedPrescriptionSnapshots.Clear();foreach(var record in prescriptions)persistedPrescriptionSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record); BuildPrescriptionWorkbook(); await SyncDirectoryAsync(familyMembers.Where(x => !x.IsArchived).Select(x => (x.Name,x.Relationship))); await LoadMonthAsync(); BuildMedicalWorkbook(); await RestoreOcrResultAsync(); }
         }
