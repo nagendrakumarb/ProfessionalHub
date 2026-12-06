@@ -73,14 +73,15 @@ public class CanonicalWorkspaceTests(ITestOutputHelper output)
 
     [Fact] public void CanonicalCorePassesNetArchTestDependencyBoundaries()
     {
-        var result=Types.InAssembly(typeof(ICanonicalHome<,>).Assembly)
-            .That().AreClasses()
-            .ShouldNot().HaveDependencyOn("Microsoft.AspNetCore")
-            .AndShouldNot().HaveDependencyOn("Microsoft.JSInterop")
-            .AndShouldNot().HaveDependencyOn("YamlDotNet")
-            .AndShouldNot().HaveDependencyOn("Radzen")
-            .GetResult();
-        Assert.True(result.IsSuccessful);
+        var assembly=typeof(ICanonicalHome<,>).Assembly;
+        var noAspNet=Types.InAssembly(assembly).That().AreClasses().ShouldNot().HaveDependencyOn("Microsoft.AspNetCore").GetResult();
+        var noJsInterop=Types.InAssembly(assembly).That().AreClasses().ShouldNot().HaveDependencyOn("Microsoft.JSInterop").GetResult();
+        var noYaml=Types.InAssembly(assembly).That().AreClasses().ShouldNot().HaveDependencyOn("YamlDotNet").GetResult();
+        var noRadzen=Types.InAssembly(assembly).That().AreClasses().ShouldNot().HaveDependencyOn("Radzen").GetResult();
+        Assert.True(noAspNet.IsSuccessful);
+        Assert.True(noJsInterop.IsSuccessful);
+        Assert.True(noYaml.IsSuccessful);
+        Assert.True(noRadzen.IsSuccessful);
     }
 
     [Fact] public void CanonicalCoreDoesNotDependOnWebPersistenceOrBrowserAdapters()
