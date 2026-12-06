@@ -5,6 +5,7 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using Microsoft.JSInterop;
+using ProfessionalHub.CanonicalWorkspace;
 
 namespace ProfessionalHub.Services;
 
@@ -271,15 +272,48 @@ public sealed class HouseholdStockItem
     public DateTimeOffset UpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
 }
 
-public sealed class PersonalRecordsService(SessionYamlStore json)
+public sealed class PersonalRecordsService(
+    SessionYamlStore json,
+    ICanonicalHome<string,FinanceRecord> financeHome,
+    ICanonicalCreatableHome<string,FinanceRecord> financeCreateHome,
+    ICanonicalDeletableHome<string,FinanceRecord> financeDeleteHome,
+    ICanonicalHome<string,MedicalRecord> medicalHome,
+    ICanonicalCreatableHome<string,MedicalRecord> medicalCreateHome,
+    ICanonicalDeletableHome<string,MedicalRecord> medicalDeleteHome)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<List<FinanceRecord>> GetFinanceMonthAsync(int year, int month) =>
         await json.ReadMonthAsync<List<FinanceRecord>>("finance-records.yaml", year, month) ?? [];
 
-    public Task SaveFinanceMonthAsync(int year, int month, List<FinanceRecord> records) =>
-        json.WriteMonthAsync("finance-records.yaml", year, month, records);
+    public async Task SaveFinanceMonthAsync(int year, int month, List<FinanceRecord> records)
+    {
+        var existing = await GetFinanceMonthAsync(year, month);
+        var existingById = existing.ToDictionary(x => x.Id, StringComparer.Ordinal);
+        var incomingIds = records.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var record in records)
+        {
+            if (!existingById.ContainsKey(record.Id))
+            {
+                var created = await financeCreateHome.CreateAsync(record);
+                if (!created.Success) throw new IOException($"Could not create finance record '{record.Id}'.");
+                continue;
+            }
+
+            var lease = await financeHome.CheckoutAsync(record.Id, "Income and expenditure");
+            CopyInto(record, lease.WorkingCopy);
+            var returned = await financeHome.ReturnAsync(lease, lease.WorkingCopy);
+            if (!returned.Success) throw new CanonicalConflictException(record.Id);
+        }
+
+        foreach (var removed in existing.Where(x => !incomingIds.Contains(x.Id)))
+        {
+            var lease = await financeHome.CheckoutAsync(removed.Id, "Income and expenditure delete");
+            var version = lease.CheckoutVersionToken;
+            await financeHome.ReleaseWithoutChangesAsync(lease);
+            await financeDeleteHome.DeleteAsync(removed.Id, version);
+        }
+    }
 
     public async Task<List<FinanceContributor>> GetFinanceContributorsAsync() =>
         await json.ReadAsync<List<FinanceContributor>>("finance-contributors.yaml") ?? [];
@@ -296,8 +330,43 @@ public sealed class PersonalRecordsService(SessionYamlStore json)
     public async Task<List<MedicalRecord>> GetMedicalMonthAsync(int year, int month) =>
         await json.ReadMonthAsync<List<MedicalRecord>>("medical-records.yaml", year, month) ?? [];
 
-    public Task SaveMedicalMonthAsync(int year, int month, List<MedicalRecord> records) =>
-        json.WriteMonthAsync("medical-records.yaml", year, month, records);
+    public async Task SaveMedicalMonthAsync(int year, int month, List<MedicalRecord> records)
+    {
+        var existing = await GetMedicalMonthAsync(year, month);
+        var existingById = existing.ToDictionary(x => x.Id, StringComparer.Ordinal);
+        var incomingIds = records.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var record in records)
+        {
+            if (!existingById.ContainsKey(record.Id))
+            {
+                var created = await medicalCreateHome.CreateAsync(record);
+                if (!created.Success) throw new IOException($"Could not create medical record '{record.Id}'.");
+                continue;
+            }
+
+            var lease = await medicalHome.CheckoutAsync(record.Id, "Medical records");
+            CopyInto(record, lease.WorkingCopy);
+            var returned = await medicalHome.ReturnAsync(lease, lease.WorkingCopy);
+            if (!returned.Success) throw new CanonicalConflictException(record.Id);
+        }
+
+        foreach (var removed in existing.Where(x => !incomingIds.Contains(x.Id)))
+        {
+            var lease = await medicalHome.CheckoutAsync(removed.Id, "Medical records delete");
+            var version = lease.CheckoutVersionToken;
+            await medicalHome.ReleaseWithoutChangesAsync(lease);
+            await medicalDeleteHome.DeleteAsync(removed.Id, version);
+        }
+    }
+
+    private static void CopyInto<T>(T source, T target) where T : class
+    {
+        var copy = JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(source, JsonOptions), JsonOptions)
+            ?? throw new InvalidDataException("The record could not be copied into its isolated working lease.");
+        foreach (var property in typeof(T).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+            if (property.CanRead && property.CanWrite)
+                property.SetValue(target, property.GetValue(copy));
+    }
 
     public async Task<List<MedicalFamilyMember>> GetMedicalFamilyMembersAsync() =>
         await json.ReadAsync<List<MedicalFamilyMember>>("medical-family-members.yaml") ?? [];
