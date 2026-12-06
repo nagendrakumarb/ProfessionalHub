@@ -274,7 +274,6 @@ public sealed class HouseholdStockItem
 
 public sealed class PersonalRecordsService(
     SessionYamlStore json,
-    ICanonicalShelfCatalog<FinanceRecord> financeCatalog,
     ICanonicalHome<string,FinanceRecord> financeHome,
     ICanonicalCreatableHome<string,FinanceRecord> financeCreateHome,
     ICanonicalDeletableHome<string,FinanceRecord> financeDeleteHome,
