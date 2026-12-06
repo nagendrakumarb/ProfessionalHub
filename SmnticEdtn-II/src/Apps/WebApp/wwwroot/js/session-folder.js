@@ -468,8 +468,7 @@ window.professionalHub.sessionFolder = {
                 // metadata index is reserved for explicit modified-since queries.
                 const range=cutoff?IDBKeyRange.bound([prefix,cutoff],[prefix,Number.MAX_SAFE_INTEGER]):IDBKeyRange.bound(prefix,prefix+"\uffff");
                 const db=await this.canonicalDb();
-                try{
-                    const result=await new Promise((resolve,reject)=>{
+                const result=await new Promise((resolve,reject)=>{
                         const tx=db.transaction("records","readonly"),store=tx.objectStore("records");
                         const source=cutoff?store.index("prefixModified"):store;
                         const countRequest=source.count(range),cursorRequest=source.openCursor(range,cutoff?"prev":"next"),items=[];
@@ -496,8 +495,7 @@ window.professionalHub.sessionFolder = {
                         versions[String(id)]=entry.version;
                         items.push(record);
                     }
-                    return {...result,items,versions};
-                }
+                return {...result,items,versions};
             }catch(error){
                 if(window.indexedDB&&error?.name!=="SecurityError"&&error?.name!=="NotSupportedError")throw error;
                 // localStorage is the last-resort browser store when IndexedDB is
@@ -720,8 +718,7 @@ window.professionalHub.sessionFolder = {
             const scopedPrefix=accountPrefix+base;
             try{
                 const db=await this.canonicalDb();
-                try{
-                    // Restrict the cursor to this collection instead of scanning
+                // Restrict the cursor to this collection instead of scanning
                     // every canonical key belonging to the account.
                     const keys=await new Promise((resolve,reject)=>{
                         const tx=db.transaction("records","readonly");
@@ -740,9 +737,8 @@ window.professionalHub.sessionFolder = {
                         tx.onerror=()=>reject(tx.error);
                         tx.onabort=()=>reject(tx.error||new Error("Canonical key listing was aborted."));
                     });
-                    return keys.map(key=>key.slice(accountPrefix.length))
-                        .filter(path=>path.endsWith(".yaml")).sort();
-                }
+                return keys.map(key=>key.slice(accountPrefix.length))
+                    .filter(path=>path.endsWith(".yaml")).sort();
             }catch{
                 const out=[];
                 try{
