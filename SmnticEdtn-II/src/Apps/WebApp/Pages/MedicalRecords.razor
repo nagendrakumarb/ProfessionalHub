@@ -6,6 +6,7 @@
 @inject CanonicalCollectionStore CanonicalStore
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,PrescriptionMedication> PrescriptionHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,PrescriptionMedication> PrescriptionDeleteHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,PrescriptionMedication> PrescriptionCreateHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,DirectoryPerson> DirectoryHome
 @inject ResumeParserService ResumeParser
 @inject IJSRuntime JS
@@ -315,7 +316,9 @@
             if(persistedPrescriptionSnapshots.TryGetValue(record.Id,out var previous)&&previous==serialized)continue;
             if (previous is null)
             {
-                prescriptionVersions[record.Id]=await CanonicalStore.SaveAsync("Health","Prescriptions",record,record.Id,null);
+                var created=await PrescriptionCreateHome.CreateAsync(record);
+                if(!created.Success)throw new IOException("Could not create the prescription record.");
+                prescriptionVersions[record.Id]=created.NewVersionToken;
             }
             else
             {
