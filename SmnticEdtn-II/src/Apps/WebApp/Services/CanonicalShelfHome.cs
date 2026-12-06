@@ -15,7 +15,7 @@ public sealed class CanonicalShelfHome<T>(
     string moduleName,
     string entityFolder,
     string featureFile,
-    Func<T, string> idSelector) : ICanonicalHome<string, T>, ICanonicalDeletableHome<string, T> where T : class
+    Func<T, string> idSelector) : ICanonicalHome<string, T>, ICanonicalDeletableHome<string, T>, ICanonicalCreatableHome<string, T> where T : class
 {
     private readonly ConcurrentDictionary<Guid, CheckoutLease<string, T>> leases = new();
 
@@ -80,6 +80,25 @@ public sealed class CanonicalShelfHome<T>(
         lease.Dispose();
         leases.TryRemove(lease.LeaseId, out _);
         return ValueTask.CompletedTask;
+    }
+
+    public async ValueTask<ReturnResult> CreateAsync(T item, CancellationToken ct = default)
+    {
+        await EnsureReadyAsync(ct);
+        var id = idSelector(item);
+        var document = new CanonicalCollectionDocument<T>
+        {
+            Canonical = new CanonicalCollectionMetadata
+            {
+                ModuleName = moduleName,
+                EntityFolder = entityFolder,
+                EntityId = id,
+                LastModifiedUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)
+            },
+            Record = item
+        };
+        var result = await storage.WriteAsync(PathFor(id), serializer.Serialize(document), null, ct);
+        return new ReturnResult(result.Success, result.ConflictDetected, result.NewVersionToken);
     }
 
     public async ValueTask DeleteAsync(string key, string? expectedVersionToken, CancellationToken ct = default)
