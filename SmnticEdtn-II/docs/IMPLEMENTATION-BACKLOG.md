@@ -6,18 +6,31 @@ Deployment target: static Blazor WebAssembly on GitHub Pages.
 
 ## Remaining work — priority order
 
-### P0 — Verify YAML authority and IndexedDB boundary (in progress)
-- Trace every canonical YAML read, write, delete, and collection-page operation through the browser provider.
-- Audit finding: `professionalhub-canonical-vault` IndexedDB currently stores full canonical YAML record strings and is used as the primary fallback when no folder is mapped; localStorage is a further fallback. This is not merely a cache/index. The separate `professionalhub-folder-access` database stores browser folder/Drive mapping handles.
-- First guard committed: canonical storage now reports ready only when a selected provider handle exists and its permission is granted. This aligns feature operations with the Storage Settings screen, which already requires an explicit data source.
-- Preserve sign-in and data-source continuity while removing the record fallback: `professionalhub-folder-access` IndexedDB must continue to remember the selected Local Folder handle or Google Drive folder ID per verified account; `localStorage` remembered verified identity must remain so users are not forced to sign in again on every refresh/new tab; Google Drive's short-lived OAuth access token remains tab-scoped in `sessionStorage`. Do not clear these stores as part of this work.
-- Local Folder permission prompts must occur only when the browser requires renewed access to the already-selected handle; never reopen the folder picker automatically. Google Drive reconnect should reuse the saved folder mapping and request a quiet token refresh on explicit reconnect rather than making the user choose a new folder.
-- The old `professionalhub-canonical-vault` database and its localStorage record keys are left untouched but are no longer read or written; do not silently delete or copy their contents.
-- Remaining in this task: remove or quarantine the dormant IndexedDB/localStorage canonical-record fallback paths, retain only the folder-mapping database, and add regression coverage so canonical record operations cannot silently write to browser databases. Verify Local Folder and Google Drive paths remain unchanged.
-- Confirm whether IndexedDB stores canonical YAML payloads as the active persistence provider, only retains folder handles, or serves as a cache/index; document the actual behavior rather than assuming.
-- Enforce one clear source of truth: selected Local Folder or Google Drive stores canonical `.yaml` files; IndexedDB may retain browser folder handles and explicitly disposable metadata/cache only. It must not silently become an independent canonical record store if YAML files are the required authority.
-- Verify behavior when no folder/Drive provider is selected, including the user-visible storage choice and data-loss implications.
-- Add focused tests and update the architecture documentation. Do not add code that copies, imports, or reformats old records.
+### P0 — YAML authority and IndexedDB boundary (assistant-side work complete; user UAT pending)
+
+**Implementation status: complete on this branch.** The canonical record provider boundary is implemented and the latest branch CI passed.
+
+- Canonical record reads, writes, deletes, and collection paging use the selected Local Folder or Google Drive YAML provider.
+- Active canonical-record fallback paths in IndexedDB/localStorage have been removed from `session-folder.js`; the old record stores are left untouched and are not read or written by the active provider.
+- `professionalhub-folder-access` remains to retain the selected Local Folder handle or Google Drive folder mapping per verified account.
+- Remembered verified identity remains in localStorage. Google Drive's short-lived OAuth access token remains in sessionStorage.
+- A saved data-source mapping is distinguished from current permission. When permission expires, the user is guided to reconnect the already-selected source rather than being treated as if no source had ever been selected.
+- No code was added to copy, import, convert, reformat, or automatically delete old records.
+- Follow-up source fixes removed stale canonical-database reset references and corrected the permission/readiness boundary.
+
+**Assistant-side verification complete:**
+- Reviewed the active provider and authentication persistence paths.
+- Confirmed the obsolete canonical record fallback identifiers are absent from the reviewed active JS file.
+- Confirmed the folder-access database, remembered identity preference, and tab-scoped Drive token handling remain.
+- Latest GitHub Actions run `47630941494` for branch head `7daf12d093a67338692f6e15ce9b20ff1f769dbd` passed JavaScript syntax verification and the .NET 11 build/test job. Publish was skipped as expected on this working branch.
+
+**User UAT remains intentionally pending (not assistant-side work):**
+- Real-browser Local Folder refresh and permission renewal.
+- Real-browser Google Drive refresh, token renewal, and reconnect using the saved folder mapping.
+- New-tab/return sign-in behavior and account isolation.
+- No-provider error handling, concurrent tabs, version conflicts, and provider latency.
+
+These scenarios are recorded as manual acceptance tests. Mark them PASS only after the user exercises them in a browser; mark unavailable accounts/providers BLOCKED. No further source-level task is currently identified for this P0 item.
 
 ## Architecture rules
 
