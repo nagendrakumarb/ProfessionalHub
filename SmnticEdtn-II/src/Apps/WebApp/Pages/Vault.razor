@@ -4,6 +4,9 @@
 @implements IAsyncDisposable
 @inject SessionYamlStore YamlStore
 @inject CanonicalCollectionStore CanonicalStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,VaultRecord> VaultHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,VaultRecord> VaultDeleteHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,VaultReminderState> VaultReminderHome
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 
@@ -218,12 +221,28 @@
             if(persistedRecordSnapshots.TryGetValue(record.Id,out var previous)&&previous==serialized)continue;
             record.UpdatedUtc=DateTimeOffset.UtcNow;
             serialized=System.Text.Json.JsonSerializer.Serialize(record);
-            canonicalRecordVersions[record.Id]=await CanonicalStore.SaveAsync("Vault","Entries",record,record.Id,canonicalRecordVersions.GetValueOrDefault(record.Id));
-            persistedRecordSnapshots[record.Id]=serialized;
+            if (!persistedRecordSnapshots.ContainsKey(record.Id))
+            {
+                canonicalRecordVersions[record.Id]=await CanonicalStore.SaveAsync("Vault","Entries",record,record.Id,null);
+            }
+            else
+            {
+                var lease=await VaultHome.CheckoutAsync(record.Id,"Personal vault");
+                var working=lease.WorkingCopy;
+                working.Name=record.Name;working.Category=record.Category;working.PersonId=record.PersonId;working.PersonName=record.PersonName;
+                working.Details=record.Details;working.ProtectDetails=record.ProtectDetails;working.EncryptedSecret=record.EncryptedSecret;
+                working.SecretIv=record.SecretIv;working.SecretSalt=record.SecretSalt;working.MaturityDate=record.MaturityDate;
+                working.ExpiryDate=record.ExpiryDate;working.RenewalDate=record.RenewalDate;working.Proofs=record.Proofs.ToList();
+                working.UpdatedUtc=record.UpdatedUtc;
+                var returned=await VaultHome.ReturnAsync(lease,working);
+                if(!returned.Success)throw new CanonicalConflictException(record.Id);
+                canonicalRecordVersions[record.Id]=returned.NewVersionToken;
+            }
+            persistedRecordSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record);
         }
         foreach(var removedId in persistedRecordSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
         {
-            await CanonicalStore.DeleteAsync("Vault","Entries",removedId,canonicalRecordVersions.GetValueOrDefault(removedId));
+            await VaultDeleteHome.DeleteAsync(removedId,canonicalRecordVersions.GetValueOrDefault(removedId));
             persistedRecordSnapshots.Remove(removedId);
             canonicalRecordVersions.Remove(removedId);
         }
@@ -305,6 +324,16 @@
         state.SnoozedUntilUtc=snooze?DateTimeOffset.UtcNow.AddDays(1):null;
         state.AcknowledgedUtc=snooze?null:DateTimeOffset.UtcNow;
         var id=key;
-        reminderStateVersions[id]=await CanonicalStore.SaveAsync("Vault","ReminderState",state,id,reminderStateVersions.GetValueOrDefault(id));
+        if (!reminderStateVersions.TryGetValue(id,out var stateVersion))
+            reminderStateVersions[id]=await CanonicalStore.SaveAsync("Vault","ReminderState",state,id,null);
+        else
+        {
+            var lease=await VaultReminderHome.CheckoutAsync(id,"Vault reminder state");
+            lease.WorkingCopy.SnoozedUntilUtc=state.SnoozedUntilUtc;
+            lease.WorkingCopy.AcknowledgedUtc=state.AcknowledgedUtc;
+            var returned=await VaultReminderHome.ReturnAsync(lease,lease.WorkingCopy);
+            if(!returned.Success)throw new CanonicalConflictException(id);
+            reminderStateVersions[id]=returned.NewVersionToken;
+        }
     }
 }
