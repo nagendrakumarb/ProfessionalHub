@@ -194,14 +194,6 @@ public sealed class CheckoutLease<TKey, TItem> : IDisposable where TKey : notnul
     { LeaseId=leaseId;Key=key;this.workingCopy=workingCopy;Version=version;this.onRelease=onRelease??(_=>{});Borrower=borrower; }
     public void Dispose(){if(IsReleased)return;IsReleased=true;workingCopy=default!;onRelease(LeaseId);}
 }
-public interface ICanonicalEntity<TKey> where TKey : notnull
-{
-    TKey Id { get; }
-    string ModuleName { get; }
-    string EntityFolder { get; }
-    DateTimeOffset LastModifiedUtc { get; init; }
-    string? VersionToken { get; init; }
-}
 public sealed record CanonicalStorageRead(string? Yaml, string? VersionToken);
 public sealed record CanonicalStorageWrite(bool Success, bool ConflictDetected, string? NewVersionToken);
 public sealed record ReturnResult(bool Success, bool ConflictDetected, string? NewVersionToken);
