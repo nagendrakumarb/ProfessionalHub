@@ -26,7 +26,12 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "ocrTask")] public string? OcrTaskId { get; set; }
-    private int DirectoryTabIndex { get; set; }\n    private const int PeoplePageSize = 50;\n    private int peopleOffset;\n    private int? peopleTotal;\n    private string PeopleCountLabel => peopleTotal is int total ? $"{people.Count} of {total}" : $"{people.Count} loaded";\n    private bool peopleHasMore, loadingMorePeople, photosLoaded, photosLoading;
+    private int DirectoryTabIndex { get; set; }
+    private const int PeoplePageSize = 50;
+    private int peopleOffset;
+    private int? peopleTotal;
+    private string PeopleCountLabel => peopleTotal is int total ? $"{people.Count} of {total}" : $"{people.Count} loaded";
+    private bool peopleHasMore, loadingMorePeople, photosLoaded, photosLoading;
     private List<DirectoryPerson> people = [];
     private readonly Dictionary<string,string?> canonicalVersions=new(StringComparer.Ordinal);
     private static readonly string[] DirectoryHeaders = ["Name", "Entity type", "Relationship", "Mobile", "WhatsApp", "Email", "Birthday", "Address", "Notes", "Record ID (keep unchanged)"];
