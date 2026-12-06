@@ -3,7 +3,7 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
 @inject CanonicalCollectionStore CanonicalStore
-@inject StickyReminderHome ReminderHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,StickyReminderSchedule> ReminderHome
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 @inject ILogger<Reminders> Logger
