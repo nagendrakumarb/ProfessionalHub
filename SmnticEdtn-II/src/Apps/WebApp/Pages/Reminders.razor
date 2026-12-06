@@ -6,6 +6,7 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,StickyReminderSchedule> ReminderHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,StickyReminderSchedule> ReminderDeleteHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,StickyReminderSchedule> ReminderCreateHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<StickyReminderSchedule> ReminderCatalog
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 @inject ILogger<Reminders> Logger
@@ -67,6 +68,9 @@
     private sealed record StickyColor(string Id, string Name, string Hex);
     private static readonly StickyColor[] Colors = [new("yellow", "Sunshine", "#f8e79a"), new("mint", "Mint", "#b9ead4"), new("sky", "Sky blue", "#b9def5"), new("lavender", "Lavender", "#d9c9f4")];
     private List<StickyReminderSchedule> notes = [];
+    private const int ReminderPageSize=50;
+    private int reminderOffset;
+    private bool reminderHasMore,loadingRemainingReminders;
     private readonly Dictionary<string,string?> canonicalVersions = new(StringComparer.Ordinal);
     private readonly Dictionary<string,string> persistedSnapshots = new(StringComparer.Ordinal);
     private readonly Dictionary<string,CheckoutLease<string,StickyReminderSchedule>> activeEdits = new(StringComparer.Ordinal);
@@ -101,8 +105,9 @@
             featureEnabled = config.Features.GetValueOrDefault("Sticky notes and reminders");
             ready = featureEnabled;
             if (!ready) return;
-            var snapshot=await CanonicalStore.LoadAsync<StickyReminderSchedule>("sticky-reminders.yaml","Reminders","Sticky",x=>x.Id);
+            var snapshot=await ReminderCatalog.ReadPageAsync(0,ReminderPageSize);
             notes=snapshot.Items.ToList();
+            reminderOffset=notes.Count;reminderHasMore=snapshot.HasMore;
             canonicalVersions.Clear();foreach(var pair in snapshot.Versions)canonicalVersions[pair.Key]=pair.Value;
             persistedSnapshots.Clear();foreach(var note in notes)persistedSnapshots[note.Id]=System.Text.Json.JsonSerializer.Serialize(note);
             try { longTermCueDays=await JS.InvokeAsync<int>("professionalHub.reminderHistory.cueDays"); } catch { }
@@ -120,8 +125,39 @@
         catch (Exception ex) { Logger.LogWarning(ex, "Sticky note editing could not attach its browser input handlers."); message = "The reminders loaded, but rich text editing is unavailable. Refresh the page and try again."; }
         try { notificationsEnabled = await JS.InvokeAsync<string>("professionalHub.reminders.permissionStatus") == "granted"; }
         catch (Exception ex) { Logger.LogDebug(ex, "Notification permission status is unavailable in this browser."); }
+        _ = LoadRemainingRemindersAsync();
         await TryShowMemoryCueAsync();
     }
+    private async Task LoadRemainingRemindersAsync()
+    {
+        if(loadingRemainingReminders||!reminderHasMore)return;
+        loadingRemainingReminders=true;
+        try
+        {
+            while(reminderHasMore&&!disposed)
+            {
+                var page=await ReminderCatalog.ReadPageAsync(reminderOffset,ReminderPageSize);
+                foreach(var note in page.Items)
+                {
+                    if(notes.Any(x=>x.Id==note.Id))continue;
+                    notes.Add(note);
+                    persistedSnapshots[note.Id]=System.Text.Json.JsonSerializer.Serialize(note);
+                }
+                foreach(var pair in page.Versions)canonicalVersions[pair.Key]=pair.Value;
+                reminderOffset+=page.Items.Count;
+                reminderHasMore=page.HasMore;
+                await InvokeAsync(StateHasChanged);
+            }
+            if(!disposed)
+            {
+                await ConfigureAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch(Exception ex){Logger.LogWarning(ex,"Remaining reminders could not be loaded in the background.");}
+        finally{loadingRemainingReminders=false;}
+    }
+
     private async Task TryShowMemoryCueAsync()
     {
         if (cueClaimed) return;
