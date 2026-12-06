@@ -242,6 +242,12 @@ public interface ICanonicalDeletableHome<TKey, TItem> where TKey : notnull
 {
     ValueTask DeleteAsync(TKey key, string? expectedVersionToken, CancellationToken ct = default);
 }
+
+/// <summary>Explicit create capability exposed by the owner of one canonical shelf.</summary>
+public interface ICanonicalCreatableHome<TKey, TItem> where TKey : notnull
+{
+    ValueTask<ReturnResult> CreateAsync(TItem item, CancellationToken ct = default);
+}
 public sealed class CanonicalYamlHome<TKey,TItem>(ICanonicalStorageProvider storage,ICanonicalYamlSerializer serializer,Func<TKey,string> pathForKey,Func<TItem,TKey> keyForItem) : ICanonicalHome<TKey,TItem> where TKey:notnull
 {
     private readonly ConcurrentDictionary<Guid,CheckoutLease<TKey,TItem>> leases=new();
