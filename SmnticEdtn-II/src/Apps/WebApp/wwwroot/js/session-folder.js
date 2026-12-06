@@ -431,7 +431,17 @@ window.professionalHub.sessionFolder = {
     async readCanonicalCollection(fileName) {
         const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
         const [module,entity]=config,prefix=`${module}/${entity}`,paths=await this.listCanonicalYaml(prefix),records=[];
-        for(const path of paths){const saved=await this.readCanonicalYaml(path);if(!saved)continue;let payload;try{payload=window.professionalHub.yaml.parse(saved.yaml);}catch{throw new Error(`Canonical record ${path} contains invalid YAML.`);}const record=payload?.record??payload,id=payload?.canonical?.entityId??record?.[config[2]];if(id==null||!record)throw new Error(`Canonical record ${path} is missing its identity.`);if(path!==`${prefix}/${this.canonicalIdSegment(id)}.yaml`)throw new Error(`Canonical record ${path} does not match its deterministic key.`);records.push(record);this.canonicalCollectionVersions.set(path,saved.versionToken);}
+        // Read collection files concurrently; the prior serial loop paid one file
+        // system/Drive round trip for every record.
+        const savedEntries=await Promise.all(paths.map(path=>this.readCanonicalYaml(path)));
+        for(let index=0;index<paths.length;index++){
+            const path=paths[index],saved=savedEntries[index];if(!saved)continue;
+            let payload;try{payload=window.professionalHub.yaml.parse(saved.yaml);}catch{throw new Error(`Canonical record ${path} contains invalid YAML.`);}
+            const record=payload?.record??payload,id=payload?.canonical?.entityId??record?.[config[2]];
+            if(id==null||!record)throw new Error(`Canonical record ${path} is missing its identity.`);
+            if(path!==`${prefix}/${this.canonicalIdSegment(id)}.yaml`)throw new Error(`Canonical record ${path} does not match its deterministic key.`);
+            records.push(record);this.canonicalCollectionVersions.set(path,saved.versionToken);
+        }
         return records;
     },
     async readCanonicalCollectionPage(fileName, offset = 0, limit = 30, minimumModifiedUtc = "") {
