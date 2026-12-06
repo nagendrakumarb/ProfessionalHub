@@ -12,10 +12,11 @@
     <header class="ph-finance-hero"><span class="oes-eyebrow">PERSONAL WORKSPACE</span><h1>People &amp; address book</h1><p>A shared directory for family, contributors, partners and friends. People can be linked to vault records, health records and household finances.</p></header>
     @if (!string.IsNullOrWhiteSpace(message)) { <p class="ph-action-feedback" role="status">@message</p> }
     @if(!loading && !ready){<section class="ph-config-section"><p>@readinessMessage <a href="/storage-settings">Data Source Settings</a>.</p></section>}else if(!loading){
-    <RadzenTabs class="ph-workspace-tabs" @bind-SelectedIndex="DirectoryTabIndex"><Tabs><RadzenTabsItem Text="People & addresses"><section class="ph-config-section"><div class="ph-config-section-title"><span class="ph-config-icon">PEOPLE</span><div><h2>People &amp; addresses (@people.Count)</h2><p>Add or edit records directly in the spreadsheet. Use the blank rows below existing records for new people.</p></div></div>
-        <p class="ph-dash-hint">Use the spreadsheet’s filter and sort controls to find contacts.</p>
+    <RadzenTabs class="ph-workspace-tabs" @bind-SelectedIndex="DirectoryTabIndex" Change="OnDirectoryTabChanged"><Tabs><RadzenTabsItem Text="People & addresses"><section class="ph-config-section"><div class="ph-config-section-title"><span class="ph-config-icon">PEOPLE</span><div><h2>People &amp; addresses (@people.Count)</h2><p>Add or edit records directly in the spreadsheet. Use the blank rows below existing records for new people.</p></div></div>
+        <p class="ph-dash-hint">Use the spreadsheet’s filter and sort controls to find contacts. Records are loaded in small pages.</p>
         <StandardGridTemplateTools Module="Directory" Headers="@DirectoryHeaders" GridWorkbook="@directoryWorkbook" WorkbookImported="OnWorkbookChanged" />
         <p class="ph-autosave-status" role="status">@autoSave.Status</p><div class="ph-radzen-sheet"><RadzenSpreadsheet Workbook="@directoryWorkbook" WorkbookChanged="@OnWorkbookChanged" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="People and address book spreadsheet" ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowDataValidation="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div>
+        @if (peopleHasMore) { <button type="button" class="ph-config-secondary" disabled="@loadingMorePeople" @onclick="LoadMorePeopleAsync">@(loadingMorePeople ? "Loading…" : "Load more people")</button> }
     </section></RadzenTabsItem><RadzenTabsItem Text="Import"><SpreadsheetImportStudio Module="Directory" ReturnTaskId="@OcrTaskId" SaveWorkbook="SaveTaskCenterDirectoryAsync" /></RadzenTabsItem><RadzenTabsItem Text="Photo gallery"><section class="ph-config-section"><div class="ph-config-section-title"><span class="ph-config-icon">PHOTO</span><div><h2>Photo gallery</h2><p>Photos are stored in your selected data source and can be tagged to a directory person.</p></div></div>
         <div class="ph-photo-upload"><label>Person<select @bind="photoPersonId"><option value="">No person selected</option>@foreach (var person in people){<option value="@person.Id">@person.Name</option>}</select></label><label>Caption<input @bind="photoLabel" maxlength="120" /></label><label class="ph-finance-upload">Add photo (JPEG, PNG, WebP; up to 15 MB)<InputFile OnChange="UploadPhotoAsync" accept="image/jpeg,image/png,image/webp" /></label></div>
         @if (photos.Count == 0) { <p>No photos yet.</p> } else { <div class="ph-photo-grid">@foreach (var photo in photos){<article @key="photo.FileId"><a href="@photo.Url" target="_blank" rel="noopener"><img src="@photo.Url" alt="@photo.Label" loading="lazy" /></a><div><strong>@photo.Label</strong><small>@(people.FirstOrDefault(x=>x.Id==photo.PersonId)?.Name ?? "Not linked") · @photo.FileName</small><button type="button" @onclick="() => DeletePhotoAsync(photo)">Delete photo</button></div></article>}</div>}
@@ -25,7 +26,7 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "ocrTask")] public string? OcrTaskId { get; set; }
-    private int DirectoryTabIndex { get; set; }
+    private int DirectoryTabIndex { get; set; }\n    private const int PeoplePageSize = 50;\n    private int peopleOffset;\n    private bool peopleHasMore, loadingMorePeople, photosLoaded, photosLoading;
     private List<DirectoryPerson> people = [];
     private readonly Dictionary<string,string?> canonicalVersions=new(StringComparer.Ordinal);
     private static readonly string[] DirectoryHeaders = ["Name", "Entity type", "Relationship", "Mobile", "WhatsApp", "Email", "Birthday", "Address", "Notes", "Record ID (keep unchanged)"];
@@ -52,14 +53,41 @@
                 : "The directory is unavailable.";
             ready = status.Mapped && status.PermissionGranted && config.Features.GetValueOrDefault("People directory and personal vault");
             if (!ready) return;
-            var snapshot=await CanonicalStore.LoadAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id);
-            people=snapshot.Items.ToList();
-            canonicalVersions.Clear();foreach(var pair in snapshot.Versions)canonicalVersions[pair.Key]=pair.Value;
+            var page=await CanonicalStore.LoadPageAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id,offset:0,pageSize:PeoplePageSize);
+            people=page.Items.ToList();
+            peopleOffset=page.Items.Count;
+            peopleHasMore=page.HasMore;
+            canonicalVersions.Clear();foreach(var pair in page.Versions)canonicalVersions[pair.Key]=pair.Value;
             BuildDirectoryWorkbook();
-            await LoadPhotosAsync();
         }
         catch { ready = false; readinessMessage = "Could not load the directory. Check your Data Source access and try again."; }
         finally { loading = false; }
+    }
+    private async Task OnDirectoryTabChanged(int index)
+    {
+        DirectoryTabIndex=index;
+        if(index==2&&!photosLoaded&&!photosLoading)
+            await LoadPhotosAsync();
+    }
+    private async Task LoadMorePeopleAsync()
+    {
+        if(loadingMorePeople||!peopleHasMore)return;
+        loadingMorePeople=true;
+        try
+        {
+            var page=await CanonicalStore.LoadPageAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id,offset:peopleOffset,pageSize:PeoplePageSize);
+            var known=people.Select(x=>x.Id).ToHashSet(StringComparer.Ordinal);
+            foreach(var person in page.Items)
+            {
+                if(known.Add(person.Id))people.Add(person);
+                canonicalVersions[person.Id]=page.Versions.GetValueOrDefault(person.Id);
+            }
+            peopleOffset+=page.Items.Count;
+            peopleHasMore=page.HasMore;
+            BuildDirectoryWorkbook();
+        }
+        catch { message="Could not load the next directory page. Try again."; }
+        finally { loadingMorePeople=false; }
     }
     private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
     private Task OnWorkbookChanged(Workbook _) { autoSave.Queue(() => SaveDirectorySheetAsync()); return Task.CompletedTask; }
@@ -106,8 +134,10 @@
         {
             try
             {
-                var latest=await CanonicalStore.LoadAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id);
+                var latest=await CanonicalStore.LoadPageAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id,offset:0,pageSize:PeoplePageSize);
                 people=latest.Items.ToList();
+                peopleOffset=latest.Items.Count;
+                peopleHasMore=latest.HasMore;
                 canonicalVersions.Clear();foreach(var pair in latest.Versions)canonicalVersions[pair.Key]=pair.Value;
                 BuildDirectoryWorkbook();
             }
@@ -134,7 +164,19 @@
             message="Could not delete this directory entry because it changed elsewhere. Reload and try again.";
         }
     }
-    private async Task LoadPhotosAsync(){var media=await JS.InvokeAsync<StoredGalleryPhoto[]>("professionalHub.vaultFiles.list",galleryOwner);photos=media.ToList();foreach(var photo in photos)photo.Url=await JS.InvokeAsync<string>("professionalHub.vaultFiles.url",galleryOwner,photo.FileId);}
+    private async Task LoadPhotosAsync()
+    {
+        photosLoading=true;
+        try
+        {
+            var media=await JS.InvokeAsync<StoredGalleryPhoto[]>("professionalHub.vaultFiles.list",galleryOwner);
+            photos=media.ToList();
+            var urls=await Task.WhenAll(photos.Select(photo=>JS.InvokeAsync<string>("professionalHub.vaultFiles.url",galleryOwner,photo.FileId).AsTask()));
+            for(var i=0;i<photos.Count;i++)photos[i].Url=urls[i];
+            photosLoaded=true;
+        }
+        finally { photosLoading=false; }
+    }
     private async Task UploadPhotoAsync(InputFileChangeEventArgs e){var f=e.File;if(!f.ContentType.StartsWith("image/",StringComparison.OrdinalIgnoreCase)||f.Size>15*1024*1024){message="Choose a JPEG, PNG or WebP image up to 15 MB.";return;}try{using var s=f.OpenReadStream(15*1024*1024);using var m=new MemoryStream();await s.CopyToAsync(m);var b64=Convert.ToBase64String(m.ToArray());var id=Guid.NewGuid().ToString("N");var caption=string.IsNullOrWhiteSpace(photoLabel)?f.Name:photoLabel.Trim();await JS.InvokeVoidAsync("professionalHub.vaultFiles.put",galleryOwner,id,new{fileName=f.Name,contentType=f.ContentType,size=f.Size,personId=photoPersonId,label=caption},b64,false);photoLabel="";await LoadPhotosAsync();message="Photo added to your selected data source.";}catch{message="Could not store the photo in your selected data source. Check its available space and access.";}}
     private async Task DeletePhotoAsync(StoredGalleryPhoto p){await JS.InvokeVoidAsync("professionalHub.vaultFiles.remove",galleryOwner,p.FileId);await LoadPhotosAsync();message="Photo deleted.";}
 
