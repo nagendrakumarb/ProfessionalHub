@@ -4,6 +4,15 @@ Updated: 2026-12-06
 Working branch: `completion/professionalhub-final`  
 Deployment target: static Blazor WebAssembly on GitHub Pages.
 
+## Remaining work — priority order
+
+### P0 — Verify YAML authority and IndexedDB boundary (in progress)
+- Trace every canonical YAML read, write, delete, and collection-page operation through the browser provider.
+- Confirm whether IndexedDB stores canonical YAML payloads as the active persistence provider, only retains folder handles, or serves as a cache/index; document the actual behavior rather than assuming.
+- Enforce one clear source of truth: selected Local Folder or Google Drive stores canonical `.yaml` files; IndexedDB may retain browser folder handles and explicitly disposable metadata/cache only. It must not silently become an independent canonical record store if YAML files are the required authority.
+- Verify behavior when no folder/Drive provider is selected, including the user-visible storage choice and data-loss implications.
+- Add focused tests and update the architecture documentation. Do not add code that copies, imports, or reformats old records.
+
 ## Architecture rules
 
 - Canonical Return Architecture is the native storage architecture for feature records.
