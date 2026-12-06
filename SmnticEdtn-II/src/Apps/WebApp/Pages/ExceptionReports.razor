@@ -5,7 +5,9 @@
 @using ProfessionalHub.CanonicalWorkspace
 @inject IJSRuntime JS
 @inject SessionYamlStore YamlStore
-@inject CanonicalCollectionStore CanonicalStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<FinanceRecord> FinanceCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<MedicalRecord> MedicalCatalog
 
 <PageTitle>Exception reports | Professional Hub</PageTitle>
 <main class="ph-personal-page ph-exception-hub">
@@ -186,13 +188,13 @@
             var observations=new List<MetricObservation>();
             if(dataSet=="Stock")
             {
-                metric="Quantity";var stockSnapshot=await CanonicalStore.LoadAsync<HouseholdStockItem>("household-stock.yaml","Stock","Items",x=>x.Id);var rows=stockSnapshot.Items;var total=rows.Sum(x=>Math.Max(0,(double)x.Quantity));
+                metric="Quantity";var rows=await StockCatalog.ReadAllPagesAsync();var total=rows.Sum(x=>Math.Max(0,(double)x.Quantity));
                 observations=rows.Select(x=>new MetricObservation(x.Name,x.Category,metric,(double)x.Quantity,Stock:(double)x.Quantity,ForwardCover:x.DailyUseRate>0?(double)(x.Quantity/x.DailyUseRate):null,ContributionPercent:total>0?(double)x.Quantity*100/total:null,PeriodsAgo:0)).ToList();
             }
             else if(dataSet=="Finance")
             {
                 metric="Amount";
-                var rows=await YamlStore.ReadAsync<List<FinanceRecord>>("finance-records.yaml")??[];
+                var rows=await FinanceCatalog.ReadAllPagesAsync();
                 var monthly=rows.GroupBy(x=>new{Entity=string.IsNullOrWhiteSpace(x.Merchant)?x.Category:x.Merchant,Month=new DateOnly(x.TransactionDate.Year,x.TransactionDate.Month,1)})
                     .Select(g=>new{g.Key.Entity,g.Key.Month,Category=g.First().Category,Amount=(double)g.Sum(x=>x.Amount)}).ToArray();
                 observations=monthly.GroupBy(x=>x.Entity).SelectMany(group=>
@@ -203,7 +205,7 @@
             }
             else if(dataSet=="Medical")
             {
-                var rows=await YamlStore.ReadAsync<List<MedicalRecord>>("medical-records.yaml")??[];
+                var rows=await MedicalCatalog.ReadAllPagesAsync();
                 var numeric=rows.Select(x=>{var parsed=double.TryParse(x.Value,NumberStyles.Float,CultureInfo.InvariantCulture,out var value);return new{Record=x,Parsed=parsed,Value=value};})
                     .Where(x=>x.Parsed).ToArray();
                 observations=numeric.GroupBy(x=>new{Entity=x.Record.FamilyMemberName+" · "+x.Record.TestName,Metric=x.Record.TestName})
