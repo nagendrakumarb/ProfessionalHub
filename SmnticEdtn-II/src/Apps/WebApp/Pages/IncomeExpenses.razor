@@ -307,7 +307,7 @@
     {
         try
         {
-            var snapshot=await CanonicalStore.LoadAsync("people-directory.yaml","Directory","People",x=>x.Id);
+            var snapshot=await CanonicalStore.LoadAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id);
             var directory=snapshot.Items.ToList();
             var changed=new List<DirectoryPerson>();
             foreach(var name in names)
