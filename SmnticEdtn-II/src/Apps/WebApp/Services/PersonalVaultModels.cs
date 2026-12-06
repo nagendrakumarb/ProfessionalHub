@@ -146,6 +146,7 @@ public sealed class QuickCaptureItem : ICanonicalEntity<string>
 public sealed class CommunicationSettings : ICanonicalEntity<string>
 {
     public string Id => "current";
+    public string Id => "current";
     public string ModuleName => "Communications";
     public string EntityFolder => "Settings";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
