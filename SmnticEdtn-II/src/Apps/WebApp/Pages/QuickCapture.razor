@@ -84,11 +84,11 @@
                 }
                 else
                 {
-                    var lease=await CaptureHome.CheckoutAsync(item.Id,"Quick capture spreadsheet");
+                    var lease=await BorrowAsync(CaptureHome, item.Id,"Quick capture spreadsheet");
                     lease.WorkingCopy.Date=item.Date;
                     lease.WorkingCopy.KeyName=item.KeyName;
                     lease.WorkingCopy.KeyValue=item.KeyValue;
-                    var returned=await CaptureHome.ReturnAsync(lease,lease.WorkingCopy);
+                    var returned=await ReturnBorrowedAsync(CaptureHome, lease,lease.WorkingCopy);
                     if(!returned.Success)throw new CanonicalConflictException(item.Id);
                     nextVersions[item.Id]=returned.NewVersionToken;
                 }
