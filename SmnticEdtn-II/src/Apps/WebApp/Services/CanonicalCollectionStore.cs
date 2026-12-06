@@ -31,7 +31,7 @@ public sealed class CanonicalCollectionDocument<T>
 public sealed record CanonicalCollectionPage<T>(IReadOnlyList<T> Items,int Total,bool HasMore,IReadOnlyDictionary<string,string?> Versions);
 
 public sealed class CanonicalCollectionStore(
-    SessionYamlStore legacyStore,
+    SessionYamlStore sessionStore,
     ICanonicalStorageProvider storage,
     ICanonicalYamlSerializer serializer)
 {
@@ -117,7 +117,7 @@ public sealed class CanonicalCollectionStore(
             ("Health", "Prescriptions") => "prescriptions.yaml",
             _ => throw new ArgumentException($"Unknown canonical collection '{module}/{entityFolder}'.")
         };
-        if (!await legacyStore.IsFeatureEnabledAsync(featureFile))
+        if (!await sessionStore.IsFeatureEnabledAsync(featureFile))
             throw new InvalidOperationException("This feature is turned off in Data Source Settings.");
         if (!await storage.IsReadyAsync(cancellationToken))
             throw new InvalidOperationException("The selected canonical data source is not ready.");
@@ -126,13 +126,13 @@ public sealed class CanonicalCollectionStore(
     public sealed record Snapshot<T>(IReadOnlyList<T> Items, IReadOnlyDictionary<string, string?> Versions);
 
     public async Task<Snapshot<T>> LoadAsync<T>(
-        string legacyFile,
+        string featureFile,
         string module,
         string entityFolder,
         Func<T, string> idSelector,
         CancellationToken cancellationToken = default)
     {
-        await EnsureReadyAsync(legacyFile,cancellationToken);
+        await EnsureReadyAsync(featureFile,cancellationToken);
 
         var paths = await storage.ListAsync($"{module}/{entityFolder}/", cancellationToken);
         var entries = new List<(T Item, DateTimeOffset ModifiedUtc, string Id, string? VersionToken)>(paths.Count);
