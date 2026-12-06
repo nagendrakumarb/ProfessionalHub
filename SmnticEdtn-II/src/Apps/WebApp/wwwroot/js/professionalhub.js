@@ -1079,7 +1079,8 @@ Object.assign(window.professionalHub || {}, {
             root.style.setProperty("--ph-workbench", page);
             root.style.setProperty("--ph-surface", surface);
             root.style.setProperty("--ph-panel", surface);
-            root.style.setProperty("--ph-text", readableText);\n            root.style.setProperty("--ph-page-text", bestReadable(page, text, 4.5));
+            root.style.setProperty("--ph-text", readableText);
+            root.style.setProperty("--ph-page-text", bestReadable(page, text, 4.5));
             root.style.setProperty("--ph-muted", readableMuted);
             root.style.setProperty("--ph-border", border);
             root.style.setProperty("--ph-button", selectedAccent);
