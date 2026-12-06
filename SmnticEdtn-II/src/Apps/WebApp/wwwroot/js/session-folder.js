@@ -572,7 +572,7 @@ window.professionalHub.sessionFolder = {
                 // Normal page requests use the primary-key range, which works for
                 // both old and new records and touches only this entity shelf. The
                 // metadata index is reserved for explicit modified-since queries.
-                const range=IDBKeyRange.bound(prefix,prefix+"\\uffff");
+                const range=IDBKeyRange.bound(prefix,prefix+"\uffff");
                 const db=await this.canonicalDb();
                 const result=await new Promise((resolve,reject)=>{
                     const tx=db.transaction("records","readonly"),store=tx.objectStore("records"),items=[];
