@@ -382,8 +382,8 @@
         disposed=true;
         bodyBridge?.Dispose();
         foreach(var pending in pendingSaves.Values){pending.Cancel();pending.Dispose();}
-    public override async ValueTask DisposeAsync(){Dispose();await base.DisposeAsync();}
         foreach(var lease in activeEdits.Values) lease.Dispose();
         activeEdits.Clear();
     }
+    public override async ValueTask DisposeAsync(){Dispose();await base.DisposeAsync();}
 }
