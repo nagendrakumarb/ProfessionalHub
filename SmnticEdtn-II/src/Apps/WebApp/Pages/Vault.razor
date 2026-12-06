@@ -93,7 +93,7 @@
     private static readonly string[] VaultHeaders=["Record name","Category","Person","Details (protected values require unlock)","Maturity date","Expiry date","Renewal date","Protect details?","Record ID (keep unchanged)"];
     private sealed record Milestone(VaultRecord Record,string Kind,DateOnly Date,int Days);
     private sealed class ProtectedPayload { public string Value{get;set;}="";public string Iv{get;set;}="";public string Salt{get;set;}=""; }
-    private List<DirectoryPerson> people=[];private List<VaultRecord> records=[];private const int VaultPageSize=50;private int vaultOffset,reminderStateOffset;private bool vaultHasMore,reminderStateHasMore,loadingRemainingData;private List<VaultAuditEntry> audit=[];private List<Milestone> milestones=[];private List<VaultReminderState> reminderStates=[];private Workbook vaultWorkbook=new();
+    private List<DirectoryPerson> people=[];private List<VaultRecord> records=[];private const int VaultPageSize=50;private int vaultOffset,reminderStateOffset,peopleOffset;private bool vaultHasMore,reminderStateHasMore,peopleHasMore,loadingRemainingData;private List<VaultAuditEntry> audit=[];private List<Milestone> milestones=[];private List<VaultReminderState> reminderStates=[];private Workbook vaultWorkbook=new();
     private readonly Dictionary<string,string?> canonicalRecordVersions=new(StringComparer.Ordinal);
     private readonly Dictionary<string,string> persistedRecordSnapshots=new(StringComparer.Ordinal);
     private readonly SpreadsheetAutoSaveCoordinator autoSave=new();
@@ -197,7 +197,7 @@
             var peopleSnapshot=await peopleTask;
             var vaultSnapshot=await vaultTask;
             var reminderSnapshot=await reminderTask;
-            people=peopleSnapshot.Items.ToList();
+            people=peopleSnapshot.Items.ToList();peopleOffset=people.Count;peopleHasMore=peopleSnapshot.HasMore;
             records=vaultSnapshot.Items.ToList();
             vaultOffset=records.Count;vaultHasMore=vaultSnapshot.HasMore;
             canonicalRecordVersions.Clear();foreach(var pair in vaultSnapshot.Versions)canonicalRecordVersions[pair.Key]=pair.Value;
@@ -238,6 +238,12 @@
                 foreach(var pair in page.Versions)canonicalRecordVersions[pair.Key]=pair.Value;
                 vaultOffset+=page.Items.Count;vaultHasMore=page.HasMore;
                 await InvokeAsync(StateHasChanged);
+            }
+            while(peopleHasMore)
+            {
+                var page=await PeopleCatalog.ReadPageAsync(peopleOffset,100);
+                foreach(var person in page.Items)if(people.All(x=>x.Id!=person.Id))people.Add(person);
+                peopleOffset+=page.Items.Count;peopleHasMore=page.HasMore;
             }
             while(reminderStateHasMore)
             {
