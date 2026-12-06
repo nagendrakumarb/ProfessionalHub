@@ -91,6 +91,8 @@
     private bool sourceMapped, sourcePermission, featureEnabled, notificationsEnabled;
     private string ReadinessMessage => !sourceMapped ? "Sign in and choose a Data Source in " : !sourcePermission ? "Your Data Source is selected, but access needs to be restored in " : !featureEnabled ? "Enable Reminders in " : "Reminders are unavailable. Review ";
     private readonly Dictionary<string, CancellationTokenSource> pendingSaves = new();
+    // Autosaves from different reminder cards share one collection snapshot; serialize writes to prevent duplicate returns and lease races.
+    private readonly SemaphoreSlim persistGate = new(1, 1);
     private DotNetObjectReference<Reminders>? bodyBridge;
 
     protected override async Task OnInitializedAsync()
@@ -241,6 +243,7 @@
     }
     private async Task<bool> PersistAsync()
     {
+        await persistGate.WaitAsync();
         try
         {
             var currentIds=notes.Select(x=>x.Id).ToHashSet(StringComparer.Ordinal);
@@ -294,6 +297,7 @@
                 : "Could not save notes. Check Data Source access and try again.";
             return false;
         }
+        finally { persistGate.Release(); }
     }
     private async Task ConfigureAsync() => await JS.InvokeVoidAsync("professionalHub.reminders.configure", notes.Select(x => new { id=x.Id, title=x.Title, body=x.Body, isScheduled=x.IsScheduled, repeatMode=x.RepeatMode, cron=x.Cron, startDate=x.StartDate.ToString("yyyy-MM-dd"), endDate=x.EndDate?.ToString("yyyy-MM-dd"), noExpiry=x.NoExpiry, scheduledAtLocal=x.ScheduledAtLocal?.ToString("O") }).ToArray());
     private async Task RequestPermissionAsync() { try { message = await JS.InvokeAsync<string>("professionalHub.reminders.requestPermission"); notificationsEnabled = message == "Browser notifications enabled."; } catch (Exception ex) { Logger.LogWarning(ex, "Browser notification permission is unavailable."); message = "Browser notifications are unavailable. Notes and saved schedules continue to work."; } }
