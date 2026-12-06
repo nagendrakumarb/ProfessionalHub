@@ -274,9 +274,11 @@ public sealed class HouseholdStockItem
 
 public sealed class PersonalRecordsService(
     SessionYamlStore json,
+    ICanonicalShelfCatalog<FinanceRecord> financeCatalog,
     ICanonicalHome<string,FinanceRecord> financeHome,
     ICanonicalCreatableHome<string,FinanceRecord> financeCreateHome,
     ICanonicalDeletableHome<string,FinanceRecord> financeDeleteHome,
+    ICanonicalShelfCatalog<MedicalRecord> medicalCatalog,
     ICanonicalHome<string,MedicalRecord> medicalHome,
     ICanonicalCreatableHome<string,MedicalRecord> medicalCreateHome,
     ICanonicalDeletableHome<string,MedicalRecord> medicalDeleteHome,
@@ -295,8 +297,12 @@ public sealed class PersonalRecordsService(
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    public async Task<List<FinanceRecord>> GetFinanceMonthAsync(int year, int month) =>
-        await json.ReadMonthAsync<List<FinanceRecord>>("finance-records.yaml", year, month) ?? [];
+    public async Task<List<FinanceRecord>> GetFinanceMonthAsync(int year, int month)
+    {
+        var all = await financeCatalog.ReadAllPagesAsync();
+        return all.Where(x => x.TransactionDate.Year == year && x.TransactionDate.Month == month)
+            .OrderBy(x => x.TransactionDate).ThenBy(x => x.CreatedUtc).ToList();
+    }
 
     public async Task SaveFinanceMonthAsync(int year, int month, List<FinanceRecord> records)
     {
@@ -339,8 +345,12 @@ public sealed class PersonalRecordsService(
     public Task<DateTimeOffset> SavePaymentSettlementsAsync(List<PaymentSettlement> settlements) =>
         SaveShelfAsync(settlements, settlementCatalog, settlementHome, settlementCreateHome, settlementDeleteHome, x => x.Id);
 
-    public async Task<List<MedicalRecord>> GetMedicalMonthAsync(int year, int month) =>
-        await json.ReadMonthAsync<List<MedicalRecord>>("medical-records.yaml", year, month) ?? [];
+    public async Task<List<MedicalRecord>> GetMedicalMonthAsync(int year, int month)
+    {
+        var all = await medicalCatalog.ReadAllPagesAsync();
+        return all.Where(x => x.RecordedDate.Year == year && x.RecordedDate.Month == month)
+            .OrderBy(x => x.RecordedDate).ThenBy(x => x.CreatedUtc).ToList();
+    }
 
     public async Task SaveMedicalMonthAsync(int year, int month, List<MedicalRecord> records)
     {
