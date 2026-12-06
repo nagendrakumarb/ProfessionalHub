@@ -385,6 +385,71 @@ window.professionalHub.sessionFolder = {
         } catch(error) { if(error?.name==="NotFoundError"){this.canonicalCollectionVersions.delete(relativePath);return null;} throw error; }
     },
     async writeCanonicalYaml(relativePath, yaml, expectedVersion = null) {
+        const previous = await this.readCanonicalYaml(relativePath);
+        const result = await this.writeCanonicalYamlRaw(relativePath, yaml, expectedVersion);
+        if (result?.success) await this.updateCanonicalMonthIndexForPath(relativePath, previous?.yaml ?? null, yaml);
+        return result;
+    },
+
+    monthIndexPath(fileName) {
+        const safeName=String(fileName||"").replace(/[^A-Za-z0-9._-]/g,"-").replace(/\.yaml$/i,"");
+        return `Indexes/Monthly/${safeName}.yaml`;
+    },
+
+    async readCanonicalMonthIndex(fileName) {
+        const saved=await this.readCanonicalYaml(this.monthIndexPath(fileName));
+        if(!saved)return {};
+        try {
+            const document=window.professionalHub.yaml.parse(saved.yaml);
+            return document?.months && typeof document.months==="object" ? document.months : {};
+        } catch { throw new Error(`The monthly index for '${fileName}' is invalid.`); }
+    },
+
+    async writeCanonicalMonthIndex(fileName, months) {
+        const path=this.monthIndexPath(fileName);
+        for(let attempt=0;attempt<4;attempt++) {
+            const current=await this.readCanonicalYaml(path);
+            const id=`month-index-${String(fileName).replace(/[^A-Za-z0-9._-]/g,"-")}`;
+            const now=new Date().toISOString();
+            const yaml=window.professionalHub.yaml.stringify({canonical:{moduleName:"Indexes",entityFolder:"Monthly",entityId:id,lastModifiedUtc:now},months});
+            const result=await this.writeCanonicalYaml(path,yaml,current?.versionToken??null);
+            if(result?.success)return;
+            if(!result?.conflictDetected)throw new Error(`Could not update the monthly index for '${fileName}'.`);
+        }
+        throw new Error(`The monthly index for '${fileName}' is busy in another tab. Retry the operation.`);
+    },
+
+    async updateCanonicalMonthIndexForPath(relativePath, previousYaml, nextYaml) {
+        const path=String(relativePath||"");
+        let fileName=null,config=null;
+        for(const [candidate,entry] of Object.entries(this.canonicalCollections)) {
+            if(!this.monthlyFiles.has(candidate))continue;
+            const prefix=`${entry[0]}/${entry[1]}/`;
+            if(path.startsWith(prefix)&&path.endsWith(".yaml")){fileName=candidate;config=entry;break;}
+        }
+        if(!fileName||!config)return;
+        const parseRecord=yaml=>{
+            if(!yaml)return null;
+            try{const payload=window.professionalHub.yaml.parse(yaml);return payload?.record??payload;}catch{return null;}
+        };
+        const prior=parseRecord(previousYaml),next=parseRecord(nextYaml);
+        const id=String(next?.[config[2]]??prior?.[config[2]]??"");
+        if(!id)return;
+        const previousMonth=prior?this.getRecordMonth(fileName,prior):null;
+        const nextMonth=next?this.getRecordMonth(fileName,next):null;
+        const months=await this.readCanonicalMonthIndex(fileName);
+        if(previousMonth&&previousMonth!==nextMonth&&Array.isArray(months[previousMonth]))
+            months[previousMonth]=months[previousMonth].filter(value=>String(value)!==id);
+        if(nextMonth){
+            const ids=Array.isArray(months[nextMonth])?months[nextMonth].map(String):[];
+            if(!ids.includes(id))ids.push(id);
+            months[nextMonth]=ids;
+        }
+        for(const key of Object.keys(months))if(!Array.isArray(months[key])||months[key].length===0)delete months[key];
+        await this.writeCanonicalMonthIndex(fileName,months);
+    },
+
+    async writeCanonicalYamlRaw(relativePath, yaml, expectedVersion = null) {
         const parts=this.canonicalPath(relativePath);
         if (!this.handle) {
             const key=await this.canonicalKey(relativePath), version=crypto.randomUUID();let db;
@@ -424,15 +489,19 @@ window.professionalHub.sessionFolder = {
             return result;
         };
         const lockKey=await this.canonicalKey(relativePath);
-        return window.navigator?.locks?.request
+        const result=window.navigator?.locks?.request
             ? await window.navigator.locks.request(`ph-canonical:${lockKey}`,{mode:"exclusive"},commit)
             : await commit();
+        if(deletedYaml)await this.updateCanonicalMonthIndexForPath(relativePath,deletedYaml,null);
+        return result;
     },
     async deleteCanonicalYaml(relativePath, expectedVersion = null) {
+        let deletedYaml=null;
         const commit=async()=>{
             const current=await this.readCanonicalYaml(relativePath);
             if(!current)return;
             if(expectedVersion!==null&&current.versionToken!==expectedVersion)throw new Error("This canonical record changed after checkout. Reload before deleting it.");
+            deletedYaml=current.yaml;
             if(!this.handle){const key=await this.canonicalKey(relativePath);let db;try{db=await this.canonicalDb();await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite");tx.objectStore("records").delete(key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}catch(error){this.resetCanonicalDb(db);localStorage.removeItem(`ph-canonical:${key}`);localStorage.removeItem("ph-canonical-meta:"+key);await this.updateCanonicalLocalIndex(relativePath,false);}this.canonicalCollectionVersions.delete(relativePath);return;}
             const parts=this.canonicalPath(relativePath);let directory=await this.userDataDirectory(false);for(const segment of parts.slice(0,-1))directory=await this.childDirectory(directory,segment,false);if(directory)await directory.removeEntry(parts.at(-1));
             this.invalidateCanonicalMetadata(relativePath);
@@ -1033,7 +1102,16 @@ window.professionalHub.sessionFolder = {
     async readMonthYaml(fileName, yearMonth) {
         this.validateName(fileName);
         if (!(await this.isFeatureEnabled(fileName))) return null;
-        if(this.canonicalCollections[fileName])return JSON.stringify((await this.readCanonicalCollection(fileName)).filter(item=>this.getRecordMonth(fileName,item)===yearMonth));
+        if(this.canonicalCollections[fileName]){
+            const months=await this.readCanonicalMonthIndex(fileName);
+            const ids=(Array.isArray(months[yearMonth])?months[yearMonth]:[]).map(String);
+            const records=[];
+            for(let offset=0;offset<ids.length;offset+=12){
+                const batch=await Promise.all(ids.slice(offset,offset+12).map(id=>this.readCanonicalCollectionItem(fileName,id)));
+                records.push(...batch.filter(Boolean));
+            }
+            return JSON.stringify(records);
+        }
         const directory = await this.getDirectoryForFile(fileName, false, yearMonth);
         if (!directory) return "[]";
         try { return JSON.stringify(window.professionalHub.yaml.parse(await (await (await directory.getFileHandle(fileName)).getFile()).text())); }
@@ -1044,7 +1122,17 @@ window.professionalHub.sessionFolder = {
         this.validateName(fileName);
         const value = JSON.parse(json);
         if (!(await this.isFeatureEnabled(fileName))) throw new Error("This feature is turned off in Data Source Settings.");
-        if(this.canonicalCollections[fileName]){const current=await this.readCanonicalCollection(fileName),merged=current.filter(item=>this.getRecordMonth(fileName,item)!==yearMonth).concat(Array.isArray(value)?value:[]);return await this.writeCanonicalCollection(fileName,merged);}
+        if(this.canonicalCollections[fileName]){
+            const months=await this.readCanonicalMonthIndex(fileName);
+            const existingIds=(Array.isArray(months[yearMonth])?months[yearMonth]:[]).map(String);
+            const incoming=Array.isArray(value)?value:[];
+            const idField=this.canonicalCollections[fileName][2];
+            const incomingIds=new Set(incoming.map(item=>String(item?.[idField]??"")));
+            for(const id of existingIds)if(!incomingIds.has(id))await this.deleteCanonicalCollectionItem(fileName,id);
+            for(const record of incoming)await this.writeCanonicalCollectionItem(fileName,record);
+            this.lastSavedUtc=new Date().toISOString();
+            return this.lastSavedUtc;
+        }
         const directory = await this.getDirectoryForFile(fileName, true, yearMonth);
         await this.writeYamlInDirectory(directory, fileName, value);
         this.lastSavedUtc = new Date().toISOString();
