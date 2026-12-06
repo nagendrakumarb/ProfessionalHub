@@ -137,13 +137,13 @@
                 }
                 else
                 {
-                    var lease=await DirectoryHome.CheckoutAsync(person.Id,"Directory spreadsheet");
+                    var lease=await BorrowAsync(DirectoryHome, person.Id,"Directory spreadsheet");
                     var working=lease.WorkingCopy;
                     working.Name=person.Name;working.EntityType=person.EntityType;working.Relationship=person.Relationship;
                     working.Mobile=person.Mobile;working.WhatsApp=person.WhatsApp;working.Email=person.Email;
                     working.Address=person.Address;working.Notes=person.Notes;working.Birthday=person.Birthday;
                     working.UpdatedUtc=person.UpdatedUtc;
-                    var returned=await DirectoryHome.ReturnAsync(lease,working);
+                    var returned=await ReturnBorrowedAsync(DirectoryHome, lease,working);
                     if(!returned.Success)throw new CanonicalConflictException(person.Id);
                     canonicalVersions[person.Id]=returned.NewVersionToken;
                 }
