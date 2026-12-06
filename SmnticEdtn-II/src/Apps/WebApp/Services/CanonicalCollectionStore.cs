@@ -214,7 +214,7 @@ public sealed class CanonicalCollectionStore(
 
     private async Task EnsureReadyAsync(string featureFile,CancellationToken cancellationToken)
     {
-        if (!await legacyStore.IsFeatureEnabledAsync(featureFile))
+        if (!await sessionStore.IsFeatureEnabledAsync(featureFile))
             throw new InvalidOperationException("This feature is turned off in Data Source Settings.");
         if (!await storage.IsReadyAsync(cancellationToken))
             throw new InvalidOperationException("The selected canonical data source is not ready.");
@@ -260,7 +260,7 @@ public sealed class CanonicalCollectionStore(
             ("Health","Prescriptions")=>"prescriptions.yaml",
             _=>throw new ArgumentException($"Unknown canonical collection '{module}/{entityFolder}'.")
         };
-        if(!await legacyStore.IsFeatureEnabledAsync(fileName))
+        if(!await sessionStore.IsFeatureEnabledAsync(fileName))
             throw new InvalidOperationException("This feature is turned off in Data Source Settings.");
     }
 
