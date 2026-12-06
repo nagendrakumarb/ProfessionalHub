@@ -340,7 +340,7 @@
         await SaveRecordsAsync(false); BuildVaultWorkbook(); message = "Imported vault records saved to your YAML data store.";
     }
     public void Dispose(){autoSave.StatusChanged-=OnAutoSaveStatusChanged;autoSave.Dispose();}
-    public async ValueTask DisposeAsync(){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",auditSentinel);}catch{}pagingBridge?.Dispose();await base.DisposeAsync();}
+    public override async ValueTask DisposeAsync(){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",auditSentinel);}catch{}pagingBridge?.Dispose();await base.DisposeAsync();}
     private static bool SupportedFile(string n)=>new[]{".jpg",".jpeg",".png",".webp",".txt",".md",".csv",".pdf",".doc",".docx"}.Contains(Path.GetExtension(n),StringComparer.OrdinalIgnoreCase);
     private static string MimeFor(string n)=>Path.GetExtension(n).ToLowerInvariant() switch{".jpg" or ".jpeg"=>"image/jpeg",".png"=>"image/png",".webp"=>"image/webp",".txt"=>"text/plain",".md"=>"text/markdown",".csv"=>"text/csv",".pdf"=>"application/pdf",".doc"=>"application/msword",".docx"=>"application/vnd.openxmlformats-officedocument.wordprocessingml.document",_=>"application/octet-stream"};
     private static string FormatSize(long n)=>n<1024?$"{n} B":n<1048576?$"{n/1024d:0.#} KB":$"{n/1048576d:0.#} MB";
