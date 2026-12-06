@@ -253,7 +253,7 @@ window.professionalHub.sessionFolder = {
         "provider-configuration.yaml": ["Settings","JobProviders","current"], "agent-settings.yaml": ["Settings","AIConnections","current"],
         "job-search-settings.yaml": ["Career","JobSearchSettings","current"], "job-cache-settings.yaml": ["Career","JobCacheSettings","current"],
         "job-search-cache.yaml": ["Career","JobSearchCache","current"], "resume-preferences.yaml": ["Career","ResumePreferences","current"],
-        "publishing-configuration.yaml": ["Communications","PublishingConfiguration","current"], "user-preferences.yaml": ["Settings","Appearance","current"],
+        "publishing-configuration.yaml": ["Communications","PublishingConfiguration","current"], "communication-settings.yaml": ["Communications","Settings","current"], "user-preferences.yaml": ["Settings","Appearance","current"],
         "weather-preferences.yaml": ["Settings","Weather","current"], "browser-preferences.yaml": ["Settings","BrowserPreferences","current"],
         "notification-deduplication.yaml": ["Notifications","Deduplication","current"], "communication-settings.yaml": ["Communications","Settings","current"],
     },
