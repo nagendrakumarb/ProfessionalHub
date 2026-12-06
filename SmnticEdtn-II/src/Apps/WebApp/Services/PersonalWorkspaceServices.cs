@@ -320,18 +320,12 @@ public sealed class PersonalRecordsService(
                 continue;
             }
 
-            var lease = await financeHome.CheckoutAsync(record.Id, "Income and expenditure");
-            CopyInto(record, lease.WorkingCopy);
-            var returned = await financeHome.ReturnAsync(lease, lease.WorkingCopy);
-            if (!returned.Success) throw new CanonicalConflictException(record.Id);
+            await UpdateWithLeaseAsync(financeHome, record.Id, "Income and expenditure", working => CopyInto(record, working));
         }
 
         foreach (var removed in existing.Where(x => !incomingIds.Contains(x.Id)))
         {
-            var lease = await financeHome.CheckoutAsync(removed.Id, "Income and expenditure delete");
-            var version = lease.CheckoutVersionToken;
-            await financeHome.ReleaseWithoutChangesAsync(lease);
-            await financeDeleteHome.DeleteAsync(removed.Id, version);
+            await DeleteWithLeaseAsync(financeHome, financeDeleteHome, removed.Id, "Income and expenditure delete");
         }
     }
 
@@ -369,18 +363,12 @@ public sealed class PersonalRecordsService(
                 continue;
             }
 
-            var lease = await medicalHome.CheckoutAsync(record.Id, "Medical records");
-            CopyInto(record, lease.WorkingCopy);
-            var returned = await medicalHome.ReturnAsync(lease, lease.WorkingCopy);
-            if (!returned.Success) throw new CanonicalConflictException(record.Id);
+            await UpdateWithLeaseAsync(medicalHome, record.Id, "Medical records", working => CopyInto(record, working));
         }
 
         foreach (var removed in existing.Where(x => !incomingIds.Contains(x.Id)))
         {
-            var lease = await medicalHome.CheckoutAsync(removed.Id, "Medical records delete");
-            var version = lease.CheckoutVersionToken;
-            await medicalHome.ReleaseWithoutChangesAsync(lease);
-            await medicalDeleteHome.DeleteAsync(removed.Id, version);
+            await DeleteWithLeaseAsync(medicalHome, medicalDeleteHome, removed.Id, "Medical records delete");
         }
     }
 
@@ -405,20 +393,47 @@ public sealed class PersonalRecordsService(
                 continue;
             }
 
-            var lease = await home.CheckoutAsync(id, "Personal records");
-            CopyInto(record, lease.WorkingCopy);
-            var returned = await home.ReturnAsync(lease, lease.WorkingCopy);
-            if (!returned.Success) throw new CanonicalConflictException(id);
+            await UpdateWithLeaseAsync(home, id, "Personal records", working => CopyInto(record, working));
         }
 
         foreach (var removedId in existingIds.Where(id => !incomingIds.Contains(id)))
         {
-            var lease = await home.CheckoutAsync(removedId, "Personal records delete");
-            var version = lease.CheckoutVersionToken;
-            await home.ReleaseWithoutChangesAsync(lease);
-            await deleteHome.DeleteAsync(removedId, version);
+            await DeleteWithLeaseAsync(home, deleteHome, removedId, "Personal records delete");
         }
         return DateTimeOffset.UtcNow;
+    }
+
+    private static async Task UpdateWithLeaseAsync<T>(
+        ICanonicalHome<string,T> home, string id, string borrower, Action<T> update) where T : class
+    {
+        var lease = await home.CheckoutAsync(id, borrower);
+        try
+        {
+            update(lease.WorkingCopy);
+            var returned = await home.ReturnAsync(lease, lease.WorkingCopy);
+            if (!returned.Success) throw new CanonicalConflictException(id);
+        }
+        finally
+        {
+            if (!lease.IsReleased) await home.ReleaseWithoutChangesAsync(lease);
+        }
+    }
+
+    private static async Task DeleteWithLeaseAsync<T>(
+        ICanonicalHome<string,T> home, ICanonicalDeletableHome<string,T> deleteHome,
+        string id, string borrower) where T : class
+    {
+        var lease = await home.CheckoutAsync(id, borrower);
+        var version = lease.CheckoutVersionToken;
+        try
+        {
+            await home.ReleaseWithoutChangesAsync(lease);
+        }
+        finally
+        {
+            if (!lease.IsReleased) await home.ReleaseWithoutChangesAsync(lease);
+        }
+        await deleteHome.DeleteAsync(id, version);
     }
 
     private static void CopyInto<T>(T source, T target) where T : class
