@@ -92,11 +92,7 @@
                     @foreach (var accent in AccentOptions) { <option value="@accent.Id">@accent.Name</option> }
                 </select>
             </label>
-            <label class="ph-theme-workbench-switch">
-                <input type="checkbox" @bind="applyThemeToPageBackground" @bind:after="PreviewThemeAsync" disabled="@ThemeControlDisabled" />
-                <span class="ph-theme-switch-track" aria-hidden="true"><span></span></span>
-                <span class="ph-theme-switch-copy"><strong>Apply theme to the full application background</strong><small>Extend the selected editor theme to the page canvas, navigation, workspace panels and spreadsheet surfaces.</small></span>
-            </label>
+            <div class="ph-theme-workbench-note"><strong>Full application theme is enabled.</strong><small>The selected editor theme is applied consistently to the page canvas, navigation, panels, cards, tables and controls.</small></div>
             <div class="ph-theme-preview" aria-live="polite"><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Surface"></span><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Page"></span><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Accent"></span><span><strong>@CurrentTheme.Name</strong><small>Preview applies now; select Apply settings to save it to your account.</small></span></div>
         </div>
         <small class="ph-storage-theme-help">Choose from @ThemeOptions.Length editor-inspired color themes and @AccentOptions.Length accent colors. Your selection is saved to your account when Appearance and theme is enabled and you select Apply settings.</small>
@@ -245,9 +241,9 @@
         var preferences = await YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml");
         if (preferences is not null && preferences.TryGetValue("theme", out var savedTheme) && ThemeOptions.Any(theme => theme.Id == savedTheme)) selectedTheme = savedTheme;
         if (preferences is not null && preferences.TryGetValue("accent", out var savedAccent) && AccentOptions.Any(accent => accent.Id == savedAccent)) selectedAccent = savedAccent;
-        if (preferences is not null && preferences.TryGetValue("applyThemeToPageBackground", out var savedBackground)) applyThemeToPageBackground = !bool.TryParse(savedBackground, out var parsedBackground) || parsedBackground;
+        applyThemeToPageBackground = true;
         if (isConnectingDrive) ReportDataLoadProgress("applying your saved appearance", 4, 4);
-        await JS.InvokeVoidAsync("professionalHub.theme.apply", selectedTheme, selectedAccent, applyThemeToPageBackground);
+        await JS.InvokeVoidAsync("professionalHub.theme.apply", selectedTheme, selectedAccent, true);
     }
 
     private void ReportDataLoadProgress(string item, int completed, int total)
@@ -459,7 +455,7 @@
                 var preferences = await YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml") ?? new(StringComparer.OrdinalIgnoreCase);
                 preferences["theme"] = selectedTheme;
                 preferences["accent"] = selectedAccent;
-                preferences["applyThemeToPageBackground"] = applyThemeToPageBackground.ToString();
+                preferences["applyThemeToPageBackground"] = "True";
                 await YamlStore.WriteAsync("user-preferences.yaml", preferences, skipFeatureCheck: true);
             }
             configuration.LastAppliedUtc = DateTimeOffset.UtcNow.ToString("O");
@@ -485,7 +481,7 @@
                 if(!returned.Success)throw new CanonicalConflictException("current");
             }
             await RefreshActiveFilesAsync();
-            try { await JS.InvokeVoidAsync("professionalHub.theme.apply", configuration.Features.GetValueOrDefault("Appearance and theme") ? selectedTheme : "light", selectedAccent, applyThemeToPageBackground); }
+            try { await JS.InvokeVoidAsync("professionalHub.theme.apply", configuration.Features.GetValueOrDefault("Appearance and theme") ? selectedTheme : "light", selectedAccent, true); }
             catch (Exception ex) { Logger.LogWarning(ex, "Settings were saved, but the theme preview could not be refreshed."); }
             SetMessage($"Settings applied for {selected.Length} enabled data items. Your existing data was preserved.");
         }
