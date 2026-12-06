@@ -3,6 +3,7 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @implements IDisposable
 @inject SessionYamlStore YamlStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,HouseholdStockItem> StockHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,HouseholdStockItem> StockDeleteHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,HouseholdStockItem> StockCreateHome
@@ -71,7 +72,7 @@
         autoSave.StatusChanged+=OnAutoSaveStatusChanged;
         try
         {
-            var auth=(await AuthState.GetAuthenticationStateAsync()).User;signedInUserName=auth.Identity?.Name?.Trim()??"You";var status=await YamlStore.StatusAsync();var config=UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));readinessMessage=!status.Mapped?"Sign in and choose a Data Source.":!status.PermissionGranted?"Your selected Data Source needs access restored.":!config.Features.GetValueOrDefault("Household stock and low-stock reminders")?"Enable Household stock and low-stock reminders to continue.":"Household stock is unavailable.";ready=status.Mapped&&status.PermissionGranted&&config.Features.GetValueOrDefault("Household stock and low-stock reminders");if(!ready)return;
+            var auth=(await AuthState.GetAuthenticationStateAsync()).User;signedInUserName=auth.Identity?.Name?.Trim()??"You";var status=await YamlStore.StatusAsync();var config=UserStorageConfiguration.WithDefaults(await StorageConfigurationHome.LocateAsync("current"));readinessMessage=!status.Mapped?"Sign in and choose a Data Source.":!status.PermissionGranted?"Your selected Data Source needs access restored.":!config.Features.GetValueOrDefault("Household stock and low-stock reminders")?"Enable Household stock and low-stock reminders to continue.":"Household stock is unavailable.";ready=status.Mapped&&status.PermissionGranted&&config.Features.GetValueOrDefault("Household stock and low-stock reminders");if(!ready)return;
             // These collections are independent. Load them together so opening
             // Household Stock does not wait for four sequential storage scans.
             var stockTask=StockCatalog.ReadPageAsync(0,StockPageSize).AsTask();
