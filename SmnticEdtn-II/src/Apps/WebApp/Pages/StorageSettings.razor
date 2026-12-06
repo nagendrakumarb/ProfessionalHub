@@ -3,6 +3,7 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,UserStorageConfiguration> StorageConfigurationCreateHome
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject IConfiguration Configuration
@@ -462,7 +463,27 @@
                 await YamlStore.WriteAsync("user-preferences.yaml", preferences, skipFeatureCheck: true);
             }
             configuration.LastAppliedUtc = DateTimeOffset.UtcNow.ToString("O");
-            await YamlStore.WriteAsync("storage-config.yaml", configuration);
+            var currentConfiguration=await StorageConfigurationHome.LocateAsync("current");
+            if(currentConfiguration is null)
+            {
+                var created=await StorageConfigurationCreateHome.CreateAsync(configuration);
+                if(!created.Success && !created.ConflictDetected)
+                    throw new IOException("Feature settings could not be created in the canonical shelf.");
+                if(created.ConflictDetected)
+                {
+                    var lease=await BorrowAsync(StorageConfigurationHome,"current","Storage settings");
+                    var updated=UserStorageConfiguration.WithDefaults(configuration);
+                    var returned=await ReturnBorrowedAsync(StorageConfigurationHome,lease,updated);
+                    if(!returned.Success)throw new CanonicalConflictException("current");
+                }
+            }
+            else
+            {
+                var lease=await BorrowAsync(StorageConfigurationHome,"current","Storage settings");
+                var updated=UserStorageConfiguration.WithDefaults(configuration);
+                var returned=await ReturnBorrowedAsync(StorageConfigurationHome,lease,updated);
+                if(!returned.Success)throw new CanonicalConflictException("current");
+            }
             await RefreshActiveFilesAsync();
             try { await JS.InvokeVoidAsync("professionalHub.theme.apply", configuration.Features.GetValueOrDefault("Appearance and theme") ? selectedTheme : "light", selectedAccent, applyThemeToPageBackground); }
             catch (Exception ex) { Logger.LogWarning(ex, "Settings were saved, but the theme preview could not be refreshed."); }
