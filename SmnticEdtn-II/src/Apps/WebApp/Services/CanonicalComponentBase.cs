@@ -60,7 +60,7 @@ public abstract class CanonicalComponentBase : ComponentBase, IAsyncDisposable
             ForgetLease(registration);
     }
 
-    public async ValueTask DisposeAsync()
+    public virtual async ValueTask DisposeAsync()
     {
         for (var i = releaseActions.Count - 1; i >= 0; i--)
         {
