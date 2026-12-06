@@ -203,7 +203,7 @@ public interface ICanonicalStorageProvider
 }
 public sealed record CanonicalStoragePage<T>(
     IReadOnlyList<T> Items,
-    int Total,
+    int? Total,
     bool HasMore,
     IReadOnlyDictionary<string, string?> Versions);
 
