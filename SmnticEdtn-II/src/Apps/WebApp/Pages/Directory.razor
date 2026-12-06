@@ -2,7 +2,7 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @implements IDisposable
 @inject SessionYamlStore YamlStore
-@inject CanonicalCollectionStore CanonicalStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<DirectoryPerson> DirectoryCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,DirectoryPerson> DirectoryHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,DirectoryPerson> DirectoryDeleteHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,DirectoryPerson> DirectoryCreateHome
@@ -61,7 +61,7 @@
                 : "The directory is unavailable.";
             ready = status.Mapped && status.PermissionGranted && config.Features.GetValueOrDefault("People directory and personal vault");
             if (!ready) return;
-            var page=await CanonicalStore.LoadPageAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id,offset:0,pageSize:PeoplePageSize);
+            var page=await DirectoryCatalog.ReadPageAsync(0,PeoplePageSize);
             people=page.Items.ToList();
             peopleOffset=page.Items.Count;
             peopleHasMore=page.HasMore;
@@ -83,7 +83,7 @@
         loadingMorePeople=true;
         try
         {
-            var page=await CanonicalStore.LoadPageAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id,offset:peopleOffset,pageSize:PeoplePageSize);
+            var page=await DirectoryCatalog.ReadPageAsync(peopleOffset,PeoplePageSize);
             var known=people.Select(x=>x.Id).ToHashSet(StringComparer.Ordinal);
             foreach(var person in page.Items)
             {
@@ -159,7 +159,7 @@
         {
             try
             {
-                var latest=await CanonicalStore.LoadPageAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id,offset:0,pageSize:PeoplePageSize);
+                var latest=await DirectoryCatalog.ReadPageAsync(0,PeoplePageSize);
                 people=latest.Items.ToList();
                 peopleOffset=latest.Items.Count;
                 peopleHasMore=latest.HasMore;
