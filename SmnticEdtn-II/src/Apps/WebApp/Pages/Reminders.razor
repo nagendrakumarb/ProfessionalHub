@@ -5,6 +5,7 @@
 @inject CanonicalCollectionStore CanonicalStore
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,StickyReminderSchedule> ReminderHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,StickyReminderSchedule> ReminderDeleteHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,StickyReminderSchedule> ReminderCreateHome
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 @inject ILogger<Reminders> Logger
@@ -212,7 +213,9 @@
                 if(persistedSnapshots.TryGetValue(note.Id,out var previous)&&previous==serialized)continue;
                 if (previous is null)
                 {
-                    canonicalVersions[note.Id]=await CanonicalStore.SaveAsync("Reminders","Sticky",note,note.Id,null);
+                    var created=await ReminderCreateHome.CreateAsync(note);
+                    if(!created.Success)throw new IOException("Could not create the reminder.");
+                    canonicalVersions[note.Id]=created.NewVersionToken;
                 }
                 else
                 {
