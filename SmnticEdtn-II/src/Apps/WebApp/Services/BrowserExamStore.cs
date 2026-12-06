@@ -105,16 +105,26 @@ public sealed class BrowserExamStore(
     private async ValueTask<IJSObjectReference> GetModuleAsync() => _module ??= await js.InvokeAsync<IJSObjectReference>("import", "./js/openexam-storage.js");
 }
 
-public sealed class StoredExam
+public sealed class StoredExam : ICanonicalEntity<string>
 {
+    public string ModuleName => "Exams";
+    public string EntityFolder => "Library";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string FileName { get; set; } = "exam.oef";
     public string DataBase64 { get; set; } = string.Empty;
     public string AddedUtc { get; set; } = DateTimeOffset.UtcNow.ToString("O");
 }
 
-public sealed class StoredAttempt
+public sealed class StoredAttempt : ICanonicalEntity<string>
 {
+    public string ModuleName => "Exams";
+    public string EntityFolder => "Attempts";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     /// <summary>Hash of the signed-in account that took the exam; local-only when no account is signed in.</summary>
     public string OwnerId { get; set; } = "local";
@@ -142,8 +152,13 @@ public sealed class ProfileImportSummary
     public string CreatedUtc { get; set; } = string.Empty;
 }
 
-public sealed class StoredCertificate
+public sealed class StoredCertificate : ICanonicalEntity<string>
 {
+    public string ModuleName => "Exams";
+    public string EntityFolder => "Certificates";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string OwnerId { get; set; } = "local";
     public string CertificateNumber { get; set; } = string.Empty;
@@ -170,8 +185,13 @@ public sealed class StorageStatus
     public double Quota { get; set; }
 }
 
-public sealed class StoredScheduledExam
+public sealed class StoredScheduledExam : ICanonicalEntity<string>
 {
+    public string ModuleName => "Exams";
+    public string EntityFolder => "Scheduled";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string OwnerId { get; set; } = "local";
     public string ExamId { get; set; } = string.Empty;
