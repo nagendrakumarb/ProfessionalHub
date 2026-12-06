@@ -340,7 +340,7 @@ window.professionalHub.sessionFolder = {
             db = await this.canonicalDb();
         } catch { try { return JSON.parse(localStorage.getItem(`ph-canonical:${key}`) || "null"); } catch { return null; } }
         try { return await new Promise((resolve, reject) => { const tx=db.transaction("records","readonly"), req=tx.objectStore("records").get(key); req.onsuccess=()=>resolve(req.result||null); req.onerror=()=>reject(req.error); tx.onerror=()=>reject(tx.error); }); }
-        catch (error) { db.close(); throw error; }
+        catch (error) { this.resetCanonicalDb(db); throw error; }
     },
     async readCanonicalYaml(relativePath) {
         const parts=this.canonicalPath(relativePath);
@@ -497,7 +497,7 @@ window.professionalHub.sessionFolder = {
                         items.push(record);
                     }
                     return {...result,items,versions};
-                }finally{}
+                }
             }catch(error){
                 if(window.indexedDB&&error?.name!=="SecurityError"&&error?.name!=="NotSupportedError")throw error;
                 // localStorage is the last-resort browser store when IndexedDB is
@@ -742,7 +742,7 @@ window.professionalHub.sessionFolder = {
                     });
                     return keys.map(key=>key.slice(accountPrefix.length))
                         .filter(path=>path.endsWith(".yaml")).sort();
-                }finally{db.close();}
+                }
             }catch{
                 const out=[];
                 try{
