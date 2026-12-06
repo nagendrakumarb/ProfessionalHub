@@ -102,7 +102,7 @@ public class CanonicalWorkspaceTests
 
         var lease=await store.CheckoutAsync<QuickCaptureItem>("Notes","Captures","capture-target","QuickCapture");
         lease.WorkingCopy.KeyValue="returned";
-        var returned=await store.ReturnAsync("Notes","Captures",lease,lease.WorkingCopy);
+        var returned=await store.ReturnAsync("Notes","Captures",lease,lease.WorkingCopy,x=>x.Id);
         Assert.True(returned.Success);
         Assert.True(lease.IsReleased);
         Assert.Equal(0,store.ActiveLeaseCount);
