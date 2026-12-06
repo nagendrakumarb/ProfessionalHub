@@ -9,6 +9,9 @@
 @inject JobApplicationStore JobApplications
 @inject LocalActivityStore LocalActivity
 @inject SessionYamlStore YamlStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<StoredAttempt> AttemptsCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<StoredCertificate> CertificatesCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<AnalysisRecord> AnalysisCatalog
 @inject IJSRuntime JS
 
 <PageTitle>Dashboard | Professional Hub</PageTitle>
@@ -136,7 +139,7 @@
     private List<StoredAttempt> attempts = [];
     private List<StoredCertificate> certificates = [];
     private List<AnalysisRecord> analyses = [];
-    private int attemptTotal, certificateTotal, analysisTotal;
+    private int? attemptTotal, certificateTotal, analysisTotal;
     private int pageSize = 10;
     private bool attemptsHasMore, certificatesHasMore, analysesHasMore;
     private bool loadingAttempts, loadingCertificates, loadingAnalyses;
@@ -205,7 +208,7 @@
             if (!storage.Persisted)
             {
                 attempts.Clear(); certificates.Clear(); analyses.Clear();
-                attemptTotal = certificateTotal = analysisTotal = 0;
+                attemptTotal = certificateTotal = analysisTotal = null;
                 attemptsHasMore = certificatesHasMore = analysesHasMore = false;
                 appliedCount = 0; completedCount = 0; activity = new LocalActivitySummary();
                 storageNote = storage.Mapped
@@ -232,9 +235,9 @@
             // These collections are independent. Fetch their first pages together
             // instead of making navigation wait for three sequential storage reads.
             var activityTask = LocalActivity.GetSummaryAsync(ownerId);
-            var attemptTask = YamlStore.ReadCanonicalPageAsync<StoredAttempt>("exam-attempts.yaml", 0, pageSize);
-            var certificateTask = YamlStore.ReadCanonicalPageAsync<StoredCertificate>("exam-certificates.yaml", 0, pageSize);
-            var analysisTask = YamlStore.ReadCanonicalPageAsync<AnalysisRecord>("resume-analysis.yaml", 0, pageSize);
+            var attemptTask = AttemptsCatalog.ReadPageAsync(0, pageSize).AsTask();
+            var certificateTask = CertificatesCatalog.ReadPageAsync(0, pageSize).AsTask();
+            var analysisTask = AnalysisCatalog.ReadPageAsync(0, pageSize).AsTask();
             await Task.WhenAll(attemptTask, certificateTask, analysisTask);
             var attemptPage = await attemptTask;
             var certificatePage = await certificateTask;
@@ -268,7 +271,7 @@
     public async Task LoadMoreAttemptsAsync()
     {
         if (loadingAttempts || !attemptsHasMore) return; loadingAttempts = true;
-        try { var page = await YamlStore.ReadCanonicalPageAsync<StoredAttempt>("exam-attempts.yaml", attemptsOffset, pageSize); attempts.AddRange(page.Items.Where(a => string.IsNullOrEmpty(a.OwnerId) || a.OwnerId == ownerId)); attemptsOffset += page.Items.Count; attemptsHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
+        try { var page = await AttemptsCatalog.ReadPageAsync(attemptsOffset, pageSize).AsTask(); attempts.AddRange(page.Items.Where(a => string.IsNullOrEmpty(a.OwnerId) || a.OwnerId == ownerId)); attemptsOffset += page.Items.Count; attemptsHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
         catch { SetNotice("Could not load older exam attempts. Refresh and try again."); } finally { loadingAttempts = false; }
     }
 
@@ -276,7 +279,7 @@
     public async Task LoadMoreCertificatesAsync()
     {
         if (loadingCertificates || !certificatesHasMore) return; loadingCertificates = true;
-        try { var page = await YamlStore.ReadCanonicalPageAsync<StoredCertificate>("exam-certificates.yaml", certificatesOffset, pageSize); certificates.AddRange(page.Items.Where(c => string.IsNullOrEmpty(c.OwnerId) || c.OwnerId == ownerId)); certificatesOffset += page.Items.Count; certificatesHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
+        try { var page = await CertificatesCatalog.ReadPageAsync(certificatesOffset, pageSize).AsTask(); certificates.AddRange(page.Items.Where(c => string.IsNullOrEmpty(c.OwnerId) || c.OwnerId == ownerId)); certificatesOffset += page.Items.Count; certificatesHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
         catch { SetNotice("Could not load older certificates. Refresh and try again."); } finally { loadingCertificates = false; }
     }
 
@@ -284,7 +287,7 @@
     public async Task LoadMoreAnalysesAsync()
     {
         if (loadingAnalyses || !analysesHasMore) return; loadingAnalyses = true;
-        try { var page = await YamlStore.ReadCanonicalPageAsync<AnalysisRecord>("resume-analysis.yaml", analysesOffset, pageSize); analyses.AddRange(page.Items); analysesOffset += page.Items.Count; analysesHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
+        try { var page = await AnalysisCatalog.ReadPageAsync(analysesOffset, pageSize).AsTask(); analyses.AddRange(page.Items); analysesOffset += page.Items.Count; analysesHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
         catch { SetNotice("Could not load older resume analyses. Refresh and try again."); } finally { loadingAnalyses = false; }
     }
 
