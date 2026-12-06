@@ -66,33 +66,21 @@ public class CanonicalWorkspaceTests
     }
     [Fact] public void YamlSerializerLivesInTheInfrastructureAssembly() { var assembly=typeof(YamlDotNetCanonicalSerializer).Assembly;Assert.Contains(assembly.GetReferencedAssemblies(),x=>x.Name?.Contains("YamlDotNet",StringComparison.OrdinalIgnoreCase)==true);Assert.DoesNotContain(typeof(ICanonicalHome<,>).Assembly.GetReferencedAssemblies(),x=>x.Name?.Contains("YamlDotNet",StringComparison.OrdinalIgnoreCase)==true); }
     [Fact] public void CanonicalHomeRazorConsumersUseTheLeaseDisposalBase() { var page=typeof(CareerDocumentHome).Assembly.GetType("ProfessionalHub.Pages.CareerWorkspace");Assert.NotNull(page);Assert.True(typeof(ProfessionalHub.Services.CanonicalComponentBase).IsAssignableFrom(page)); }
-    [Fact] public async Task CanonicalCollectionMigrationIsAdditiveAndDoesNotResurrectDeletedRows()
+    [Fact] public async Task CanonicalCollectionLoadDoesNotCopyOrImportOtherData()
     {
-        var legacyItems=new List<QuickCaptureItem>
+        var unusedSourceJson=System.Text.Json.JsonSerializer.Serialize(new List<QuickCaptureItem>
         {
-            new(){Id="capture-1",KeyName="Reference",KeyValue="before"},
-            new(){Id="capture-2",KeyName="Reference",KeyValue="remove"}
-        };
-        var runtime=new LegacyYamlRuntime(System.Text.Json.JsonSerializer.Serialize(legacyItems));
+            new(){Id="capture-1",KeyName="Reference",KeyValue="not copied"}
+        });
+        var runtime=new TestYamlRuntime(unusedSourceJson);
         var storage=new MemoryCanonicalStorage();
         var store=new CanonicalCollectionStore(new SessionYamlStore(runtime),storage,Yaml);
-        var first=await store.LoadAsync<QuickCaptureItem>("quick-capture.yaml","Notes","Captures",x=>x.Id);
-        Assert.Equal(2,first.Items.Count);
 
-        var edited=first.Items.Single(x=>x.Id=="capture-1");
-        edited.KeyValue="after";
-        await store.SaveAsync("Notes","Captures",edited,edited.Id,first.Versions[edited.Id]);
-        var staleCopy=new QuickCaptureItem { Id=edited.Id,KeyName=edited.KeyName,KeyValue="stale edit" };
-        await Assert.ThrowsAsync<CanonicalConflictException>(()=>store.SaveAsync("Notes","Captures",staleCopy,staleCopy.Id,first.Versions[edited.Id]));
-        var removed=first.Items.Single(x=>x.Id=="capture-2");
-        await Assert.ThrowsAsync<CanonicalConflictException>(()=>store.DeleteAsync("Notes","Captures",removed.Id,"stale-version"));
-        await store.DeleteAsync("Notes","Captures",removed.Id,first.Versions[removed.Id]);
+        var snapshot=await store.LoadAsync<QuickCaptureItem>("quick-capture.yaml","Notes","Captures",x=>x.Id);
 
-        // The untouched legacy source still contains both rows. The migration marker
-        // prevents it from overwriting the edited record or recreating the deleted one.
-        var reopened=await store.LoadAsync<QuickCaptureItem>("quick-capture.yaml","Notes","Captures",x=>x.Id);
-        Assert.Single(reopened.Items);
-        Assert.Equal("after",reopened.Items[0].KeyValue);
+        Assert.Empty(snapshot.Items);
+        Assert.Empty(await storage.ListAsync("Notes/Captures/"));
+        Assert.Equal(0,storage.WriteCount);
     }
 
     [Theory]
@@ -194,7 +182,7 @@ public class CanonicalWorkspaceTests
         public Guid Hold(Func<ValueTask> release)=>TrackLease(release);
         public void MarkReturned(Guid id)=>ForgetLease(id);
     }
-    private sealed class LegacyYamlRuntime(string json) : IJSRuntime
+    private sealed class TestYamlRuntime(string json) : IJSRuntime
     {
         private static TValue Result<TValue>(string identifier, string json) =>
             identifier == "professionalHub.sessionFolder.isFeatureEnabled" ? (TValue)(object)true : (TValue)(object)json;
@@ -205,7 +193,7 @@ public class CanonicalWorkspaceTests
     }
     private sealed class MemoryCanonicalStorage : ICanonicalStorageProvider
     {
-        private readonly Dictionary<string,(string Yaml,string Version)> files=[];
+        private readonly Dictionary<string,(string Yaml,string Version)> files=[];\n        public int WriteCount { get; private set; }
         public string ProviderName=>"memory-test";
         public ValueTask<bool> IsReadyAsync(CancellationToken ct=default)=>ValueTask.FromResult(true);
         public ValueTask<CanonicalStorageRead> ReadAsync(string path,CancellationToken ct=default)=>ValueTask.FromResult(files.TryGetValue(path,out var f)?new CanonicalStorageRead(f.Yaml,f.Version):new CanonicalStorageRead(null,null));
