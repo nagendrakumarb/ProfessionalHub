@@ -1,4 +1,5 @@
 @page "/configuration"
+@inherits CanonicalComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @using System.Text.Json
 @using System.Text.Json.Nodes
@@ -14,6 +15,8 @@
 @inject IConfiguration configuration
 @inject NavigationManager Navigation
 @inject SessionYamlStore YamlStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,CommunicationSettings> CommunicationHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,CommunicationSettings> CommunicationCreateHome
 
 <PageTitle>Configuration | Professional Hub</PageTitle>
 
@@ -510,10 +513,25 @@
                 spreadsheetTemplates = await YamlStore.ReadAsync<List<SpreadsheetTemplateDefinition>>("spreadsheet-import-templates.yaml") ?? [];
                 spreadsheetMappers = await YamlStore.ReadAsync<List<SpreadsheetTemplateMapperDefinition>>("spreadsheet-template-mappers.yaml") ?? [];
                 await EnsurePrescriptionDefaultTemplateAsync();
-                communicationSettings = await YamlStore.ReadAsync<CommunicationSettings>("communication-settings.yaml") ?? new();
+                communicationSettings = await CommunicationHome.LocateAsync("current") ?? new();
             }
         }
         finally { initializing = false; }
+    }
+
+    private async Task SaveCommunicationSettingsAsync()
+    {
+        var existing=await CommunicationHome.LocateAsync("current");
+        if(existing is null)
+        {
+            var created=await CommunicationCreateHome.CreateAsync(communicationSettings);
+            if(created.Success)return;
+            if(!created.ConflictDetected)throw new IOException("Communications settings could not be created.");
+        }
+        var lease=await BorrowAsync(CommunicationHome,"current","Configuration");
+        var updated=JsonSerializer.Deserialize<CommunicationSettings>(JsonSerializer.Serialize(communicationSettings))!;
+        var returned=await ReturnBorrowedAsync(CommunicationHome,lease,updated);
+        if(!returned.Success)throw new CanonicalConflictException("current");
     }
 
     private async Task SaveLinkedInSettingsAsync()
@@ -532,7 +550,7 @@
         BeginAction("Saving LinkedIn publishing settings…");
         try
         {
-            await YamlStore.WriteAsync("communication-settings.yaml", communicationSettings);
+            await SaveCommunicationSettingsAsync();
             CompleteAction("LinkedIn settings saved to your Data Source. Direct publishing still needs the secure server endpoint and LinkedIn app approval.");
         }
         catch
