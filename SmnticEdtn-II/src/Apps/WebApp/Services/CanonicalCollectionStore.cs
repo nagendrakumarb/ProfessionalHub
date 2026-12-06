@@ -138,7 +138,10 @@ public sealed class CanonicalCollectionStore(
         int offset = 0, int pageSize = 30, string? minimumModifiedUtc = null,
         CancellationToken cancellationToken = default)
     {
-        await EnsureReadyAsync(featureFile, cancellationToken);
+        // The browser paging operation checks the feature flag itself; avoid
+        // reading the same settings file twice on a page navigation.
+        if (!await storage.IsReadyAsync(cancellationToken))
+            throw new InvalidOperationException("The selected canonical data source is not ready.");
         if (storage is not ICanonicalPagedStorageProvider pagedStorage)
             throw new NotSupportedException("The selected canonical provider does not support bounded collection paging.");
 
