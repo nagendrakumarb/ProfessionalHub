@@ -14,8 +14,21 @@ public static class CanonicalRecordPath
 {
     public static string Build(string module, string entityFolder, string id)
     {
-        static string Safe(string segment) { if (string.IsNullOrWhiteSpace(segment) || !System.Text.RegularExpressions.Regex.IsMatch(segment,"^[A-Za-z0-9._-]+$") || segment is "." or "..") throw new ArgumentException("Canonical path segments must be simple names."); return segment.Trim(); }
-        return $"{Safe(module)}/{Safe(entityFolder)}/{Safe(id)}.yaml";
+        static string Safe(string segment)
+        {
+            if (string.IsNullOrWhiteSpace(segment) || !System.Text.RegularExpressions.Regex.IsMatch(segment, "^[A-Za-z0-9._-]+$") || segment is "." or "..")
+                throw new ArgumentException("Canonical module and entity path segments must be simple names.");
+            return segment.Trim();
+        }
+
+        if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A canonical entity ID is required.", nameof(id));
+        var encodedId = Uri.EscapeDataString(id)
+            .Replace("!", "%21", StringComparison.Ordinal)
+            .Replace("'", "%27", StringComparison.Ordinal)
+            .Replace("(", "%28", StringComparison.Ordinal)
+            .Replace(")", "%29", StringComparison.Ordinal)
+            .Replace("*", "%2A", StringComparison.Ordinal);
+        return $"{Safe(module)}/{Safe(entityFolder)}/{encodedId}.yaml";
     }
 }
 
