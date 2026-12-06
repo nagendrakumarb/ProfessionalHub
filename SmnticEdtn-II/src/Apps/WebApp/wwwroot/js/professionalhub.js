@@ -254,7 +254,15 @@ Object.assign(window.professionalHub || {}, {
     // ---------------------------------------------------------------------------
     jobLedger: {
         fileName: "applied-jobs.yaml",
-        async records() { return await window.professionalHub.sessionFolder.readYaml(this.fileName).then(raw => raw ? JSON.parse(raw) : []); },
+        async records() {
+            const records=[];let offset=0;
+            while(true){
+                const page=await window.professionalHub.sessionFolder.readCanonicalCollectionPage(this.fileName,offset,100);
+                records.push(...(page.items||[]));
+                offset+=(page.items||[]).length;
+                if(!page.hasMore||!(page.items||[]).length)return records;
+            }
+        },
         async getState() {
             const s = await window.professionalHub.sessionFolder.status();
             return { supported:s.supported, configured:s.mapped, permissionGranted:s.permissionGranted,
@@ -271,23 +279,31 @@ Object.assign(window.professionalHub || {}, {
         },
         async listPage(offset=0,limit=30) { const page=await window.professionalHub.sessionFolder.readCanonicalCollectionPage(this.fileName,offset,limit);return {items:(page.items||[]).map(r=>({fingerprint:r.fingerprint||"",providerJobId:r.providerJobId||"",title:r.title||"",company:r.company||"",location:r.location||"",url:r.url||"",source:r.source||"",postedAt:r.postedAt||"",postedDate:r.postedDate||"",skills:r.skills||[],status:r.status||"",recordedAt:r.recordedAt||"",hasResume:!!r.resumeBase64,resumeFileName:r.resumeFileName||""})),total:page.total||0,hasMore:Boolean(page.hasMore)}; },
         async getResume(postedDate,fingerprint) {
-            const r=(await this.records()).find(x=>x.fingerprint===fingerprint);
+            const r=await window.professionalHub.sessionFolder.readCanonicalCollectionItem(this.fileName,fingerprint);
             if(!r?.resumeBase64) throw new Error("No tailored resume is stored for this job.");
             return {fileName:r.resumeFileName||"Job-Tailored-Resume.docx",base64:r.resumeBase64};
         },
         async save(records) {
             const incoming=Array.isArray(records)?records:[records].filter(Boolean);
             if(!incoming.length) throw new Error("No valid job records were supplied for saving.");
-            const all=await this.records(), byId=new Map(all.map(x=>[x.fingerprint,x])); let saved=0,updated=0;
-            for(const r of incoming){ if(byId.has(r.fingerprint)) updated++; else saved++; byId.set(r.fingerprint,{...byId.get(r.fingerprint),...r}); }
-            const next=[...byId.values()];
-            await window.professionalHub.sessionFolder.writeYaml(this.fileName,JSON.stringify(next));
-            return {saved,updated,total:next.length,message:`${saved} job(s) saved and ${updated} updated in ${this.fileName}.`};
+            let saved=0,updated=0;
+            for(const r of incoming){
+                const prior=await window.professionalHub.sessionFolder.readCanonicalCollectionItem(this.fileName,r.fingerprint);
+                if(prior)updated++;else saved++;
+                await window.professionalHub.sessionFolder.writeCanonicalCollectionItem(this.fileName,{...prior,...r});
+            }
+            const total=(await this.records()).length;
+            return {saved,updated,total,message:`${saved} job(s) saved and ${updated} updated in ${this.fileName}.`};
         },
         async updateStatus(fingerprints,status) {
-            const wanted=new Set(fingerprints||[]), all=await this.records(); let updated=0;
-            for(const r of all) if(wanted.has(r.fingerprint)&&r.status!==status){r.status=status;r.recordedAt=new Date().toISOString();updated++;}
-            await window.professionalHub.sessionFolder.writeYaml(this.fileName,JSON.stringify(all));
+            const wanted=[...new Set(fingerprints||[])];let updated=0;
+            for(const fingerprint of wanted){
+                const record=await window.professionalHub.sessionFolder.readCanonicalCollectionItem(this.fileName,fingerprint);
+                if(!record||record.status===status)continue;
+                record.status=status;record.recordedAt=new Date().toISOString();
+                await window.professionalHub.sessionFolder.writeCanonicalCollectionItem(this.fileName,record);
+                updated++;
+            }
             return {saved:0,updated,total:updated,message:`${updated} record(s) set to ${status}.`};
         },
         async exportPortable() { const records=await this.records(); return {records,documents:Object.fromEntries(records.filter(r=>r.resumeBase64).map(r=>[r.fingerprint,{fileName:r.resumeFileName||"Job-Tailored-Resume.docx",base64:r.resumeBase64}]))}; },
