@@ -76,7 +76,13 @@
             foreach(var item in updated)
             {
                 existing.TryGetValue(item.Id,out var previous);
-                var expected=previous is null?null:canonicalVersions.GetValueOrDefault(item.Id);
+                // Spreadsheet change events can fire after selection, formatting, or filtering.
+                // Do not checkout and rewrite records whose persisted fields have not changed.
+                if (previous is not null
+                    && previous.Date == item.Date
+                    && string.Equals(previous.KeyName, item.KeyName, StringComparison.Ordinal)
+                    && string.Equals(previous.KeyValue, item.KeyValue, StringComparison.Ordinal))
+                    continue;
                 if (previous is null)
                 {
                     var created=await CaptureCreateHome.CreateAsync(item);
