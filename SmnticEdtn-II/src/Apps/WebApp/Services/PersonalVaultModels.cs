@@ -4,7 +4,6 @@ namespace ProfessionalHub.Services;
 
 public sealed class DirectoryPerson
 {
-    public string Id => Id;
     public string ModuleName => "Directory";
     public string EntityFolder => "People";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
@@ -25,7 +24,6 @@ public sealed class DirectoryPerson
 
 public sealed class VaultRecord
 {
-    public string Id => Id;
     public string ModuleName => "Vault";
     public string EntityFolder => "Entries";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
@@ -112,7 +110,6 @@ public sealed class VaultReminderState
 
 public sealed class PrescriptionMedication
 {
-    public string Id => Id;
     public string ModuleName => "Health";
     public string EntityFolder => "Prescriptions";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
@@ -134,7 +131,6 @@ public sealed class PrescriptionMedication
 
 public sealed class QuickCaptureItem
 {
-    public string Id => Id;
     public string ModuleName => "Notes";
     public string EntityFolder => "Captures";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
@@ -149,7 +145,6 @@ public sealed class QuickCaptureItem
 
 public sealed class CommunicationSettings
 {
-    public string Id => Id;
     public string ModuleName => "Communications";
     public string EntityFolder => "Settings";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
