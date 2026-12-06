@@ -158,16 +158,64 @@
     private string DonutGradient { get { if(points.Count==0)return "#dce5ef 0 100%"; var total=points.Sum(x=>Math.Abs(x.Value));if(total<=0)return "#dce5ef 0 100%";var colors=new[]{"#147d72","#3271c8","#e1a340","#7c65b5","#d56a61","#4f9a74"};var stops=new List<string>();double pos=0;for(var i=0;i<points.Count;i++){var next=pos+Math.Abs(points[i].Value)/total*100;stops.Add($"{colors[i%colors.Length]} {pos:0.##}% {next:0.##}%");pos=next;}return string.Join(",",stops); } }
     private List<Coordinate> TrendCoordinates { get { if(points.Count==0)return [];var maximum=points.Max(x=>Math.Abs(x.Value));return points.Select((point,index)=>new Coordinate(20+(points.Count==1?430:index*860d/(points.Count-1)),290-(maximum==0?0:Math.Abs(point.Value)/maximum*250))).ToList(); } }
     private string TrendPoints => string.Join(" ",TrendCoordinates.Select(point=>$"{point.X:0},{point.Y:0}"));
-    protected override async Task OnInitializedAsync(){try{_ = await AuthState.GetAuthenticationStateAsync();var status=await YamlStore.StatusAsync();sourceMapped=status.Mapped;sourcePermission=status.PermissionGranted;if(!sourceMapped||!sourcePermission)return;var config=UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));financeEnabled=config.Features.GetValueOrDefault("Income and expenditure");medicalEnabled=config.Features.GetValueOrDefault("Doctor visits and medical reports");resumeEnabled=config.Features.GetValueOrDefault("Resume analysis and preferences");stockEnabled=config.Features.GetValueOrDefault("Household stock and low-stock reminders");ready=financeEnabled||medicalEnabled||resumeEnabled||stockEnabled;if(!ready)return;domain=financeEnabled?"Finance":stockEnabled?"Stock":medicalEnabled?"Medical":"Resume";reportFocus=domain switch{"Finance"=>"FinanceCategory","Stock"=>"StockLevels","Medical"=>"MedicalValues",_=>"ResumeTrend"};await RefreshAsync();}catch{message="Could not load your reports. Check your Data Source connection and try again.";failed=true;_ = JS.InvokeVoidAsync("professionalHub.toast.show", message, "error");}finally{loading=false;}}
-    private async Task RefreshAsync(){points=[];try{if(domain=="Finance"){
+    protected override Task OnInitializedAsync() => Task.CompletedTask;
+
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) _ = InitializeAsync();
+        return Task.CompletedTask;
+    }
+
+    private async Task InitializeAsync()
+    {
+        try
+        {
+            _ = await AuthState.GetAuthenticationStateAsync();
+            var status = await YamlStore.StatusAsync();
+            sourceMapped = status.Mapped;
+            sourcePermission = status.PermissionGranted;
+            if (!sourceMapped || !sourcePermission) return;
+
+            var config = UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));
+            financeEnabled = config.Features.GetValueOrDefault("Income and expenditure");
+            medicalEnabled = config.Features.GetValueOrDefault("Doctor visits and medical reports");
+            resumeEnabled = config.Features.GetValueOrDefault("Resume analysis and preferences");
+            stockEnabled = config.Features.GetValueOrDefault("Household stock and low-stock reminders");
+            ready = financeEnabled || medicalEnabled || resumeEnabled || stockEnabled;
+            if (!ready) return;
+
+            domain = financeEnabled ? "Finance" : stockEnabled ? "Stock" : medicalEnabled ? "Medical" : "Resume";
+            reportFocus = domain switch { "Finance" => "FinanceCategory", "Stock" => "StockLevels", "Medical" => "MedicalValues", _ => "ResumeTrend" };
+            await RefreshAsync();
+        }
+        catch
+        {
+            message = "Could not load your reports. Check your Data Source connection and try again.";
+            failed = true;
+            _ = JS.InvokeVoidAsync("professionalHub.toast.show", message, "error");
+        }
+        finally
+        {
+            loading = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+    private async Task RefreshAsync(){loading=true;points=[];await InvokeAsync(StateHasChanged);try{if(domain=="Finance"){
         var yearOptions=await YamlStore.ReadAsync<FinancialYearOptions>("financial-year.yaml")??new FinancialYearOptions();
         var startMonth=Math.Clamp(yearOptions.StartMonth,1,12);
         var today=DateOnly.FromDateTime(DateTime.Today);var startYear=today.Month>=startMonth?today.Year:today.Year-1;
         var start=new DateOnly(startYear,startMonth,1);var end=start.AddYears(1);
         financialYearLabel=$"{start:MMMM yyyy} – {end.AddDays(-1):MMMM yyyy}";
-        var allRows=await FinanceCatalog.ReadAllPagesAsync();
-        var rows=allRows;
-        rows=rows.Where(x=>x.TransactionDate>=start && x.TransactionDate<end).ToList();
+        var rows=new List<FinanceRecord>();
+        for(var monthOffset=0;monthOffset<12;monthOffset++)
+        {
+            var monthDate=start.AddMonths(monthOffset);
+            var monthRows=await YamlStore.ReadMonthAsync<List<FinanceRecord>>("finance-records.yaml",monthDate.Year,monthDate.Month);
+            if(monthRows is not null) rows.AddRange(monthRows);
+        }
+        // Contributor balances may span earlier financial years; load the full
+        // shelf only when that report is explicitly selected.
+        var allRows=reportFocus=="FinanceBalances"?await FinanceCatalog.ReadAllPagesAsync():rows;
         if(reportFocus=="FinanceMonthly")points=rows.GroupBy(x=>x.TransactionDate.ToString("yyyy-MM")).OrderBy(g=>g.Key).SelectMany(g=>new[]{new Point(g.Key,"Income",(double)g.Where(x=>x.Type=="Income").Sum(x=>x.Amount)),new Point(g.Key,"Expenditure",(double)g.Where(x=>x.Type!="Income").Sum(x=>x.Amount))}).ToList();
         else if(reportFocus=="FinanceExpenses")points=rows.Where(x=>x.Type!="Income").GroupBy(x=>x.Category).Select(g=>new Point(g.Key,"Expense",(double)g.Sum(x=>x.Amount))).OrderByDescending(x=>x.Value).Take(12).ToList();
         else if(reportFocus=="FinanceBalances")points=allRows.SelectMany(x=>x.Contributions).GroupBy(x=>string.IsNullOrWhiteSpace(x.ContributorName)?"Contributor":x.ContributorName).Select(g=>new Point(g.Key,"Balance due",(double)g.Sum(x=>Math.Max(0,x.Amount-x.SettledAmount)))).Where(x=>x.Value>0).OrderByDescending(x=>x.Value).ToList();
@@ -175,7 +223,9 @@
         else if(domain=="Stock"){var items=await StockCatalog.ReadAllPagesAsync();points=reportFocus=="StockCategories"?items.GroupBy(x=>x.Category).Select(g=>new Point(g.Key,"On hand",(double)g.Sum(x=>x.Quantity))).OrderByDescending(x=>x.Value).ToList():items.Select(x=>new Point(x.Name,"Low-stock gap",(double)Math.Max(0,x.LowStockThreshold-x.Quantity))).OrderByDescending(x=>x.Value).Take(20).ToList();}
         else if(domain=="Medical"){var rows=await MedicalCatalog.ReadAllPagesAsync();points=reportFocus=="MedicalVisits"?rows.GroupBy(x=>$"{x.RecordedDate:yyyy-MM}").OrderBy(g=>g.Key).Select(g=>new Point(g.Key,"Visits / reports",g.Count())).ToList():rows.Where(x=>double.TryParse(x.Value,out _)).GroupBy(x=>x.TestName).SelectMany(g=>g.OrderBy(x=>x.RecordedDate).TakeLast(12).Select(x=>new Point(x.RecordedDate.ToString("yyyy-MM-dd"),g.Key,double.TryParse(x.Value,out var value)?value:0))).ToList();if(points.Count==0)points=rows.GroupBy(x=>$"{x.RecordedDate:yyyy-MM}").Select(g=>new Point(g.Key,"Visits / reports",g.Count())).ToList();}
         else {var rows=await AnalysisHistory.GetAllAsync();points=rows.OrderBy(x=>x.CreatedAt).TakeLast(12).Select(x=>new Point(x.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd"),"ATS score",x.Score)).ToList();}}
-        catch {message="We couldn't load these reports from your selected Data Source. Reconnect it in Data Source Settings and try again.";failed=true;_ = JS.InvokeVoidAsync("professionalHub.toast.show", message, "error");}}
+        catch {message="We couldn't load these reports from your selected Data Source. Reconnect it in Data Source Settings and try again.";failed=true;_ = JS.InvokeVoidAsync("professionalHub.toast.show", message, "error");}
+        finally { loading=false; await InvokeAsync(StateHasChanged); }
+    }
     private double BarHeight(double value){var max=points.Select(x=>Math.Abs(x.Value)).DefaultIfEmpty(1).Max();return max==0?0:Math.Clamp(Math.Abs(value)/max*100,2,100);}
     private string ChartSpanStyle(double value){var width=BarHeight(value).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);var share=SharePercent(value).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);if(chartType.Contains("100%",StringComparison.OrdinalIgnoreCase))return chartType.Contains("bar",StringComparison.OrdinalIgnoreCase)?$"width:{share}%;height:100%":$"width:100%;height:{share}%";return chartType.Contains("bar",StringComparison.OrdinalIgnoreCase)?$"width:{width}%;height:100%":$"width:100%;height:{width}%";}
     private void AnswerQuestion(){if(points.Count==0){questionAnswer="There are no records to summarize yet.";return;}var q=reportQuestion.Trim().ToLowerInvariant();if(q.Contains("highest")||q.Contains("most")){var p=points.MaxBy(x=>x.Value)!;questionAnswer=$"Highest: {p.Label} ({p.Measure}) at {p.Value:N2}.";}else if(q.Contains("lowest")||q.Contains("least")){var p=points.MinBy(x=>x.Value)!;questionAnswer=$"Lowest: {p.Label} ({p.Measure}) at {p.Value:N2}.";}else if(q.Contains("count")||q.Contains("how many")){questionAnswer=$"There are {points.Count} data points in this report.";}else{questionAnswer=$"Combined value is {points.Sum(x=>x.Value):N2}. Ask for highest, lowest, or count for a focused summary.";}}
