@@ -459,7 +459,7 @@
                 var preferences = await YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml") ?? new(StringComparer.OrdinalIgnoreCase);
                 preferences["theme"] = selectedTheme;
                 preferences["accent"] = selectedAccent;
-                preferences["applyThemeToPageBackground"] = "True";
+                preferences["applyThemeToPageBackground"] = applyThemeToPageBackground.ToString();
                 await YamlStore.WriteAsync("user-preferences.yaml", preferences, skipFeatureCheck: true);
             }
             configuration.LastAppliedUtc = DateTimeOffset.UtcNow.ToString("O");
