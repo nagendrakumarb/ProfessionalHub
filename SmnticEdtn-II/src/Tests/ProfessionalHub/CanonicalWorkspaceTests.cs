@@ -110,6 +110,33 @@ public class CanonicalWorkspaceTests
         Assert.Equal(0,storage.ListCount);
     }
 
+    [Fact] public async Task CanonicalPageLoadReturnsOnlyRequestedRecordsAndTheirVersions()
+    {
+        var storage=new MemoryCanonicalStorage();
+        for(var i=1;i<=3;i++)
+        {
+            var item=new QuickCaptureItem{Id=$"capture-{i}",KeyName="Reference",KeyValue=$"value-{i}"};
+            var document=new CanonicalCollectionDocument<QuickCaptureItem>
+            {
+                Canonical=new CanonicalCollectionMetadata{ModuleName="Notes",EntityFolder="Captures",EntityId=item.Id,LastModifiedUtc=DateTimeOffset.UtcNow.ToString("O")},
+                Record=item
+            };
+            await storage.WriteAsync($"Notes/Captures/{item.Id}.yaml",Yaml.Serialize(document),null);
+        }
+        storage.ResetCounters();
+        var store=new CanonicalCollectionStore(new SessionYamlStore(new TestYamlRuntime("[]")),storage,Yaml);
+
+        var page=await store.LoadPageAsync<QuickCaptureItem>("quick-capture.yaml","Notes","Captures",x=>x.Id,offset:1,pageSize:1);
+
+        Assert.Single(page.Items);
+        Assert.Equal("capture-2",page.Items[0].Id);
+        Assert.Equal(3,page.Total);
+        Assert.True(page.HasMore);
+        Assert.NotNull(page.Versions["capture-2"]);
+        Assert.Equal(0,storage.ListCount);
+        Assert.Equal(0,storage.ReadCount);
+    }
+
     [Theory]
     [InlineData("OCR upload","image processing failed","Ingestion")]
     [InlineData("Read YAML","parse error","Parsing")]
@@ -218,12 +245,26 @@ public class CanonicalWorkspaceTests
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
             ValueTask.FromResult(Result<TValue>(identifier, json));
     }
-    private sealed class MemoryCanonicalStorage : ICanonicalStorageProvider
+    private sealed class MemoryCanonicalStorage : ICanonicalPagedStorageProvider
     {
         private readonly Dictionary<string,(string Yaml,string Version)> files=[];
         public int WriteCount { get; private set; }
         public int ReadCount { get; private set; }
         public int ListCount { get; private set; }
+        public void ResetCounters(){WriteCount=0;ReadCount=0;ListCount=0;}
+        public ValueTask<CanonicalStoragePage<T>> ReadCollectionPageAsync<T>(string fileName,int offset,int limit,string? minimumModifiedUtc=null,CancellationToken ct=default)
+        {
+            var prefix=fileName switch{"quick-capture.yaml"=>"Notes/Captures/","sticky-reminders.yaml"=>"Reminders/Sticky/",_=>throw new ArgumentException("Unknown test shelf.")};
+            var entries=files.Where(x=>x.Key.StartsWith(prefix,StringComparison.Ordinal)).OrderBy(x=>x.Key,StringComparer.Ordinal).ToArray();
+            var selected=entries.Skip(Math.Max(0,offset)).Take(Math.Clamp(limit,1,100)).ToArray();
+            var items=new List<T>();var versions=new Dictionary<string,string?>(StringComparer.Ordinal);
+            foreach(var entry in selected)
+            {
+                var document=Yaml.Deserialize<CanonicalCollectionDocument<T>>(entry.Value.Yaml)!;
+                items.Add(document.Record);versions[document.Canonical.EntityId]=entry.Value.Version;
+            }
+            return ValueTask.FromResult(new CanonicalStoragePage<T>(items,entries.Length,offset+items.Count<entries.Length,versions));
+        }
         public string ProviderName=>"memory-test";
         public ValueTask<bool> IsReadyAsync(CancellationToken ct=default)=>ValueTask.FromResult(true);
         public ValueTask<CanonicalStorageRead> ReadAsync(string path,CancellationToken ct=default){ReadCount++;return ValueTask.FromResult(files.TryGetValue(path,out var f)?new CanonicalStorageRead(f.Yaml,f.Version):new CanonicalStorageRead(null,null));}
