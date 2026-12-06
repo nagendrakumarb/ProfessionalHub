@@ -115,7 +115,6 @@ public sealed class ResumeHeadingStyleService
 
 public sealed class FinanceRecord
 {
-    public string Id => Id;
     public string ModuleName => "Finance";
     public string EntityFolder => "Transactions";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
@@ -142,7 +141,6 @@ public sealed class FinanceRecord
 
 public sealed class PaymentSettlement
 {
-    public string Id => Id;
     public string ModuleName => "Finance";
     public string EntityFolder => "Settlements";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
@@ -174,7 +172,6 @@ public sealed class PaymentSettlement
 
 public sealed class FinanceContributor
 {
-    public string Id => Id;
     public string ModuleName => "Finance";
     public string EntityFolder => "Contributors";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
@@ -230,7 +227,6 @@ public sealed class FinancialYearOptions
 
 public sealed class MedicalRecord
 {
-    public string Id => Id;
     public string ModuleName => "Health";
     public string EntityFolder => "MedicalRecords";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
@@ -254,7 +250,6 @@ public sealed class MedicalRecord
 
 public sealed class StickyReminderSchedule
 {
-    public string Id => Id;
     public string ModuleName => "Reminders";
     public string EntityFolder => "Sticky";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
@@ -280,7 +275,6 @@ public sealed class StickyReminderSchedule
 
 public sealed class MedicalFamilyMember
 {
-    public string Id => Id;
     public string ModuleName => "Health";
     public string EntityFolder => "FamilyMembers";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
@@ -296,7 +290,6 @@ public sealed class MedicalFamilyMember
 
 public sealed class HouseholdStockItem
 {
-    public string Id => Id;
     public string ModuleName => "Stock";
     public string EntityFolder => "Items";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
