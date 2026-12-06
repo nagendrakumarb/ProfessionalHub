@@ -258,8 +258,6 @@ window.professionalHub.sessionFolder = {
         "notification-deduplication.yaml": ["Notifications","Deduplication","current"], "communication-settings.yaml": ["Communications","Settings","current"],
     },
     canonicalCollectionVersions: new Map(),
-    canonicalDbConnection: null,
-    canonicalDbPromise: null,
 
     async getDirectoryForFile(fileName, create = false, yearMonth = null) {
         const root = await this.requireRoot(false);
@@ -325,76 +323,12 @@ window.professionalHub.sessionFolder = {
             throw new Error(`Canonical settings key mismatch for ${fileName}.`);
         return payload.record;
     },
-    canonicalLocalIndexKey(scopedPrefix) { return `ph-canonical-index:${scopedPrefix}`; },
-    async readCanonicalLocalIndex(relativePrefix) {
-        const scopedPrefix=await this.canonicalKey(relativePrefix);
-        try {
-            const paths=JSON.parse(localStorage.getItem(this.canonicalLocalIndexKey(scopedPrefix))||"[]");
-            return Array.isArray(paths)?paths.filter(x=>typeof x==="string"&&x.endsWith(".yaml")):[];
-        } catch { return []; }
-    },
-    async updateCanonicalLocalIndex(relativePath, add) {
-        const scopedPath=await this.canonicalKey(relativePath),slash=scopedPath.lastIndexOf("/");
-        if(slash<0)return;
-        const prefix=scopedPath.slice(0,slash+1),indexKey=this.canonicalLocalIndexKey(prefix);
-        let paths=[];
-        try { const current=JSON.parse(localStorage.getItem(indexKey)||"[]");if(Array.isArray(current))paths=current.filter(x=>typeof x==="string"); } catch { }
-        const next=new Set(paths);
-        if(add)next.add(scopedPath);else next.delete(scopedPath);
-        localStorage.setItem(indexKey,JSON.stringify([...next].sort()));
-    },
-
-    async canonicalDb() {
-        if (this.canonicalDbConnection) return this.canonicalDbConnection;
-        if (this.canonicalDbPromise) return this.canonicalDbPromise;
-        this.canonicalDbPromise = new Promise((resolve, reject) => {
-            const request = indexedDB.open("professionalhub-canonical-vault", 2);
-            request.onupgradeneeded = () => {
-                const db=request.result,transaction=request.transaction;
-                const store=db.objectStoreNames.contains("records")
-                    ? transaction.objectStore("records")
-                    : db.createObjectStore("records",{keyPath:"key"});
-                // Default reads use deterministic primary keys; no secondary index scan is required.
-            };
-            request.onsuccess = () => {
-                const db=request.result;
-                db.onversionchange=()=>{
-                    db.close();
-                    if(this.canonicalDbConnection===db)this.canonicalDbConnection=null;
-                    this.canonicalDbPromise=null;
-                };
-                this.canonicalDbConnection=db;
-                resolve(db);
-            };
-            request.onerror = () => reject(request.error);
-        });
-        try { return await this.canonicalDbPromise; }
-        catch (error) { this.canonicalDbPromise=null; throw error; }
-    },
-    resetCanonicalDb(db) {
-        if (!db || this.canonicalDbConnection===db) {
-            try { db?.close(); } catch { }
-            this.canonicalDbConnection=null;
-            this.canonicalDbPromise=null;
-        }
-    },
-    async canonicalFallbackRead(key) {
-        let db;
-        try {
-            db = await this.canonicalDb();
-        } catch { try { return JSON.parse(localStorage.getItem(`ph-canonical:${key}`) || "null"); } catch { return null; } }
-        try { return await new Promise((resolve, reject) => { const tx=db.transaction("records","readonly"), req=tx.objectStore("records").get(key); req.onsuccess=()=>resolve(req.result||null); req.onerror=()=>reject(req.error); tx.onerror=()=>reject(tx.error); }); }
-        catch (error) { this.resetCanonicalDb(db); throw error; }
-    },
+    // IndexedDB is deliberately limited to browser connection handles above.
+    // Canonical feature records are YAML files in the selected Local Folder or Drive.
     async readCanonicalYaml(relativePath) {
         const parts=this.canonicalPath(relativePath);
-        if (!this.handle) {
-            const entry=await this.canonicalFallbackRead(await this.canonicalKey(relativePath));
-            if(!entry){this.canonicalCollectionVersions.delete(relativePath);return null;}
-            const result={yaml:entry.yaml,versionToken:entry.version};
-            this.canonicalCollectionVersions.set(relativePath,result.versionToken);
-            return result;
-        }
+        if (!this.canonicalStorageReady())
+            throw new Error("Connect your Local Folder or Google Drive in Data Source Settings before reading canonical YAML files.");
         let directory=await this.userDataDirectory(false);
         if (!directory) { this.canonicalCollectionVersions.delete(relativePath); return null; }
         for (const segment of parts.slice(0,-1)) { directory=await this.childDirectory(directory,segment,false); if(!directory){this.canonicalCollectionVersions.delete(relativePath);return null;} }
@@ -475,23 +409,8 @@ window.professionalHub.sessionFolder = {
 
     async writeCanonicalYamlRaw(relativePath, yaml, expectedVersion = null) {
         const parts=this.canonicalPath(relativePath);
-        if (!this.handle) {
-            const key=await this.canonicalKey(relativePath), version=crypto.randomUUID();let db;
-            try {
-                db=await this.canonicalDb();
-            } catch {
-                const commit=async()=>{const storageKey=`ph-canonical:${key}`;let current=null;try{current=JSON.parse(localStorage.getItem(storageKey)||"null");}catch{}if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion))return {success:false,conflictDetected:true,newVersionToken:current?.version||null};const modified=Date.now(),slash=key.lastIndexOf("/");localStorage.setItem(storageKey,JSON.stringify({key,yaml,version}));localStorage.setItem("ph-canonical-meta:"+key,JSON.stringify({key,version,modified,prefix:slash>=0?key.slice(0,slash+1):""}));await this.updateCanonicalLocalIndex(relativePath,true);return {success:true,conflictDetected:false,newVersionToken:version};};
-                const result=window.navigator?.locks?.request?await window.navigator.locks.request(`ph-canonical:${key}`,{mode:"exclusive"},commit):commit();
-                if(result?.success)this.canonicalCollectionVersions.set(relativePath,result.newVersionToken);
-                return result;
-            }
-            try {
-                const result=await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite"), store=tx.objectStore("records"), get=store.get(key);let result;get.onsuccess=()=>{const current=get.result||null;if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion)){result={success:false,conflictDetected:true,newVersionToken:current?.version||null};return;}const slash=key.lastIndexOf("/"),match=String(yaml).match(/lastModifiedUtc:\s*["']?([^"'\r\n]+)["']?/i),modified=Date.parse(match?.[1]?.trim()||"")||Date.now();store.put({key,yaml,version,prefix:slash>=0?key.slice(0,slash+1):"",modified});result={success:true,conflictDetected:false,newVersionToken:version};};get.onerror=()=>reject(get.error);tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(tx.error);});
-                if(result?.success)this.canonicalCollectionVersions.set(relativePath,result.newVersionToken);
-                return result;
-            }
-            catch(error){this.resetCanonicalDb(db);throw error;}
-        }
+        if (!this.canonicalStorageReady())
+            throw new Error("Connect your Local Folder or Google Drive in Data Source Settings before writing canonical YAML files.");
 
         // The File System Access API has no compare-and-swap primitive. Serialize
         // the read/version-check/write sequence across same-origin tabs so two
@@ -524,7 +443,8 @@ window.professionalHub.sessionFolder = {
             if(!current)return;
             if(expectedVersion!==null&&current.versionToken!==expectedVersion)throw new Error("This canonical record changed after checkout. Reload before deleting it.");
             deletedYaml=current.yaml;
-            if(!this.handle){const key=await this.canonicalKey(relativePath);let db;try{db=await this.canonicalDb();await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite");tx.objectStore("records").delete(key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}catch(error){this.resetCanonicalDb(db);localStorage.removeItem(`ph-canonical:${key}`);localStorage.removeItem("ph-canonical-meta:"+key);await this.updateCanonicalLocalIndex(relativePath,false);}this.canonicalCollectionVersions.delete(relativePath);return;}
+            if(!this.canonicalStorageReady())
+                throw new Error("Connect your Local Folder or Google Drive in Data Source Settings before deleting canonical YAML files.");
             const parts=this.canonicalPath(relativePath);let directory=await this.userDataDirectory(false);for(const segment of parts.slice(0,-1))directory=await this.childDirectory(directory,segment,false);if(directory)await directory.removeEntry(parts.at(-1));
             this.invalidateCanonicalMetadata(relativePath);
             this.canonicalCollectionVersions.delete(relativePath);
@@ -568,84 +488,8 @@ window.professionalHub.sessionFolder = {
         const start=Math.max(0,Number(offset)||0),size=Math.max(1,Math.min(100,Number(limit)||30));
         // Local Folder and Google Drive use file metadata for paging. The browser-only
         // fallback uses the IndexedDB metadata index and reads only the selected YAML records.
-        if(!this.handle){
-            try{
-                const [module,entity]=config,prefix=await this.canonicalKey(`${module}/${entity}/`),cutoff=Date.parse(minimumModifiedUtc)||0;
-                // Normal page requests use the primary-key range, which works for
-                // both old and new records and touches only this entity shelf. The
-                // metadata index is reserved for explicit modified-since queries.
-                const range=IDBKeyRange.bound(prefix,prefix+"\uffff");
-                const db=await this.canonicalDb();
-                const result=await new Promise((resolve,reject)=>{
-                    const tx=db.transaction("records","readonly"),store=tx.objectStore("records"),items=[];
-                    let total=0,skipped=0;
-                    if(!cutoff){
-                        const countRequest=store.count(range),cursorRequest=store.openCursor(range,"next");
-                        countRequest.onsuccess=()=>total=countRequest.result||0;
-                        countRequest.onerror=()=>reject(countRequest.error);
-                        cursorRequest.onsuccess=()=>{
-                            const cursor=cursorRequest.result;
-                            if(!cursor||items.length>=size)return;
-                            if(skipped<start){skipped++;cursor.continue();return;}
-                            items.push(cursor.value);cursor.continue();
-                        };
-                        cursorRequest.onerror=()=>reject(cursorRequest.error);
-                    }else{
-                        const cursorRequest=store.openCursor(range,"next");
-                        cursorRequest.onsuccess=()=>{
-                            const cursor=cursorRequest.result;
-                            if(!cursor)return;
-                            if((Number(cursor.value?.modified)||0)>=cutoff){
-                                if(skipped<start)skipped++;
-                                else if(items.length<size)items.push(cursor.value);
-                                total++;
-                            }
-                            cursor.continue();
-                        };
-                        cursorRequest.onerror=()=>reject(cursorRequest.error);
-                    }
-                    tx.oncomplete=()=>resolve({items,total,hasMore:start+items.length<total});
-                    tx.onerror=()=>reject(tx.error);
-                    tx.onabort=()=>reject(tx.error||new Error("Canonical page read was aborted."));
-                });
-                    const items=[],versions={};
-                    for(const entry of result.items){
-                        const relativePath=`${module}/${entity}/${entry.key.slice(prefix.length)}`;
-                        const {record,id}=this.parseCanonicalEntity(entry.yaml,module,entity,config[2],relativePath);
-                        this.canonicalCollectionVersions.set(entry.key.slice(entry.key.indexOf("/") + 1),entry.version);
-                        versions[id]=entry.version;
-                        items.push(record);
-                    }
-                return {...result,items,versions};
-            }catch(error){
-                if(window.indexedDB&&error?.name!=="SecurityError"&&error?.name!=="NotSupportedError")throw error;
-                // localStorage is the last-resort browser store when IndexedDB is
-                // blocked. Enumerate its lightweight record keys/metadata, but only
-                // parse the YAML payloads selected for this page.
-                const [module,entity]=config,prefix=await this.canonicalKey(`${module}/${entity}/`),cutoff=Date.parse(minimumModifiedUtc)||0,entries=[];
-                const indexed=await this.readCanonicalLocalIndex(`${module}/${entity}/`);
-                for(const key of indexed){
-                    let metadata=null;try{metadata=JSON.parse(localStorage.getItem("ph-canonical-meta:"+key)||"null");}catch{}
-                    const modified=Number(metadata?.modified)||0;
-                    if(!cutoff||modified>=cutoff)entries.push({key,modified});
-                }
-                entries.sort((a,b)=>b.modified-a.modified||b.key.localeCompare(a.key));
-                const selected=entries.slice(start,start+size),items=[],versions={};
-                for(let offset=0;offset<selected.length;offset+=8){
-                    const batch=await Promise.all(selected.slice(offset,offset+8).map(async entry=>{
-                        const stored=await this.canonicalFallbackRead(entry.key);
-                        if(!stored)return null;
-                        const relativePath=`${module}/${entity}/${entry.key.slice(prefix.length)}`;
-                        const {record,id}=this.parseCanonicalEntity(stored.yaml,module,entity,config[2],relativePath);
-                        this.canonicalCollectionVersions.set(entry.key.slice(entry.key.indexOf("/") + 1),stored.version);
-                        versions[id]=stored.version;
-                        return record;
-                    }));
-                    items.push(...batch.filter(Boolean));
-                }
-                return {items,total:entries.length,hasMore:start+items.length<entries.length,versions};
-            }
-        }
+        if(!this.canonicalStorageReady())
+            throw new Error("Connect your Local Folder or Google Drive in Data Source Settings before loading canonical records.");
         const [module,entity]=config,prefix=`${module}/${entity}`,parts=prefix.split("/");let directory=await this.userDataDirectory(false);
         for(const part of parts){if(!directory)return {items:[],total:0,hasMore:false,versions:{}};directory=await this.childDirectory(directory,part,false);}
         if(!directory)return {items:[],total:0,hasMore:false,versions:{}};
@@ -804,43 +648,8 @@ window.professionalHub.sessionFolder = {
     },
     async listCanonicalYaml(folderPrefix = "") {
         const base=folderPrefix?folderPrefix.replace(/\/$/,"")+"/":"";
-        if(!this.handle){
-            const owner=this.accountId||"anonymous";
-            const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(owner));
-            const account=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("");
-            const accountPrefix=account+"/";
-            const scopedPrefix=accountPrefix+base;
-            try{
-                const db=await this.canonicalDb();
-                // Restrict the cursor to this collection instead of scanning
-                    // every canonical key belonging to the account.
-                    const keys=await new Promise((resolve,reject)=>{
-                        const tx=db.transaction("records","readonly");
-                        const store=tx.objectStore("records");
-                        const range=IDBKeyRange.bound(scopedPrefix,scopedPrefix+"\uffff");
-                        const request=store.openKeyCursor(range);
-                        const found=[];
-                        request.onsuccess=()=>{
-                            const cursor=request.result;
-                            if(!cursor)return;
-                            found.push(String(cursor.primaryKey));
-                            cursor.continue();
-                        };
-                        request.onerror=()=>reject(request.error);
-                        tx.oncomplete=()=>resolve(found);
-                        tx.onerror=()=>reject(tx.error);
-                        tx.onabort=()=>reject(tx.error||new Error("Canonical key listing was aborted."));
-                    });
-                return keys.map(key=>key.slice(accountPrefix.length))
-                    .filter(path=>path.endsWith(".yaml")).sort();
-            }catch{
-                const out=[];
-                try{
-                    const indexed=await this.readCanonicalLocalIndex(base);
-                    return indexed.map(key=>key.slice(accountPrefix.length)).sort();
-                }catch{return out;}
-            }
-        }
+        if(!this.canonicalStorageReady())
+            throw new Error("Connect your Local Folder or Google Drive in Data Source Settings before listing canonical YAML files.");
         const out=[];
         const root=await this.userDataDirectory(false);
         if(!root)return out;
