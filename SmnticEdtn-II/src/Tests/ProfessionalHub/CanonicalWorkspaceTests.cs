@@ -83,6 +83,33 @@ public class CanonicalWorkspaceTests
         Assert.Equal(0,storage.WriteCount);
     }
 
+    [Fact] public async Task CanonicalCollectionLocateAndCheckoutUseOnlyTheRequestedCanonicalKey()
+    {
+        var storage=new MemoryCanonicalStorage();
+        var item=new QuickCaptureItem{Id="capture-target",KeyName="Reference",KeyValue="original"};
+        var document=new CanonicalCollectionDocument<QuickCaptureItem>
+        {
+            Canonical=new CanonicalCollectionMetadata{ModuleName="Notes",EntityFolder="Captures",EntityId=item.Id,LastModifiedUtc=DateTimeOffset.UtcNow.ToString("O")},
+            Record=item
+        };
+        await storage.WriteAsync("Notes/Captures/capture-target.yaml",Yaml.Serialize(document),null);
+        var store=new CanonicalCollectionStore(new SessionYamlStore(new TestYamlRuntime("[]")),storage,Yaml);
+
+        var located=await store.LocateAsync<QuickCaptureItem>("Notes","Captures","capture-target");
+        Assert.Equal("original",located!.KeyValue);
+        Assert.Equal(1,storage.ReadCount);
+        Assert.Equal(0,storage.ListCount);
+
+        var lease=await store.CheckoutAsync<QuickCaptureItem>("Notes","Captures","capture-target","QuickCapture");
+        lease.WorkingCopy.KeyValue="returned";
+        var returned=await store.ReturnAsync("Notes","Captures",lease,lease.WorkingCopy);
+        Assert.True(returned.Success);
+        Assert.True(lease.IsReleased);
+        Assert.Equal(0,store.ActiveLeaseCount);
+        Assert.Equal("returned",(await store.LocateAsync<QuickCaptureItem>("Notes","Captures","capture-target"))!.KeyValue);
+        Assert.Equal(0,storage.ListCount);
+    }
+
     [Theory]
     [InlineData("OCR upload","image processing failed","Ingestion")]
     [InlineData("Read YAML","parse error","Parsing")]
@@ -193,10 +220,10 @@ public class CanonicalWorkspaceTests
     }
     private sealed class MemoryCanonicalStorage : ICanonicalStorageProvider
     {
-        private readonly Dictionary<string,(string Yaml,string Version)> files=[];\n        public int WriteCount { get; private set; }
+        private readonly Dictionary<string,(string Yaml,string Version)> files=[];\n        public int WriteCount { get; private set; }\n        public int ReadCount { get; private set; }\n        public int ListCount { get; private set; }
         public string ProviderName=>"memory-test";
         public ValueTask<bool> IsReadyAsync(CancellationToken ct=default)=>ValueTask.FromResult(true);
-        public ValueTask<CanonicalStorageRead> ReadAsync(string path,CancellationToken ct=default)=>ValueTask.FromResult(files.TryGetValue(path,out var f)?new CanonicalStorageRead(f.Yaml,f.Version):new CanonicalStorageRead(null,null));
+        public ValueTask<CanonicalStorageRead> ReadAsync(string path,CancellationToken ct=default){ReadCount++;return ValueTask.FromResult(files.TryGetValue(path,out var f)?new CanonicalStorageRead(f.Yaml,f.Version):new CanonicalStorageRead(null,null));}
         public ValueTask<CanonicalStorageWrite> WriteAsync(string path,string yaml,string? expectedVersionToken,CancellationToken ct=default)
         {
             files.TryGetValue(path,out var old);
@@ -204,6 +231,6 @@ public class CanonicalWorkspaceTests
             var version=Guid.NewGuid().ToString("N");files[path]=(yaml,version);return ValueTask.FromResult(new CanonicalStorageWrite(true,false,version));
         }
         public ValueTask DeleteAsync(string path,string? expectedVersionToken=null,CancellationToken ct=default){if(files.TryGetValue(path,out var existing)&&expectedVersionToken is not null&&existing.Version!=expectedVersionToken)throw new CanonicalConflictException(path);files.Remove(path);return ValueTask.CompletedTask;}
-        public ValueTask<IReadOnlyList<string>> ListAsync(string prefix,CancellationToken ct=default)=>ValueTask.FromResult<IReadOnlyList<string>>(files.Keys.Where(x=>x.StartsWith(prefix,StringComparison.Ordinal)).ToArray());
+        public ValueTask<IReadOnlyList<string>> ListAsync(string prefix,CancellationToken ct=default){ListCount++;return ValueTask.FromResult<IReadOnlyList<string>>(files.Keys.Where(x=>x.StartsWith(prefix,StringComparison.Ordinal)).ToArray());}
     }
 }
