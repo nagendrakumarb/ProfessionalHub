@@ -55,7 +55,7 @@ window.professionalHub.sessionFolder = {
                 tx.oncomplete = () => db.close();
                 tx.onerror = () => reject(tx.error);
             });
-        } catch (error) { db.close(); throw error; }
+        } catch (error) { this.resetCanonicalDb(db); throw error; }
     },
 
     async activate(accountId, googleClientId = "", signedInEmail = "") {
@@ -258,6 +258,8 @@ window.professionalHub.sessionFolder = {
         "notification-deduplication.yaml": ["Notifications","Deduplication","current"], "communication-settings.yaml": ["Communications","Settings","current"],
     },
     canonicalCollectionVersions: new Map(),
+    canonicalDbConnection: null,
+    canonicalDbPromise: null,
 
     async getDirectoryForFile(fileName, create = false, yearMonth = null) {
         const root = await this.requireRoot(false);
@@ -298,7 +300,9 @@ window.professionalHub.sessionFolder = {
     },
     canonicalIdSegment(id) { return encodeURIComponent(String(id)).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`) || "empty"; },
     async canonicalDb() {
-        return new Promise((resolve, reject) => {
+        if (this.canonicalDbConnection) return this.canonicalDbConnection;
+        if (this.canonicalDbPromise) return this.canonicalDbPromise;
+        this.canonicalDbPromise = new Promise((resolve, reject) => {
             const request = indexedDB.open("professionalhub-canonical-vault", 2);
             request.onupgradeneeded = () => {
                 const db=request.result,transaction=request.transaction;
@@ -306,19 +310,36 @@ window.professionalHub.sessionFolder = {
                     ? transaction.objectStore("records")
                     : db.createObjectStore("records",{keyPath:"key"});
                 if(!store.indexNames.contains("prefixModified"))store.createIndex("prefixModified",["prefix","modified"],{unique:false});
-                // Do not scan the entire account store during a schema upgrade.
-                // Default reads use deterministic primary keys and do not require the secondary metadata index.
+                // Default reads use deterministic primary keys; no secondary index scan is required.
             };
-            request.onsuccess = () => resolve(request.result);
+            request.onsuccess = () => {
+                const db=request.result;
+                db.onversionchange=()=>{
+                    db.close();
+                    if(this.canonicalDbConnection===db)this.canonicalDbConnection=null;
+                    this.canonicalDbPromise=null;
+                };
+                this.canonicalDbConnection=db;
+                resolve(db);
+            };
             request.onerror = () => reject(request.error);
         });
+        try { return await this.canonicalDbPromise; }
+        catch (error) { this.canonicalDbPromise=null; throw error; }
+    },
+    resetCanonicalDb(db) {
+        if (!db || this.canonicalDbConnection===db) {
+            try { db?.close(); } catch { }
+            this.canonicalDbConnection=null;
+            this.canonicalDbPromise=null;
+        }
     },
     async canonicalFallbackRead(key) {
         let db;
         try {
             db = await this.canonicalDb();
         } catch { try { return JSON.parse(localStorage.getItem(`ph-canonical:${key}`) || "null"); } catch { return null; } }
-        try { return await new Promise((resolve, reject) => { const tx=db.transaction("records","readonly"), req=tx.objectStore("records").get(key); req.onsuccess=()=>resolve(req.result||null); req.onerror=()=>reject(req.error); tx.oncomplete=()=>db.close(); tx.onerror=()=>reject(tx.error); }); }
+        try { return await new Promise((resolve, reject) => { const tx=db.transaction("records","readonly"), req=tx.objectStore("records").get(key); req.onsuccess=()=>resolve(req.result||null); req.onerror=()=>reject(req.error); tx.onerror=()=>reject(tx.error); }); }
         catch (error) { db.close(); throw error; }
     },
     async readCanonicalYaml(relativePath) {
@@ -358,11 +379,11 @@ window.professionalHub.sessionFolder = {
                 return result;
             }
             try {
-                const result=await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite"), store=tx.objectStore("records"), get=store.get(key);let result;get.onsuccess=()=>{const current=get.result||null;if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion)){result={success:false,conflictDetected:true,newVersionToken:current?.version||null};return;}const slash=key.lastIndexOf("/"),match=String(yaml).match(/lastModifiedUtc:\s*["']?([^"'\r\n]+)["']?/i),modified=Date.parse(match?.[1]?.trim()||"")||Date.now();store.put({key,yaml,version,prefix:slash>=0?key.slice(0,slash+1):"",modified});result={success:true,conflictDetected:false,newVersionToken:version};};get.onerror=()=>reject(get.error);tx.oncomplete=()=>{db.close();resolve(result);};tx.onerror=()=>reject(tx.error);});
+                const result=await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite"), store=tx.objectStore("records"), get=store.get(key);let result;get.onsuccess=()=>{const current=get.result||null;if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion)){result={success:false,conflictDetected:true,newVersionToken:current?.version||null};return;}const slash=key.lastIndexOf("/"),match=String(yaml).match(/lastModifiedUtc:\s*["']?([^"'\r\n]+)["']?/i),modified=Date.parse(match?.[1]?.trim()||"")||Date.now();store.put({key,yaml,version,prefix:slash>=0?key.slice(0,slash+1):"",modified});result={success:true,conflictDetected:false,newVersionToken:version};};get.onerror=()=>reject(get.error);tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(tx.error);});
                 if(result?.success)this.canonicalCollectionVersions.set(relativePath,result.newVersionToken);
                 return result;
             }
-            catch(error){db.close();throw error;}
+            catch(error){this.resetCanonicalDb(db);throw error;}
         }
 
         // The File System Access API has no compare-and-swap primitive. Serialize
@@ -394,7 +415,7 @@ window.professionalHub.sessionFolder = {
             const current=await this.readCanonicalYaml(relativePath);
             if(!current)return;
             if(expectedVersion!==null&&current.versionToken!==expectedVersion)throw new Error("This canonical record changed after checkout. Reload before deleting it.");
-            if(!this.handle){const key=await this.canonicalKey(relativePath);try{const db=await this.canonicalDb();await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite");tx.objectStore("records").delete(key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();}catch{localStorage.removeItem(`ph-canonical:${key}`);localStorage.removeItem("ph-canonical-meta:"+key);}this.canonicalCollectionVersions.delete(relativePath);return;}
+            if(!this.handle){const key=await this.canonicalKey(relativePath);try{const db=await this.canonicalDb();await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite");tx.objectStore("records").delete(key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}catch(error){this.resetCanonicalDb(db);localStorage.removeItem(`ph-canonical:${key}`);localStorage.removeItem("ph-canonical-meta:"+key);}this.canonicalCollectionVersions.delete(relativePath);return;}
             const parts=this.canonicalPath(relativePath);let directory=await this.userDataDirectory(false);for(const segment of parts.slice(0,-1))directory=await this.childDirectory(directory,segment,false);if(directory)await directory.removeEntry(parts.at(-1));
             this.invalidateCanonicalMetadata(relativePath);
             this.canonicalCollectionVersions.delete(relativePath);
@@ -476,7 +497,7 @@ window.professionalHub.sessionFolder = {
                         items.push(record);
                     }
                     return {...result,items,versions};
-                }finally{db.close();}
+                }finally{}
             }catch(error){
                 if(window.indexedDB&&error?.name!=="SecurityError"&&error?.name!=="NotSupportedError")throw error;
                 // localStorage is the last-resort browser store when IndexedDB is
