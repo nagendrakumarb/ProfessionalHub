@@ -291,7 +291,9 @@ window.professionalHub.sessionFolder = {
     },
     // Canonical records require an explicitly selected, authorized YAML-file provider.
     // IndexedDB is reserved for restoring folder mappings; it is not a record store.
-    canonicalStorageReady() { return !!this.handle && this.permissionGranted; },
+    // A saved handle means the user already selected a source. Permission is
+    // checked by requireRoot(), which can request a reconnect without losing the mapping.
+    canonicalStorageReady() { return !!this.handle; },
     async canonicalKey(relativePath) {
         const owner = this.accountId || "anonymous";
         const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(owner));
