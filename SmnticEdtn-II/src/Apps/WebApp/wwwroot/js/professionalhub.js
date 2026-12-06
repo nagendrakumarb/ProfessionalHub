@@ -292,7 +292,8 @@ Object.assign(window.professionalHub || {}, {
                 if(prior)updated++;else saved++;
                 await window.professionalHub.sessionFolder.writeCanonicalCollectionItem(this.fileName,{...prior,...r});
             }
-            const total=(await this.records()).length;
+            const countPage=await window.professionalHub.sessionFolder.readCanonicalCollectionPage(this.fileName,0,1);
+            const total=countPage.total??(saved+updated);
             return {saved,updated,total,message:`${saved} job(s) saved and ${updated} updated in ${this.fileName}.`};
         },
         async updateStatus(fingerprints,status) {
