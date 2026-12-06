@@ -104,7 +104,7 @@
     private readonly Dictionary<string,string?> reminderStateVersions=new(StringComparer.Ordinal);
     private string message="",passphrase="",proofLabel="",proofTargetId="",search="",categoryFilter="",personFilter="",auditSearch="",auditCategory="",auditPerson="",auditAction="",integrityMessage="Not checked",storageOwnerId="local";
     private DateOnly? auditFrom,auditTo;
-    private bool ready,unlocked,loading=true; private int auditTotal,auditOffset,auditPageSize=50; private bool auditHasMore,auditLoading; private ElementReference auditSentinel; private DotNetObjectReference<Vault>? pagingBridge; private bool auditObserverAttached;
+    private bool ready,unlocked,loading=true; private int? auditTotal; private int auditOffset,auditPageSize=50; private bool auditHasMore,auditLoading; private ElementReference auditSentinel; private DotNetObjectReference<Vault>? pagingBridge; private bool auditObserverAttached;
     private string readinessMessage="";
     private string signedInUserName="You";
     private string CurrentUserLabel=>$"{(string.IsNullOrWhiteSpace(signedInUserName)?"You":signedInUserName)} (YOU)";
@@ -349,7 +349,7 @@
     {
         // The audit shelf is append-only: never rewrite a paged subset as a complete collection.
         var all=await VaultAuditCatalog.ReadAllPagesAsync();
-        var previousHash=all.OrderBy(x=>x.TimestampUtc).LastOrDefault()?.IntegrityHash??"";
+        var previousHash=all.OrderBy(x=>x.AuditId,StringComparer.Ordinal).LastOrDefault()?.IntegrityHash??"";
         var timestamp=DateTimeOffset.UtcNow;
         var row=new VaultAuditEntry
         {
@@ -368,7 +368,7 @@
     {
         var all=await VaultAuditCatalog.ReadAllPagesAsync();
         var previous="";var valid=true;
-        foreach(var row in all.OrderBy(x=>x.TimestampUtc))
+        foreach(var row in all.OrderBy(x=>x.AuditId,StringComparer.Ordinal))
         {
             if(row.PreviousHash!=previous){valid=false;break;}
             var bytes=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new{row.AuditId,row.VaultItemId,row.TimestampUtc,row.ActorId,row.ActionType,row.FieldOrProofChanged,row.OldValueSummary,row.NewValueSummary,row.PreviousHash});
