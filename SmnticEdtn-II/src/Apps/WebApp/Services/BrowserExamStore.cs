@@ -72,9 +72,16 @@ public sealed class BrowserExamStore(
             if(!created.ConflictDetected)throw new IOException($"Could not create exam record '{id}'.");
         }
         var lease=await home.CheckoutAsync(id,"Exam workspace");
-        CopyInto(item,lease.WorkingCopy);
-        var returned=await home.ReturnAsync(lease,lease.WorkingCopy);
-        if(!returned.Success)throw new CanonicalConflictException(id);
+        try
+        {
+            CopyInto(item,lease.WorkingCopy);
+            var returned=await home.ReturnAsync(lease,lease.WorkingCopy);
+            if(!returned.Success)throw new CanonicalConflictException(id);
+        }
+        finally
+        {
+            if(!lease.IsReleased)await home.ReleaseWithoutChangesAsync(lease);
+        }
     }
 
     private static async Task DeleteEntityAsync<T>(string id,ICanonicalHome<string,T> home,ICanonicalDeletableHome<string,T> deleteHome) where T:class
@@ -82,7 +89,8 @@ public sealed class BrowserExamStore(
         if(await home.LocateAsync(id) is null)return;
         var lease=await home.CheckoutAsync(id,"Exam workspace delete");
         var version=lease.CheckoutVersionToken;
-        await home.ReleaseWithoutChangesAsync(lease);
+        try { await home.ReleaseWithoutChangesAsync(lease); }
+        finally { if(!lease.IsReleased) await home.ReleaseWithoutChangesAsync(lease); }
         await deleteHome.DeleteAsync(id,version);
     }
 
