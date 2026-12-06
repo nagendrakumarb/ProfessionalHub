@@ -293,7 +293,7 @@ public sealed class ExceptionEngine
             else if(query.Operator.Equals("rise",StringComparison.OrdinalIgnoreCase)&&x.Rank is int rank&&x.PreviousRank is int oldRank){code="GLE0005";isMatch=oldRank-rank>=query.Threshold;description=$"rank rose by {oldRank-rank} places";actual=oldRank-rank;}
             else if(query.Operator.Equals("fall",StringComparison.OrdinalIgnoreCase)&&x.Rank is int newRank&&x.PreviousRank is int previousRank){code="GLE0006";isMatch=newRank-previousRank>=query.Threshold;description=$"rank fell by {newRank-previousRank} places";actual=newRank-previousRank;}
             else if(query.Operator.Equals("rise",StringComparison.OrdinalIgnoreCase)&&x.Previous is double previousValue){code="GLE0005";isMatch=actual-previousValue>=query.Threshold;description=$"value rose by {actual-previousValue}";actual-=previousValue;}
-            else if(query.Operator.Equals("fall",StringComparison.OrdinalIgnoreCase)&&x.Previous is double previousValue){code="GLE0006";isMatch=previousValue-actual>=query.Threshold;description=$"value fell by {previousValue-actual}";actual=previousValue-actual;}
+            else if(query.Operator.Equals("fall",StringComparison.OrdinalIgnoreCase)&&x.Previous is double previousValueForFall){code="GLE0006";isMatch=previousValueForFall-actual>=query.Threshold;description=$"value fell by {previousValueForFall-actual}";actual=previousValueForFall-actual;}
             else isMatch=Compare(actual,query.Operator,threshold);
             if(isMatch)results.Add(new ExceptionRecord(code,family,x.EntityKey,$"{description}; observed {actual} ({query.LookbackPeriods} period(s))",severity,actual,threshold));
         }
