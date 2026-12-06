@@ -60,8 +60,8 @@
     private bool error, loading = true, ready;
     private int snoozeHours = 24;
     private const int StockPageSize=50;
-    private int stockOffset;
-    private bool stockHasMore,loadingMoreStock;
+    private int stockOffset,peopleOffset,vaultOffset,prescriptionOffset;
+    private bool stockHasMore,peopleHasMore,vaultHasMore,prescriptionHasMore,loadingMoreStock,loadingReferences;
     [SupplyParameterFromQuery(Name = "ocrTask")] public string? OcrTaskId { get; set; }
     private int StockTabIndex { get; set; }
     private List<HouseholdStockItem> ActiveAlerts => items.Where(IsAlertActive).ToList();
@@ -88,9 +88,9 @@
             stockOffset=items.Count;stockHasMore=stockSnapshot.HasMore;
             canonicalVersions.Clear();foreach(var pair in stockSnapshot.Versions)canonicalVersions[pair.Key]=pair.Value;
             persistedSnapshots.Clear();foreach(var item in items)persistedSnapshots[item.Id]=System.Text.Json.JsonSerializer.Serialize(item);
-            people=peopleSnapshot.Items.ToList();
-            vaultRecords=vaultSnapshot.Items.ToList();
-            prescriptions=prescriptionSnapshot.Items.ToList();
+            people=peopleSnapshot.Items.ToList();peopleOffset=people.Count;peopleHasMore=peopleSnapshot.HasMore;
+            vaultRecords=vaultSnapshot.Items.ToList();vaultOffset=vaultRecords.Count;vaultHasMore=vaultSnapshot.HasMore;
+            prescriptions=prescriptionSnapshot.Items.ToList();prescriptionOffset=prescriptions.Count;prescriptionHasMore=prescriptionSnapshot.HasMore;
             foreach (var item in items)
             {
                 if (!IsLow(item)) { item.AlertState = ""; item.SnoozedUntilUtc = null; }
@@ -124,6 +124,43 @@
         }
         catch{SetMessage("Could not load more inventory records. Try again.",true);}
         finally{loadingMoreStock=false;}
+    }
+
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if(firstRender) _ = LoadRemainingStockReferencesAsync();
+        return Task.CompletedTask;
+    }
+
+    private async Task LoadRemainingStockReferencesAsync()
+    {
+        if(loadingReferences)return;
+        loadingReferences=true;
+        try
+        {
+            while(peopleHasMore)
+            {
+                var page=await PeopleCatalog.ReadPageAsync(peopleOffset,100);
+                foreach(var person in page.Items)if(people.All(x=>x.Id!=person.Id))people.Add(person);
+                peopleOffset+=page.Items.Count;peopleHasMore=page.HasMore;
+            }
+            while(vaultHasMore)
+            {
+                var page=await VaultCatalog.ReadPageAsync(vaultOffset,100);
+                foreach(var record in page.Items)if(vaultRecords.All(x=>x.Id!=record.Id))vaultRecords.Add(record);
+                vaultOffset+=page.Items.Count;vaultHasMore=page.HasMore;
+            }
+            while(prescriptionHasMore)
+            {
+                var page=await PrescriptionCatalog.ReadPageAsync(prescriptionOffset,100);
+                foreach(var record in page.Items)if(prescriptions.All(x=>x.Id!=record.Id))prescriptions.Add(record);
+                prescriptionOffset+=page.Items.Count;prescriptionHasMore=page.HasMore;
+            }
+            BuildInventoryWorkbook();
+            await InvokeAsync(StateHasChanged);
+        }
+        catch{SetMessage("Some linked directory, vault or prescription choices could not be loaded.",true);}
+        finally{loadingReferences=false;}
     }
 
     private bool IsLow(HouseholdStockItem item) => item.Quantity <= item.LowStockThreshold ||
