@@ -8,6 +8,9 @@ Deployment target: static Blazor WebAssembly on GitHub Pages.
 
 ### P0 — Verify YAML authority and IndexedDB boundary (in progress)
 - Trace every canonical YAML read, write, delete, and collection-page operation through the browser provider.
+- Audit finding: `professionalhub-canonical-vault` IndexedDB currently stores full canonical YAML record strings and is used as the primary fallback when no folder is mapped; localStorage is a further fallback. This is not merely a cache/index. The separate `professionalhub-folder-access` database stores browser folder/Drive mapping handles.
+- First guard committed: canonical storage now reports ready only when a selected provider handle exists and its permission is granted. This aligns feature operations with the Storage Settings screen, which already requires an explicit data source.
+- Remaining in this task: remove or quarantine the dormant IndexedDB/localStorage canonical-record fallback paths, retain only the folder-mapping database, and add regression coverage so canonical record operations cannot silently write to browser databases. Verify Local Folder and Google Drive paths remain unchanged.
 - Confirm whether IndexedDB stores canonical YAML payloads as the active persistence provider, only retains folder handles, or serves as a cache/index; document the actual behavior rather than assuming.
 - Enforce one clear source of truth: selected Local Folder or Google Drive stores canonical `.yaml` files; IndexedDB may retain browser folder handles and explicitly disposable metadata/cache only. It must not silently become an independent canonical record store if YAML files are the required authority.
 - Verify behavior when no folder/Drive provider is selected, including the user-visible storage choice and data-loss implications.
