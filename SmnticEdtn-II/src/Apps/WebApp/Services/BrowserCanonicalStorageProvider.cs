@@ -4,7 +4,7 @@ using ProfessionalHub.CanonicalWorkspace;
 namespace ProfessionalHub.Services;
 
 /// <summary>Browser-only canonical storage bridge. The session-folder adapter selects mapped YAML storage or isolated IndexedDB/localStorage.</summary>
-public sealed class BrowserCanonicalStorageProvider(IJSRuntime js) : ICanonicalStorageProvider
+public sealed class BrowserCanonicalStorageProvider(IJSRuntime js) : ICanonicalPagedStorageProvider
 {
     public string ProviderName => "Browser canonical vault";
     public async ValueTask<bool> IsReadyAsync(CancellationToken ct=default) =>
@@ -15,6 +15,16 @@ public sealed class BrowserCanonicalStorageProvider(IJSRuntime js) : ICanonicalS
         js.InvokeAsync<CanonicalStorageWrite>("professionalHub.sessionFolder.writeCanonicalYaml",ct,relativePath,yaml,expectedVersionToken);
     public ValueTask DeleteAsync(string relativePath,string? expectedVersionToken=null,CancellationToken ct=default) =>
         js.InvokeVoidAsync("professionalHub.sessionFolder.deleteCanonicalYaml",ct,relativePath,expectedVersionToken);
+
+    public async ValueTask<CanonicalStoragePage<T>> ReadCollectionPageAsync<T>(
+        string fileName, int offset, int limit, string? minimumModifiedUtc = null, CancellationToken ct = default)
+    {
+        var page = await js.InvokeAsync<CanonicalStoragePage<T>>(
+            "professionalHub.sessionFolder.readCanonicalCollectionPage",
+            ct, fileName, offset, limit, minimumModifiedUtc ?? string.Empty);
+        return page ?? new CanonicalStoragePage<T>([], 0, false, new Dictionary<string, string?>());
+    }
+
     public async ValueTask<IReadOnlyList<string>> ListAsync(string folderPrefix,CancellationToken ct=default) =>
         await js.InvokeAsync<string[]>("professionalHub.sessionFolder.listCanonicalYaml",ct,folderPrefix) ?? [];
 }
