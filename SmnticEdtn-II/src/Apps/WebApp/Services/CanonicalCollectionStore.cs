@@ -122,6 +122,11 @@ public sealed class CanonicalCollectionStore(
             ("Vault", "Entries") => "personal-vault.yaml",
             ("Vault", "ReminderState") => "vault-reminder-state.yaml",
             ("Health", "Prescriptions") => "prescriptions.yaml",
+            ("Finance", "Transactions") => "finance-records.yaml",
+            ("Health", "MedicalRecords") => "medical-records.yaml",
+            ("Finance", "Contributors") => "finance-contributors.yaml",
+            ("Finance", "Settlements") => "payment-settlements.yaml",
+            ("Health", "FamilyMembers") => "medical-family-members.yaml",
             _ => throw new ArgumentException($"Unknown canonical collection '{module}/{entityFolder}'.")
         };
         if (!await sessionStore.IsFeatureEnabledAsync(featureFile))
@@ -261,6 +266,11 @@ public sealed class CanonicalCollectionStore(
             ("Vault","Entries")=>"personal-vault.yaml",
             ("Vault","ReminderState")=>"vault-reminder-state.yaml",
             ("Health","Prescriptions")=>"prescriptions.yaml",
+            ("Finance","Transactions")=>"finance-records.yaml",
+            ("Health","MedicalRecords")=>"medical-records.yaml",
+            ("Finance","Contributors")=>"finance-contributors.yaml",
+            ("Finance","Settlements")=>"payment-settlements.yaml",
+            ("Health","FamilyMembers")=>"medical-family-members.yaml",
             _=>throw new ArgumentException($"Unknown canonical collection '{module}/{entityFolder}'.")
         };
         if(!await sessionStore.IsFeatureEnabledAsync(fileName))
