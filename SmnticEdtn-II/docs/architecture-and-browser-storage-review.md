@@ -1,82 +1,77 @@
 # Architecture and Browser Storage Review
 
-Date: 2026-11-30
+Date: 2026-12-06  
+Working branch: `completion/professionalhub-final`
 
-## Canonical Return Architecture specification
+## Canonical Return Architecture
 
-The specification proposes one durable canonical home per entity, stable entity IDs and versions, explicit checkout/return leases, module contracts, and interchangeable local-folder/Google-Drive adapters. The app already has a selected YAML data source through `SessionYamlStore`, but many established Blazor pages load and save whole module collections directly. Converting every record to a per-entity lease now would touch most pages, existing YAML layouts, autosave and offline flows. That is not a clean, low-risk refactor. Keep the selected YAML source as the canonical home for feature records and adopt the spec incrementally when a feature is next changed: introduce module-level repositories behind existing page contracts, then migrate one entity family at a time with backward-compatible readers. Do not dual-write or rewrite existing files as part of this review.
+ProfessionalHub feature records use the Canonical Return Architecture as their native data model. The design is not a layer beside the feature architecture: each registered feature shelf has one dedicated `CanonicalShelfHome<T>` owner.
 
-## Browser storage inventory
+The owner exposes direct Locate, isolated Checkout, version-checked Return, ReleaseWithoutChanges, Create, Delete, and a read-only paged catalog. Feature pages and services use the shelf's contract. Cross-module readers consume the owning module's catalog rather than reading another module's storage directly.
 
-### Authentication and access metadata
+Canonical entity paths use `{Module}/{Entity}/{Id}.yaml`. Entity IDs are escaped as one path segment, including composite keys. Each YAML entity file contains canonical identity and version metadata alongside its record.
 
-- `sessionStorage`: active Google identity, short-lived Google credential during sign-in, and OAuth nonce. These are sign-in/session values and should remain short-lived.
-- `localStorage`: remembered identity and the automatic sign-in preference. These are persistent sign-in conveniences and should be cleared on sign-out.
-- `localStorage`: a browser-local account list/verifier used by the optional local-only sign-in screen. This is authentication data, but it is separate from Google sign-in and does not provide server-backed identity.
-- IndexedDB `professionalhub-folder-access`: a per-account File System Access handle/access mapping. This stores no feature records, but is necessary to reconnect the chosen folder after refresh. It is access metadata, not login state.
+No old-data copying, importing, conversion, automatic reconstruction, or sample-data seeding is performed.
 
-### User content and operational state currently in browser storage
+## Registered entity shelves
 
-- IndexedDB `professionalhub-vault-media`: encrypted personal-vault proof file bytes plus metadata. These do not sync across browsers and are not in the selected source.
-- `localStorage` `ph.background-tasks.v1`: OCR task progress, interrupted-task history, and the latest extracted OCR results for reopen/review. OCR is browser-worker work and cannot resume after the tab closes; its final/interrupted status and result can be saved as task history.
-- `localStorage` `ph.reminder-history.v1`: missed reminder occurrences; this is durable user history and should follow the selected YAML source.
-- `localStorage` `ph.reminder-history.*`: memory-cue threshold/gap, cue last-shown timestamp, and history retention. These are user preferences/state and should be part of the selected configuration/data source.
-- `localStorage` scheduler checkpoint (`ph.scheduler.lastRunUtc`): runtime reconciliation marker. It can be recomputed from scheduled entities and should not be a second source of truth.
-- `localStorage` reminder/vault/stock alert deduplication keys (`ph.vault.alert:*`, `ph.stock.alert:*`): notification delivery markers. Keep transient per-browser only if duplicate suppression is intentionally device-scoped; otherwise move to durable occurrence state with the reminder entity.
-- `localStorage` weather region/location and forecast cache (`ph.weather.*`): region is a preference; forecast is disposable cache. Store the region in the user configuration and keep forecast in memory/cache only.
-- `localStorage` connectivity policy/mode/network state (`ph.connectivity.*`): preference plus ephemeral network status. Persist only the policy; derive current connectivity from the browser.
+Dedicated shelf owners are registered for:
 
-## Migration recommendation
+- Career documents and resume analysis.
+- Directory people.
+- Stock items.
+- Vault entries and vault reminder state.
+- Health prescriptions, medical records, and family members.
+- Finance transactions, contributors, and settlements.
+- Sticky reminders and quick captures.
+- Exam library entries, attempts, certificates, and scheduled exams.
 
-1. Keep Google sign-in session material in session storage and its explicit remember-me identity preference in local storage. Do not put feature data or OAuth tokens in the selected data source.
-2. Move reminders, missed occurrences, task history, weather region, reminder-cue preferences, and alert occurrence state to the selected YAML source. Derive scheduler checkpoints and live connectivity rather than persisting them as independent records.
-3. Move vault proof bytes to files in the selected local folder or Google Drive, with only a file reference and metadata in YAML. Provide an export/migration path before deleting existing IndexedDB records.
-4. Retain the folder handle mapping in IndexedDB because browsers do not provide a durable filesystem handle through ordinary YAML. Explain that it is a browser access pointer and may require permission again.
-5. Migrate one storage family at a time with dual-read/import, explicit success verification, and rollback; do not silently erase user data. Google Drive and local-folder capabilities differ, so binary migration requires provider-specific handling.
+Finance and Medical month views use a month-to-ID index. Month reads resolve only the IDs for the requested month and read those records directly. Month saves update or delete only affected records.
 
-This audit is not a migration: changing persistence without an import/rollback path could lose local-only reminder history and vault attachments.
+The job application ledger uses per-record reads and writes; list and export paths page through the collection. Report and export consumers use bounded catalog pages.
 
-## KrunchBox report patterns adapted to this app
+## Storage providers
 
-The legacy specification is a retail reporting suite. Store ranking, sales-versus-budget, sell-through, supply-chain, product/store Pareto, and sales winner/loser reports require store, product hierarchy, inventory movement, sales, and budget facts that Professional Hub does not collect. Those reports are not copied literally. The transferable patterns are top-N ranking, time trends, contribution/share, threshold exceptions, and comparison over time. Insights now exposes domain-specific report focus choices using data actually present:
+The browser-side storage provider supports:
 
-- Income & expenditure: net by category, monthly income versus expenditure, top expense categories, and outstanding contributor balances.
-- Household stock: current quantity/low-stock gap and quantities by category.
-- Personal Health Journal: recorded measurements and monthly visit/record counts.
-- Resume analysis: recent ATS scores.
+- Local Folder YAML through the File System Access API.
+- Google Drive through OAuth and Drive file operations.
+- IndexedDB as the browser-local fallback.
+- localStorage as the last-resort fallback.
 
-These reports reuse the app's selected YAML data source and existing chart/table presentation. They do not synthesize retail concepts such as sales or stock turnover from unrelated personal data.
+Google Drive updates use cached file IDs to update existing files. IndexedDB uses transaction-based compare-and-swap writes. Local Folder and Google Drive coordinate same-origin write/delete sequences with Web Locks where available. These controls do not provide cross-device distributed locking.
 
+GitHub Pages remains a static Blazor WebAssembly deployment. No Web API persistence is introduced.
 
+## Performance behavior
 
-## Completion status and tracked follow-up
+- Initial feature shells render without waiting for complete collection reads.
+- Feature lists request bounded pages; supporting data can continue loading after first render.
+- Known-record lookup reads one deterministic path and does not enumerate a collection.
+- Finance and Medical month views use indexed IDs rather than scanning all records.
+- Reports and explicit exports can read complete collections through bounded page batches.
 
-This review is a foundation assessment, not a claim that application-wide CRA migration is complete. Career Workspace is the current per-record canonical-home integration; most feature pages still use `SessionYamlStore` collection reads/writes and have not yet been migrated to per-record checkout/return leases. The complete remaining work, acceptance criteria, product caption task, theme switch, and verification requirements are tracked in [IMPLEMENTATION-BACKLOG.md](IMPLEMENTATION-BACKLOG.md).
+A page shell can render immediately. Physical storage access still depends on the selected provider, device, browser permissions, and network latency; sub-millisecond disk or Google Drive I/O is not a realistic guarantee.
 
-The following items remain open:
-- application-wide CRA entity-family migration and lease lifecycle verification;
-- full architecture dependency governance and fitness-test coverage;
-- exception query-builder/report coverage for ingestion, validation, lease, and storage failures;
-- browser visual verification of Career Workspace and DOC/XLS/print fidelity;
-- manual execution of the exact “18 to review” import case;
-- reproduction and diagnosis of the editor cursor/scroll issue;
-- VS Code-style theme switch while preserving the current theme system;
-- application heading caption/brand line. Proposed direction: “Organize your data. Structure your workspace. Shape what matters.”
+The architecture test suite checks deterministic paths, escaped IDs, YAML envelope/date round trips, optimistic conflicts, bounded page reads, and one-read direct lookup as shelf size grows. The test workflow also runs JavaScript syntax validation. Browser-level timings must be measured in a real browser and are not inferred from source-level tests.
 
-No Web API based persistence is permitted. The static Blazor WebAssembly deployment and Local Folder / Google Drive storage adapters remain constraints.
+## Browser-local state and access metadata
 
-## Canonical collection migration progress
+Some browser storage is intentionally not a canonical feature record:
 
-Career Workspace remains the typed `ICanonicalHome<string, CareerDocument>` integration. In addition, the WebApp now has a reusable `CanonicalCollectionStore` for feature families that are being migrated from a single collection YAML file to one stable YAML file per record. Quick Capture, Sticky Reminders (including finance-generated reminders), People Directory, Stock items, Vault entries, Vault reminder states, and Prescription medicines now use this per-record store with additive first-use import markers and optimistic storage version tokens. Directory, finance, medical, vault, stock, and Insights consumers use the shared canonical namespaces. The store's envelope and paths match the browser's existing canonical collection reader, so it does not create a parallel namespace. The legacy collection data is left untouched.
+- OAuth nonce and short-lived sign-in material remain in session storage.
+- File System Access handles remain in IndexedDB because they are browser permission handles, not user records.
+- Notification permission and device-level delivery suppression may remain browser-local.
+- Forecast and connectivity caches are disposable; durable preferences belong in user configuration.
+- Vault proof bytes currently use the browser's vault-media storage area and need provider-specific review if cross-device file storage is required.
+- Task execution progress is browser-worker state; durable task outcomes should be represented by canonical task records.
 
-File System Access API canonical write/delete sequences are coordinated across same-origin tabs with Web Locks where supported. IndexedDB retains transaction-based compare-and-swap writes. These controls reduce same-origin races; they do not provide cross-device distributed locking.
+These values must not be silently copied into another provider or deleted as a side effect of the CRA implementation.
 
-This is not yet an application-wide migration. Medical visit records and Finance transactions continue to use the existing monthly canonical collection APIs; remaining work is to review all other feature families, complete lease lifecycle integrations where required, and verify cross-module consistency. See [canonical collection migration](canonical-collection-migration.md) and [implementation backlog](IMPLEMENTATION-BACKLOG.md).
+## Deployment and repository constraints
 
-The IndexedDB fallback page index continues to use the `prefixModified` index. The last-resort localStorage mode now uses lightweight `ph-canonical-meta:` sidecars for new writes and lazily backfills metadata for older entries without rewriting their YAML payloads.
-
-## Existing canonical collection coverage
-
-The browser storage adapter's `canonicalCollections` registry already maps the core feature arrays (People, Vault entries/audit/media, Quick Capture, prescriptions, sticky reminders, scheduled exams, household stock, exam library/attempts/certificates, applied jobs, finance transactions/contributors/settlements, medical records/family members, import templates/mappers, resume analyses, background tasks, and missed-reminder history) to stable per-record YAML paths. `writeCanonicalCollection` reconciles collection-shaped UI payloads into individual record writes with version checks; it does not replace one monolithic YAML file. Monthly Finance and Medical records use that same per-record adapter through their month APIs.
-
-The new `CanonicalCollectionStore` moves the migrated feature pages to explicit per-record load/save/delete calls and returns page-scoped version tokens. Remaining CRA work is therefore focused on auditing every registered/unregistered feature path, moving component workflows to explicit checkout/return lease management where required, and verifying account/provider/tab lifecycle behavior—not assuming that every existing `SessionYamlStore.WriteAsync` call performs a whole-file overwrite.
+- Static Blazor WebAssembly / GitHub Pages remains the deployment target.
+- No Web API based persistence.
+- Keep Local Folder and Google Drive support.
+- Work only on `completion/professionalhub-final`; keep `main` untouched.
+- Do not add sample data or code that copies or converts old data.
