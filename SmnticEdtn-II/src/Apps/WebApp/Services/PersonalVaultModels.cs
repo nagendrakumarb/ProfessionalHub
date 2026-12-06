@@ -2,7 +2,7 @@ using ProfessionalHub.CanonicalWorkspace;
 
 namespace ProfessionalHub.Services;
 
-public sealed class DirectoryPerson
+public sealed class DirectoryPerson : ICanonicalEntity<string>
 {
     public string ModuleName => "Directory";
     public string EntityFolder => "People";
@@ -22,7 +22,7 @@ public sealed class DirectoryPerson
     public DateTimeOffset UpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
 }
 
-public sealed class VaultRecord
+public sealed class VaultRecord : ICanonicalEntity<string>
 {
     public string ModuleName => "Vault";
     public string EntityFolder => "Entries";
@@ -57,7 +57,7 @@ public sealed class VaultProof
     public DateTimeOffset AddedUtc { get; set; } = DateTimeOffset.UtcNow;
 }
 
-public sealed class StoredGalleryPhoto
+public sealed class StoredGalleryPhoto : ICanonicalEntity<string>
 {
     public string Id => FileId;
     public string ModuleName => "Vault";
@@ -75,7 +75,7 @@ public sealed class StoredGalleryPhoto
     public string Url { get; set; } = "";
 }
 
-public sealed class VaultAuditEntry
+public sealed class VaultAuditEntry : ICanonicalEntity<string>
 {
     public string Id => AuditId;
     public string ModuleName => "Vault";
@@ -95,7 +95,7 @@ public sealed class VaultAuditEntry
     public string IntegrityHash { get; set; } = "";
 }
 
-public sealed class VaultReminderState
+public sealed class VaultReminderState : ICanonicalEntity<string>
 {
     public string Id => Key;
     public string ModuleName => "Vault";
@@ -108,7 +108,7 @@ public sealed class VaultReminderState
     public DateTimeOffset? AcknowledgedUtc { get; set; }
 }
 
-public sealed class PrescriptionMedication
+public sealed class PrescriptionMedication : ICanonicalEntity<string>
 {
     public string ModuleName => "Health";
     public string EntityFolder => "Prescriptions";
@@ -129,7 +129,7 @@ public sealed class PrescriptionMedication
     public string Notes { get; set; } = "";
 }
 
-public sealed class QuickCaptureItem
+public sealed class QuickCaptureItem : ICanonicalEntity<string>
 {
     public string ModuleName => "Notes";
     public string EntityFolder => "Captures";
@@ -143,8 +143,9 @@ public sealed class QuickCaptureItem
     public DateTimeOffset CapturedUtc { get; set; } = DateTimeOffset.UtcNow;
 }
 
-public sealed class CommunicationSettings
+public sealed class CommunicationSettings : ICanonicalEntity<string>
 {
+    public string Id => "current";
     public string ModuleName => "Communications";
     public string EntityFolder => "Settings";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
