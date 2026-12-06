@@ -5,6 +5,7 @@
 @using ProfessionalHub.CanonicalWorkspace
 @inject IJSRuntime JS
 @inject SessionYamlStore YamlStore
+@inject AnalysisHistoryService AnalysisHistory
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<FinanceRecord> FinanceCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<MedicalRecord> MedicalCatalog
@@ -217,7 +218,7 @@
             }
             else
             {
-                metric="Score";var rows=await YamlStore.ReadAsync<List<AnalysisRecord>>("resume-analysis.yaml")??[];observations=rows.Select(x=>new MetricObservation(x.CreatedAt.ToString("O"),"Resume",metric,x.Score,PeriodsAgo:PeriodOffset(x.CreatedAt.Year,x.CreatedAt.Month))).ToList();
+                metric="Score";var rows=await AnalysisHistory.GetAllAsync();observations=rows.Select(x=>new MetricObservation(x.CreatedAt.ToString("O"),"Resume",metric,x.Score,PeriodsAgo:PeriodOffset(x.CreatedAt.Year,x.CreatedAt.Month))).ToList();
             }
             observationsRead=observations.Count;
             var query=new ExceptionQuery(family,metric,comparisonOperator,threshold,LookbackPeriods:Math.Clamp(lookback,1,120),RankingMode:family=="Ranking"?rankingMode:"",TopBottomCount:Math.Clamp(topBottomCount,1,100),ReferenceValue:threshold,ComparisonMode:comparisonMode);
