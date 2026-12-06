@@ -3838,3 +3838,47 @@ body .ph-progress-dialog .ph-progress-chair {
 body .ph-progress-dialog strong {
     font-size: 1rem !important;
 }
+
+
+/* Final button palette binding: accent changes must immediately affect both
+   the button fill and its caption. This intentionally overrides legacy
+   hard-coded white/blue action styles above. */
+html[data-theme] :is(
+  button.ph-config-primary, a.ph-config-primary,
+  button.ph-storage-primary, a.ph-storage-primary,
+  .ph-config-primary, .ph-storage-primary,
+  .ph-nav-signout, .oes-button.oes-primary,
+  .btn-primary, button[ data-ph-variant="primary" ]
+) {
+  background: var(--ph-button, var(--ph-user-accent, #147d72)) !important;
+  background-color: var(--ph-button, var(--ph-user-accent, #147d72)) !important;
+  color: var(--ph-button-text, var(--ph-accent-foreground, #ffffff)) !important;
+  border-color: var(--ph-button, var(--ph-user-accent, #147d72)) !important;
+  text-shadow: none !important;
+  opacity: 1;
+}
+html[data-theme] :is(
+  button.ph-config-primary, a.ph-config-primary,
+  button.ph-storage-primary, a.ph-storage-primary,
+  .ph-config-primary, .ph-storage-primary,
+  .ph-nav-signout, .oes-button.oes-primary,
+  .btn-primary, button[ data-ph-variant="primary" ]
+) :is(span, strong, svg, i) { color: inherit !important; }
+html[data-theme] :is(
+  button.ph-config-secondary, a.ph-config-secondary,
+  button.ph-storage-secondary, a.ph-storage-secondary,
+  .ph-config-secondary, .ph-storage-secondary,
+  .oes-button.oes-secondary, .oes-button.oes-outline,
+  .oes-button.oes-quiet, .btn-outline-primary, .btn-outline-secondary
+) {
+  background: var(--ph-panel-raised, var(--ph-surface, #ffffff)) !important;
+  color: var(--ph-text, #172b4d) !important;
+  border-color: var(--ph-border, #d7e0ea) !important;
+}
+html[data-theme] :is(
+  button.ph-config-secondary, a.ph-config-secondary,
+  button.ph-storage-secondary, a.ph-storage-secondary,
+  .ph-config-secondary, .ph-storage-secondary,
+  .oes-button.oes-secondary, .oes-button.oes-outline,
+  .oes-button.oes-quiet, .btn-outline-primary, .btn-outline-secondary
+) * { color: inherit !important; }
