@@ -202,7 +202,7 @@
     private async Task BeginEditAsync(StickyReminderSchedule note)
     {
         if (activeEdits.ContainsKey(note.Id) || !persistedSnapshots.ContainsKey(note.Id)) return;
-        var lease = await ReminderHome.CheckoutAsync(note.Id, "Reminders");
+        var lease = await BorrowAsync(ReminderHome, note.Id, "Reminders");
         activeEdits[note.Id] = lease;
         var index = notes.FindIndex(x => x.Id == note.Id);
         if (index >= 0) notes[index] = lease.WorkingCopy;
@@ -257,13 +257,13 @@
                 {
                     if (!activeEdits.TryGetValue(note.Id, out var lease))
                     {
-                        lease = await ReminderHome.CheckoutAsync(note.Id, "Reminders autosave");
+                        lease = await BorrowAsync(ReminderHome, note.Id, "Reminders autosave");
                         activeEdits[note.Id] = lease;
                         var index = notes.FindIndex(x => x.Id == note.Id);
                         if (index >= 0) notes[index] = lease.WorkingCopy;
                     }
                     var workingCopy = lease.WorkingCopy;
-                    var returned = await ReminderHome.ReturnAsync(lease, workingCopy);
+                    var returned = await ReturnBorrowedAsync(ReminderHome, lease, workingCopy);
                     activeEdits.Remove(note.Id);
                     if (!returned.Success) throw new CanonicalConflictException(note.Id);
                     canonicalVersions[note.Id] = returned.NewVersionToken;
@@ -275,7 +275,7 @@
             foreach(var removedId in persistedSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
             {
                 if (activeEdits.Remove(removedId, out var removedLease))
-                    await ReminderHome.ReleaseWithoutChangesAsync(removedLease);
+                    await ReleaseBorrowedAsync(ReminderHome, removedLease);
                 await ReminderDeleteHome.DeleteAsync(removedId,canonicalVersions.GetValueOrDefault(removedId));
                 persistedSnapshots.Remove(removedId);
                 canonicalVersions.Remove(removedId);
@@ -311,7 +311,7 @@
     {
         if (scheduleNote is not null && activeEdits.Remove(scheduleNote.Id, out var lease))
         {
-            await ReminderHome.ReleaseWithoutChangesAsync(lease);
+            await ReleaseBorrowedAsync(ReminderHome, lease);
             if (persistedSnapshots.TryGetValue(scheduleNote.Id, out var saved))
             {
                 var restored = System.Text.Json.JsonSerializer.Deserialize<StickyReminderSchedule>(saved);
