@@ -1,7 +1,15 @@
+using ProfessionalHub.CanonicalWorkspace;
+
 namespace ProfessionalHub.Services;
 
 public sealed class DirectoryPerson
 {
+    public string Id => Id;
+    public string ModuleName => "Directory";
+    public string EntityFolder => "People";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Name { get; set; } = "";
     public string EntityType { get; set; } = "Family Member";
@@ -17,6 +25,12 @@ public sealed class DirectoryPerson
 
 public sealed class VaultRecord
 {
+    public string Id => Id;
+    public string ModuleName => "Vault";
+    public string EntityFolder => "Entries";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Name { get; set; } = "";
     public string Category { get; set; } = "Identity & Personal";
@@ -47,6 +61,12 @@ public sealed class VaultProof
 
 public sealed class StoredGalleryPhoto
 {
+    public string Id => FileId;
+    public string ModuleName => "Vault";
+    public string EntityFolder => "Media";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string OwnerId { get; set; } = "gallery";
     public string FileId { get; set; } = "";
     public string FileName { get; set; } = "";
@@ -59,6 +79,12 @@ public sealed class StoredGalleryPhoto
 
 public sealed class VaultAuditEntry
 {
+    public string Id => AuditId;
+    public string ModuleName => "Vault";
+    public string EntityFolder => "Audit";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string AuditId { get; set; } = Guid.NewGuid().ToString("N");
     public string VaultItemId { get; set; } = "";
     public DateTimeOffset TimestampUtc { get; set; } = DateTimeOffset.UtcNow;
@@ -73,6 +99,12 @@ public sealed class VaultAuditEntry
 
 public sealed class VaultReminderState
 {
+    public string Id => Key;
+    public string ModuleName => "Vault";
+    public string EntityFolder => "ReminderState";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string Key { get; set; } = "";
     public DateTimeOffset? SnoozedUntilUtc { get; set; }
     public DateTimeOffset? AcknowledgedUtc { get; set; }
@@ -80,6 +112,12 @@ public sealed class VaultReminderState
 
 public sealed class PrescriptionMedication
 {
+    public string Id => Id;
+    public string ModuleName => "Health";
+    public string EntityFolder => "Prescriptions";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string BrandName { get; set; } = "";
     public string GenericName { get; set; } = "";
@@ -96,6 +134,12 @@ public sealed class PrescriptionMedication
 
 public sealed class QuickCaptureItem
 {
+    public string Id => Id;
+    public string ModuleName => "Notes";
+    public string EntityFolder => "Captures";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public DateOnly? Date { get; set; }
     public string KeyName { get; set; } = "Courier waybill";
@@ -105,6 +149,12 @@ public sealed class QuickCaptureItem
 
 public sealed class CommunicationSettings
 {
+    public string Id => Id;
+    public string ModuleName => "Communications";
+    public string EntityFolder => "Settings";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string SenderName { get; set; } = "";
     public string SenderEmail { get; set; } = "";
     public string Signature { get; set; } = "";
