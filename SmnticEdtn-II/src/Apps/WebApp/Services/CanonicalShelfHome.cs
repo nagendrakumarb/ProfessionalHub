@@ -15,7 +15,7 @@ public sealed class CanonicalShelfHome<T>(
     string moduleName,
     string entityFolder,
     string featureFile,
-    Func<T, string> idSelector) : ICanonicalHome<string, T>, ICanonicalDeletableHome<string, T>, ICanonicalCreatableHome<string, T>, ICanonicalShelfCatalog<T> where T : class
+    Func<T, string> idSelector) : ICanonicalHome<string, T>, ICanonicalDeletableHome<string, T>, ICanonicalCreatableHome<string, T>, ICanonicalShelfCatalog<T> where T : class, ICanonicalEntity<string>
 {
     private readonly ConcurrentDictionary<Guid, CheckoutLease<string, T>> leases = new();
 
@@ -157,10 +157,9 @@ public sealed class CanonicalShelfHome<T>(
 
     private void ValidateEntity(T record, string id)
     {
-        if (record is not ICanonicalEntity<string> entity) return;
-        if (!string.Equals(entity.Id, id, StringComparison.Ordinal)
-            || !string.Equals(entity.ModuleName, moduleName, StringComparison.Ordinal)
-            || !string.Equals(entity.EntityFolder, entityFolder, StringComparison.Ordinal))
+        if (!string.Equals(record.Id, id, StringComparison.Ordinal)
+            || !string.Equals(record.ModuleName, moduleName, StringComparison.Ordinal)
+            || !string.Equals(record.EntityFolder, entityFolder, StringComparison.Ordinal))
             throw new InvalidDataException($"Entity '{id}' does not belong to its registered canonical shelf {moduleName}/{entityFolder}.");
     }
 
