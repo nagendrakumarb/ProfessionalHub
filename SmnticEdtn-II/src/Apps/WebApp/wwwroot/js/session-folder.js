@@ -466,15 +466,16 @@ window.professionalHub.sessionFolder = {
                         tx.onerror=()=>reject(tx.error);
                         tx.onabort=()=>reject(tx.error||new Error("Canonical page read was aborted."));
                     });
-                    const items=[];
+                    const items=[],versions={};
                     for(const entry of result.items){
                         let payload;try{payload=window.professionalHub.yaml.parse(entry.yaml);}catch{throw new Error(`Canonical record ${entry.key} contains invalid YAML.`);}
                         const record=payload?.record??payload,id=payload?.canonical?.entityId??record?.[config[2]];
                         if(id==null||!record||entry.key!==`${prefix}${this.canonicalIdSegment(id)}.yaml`)throw new Error(`Canonical record ${entry.key} has an invalid identity.`);
                         this.canonicalCollectionVersions.set(entry.key.slice(entry.key.indexOf("/") + 1),entry.version);
+                        versions[String(id)]=entry.version;
                         items.push(record);
                     }
-                    return {...result,items};
+                    return {...result,items,versions};
                 }finally{db.close();}
             }catch(error){
                 if(window.indexedDB&&error?.name!=="SecurityError"&&error?.name!=="NotSupportedError")throw error;
@@ -502,7 +503,7 @@ window.professionalHub.sessionFolder = {
                     }
                 }catch(error){throw new Error(`Browser storage could not enumerate canonical records: ${error.message}`);}
                 entries.sort((a,b)=>b.modified-a.modified||b.key.localeCompare(a.key));
-                const selected=entries.slice(start,start+size),items=[];
+                const selected=entries.slice(start,start+size),items=[],versions={};
                 for(const entry of selected){
                     const stored=await this.canonicalFallbackRead(entry.key);
                     if(!stored)continue;
@@ -510,9 +511,10 @@ window.professionalHub.sessionFolder = {
                     const record=payload?.record??payload,id=payload?.canonical?.entityId??record?.[config[2]];
                     if(id==null||!record||entry.key!==`${prefix}${this.canonicalIdSegment(id)}.yaml`)throw new Error(`Canonical record ${entry.key} has an invalid identity.`);
                     this.canonicalCollectionVersions.set(entry.key.slice(entry.key.indexOf("/") + 1),stored.version);
+                    versions[String(id)]=stored.version;
                     items.push(record);
                 }
-                return {items,total:entries.length,hasMore:start+items.length<entries.length};
+                return {items,total:entries.length,hasMore:start+items.length<entries.length,versions};
             }
         }
         const [module,entity]=config,prefix=`${module}/${entity}`,parts=prefix.split("/");let directory=await this.userDataDirectory(false);
@@ -535,7 +537,7 @@ window.professionalHub.sessionFolder = {
                 this.canonicalDrivePageTokens.set(`${pageKey}|${cursorOffset}`, pageToken);
             }
             const page = await directory.entriesPage(pageToken, size, minimumModifiedUtc);
-            const items = [];
+            const items = [], versions = {};
             for (const [name] of page.items) {
                 const path = `${prefix}/${name}`;
                 const saved = await this.readCanonicalYaml(path);
@@ -548,11 +550,12 @@ window.professionalHub.sessionFolder = {
                 if (id == null || !record || path !== `${prefix}/${this.canonicalIdSegment(id)}.yaml`)
                     throw new Error(`Canonical record ${path} has an invalid identity.`);
                 this.canonicalCollectionVersions.set(path, saved.versionToken);
+                versions[String(id)] = saved.versionToken;
                 items.push(record);
             }
             if (page.nextPageToken)
                 this.canonicalDrivePageTokens.set(`${pageKey}|${start + page.items.length}`, page.nextPageToken);
-            return { items, total: null, hasMore: page.hasMore };
+            return { items, total: null, hasMore: page.hasMore, versions };
         }
         // The File System Access API exposes async directory iteration but no
         // server-side page token. Cache the lightweight filename/modified-time
@@ -585,7 +588,7 @@ window.professionalHub.sessionFolder = {
             }
             eligible = dated.filter(x => x.modified >= cutoff);
         }
-        const selected = eligible.slice(start, start + size), items = [];
+        const selected = eligible.slice(start, start + size), items = [], versions = {};
         for (let offset = 0; offset < selected.length; offset += 8) {
             const batch = await Promise.all(selected.slice(offset, offset + 8).map(async entry => {
                 const saved = await this.readCanonicalYaml(entry.path);
@@ -596,11 +599,12 @@ window.professionalHub.sessionFolder = {
                 if (id == null || !record || entry.path !== `${prefix}/${this.canonicalIdSegment(id)}.yaml`)
                     throw new Error(`Canonical record ${entry.path} has an invalid identity.`);
                 this.canonicalCollectionVersions.set(entry.path, saved.versionToken);
+                versions[String(id)] = saved.versionToken;
                 return record;
             }));
             items.push(...batch.filter(Boolean));
         }
-        return { items, total: eligible.length, hasMore: start + size < eligible.length };
+        return { items, total: eligible.length, hasMore: start + size < eligible.length, versions };
     },
     async readCanonicalState(fileName) {
         const config=this.canonicalStates[fileName];if(!config)throw new Error(`No canonical state is registered for ${fileName}.`);
