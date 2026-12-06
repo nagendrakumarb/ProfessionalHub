@@ -244,7 +244,7 @@
             var analysisPage = await analysisTask;
             attempts = attemptPage.Items.Where(a => string.IsNullOrEmpty(a.OwnerId) || a.OwnerId == ownerId).ToList();
             certificates = certificatePage.Items.Where(c => string.IsNullOrEmpty(c.OwnerId) || c.OwnerId == ownerId).ToList();
-            analyses = analysisPage.Items;
+            analyses = analysisPage.Items.ToList();
             attemptTotal = attemptPage.Total; certificateTotal = certificatePage.Total; analysisTotal = analysisPage.Total;
             attemptsHasMore = attemptPage.HasMore; certificatesHasMore = certificatePage.HasMore; analysesHasMore = analysisPage.HasMore;
             attemptsOffset = attemptPage.Items.Count; certificatesOffset = certificatePage.Items.Count; analysesOffset = analysisPage.Items.Count;
