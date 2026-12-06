@@ -6,6 +6,7 @@
 @inject CanonicalCollectionStore CanonicalStore
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,VaultRecord> VaultHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,VaultRecord> VaultDeleteHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,VaultRecord> VaultCreateHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,VaultReminderState> VaultReminderHome
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
@@ -223,7 +224,9 @@
             serialized=System.Text.Json.JsonSerializer.Serialize(record);
             if (!persistedRecordSnapshots.ContainsKey(record.Id))
             {
-                canonicalRecordVersions[record.Id]=await CanonicalStore.SaveAsync("Vault","Entries",record,record.Id,null);
+                var created=await VaultCreateHome.CreateAsync(record);
+                if(!created.Success)throw new IOException("Could not create the vault record.");
+                canonicalRecordVersions[record.Id]=created.NewVersionToken;
             }
             else
             {
