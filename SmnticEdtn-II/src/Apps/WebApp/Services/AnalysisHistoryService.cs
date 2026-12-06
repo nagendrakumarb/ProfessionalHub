@@ -19,12 +19,16 @@ public sealed class AnalysisHistoryService(
         if(await home.LocateAsync(id) is null)
         {
             var created=await createHome.CreateAsync(record);
-            if(!created.Success&&!created.ConflictDetected)throw new IOException($"Could not save analysis record '{id}'.");
+            if(!created.Success)
+            {
+                if(!created.ConflictDetected)throw new IOException($"Could not save analysis record '{id}'.");
+                await UpdateExistingAsync(id,record);
+            }
         }
-        var lease=await home.CheckoutAsync(id,"Resume analysis history");
-        CopyInto(record,lease.WorkingCopy);
-        var returned=await home.ReturnAsync(lease,lease.WorkingCopy);
-        if(!returned.Success)throw new CanonicalConflictException(id);
+        else
+        {
+            await UpdateExistingAsync(id,record);
+        }
 
         var all=await catalog.ReadAllPagesAsync();
         var keep=all.OrderByDescending(x=>x.CreatedAt).Take(100).Select(Key).ToHashSet(StringComparer.Ordinal);
@@ -36,6 +40,14 @@ public sealed class AnalysisHistoryService(
             await home.ReleaseWithoutChangesAsync(deleteLease);
             await deleteHome.DeleteAsync(removedId,version);
         }
+    }
+
+    private async Task UpdateExistingAsync(string id,AnalysisRecord record)
+    {
+        var lease=await home.CheckoutAsync(id,"Resume analysis history");
+        CopyInto(record,lease.WorkingCopy);
+        var returned=await home.ReturnAsync(lease,lease.WorkingCopy);
+        if(!returned.Success)throw new CanonicalConflictException(id);
     }
 
     public async ValueTask<AnalysisRecord[]> GetAllAsync() =>
