@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using ProfessionalHub.CanonicalWorkspace;
 
@@ -34,6 +35,94 @@ public sealed class CanonicalCollectionStore(
     ICanonicalStorageProvider storage,
     ICanonicalYamlSerializer serializer)
 {
+    private readonly ConcurrentDictionary<Guid, IDisposable> activeLeases = new();
+
+    /// <summary>Resolves one entity by its deterministic canonical path; unrelated records are never enumerated.</summary>
+    public async Task<T?> LocateAsync<T>(string module, string entityFolder, string id, CancellationToken cancellationToken = default)
+        where T : class
+    {
+        var entry = await ReadOneAsync<T>(module, entityFolder, id, cancellationToken);
+        return entry?.Item;
+    }
+
+    /// <summary>Creates an isolated working copy and tracks its lease until returned or released.</summary>
+    public async Task<CheckoutLease<string, T>> CheckoutAsync<T>(
+        string module, string entityFolder, string id, string borrowerComponent, CancellationToken cancellationToken = default)
+        where T : class
+    {
+        var entry = await ReadOneAsync<T>(module, entityFolder, id, cancellationToken)
+            ?? throw new KeyNotFoundException($"Canonical record '{id}' was not found.");
+        var lease = new CheckoutLease<string, T>(
+            Guid.NewGuid(), id, entry.Value.Item, entry.Value.VersionToken ?? string.Empty,
+            leaseId => activeLeases.TryRemove(leaseId, out _), borrowerComponent);
+        activeLeases[lease.LeaseId] = lease;
+        return lease;
+    }
+
+    /// <summary>Returns a checked-out working copy using its checkout version for conflict detection.</summary>
+    public async Task<ReturnResult> ReturnAsync<T>(
+        string module, string entityFolder, CheckoutLease<string, T> lease, T updated,
+        CancellationToken cancellationToken = default)
+        where T : class
+    {
+        if (lease.IsReleased || !activeLeases.ContainsKey(lease.LeaseId))
+            throw new InvalidOperationException("The canonical checkout lease is no longer active.");
+        var result = await storage.WriteAsync(
+            BuildPath(module, entityFolder, lease.EntityId),
+            serializer.Serialize(CreateDocument(module, entityFolder, lease.EntityId, updated)),
+            lease.CheckoutVersionToken,
+            cancellationToken);
+        lease.Dispose();
+        return new ReturnResult(result.Success, result.ConflictDetected, result.NewVersionToken);
+    }
+
+    public ValueTask ReleaseWithoutChangesAsync<T>(CheckoutLease<string, T> lease)
+    {
+        lease.Dispose();
+        activeLeases.TryRemove(lease.LeaseId, out _);
+        return ValueTask.CompletedTask;
+    }
+
+    public int ActiveLeaseCount => activeLeases.Count;
+
+    private async Task<(T Item, string? VersionToken)?> ReadOneAsync<T>(
+        string module, string entityFolder, string id, CancellationToken cancellationToken)
+        where T : class
+    {
+        if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A stable record ID is required.", nameof(id));
+        await EnsureReadyAsyncForCollection(module, entityFolder, cancellationToken);
+        var path = BuildPath(module, entityFolder, id);
+        var read = await storage.ReadAsync(path, cancellationToken);
+        if (string.IsNullOrWhiteSpace(read.Yaml)) return null;
+        var document = serializer.Deserialize<CanonicalCollectionDocument<T>>(read.Yaml);
+        if (document?.Record is null || document.Canonical is null)
+            throw new InvalidDataException($"Canonical record '{path}' contains an invalid document.");
+        if (!string.Equals(document.Canonical.ModuleName, module, StringComparison.Ordinal)
+            || !string.Equals(document.Canonical.EntityFolder, entityFolder, StringComparison.Ordinal)
+            || !string.Equals(document.Canonical.EntityId, id, StringComparison.Ordinal))
+            throw new InvalidDataException($"Canonical record '{path}' has inconsistent canonical identity.");
+        return (document.Record, read.VersionToken);
+    }
+
+    private async Task EnsureReadyAsyncForCollection(string module, string entityFolder, CancellationToken cancellationToken)
+    {
+        var featureFile = (module, entityFolder) switch
+        {
+            ("Notes", "Captures") => "quick-capture.yaml",
+            ("Reminders", "Sticky") => "sticky-reminders.yaml",
+            ("Directory", "People") => "people-directory.yaml",
+            ("Stock", "Items") => "household-stock.yaml",
+            ("Vault", "Entries") => "personal-vault.yaml",
+            ("Vault", "ReminderState") => "vault-reminder-state.yaml",
+            ("Health", "Prescriptions") => "prescriptions.yaml",
+            _ => throw new ArgumentException($"Unknown canonical collection '{module}/{entityFolder}'.")
+        };
+        if (!await legacyStore.IsFeatureEnabledAsync(featureFile))
+            throw new InvalidOperationException("This feature is turned off in Data Source Settings.");
+        if (!await storage.IsReadyAsync(cancellationToken))
+            throw new InvalidOperationException("The selected canonical data source is not ready.");
+    }
+
     public sealed record Snapshot<T>(IReadOnlyList<T> Items, IReadOnlyDictionary<string, string?> Versions);
 
     public async Task<Snapshot<T>> LoadAsync<T>(
