@@ -115,6 +115,12 @@ public sealed class ResumeHeadingStyleService
 
 public sealed class FinanceRecord
 {
+    public string Id => Id;
+    public string ModuleName => "Finance";
+    public string EntityFolder => "Transactions";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public DateOnly TransactionDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
     public string Type { get; set; } = "Expense";
@@ -136,6 +142,12 @@ public sealed class FinanceRecord
 
 public sealed class PaymentSettlement
 {
+    public string Id => Id;
+    public string ModuleName => "Finance";
+    public string EntityFolder => "Settlements";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string SourceModule { get; set; } = "Manual";
     public string SourceRecordId { get; set; } = "";
@@ -162,6 +174,12 @@ public sealed class PaymentSettlement
 
 public sealed class FinanceContributor
 {
+    public string Id => Id;
+    public string ModuleName => "Finance";
+    public string EntityFolder => "Contributors";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Name { get; set; } = "";
     public string Color { get; set; } = "teal";
@@ -199,6 +217,12 @@ public sealed class FinanceBillLine
 
 public sealed class FinancialYearOptions
 {
+    public string Id => "current";
+    public string ModuleName => "Finance";
+    public string EntityFolder => "Configuration";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public int StartMonth { get; set; } = 4;
     public int EndMonth => StartMonth == 1 ? 12 : StartMonth - 1;
     public int EndYearFor(int startYear) => StartMonth == 1 ? startYear : startYear + 1;
@@ -206,6 +230,12 @@ public sealed class FinancialYearOptions
 
 public sealed class MedicalRecord
 {
+    public string Id => Id;
+    public string ModuleName => "Health";
+    public string EntityFolder => "MedicalRecords";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public DateOnly RecordedDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
     public string RecordType { get; set; } = "Doctor visit";
@@ -224,6 +254,12 @@ public sealed class MedicalRecord
 
 public sealed class StickyReminderSchedule
 {
+    public string Id => Id;
+    public string ModuleName => "Reminders";
+    public string EntityFolder => "Sticky";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Title { get; set; } = "";
     public string Body { get; set; } = "";
@@ -244,6 +280,12 @@ public sealed class StickyReminderSchedule
 
 public sealed class MedicalFamilyMember
 {
+    public string Id => Id;
+    public string ModuleName => "Health";
+    public string EntityFolder => "FamilyMembers";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Name { get; set; } = "";
     public string Relationship { get; set; } = "Family member";
@@ -254,6 +296,12 @@ public sealed class MedicalFamilyMember
 
 public sealed class HouseholdStockItem
 {
+    public string Id => Id;
+    public string ModuleName => "Stock";
+    public string EntityFolder => "Items";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Name { get; set; } = "";
     public string Category { get; set; } = "Groceries & Staples";
