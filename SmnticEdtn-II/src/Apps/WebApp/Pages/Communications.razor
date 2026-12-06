@@ -2,6 +2,7 @@
 @inherits CanonicalComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,CommunicationSettings> CommunicationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,CommunicationSettings> CommunicationCreateHome
 @inject IJSRuntime JS
@@ -60,7 +61,7 @@
             var status = await YamlStore.StatusAsync();
             if (!status.Mapped) { readinessMessage = "Sign in and choose a Data Source in "; return; }
             if (!status.PermissionGranted) { readinessMessage = "Restore access to your selected Data Source in "; return; }
-            var config = UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));
+            var config = UserStorageConfiguration.WithDefaults(await StorageConfigurationHome.LocateAsync("current"));
             if (!config.Features.GetValueOrDefault("Communications and publishing")) { readinessMessage = "Enable Communications and publishing in "; return; }
             settings = await CommunicationHome.LocateAsync("current") ?? new();
             settings.SenderEmail = authenticatedEmail;
