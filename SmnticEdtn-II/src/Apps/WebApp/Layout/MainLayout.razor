@@ -4,6 +4,12 @@
 @inject AuthenticationStateProvider AuthState
 @inject LocalActivityStore LocalActivity
 @inject SessionYamlStore YamlStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<StoredScheduledExam> ScheduledExamCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,StoredScheduledExam> ScheduledExamHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<ProfessionalHub.Services.StickyReminderSchedule> ReminderCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<VaultRecord> VaultCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<VaultReminderState> VaultReminderCatalog
 @inject IJSRuntime JS
 @inject GlobalToastService Toasts
 @inject GlobalProgressService Progress
@@ -135,33 +141,68 @@
             var status = await YamlStore.StatusAsync(); if (!status.Mapped || !status.PermissionGranted) return;
             var subject = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
             var ownerId = BrowserExamStore.OwnerIdFor(subject);
-            var schedulesTask = YamlStore.ReadAsync<List<StoredScheduledExam>>("scheduled-exams.yaml");
+            var schedulesTask = ScheduledExamCatalog.ReadAllPagesAsync();
             var settingsTask = YamlStore.ReadAsync<Dictionary<string, string>>("candidate-profile.yaml");
             await Task.WhenAll(schedulesTask, settingsTask);
-            var schedules = await schedulesTask ?? [];
+            var schedules = await schedulesTask;
             var interval = 60;
             var settings = await settingsTask;
             if (settings is not null && int.TryParse(settings.GetValueOrDefault($"candidate-profile:{ownerId}:exam-reminder-minutes"), out var configured)) interval = Math.Clamp(configured, 15, 1440);
-            var now = DateTimeOffset.UtcNow; var changed = false;
+            var now = DateTimeOffset.UtcNow;
+            var changedSchedules = new List<StoredScheduledExam>();
             foreach (var item in schedules.Where(x => x.OwnerId == ownerId && (x.Status is "Scheduled" or "Started")))
             {
                 if (!DateTimeOffset.TryParse(item.ScheduledUtc, out var start)) continue;
+                var changed = false;
                 if (item.Status == "Started")
                 {
                     if (now > start.AddMinutes(Math.Max(1, item.ExamDurationMinutes) + Math.Clamp(item.NoShowGraceMinutes, 0, 1440)))
-                    { item.Status = "Cancelled"; item.CancellationReason = "Automatically closed after an interrupted exam session"; changed = true; await Toasts.WarningAsync($"The interrupted {item.ExamTitle} session was closed."); }
-                    continue;
+                    {
+                        item.Status = "Cancelled";
+                        item.CancellationReason = "Automatically closed after an interrupted exam session";
+                        changed = true;
+                        try { await Toasts.WarningAsync($"The interrupted {item.ExamTitle} session was closed."); } catch { }
+                    }
                 }
-                if (now > start.AddMinutes(Math.Clamp(item.NoShowGraceMinutes, 0, 1440)))
-                { item.Status = "NoShow"; item.CancellationReason = "Automatically cancelled after the no-show grace period"; changed = true; await Toasts.ErrorAsync($"{item.ExamTitle} was automatically cancelled because you did not attend."); continue; }
-                if (now < start)
+                else if (now > start.AddMinutes(Math.Clamp(item.NoShowGraceMinutes, 0, 1440)))
+                {
+                    item.Status = "NoShow";
+                    item.CancellationReason = "Automatically cancelled after the no-show grace period";
+                    changed = true;
+                    try { await Toasts.ErrorAsync($"{item.ExamTitle} was automatically cancelled because you did not attend."); } catch { }
+                }
+                else if (now < start)
                 {
                     var last = DateTimeOffset.TryParse(item.LastReminderUtc, out var parsed) ? parsed : DateTimeOffset.MinValue;
                     if (last == DateTimeOffset.MinValue || now - last >= TimeSpan.FromMinutes(interval))
-                    { item.LastReminderUtc = now.ToString("O"); changed = true; await Toasts.InfoAsync($"Reminder: {item.ExamTitle} is scheduled for {start.ToLocalTime():f}."); }
+                    {
+                        item.LastReminderUtc = now.ToString("O");
+                        changed = true;
+                        try { await Toasts.InfoAsync($"Reminder: {item.ExamTitle} is scheduled for {start.ToLocalTime():f}."); } catch { }
+                    }
+                }
+                if (changed) changedSchedules.Add(item);
+            }
+
+            // Return each changed schedule through its own canonical lease. Never rewrite
+            // the complete schedule shelf to persist a few status updates.
+            foreach (var changedItem in changedSchedules)
+            {
+                var lease = await ScheduledExamHome.CheckoutAsync(changedItem.Id, "Main layout exam reconciliation");
+                try
+                {
+                    var working = lease.WorkingCopy;
+                    working.Status = changedItem.Status;
+                    working.CancellationReason = changedItem.CancellationReason;
+                    working.LastReminderUtc = changedItem.LastReminderUtc;
+                    var returned = await ScheduledExamHome.ReturnAsync(lease, working);
+                    if (!returned.Success) throw new CanonicalConflictException(changedItem.Id);
+                }
+                finally
+                {
+                    if (!lease.IsReleased) await ScheduledExamHome.ReleaseWithoutChangesAsync(lease);
                 }
             }
-            if (changed) await YamlStore.WriteAsync("scheduled-exams.yaml", schedules);
         }
         catch { /* Scheduling reminders are best-effort in this browser-only build. */ }
     }
@@ -217,18 +258,18 @@
             var loadReminders = featureConfig.Features.GetValueOrDefault("Sticky notes and reminders");
             var loadStock = featureConfig.Features.GetValueOrDefault("Household stock and low-stock reminders");
             var loadVault = featureConfig.Features.GetValueOrDefault("People directory and personal vault");
-            var remindersTask = loadReminders ? YamlStore.ReadAsync<List<ProfessionalHub.Services.StickyReminderSchedule>>("sticky-reminders.yaml") : Task.FromResult<List<ProfessionalHub.Services.StickyReminderSchedule>?>([]);
-            var stockTask = loadStock ? YamlStore.ReadAsync<List<HouseholdStockItem>>("household-stock.yaml") : Task.FromResult<List<HouseholdStockItem>?>([]);
-            var vaultTask = loadVault ? YamlStore.ReadAsync<List<VaultRecord>>("personal-vault.yaml") : Task.FromResult<List<VaultRecord>?>([]);
-            var vaultStatesTask = loadVault ? YamlStore.ReadAsync<List<VaultReminderState>>("vault-reminder-state.yaml") : Task.FromResult<List<VaultReminderState>?>([]);
+            var remindersTask = loadReminders ? ReminderCatalog.ReadAllPagesAsync() : Task.FromResult(new List<ProfessionalHub.Services.StickyReminderSchedule>());
+            var stockTask = loadStock ? StockCatalog.ReadAllPagesAsync() : Task.FromResult(new List<HouseholdStockItem>());
+            var vaultTask = loadVault ? VaultCatalog.ReadAllPagesAsync() : Task.FromResult(new List<VaultRecord>());
+            var vaultStatesTask = loadVault ? VaultReminderCatalog.ReadAllPagesAsync() : Task.FromResult(new List<VaultReminderState>());
             await Task.WhenAll(remindersTask, stockTask, vaultTask, vaultStatesTask);
-            var reminders = await remindersTask ?? [];
+            var reminders = await remindersTask;
             var payload = reminders.Select(x => new { id=x.Id, title=x.Title, body=x.Body, isScheduled=x.IsScheduled, repeatMode=x.RepeatMode, cron=x.Cron, startDate=x.StartDate.ToString("yyyy-MM-dd"), endDate=x.EndDate?.ToString("yyyy-MM-dd"), noExpiry=x.NoExpiry, scheduledAtLocal=x.ScheduledAtLocal?.ToString("O") }).ToArray();
             await JS.InvokeVoidAsync("professionalHub.reminders.configure", payload);
-            var stock = await stockTask ?? [];
+            var stock = await stockTask;
             await JS.InvokeVoidAsync("professionalHub.reminders.setInventory", stock.Select(x => new { id=x.Id, name=x.Name, category=x.Category, quantity=x.Quantity, unit=x.Unit, lowStockThreshold=x.LowStockThreshold, dailyUseRate=x.DailyUseRate, supplierLeadDays=x.SupplierLeadDays, personName=x.PersonName, alertState=x.AlertState, snoozedUntilUtc=x.SnoozedUntilUtc?.ToString("O"), updatedUtc=x.UpdatedUtc.ToString("O") }).ToArray());
-            var vault = await vaultTask ?? [];
-            var vaultStates = await vaultStatesTask ?? [];
+            var vault = await vaultTask;
+            var vaultStates = await vaultStatesTask;
             var vaultPayload = vault.SelectMany(x => new[] { new { recordId=x.Id, name=x.Name, kind="Maturity", date=x.MaturityDate?.ToString("yyyy-MM-dd") }, new { recordId=x.Id, name=x.Name, kind="Expiry", date=x.ExpiryDate?.ToString("yyyy-MM-dd") }, new { recordId=x.Id, name=x.Name, kind="Renewal", date=x.RenewalDate?.ToString("yyyy-MM-dd") } }).Where(x => x.date is not null).Select(x => { var state = vaultStates.FirstOrDefault(s => s.Key == $"{x.recordId}:{x.kind}:{x.date}"); return new { recordId=x.recordId, name=x.name, kind=x.kind, date=x.date, acknowledged=state?.AcknowledgedUtc is not null, snoozedUntilUtc=state?.SnoozedUntilUtc?.ToString("O") }; }).ToArray();
             await JS.InvokeVoidAsync("professionalHub.reminders.setVaultDates", vaultPayload);
         }
