@@ -196,7 +196,7 @@
             }
             else
             {
-                var lease=await StockHome.CheckoutAsync(item.Id,"Stock inventory");
+                var lease=await BorrowAsync(StockHome, item.Id,"Stock inventory");
                 var working=lease.WorkingCopy;
                 working.Name=item.Name;working.Category=item.Category;working.CustomType=item.CustomType;
                 working.Quantity=item.Quantity;working.Unit=item.Unit;working.LowStockThreshold=item.LowStockThreshold;
@@ -204,7 +204,7 @@
                 working.PersonName=item.PersonName;working.Context=item.Context;
                 working.LinkedVaultItemId=item.LinkedVaultItemId;working.LinkedPrescriptionId=item.LinkedPrescriptionId;
                 working.AlertState=item.AlertState;working.SnoozedUntilUtc=item.SnoozedUntilUtc;working.UpdatedUtc=item.UpdatedUtc;
-                var returned=await StockHome.ReturnAsync(lease,working);
+                var returned=await ReturnBorrowedAsync(StockHome, lease,working);
                 if(!returned.Success)throw new CanonicalConflictException(item.Id);
                 canonicalVersions[item.Id]=returned.NewVersionToken;
             }
