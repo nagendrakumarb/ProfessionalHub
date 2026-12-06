@@ -8,7 +8,7 @@
 @inject GlobalToastService Toasts
 @inject GlobalProgressService Progress
 
-<div inert="@Progress.IsVisible"><NavMenu /></div>
+<NavMenu />
 <GlobalProgressHost />
 <RadzenDialog />
 <RadzenContextMenu />
@@ -22,13 +22,13 @@
     </aside>
 }
 
-<div class="page-shell" inert="@Progress.IsVisible">
+<div class="page-shell">
     @Body
 </div>
 
-<div inert="@Progress.IsVisible"><AgentChatLauncher /></div>
+<div><AgentChatLauncher /></div>
 
-<footer class="ph-scroll-footer" inert="@Progress.IsVisible" aria-hidden="true" data-visible="false">
+<footer class="ph-scroll-footer" aria-hidden="true" data-visible="false">
     <span>&copy; @DateTime.UtcNow.Year Professional Hub</span>
     <span>
         <a href="/about.html">About</a> &middot;
