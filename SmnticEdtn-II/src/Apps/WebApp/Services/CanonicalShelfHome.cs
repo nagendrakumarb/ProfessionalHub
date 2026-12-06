@@ -111,7 +111,10 @@ public sealed class CanonicalShelfHome<T>(
 
     public async ValueTask<CanonicalStoragePage<T>> ReadPageAsync(int offset = 0, int limit = 30, CancellationToken ct = default)
     {
-        await EnsureReadyAsync(ct);
+        // The browser paging operation validates the feature flag itself. Avoid a
+        // second feature-settings round trip for every page request.
+        if (!await storage.IsReadyAsync(ct))
+            throw new InvalidOperationException("The selected canonical data source is not ready.");
         if (storage is not ICanonicalPagedStorageProvider paged)
             throw new NotSupportedException("The selected canonical provider does not support bounded shelf paging.");
 
@@ -121,6 +124,7 @@ public sealed class CanonicalShelfHome<T>(
             var id = idSelector(item);
             if (string.IsNullOrWhiteSpace(id))
                 throw new InvalidDataException($"The {moduleName}/{entityFolder} shelf contains a record without a stable ID.");
+            ValidateEntity(item, id);
             if (!page.Versions.TryGetValue(id, out var version) || string.IsNullOrWhiteSpace(version))
                 throw new InvalidDataException($"The canonical page did not return a version token for '{id}'.");
         }
