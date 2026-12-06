@@ -7,6 +7,8 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,PrescriptionMedication> PrescriptionHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,PrescriptionMedication> PrescriptionDeleteHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,PrescriptionMedication> PrescriptionCreateHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<PrescriptionMedication> PrescriptionCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<DirectoryPerson> DirectoryCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,DirectoryPerson> DirectoryHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,DirectoryPerson> DirectoryCreateHome
 @inject ResumeParserService ResumeParser
@@ -40,7 +42,8 @@
                 <RadzenTabsItem Text="Manual entry &amp; standard template">
                     <p class="ph-dash-hint">Enter and maintain prescribed medicines in the standard spreadsheet. Download the template, complete it, and upload it to load matching columns directly. Changes save automatically as you work.</p>
                     <StandardGridTemplateTools Module="Prescription medicines" Headers="@PrescriptionHeaders" GridWorkbook="@prescriptionWorkbook" WorkbookImported="OnPrescriptionImportConfirmedAsync" />
-                    <p class="ph-autosave-status" role="status">@prescriptionAutoSave.Status</p><div class="ph-radzen-sheet"><RadzenSpreadsheet Workbook="@prescriptionWorkbook" WorkbookChanged="@OnPrescriptionWorkbookChanged" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Prescription medicines spreadsheet" ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowDataValidation="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div><div class="ph-config-actions"><a class="ph-config-secondary" href="@WhatsAppShareUrl" target="_blank" rel="noopener">Share by WhatsApp</a><a class="ph-config-secondary" href="@EmailShareUrl">Share by email</a></div>
+                    <p class="ph-autosave-status" role="status">@prescriptionAutoSave.Status</p><div class="ph-radzen-sheet"><RadzenSpreadsheet Workbook="@prescriptionWorkbook" WorkbookChanged="@OnPrescriptionWorkbookChanged" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Prescription medicines spreadsheet" ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowDataValidation="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div>
+                    @if(prescriptionHasMore){<div class="ph-config-actions"><button type="button" class="ph-config-secondary" @onclick="LoadMorePrescriptionsAsync" disabled="@loadingMorePrescriptions">@(loadingMorePrescriptions ? "Loading…" : "Load more prescriptions")</button></div>}<div class="ph-config-actions"><a class="ph-config-secondary" href="@WhatsAppShareUrl" target="_blank" rel="noopener">Share by WhatsApp</a><a class="ph-config-secondary" href="@EmailShareUrl">Share by email</a></div>
                 </RadzenTabsItem>
                 <RadzenTabsItem Text="Template match">
                     <SpreadsheetImportStudio Module="Prescription medicines" ReturnTaskId="@OcrTaskId" SaveWorkbook="SaveTaskCenterPrescriptionAsync" />
@@ -153,6 +156,7 @@
     private string rawImportText = string.Empty;
     private List<MedicalFamilyMember> familyMembers = new();
     private List<PrescriptionMedication> prescriptions = new();
+    private const int PrescriptionPageSize=50;private int prescriptionOffset;private bool prescriptionHasMore,loadingMorePrescriptions;
     private readonly Dictionary<string,string?> prescriptionVersions=new(StringComparer.Ordinal);
     private readonly Dictionary<string,string> persistedPrescriptionSnapshots=new(StringComparer.Ordinal);
     private static readonly string[] PrescriptionHeaders =
@@ -182,7 +186,7 @@
             if (!sourceMapped || !sourcePermission) return;
             var config = await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml") ?? UserStorageConfiguration.Defaults();
             ready = config.Features.GetValueOrDefault("Doctor visits and medical reports");
-            if (ready) { familyMembers = await Records.GetMedicalFamilyMembersAsync(); var prescriptionSnapshot=await CanonicalStore.LoadAsync<PrescriptionMedication>("prescriptions.yaml","Health","Prescriptions",x=>x.Id); prescriptions=prescriptionSnapshot.Items.ToList(); prescriptionVersions.Clear();foreach(var pair in prescriptionSnapshot.Versions)prescriptionVersions[pair.Key]=pair.Value; persistedPrescriptionSnapshots.Clear();foreach(var record in prescriptions)persistedPrescriptionSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record); BuildPrescriptionWorkbook(); await SyncDirectoryAsync(familyMembers.Where(x => !x.IsArchived).Select(x => (x.Name,x.Relationship))); await LoadMonthAsync(); BuildMedicalWorkbook(); await RestoreOcrResultAsync(); }
+            if (ready) { familyMembers = await Records.GetMedicalFamilyMembersAsync(); var prescriptionSnapshot=await PrescriptionCatalog.ReadPageAsync(0,PrescriptionPageSize); prescriptions=prescriptionSnapshot.Items.ToList();prescriptionOffset=prescriptions.Count;prescriptionHasMore=prescriptionSnapshot.HasMore; prescriptionVersions.Clear();foreach(var pair in prescriptionSnapshot.Versions)prescriptionVersions[pair.Key]=pair.Value; persistedPrescriptionSnapshots.Clear();foreach(var record in prescriptions)persistedPrescriptionSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record); BuildPrescriptionWorkbook(); await SyncDirectoryAsync(familyMembers.Where(x => !x.IsArchived).Select(x => (x.Name,x.Relationship))); await LoadMonthAsync(); BuildMedicalWorkbook(); await RestoreOcrResultAsync(); }
         }
         catch { SetMessage("Could not load the Personal Health Journal. Check your Data Source connection and retry.", true); }
         finally { loading = false; }
@@ -202,6 +206,25 @@
     private string ShareText => "Prescription list (confirm all medicines with your pharmacist):\n" + string.Join("\n",prescriptions.Select(x=>$"{x.PersonName}: {x.BrandName}{(string.IsNullOrWhiteSpace(x.GenericName)?"":$" (generic: {x.GenericName})")} · {x.Composition} · {x.Dosage} · {x.Frequency} · {x.Timing}"));
     private string WhatsAppShareUrl => "https://wa.me/?text="+Uri.EscapeDataString(ShareText);
     private string EmailShareUrl => "mailto:?subject="+Uri.EscapeDataString("Prescription medicine list")+"&body="+Uri.EscapeDataString(ShareText);
+    private async Task LoadMorePrescriptionsAsync()
+    {
+        if(loadingMorePrescriptions||!prescriptionHasMore)return;
+        loadingMorePrescriptions=true;
+        try
+        {
+            var page=await PrescriptionCatalog.ReadPageAsync(prescriptionOffset,PrescriptionPageSize);
+            foreach(var record in page.Items)if(prescriptions.All(x=>x.Id!=record.Id))
+            {
+                prescriptions.Add(record);
+                persistedPrescriptionSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record);
+            }
+            foreach(var pair in page.Versions)prescriptionVersions[pair.Key]=pair.Value;
+            prescriptionOffset+=page.Items.Count;prescriptionHasMore=page.HasMore;BuildPrescriptionWorkbook();
+        }
+        catch{SetMessage("Could not load more prescription records. Check Data Source access.",true);}
+        finally{loadingMorePrescriptions=false;}
+    }
+
     private void BuildPrescriptionWorkbook(){prescriptionWorkbook=new Workbook();var sheet=prescriptionWorkbook.AddSheet("Prescriptions",Math.Max(120,prescriptions.Count+20),11);var headers=new[]{"Brand / medicine","Generic equivalent","Composition","Dosage","Frequency","Daily timing","For person","Prescriber","Date","Notes","Record ID (keep unchanged)"};for(var c=0;c<headers.Length;c++)sheet.Cells[0,c].Value=headers[c];for(var i=0;i<prescriptions.Count;i++){var x=prescriptions[i];var r=i+1;sheet.Cells[r,0].Value=x.BrandName;sheet.Cells[r,1].Value=x.GenericName;sheet.Cells[r,2].Value=x.Composition;sheet.Cells[r,3].Value=x.Dosage;sheet.Cells[r,4].Value=x.Frequency;sheet.Cells[r,5].Value=x.Timing;sheet.Cells[r,6].Value=string.IsNullOrWhiteSpace(x.PersonId)||x.PersonName.Equals("YOU",StringComparison.OrdinalIgnoreCase)?CurrentUserLabel:x.PersonName;sheet.Cells[r,7].Value=x.Prescriber;sheet.Cells[r,8].Value=x.PrescribedOn?.ToDateTime(TimeOnly.MinValue);sheet.Cells[r,9].Value=x.Notes;sheet.Cells[r,10].Value=x.Id;}SpreadsheetWorkbookSetup.SetDateColumn(sheet,8);SpreadsheetWorkbookSetup.SetDropdownColumn(sheet,6,[CurrentUserLabel,..ActiveFamilyMembers.Select(x=>x.Name)],"Choose the person this prescription is for.");}
     private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
     private Task OnPrescriptionWorkbookChanged(Workbook _) { prescriptionAutoSave.Queue(() => SavePrescriptionSheetAsync()); return Task.CompletedTask; }
@@ -349,8 +372,16 @@
     {
         try
         {
-            var snapshot=await CanonicalStore.LoadAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id);
-            var directory=snapshot.Items.ToList();
+            var directory=new List<DirectoryPerson>();
+            var directoryVersions=new Dictionary<string,string?>(StringComparer.Ordinal);
+            var offset=0;CanonicalStoragePage<DirectoryPerson> page;
+            do
+            {
+                page=await DirectoryCatalog.ReadPageAsync(offset,100);
+                directory.AddRange(page.Items);
+                foreach(var pair in page.Versions)directoryVersions[pair.Key]=pair.Value;
+                offset+=page.Items.Count;
+            } while(page.HasMore);
             var changed=new List<DirectoryPerson>();
             foreach(var entry in entries)
             {
@@ -360,7 +391,7 @@
             }
             foreach(var person in changed)
             {
-                if(!snapshot.Versions.ContainsKey(person.Id))
+                if(!directoryVersions.ContainsKey(person.Id))
                 {
                     var created=await DirectoryCreateHome.CreateAsync(person);
                     if(!created.Success)throw new IOException("Could not create the family directory record.");
