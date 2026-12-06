@@ -1,7 +1,13 @@
+using ProfessionalHub.CanonicalWorkspace;
+
 namespace ProfessionalHub.Services;
 
-public sealed class SpreadsheetTemplateDefinition
+public sealed class SpreadsheetTemplateDefinition : ICanonicalEntity<string>
 {
+    public string ModuleName => "Import";
+    public string EntityFolder => "Templates";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Module { get; set; } = "";
     public string Name { get; set; } = "";
@@ -15,8 +21,12 @@ public sealed class SpreadsheetFieldMapping
     public string TargetField { get; set; } = "";
 }
 
-public sealed class SpreadsheetTemplateMapperDefinition
+public sealed class SpreadsheetTemplateMapperDefinition : ICanonicalEntity<string>
 {
+    public string ModuleName => "Import";
+    public string EntityFolder => "Mappers";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Module { get; set; } = "";
     public string Name { get; set; } = "";
