@@ -43,7 +43,7 @@ public sealed class CanonicalCollectionStore(
         Func<T, string> idSelector,
         CancellationToken cancellationToken = default)
     {
-        await EnsureMigratedAsync(legacyFile,module,entityFolder,idSelector,cancellationToken);
+        await EnsureReadyAsync(legacyFile,cancellationToken);
 
         var paths = await storage.ListAsync($"{module}/{entityFolder}/", cancellationToken);
         var entries = new List<(T Item, DateTimeOffset ModifiedUtc, string Id, string? VersionToken)>(paths.Count);
@@ -90,53 +90,12 @@ public sealed class CanonicalCollectionStore(
         }
     }
 
-    private async Task EnsureMigratedAsync<T>(
-        string legacyFile,
-        string module,
-        string entityFolder,
-        Func<T, string> idSelector,
-        CancellationToken cancellationToken)
+    private async Task EnsureReadyAsync(string featureFile,CancellationToken cancellationToken)
     {
-            if (!await legacyStore.IsFeatureEnabledAsync(legacyFile))
-                throw new InvalidOperationException("This feature is turned off in Data Source Settings.");
-            if (!await storage.IsReadyAsync(cancellationToken))
-                throw new InvalidOperationException("The selected canonical data source is not ready.");
-    
-            var markerPath = CanonicalRecordPath.Build("ProfessionalHubMigration", "Markers", $"{module}-{entityFolder}");
-            var marker = await storage.ReadAsync(markerPath, cancellationToken);
-            if (marker.Yaml is null)
-            {
-                // readYaml routes registered collections through the existing canonical
-                // collection reader. Each source item is copied only when its stable path
-                // is absent; the source collection is never rewritten or deleted.
-                var legacy = await legacyStore.ReadAsync<List<T>>(legacyFile) ?? [];
-                // Legacy import is a one-time operation, but serial file round-trips
-                // made first access proportional to the sum of every record latency.
-                // Import independent deterministic keys in small bounded batches.
-                const int importBatchSize = 8;
-                for (var offset = 0; offset < legacy.Count; offset += importBatchSize)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var batch = legacy.Skip(offset).Take(importBatchSize);
-                    await Task.WhenAll(batch.Select(ImportOneAsync));
-                }
-
-                async Task ImportOneAsync(T item)
-                {
-                    var id = idSelector(item);
-                    if (string.IsNullOrWhiteSpace(id)) return;
-                    var path = BuildPath(module, entityFolder, id);
-                    var existing = await storage.ReadAsync(path, cancellationToken);
-                    if (existing.Yaml is not null) return;
-
-                    var created = await storage.WriteAsync(path, serializer.Serialize(CreateDocument(module, entityFolder, id, item)), null, cancellationToken);
-                    if (!created.Success && !created.ConflictDetected)
-                        throw new IOException($"Could not import canonical record '{id}'.");
-                }
-                var marked = await storage.WriteAsync(markerPath, serializer.Serialize("completed"), null, cancellationToken);
-                if (!marked.Success && !marked.ConflictDetected)
-                    throw new IOException($"Could not finalize the legacy import marker for '{legacyFile}'.");
-            }
+        if (!await legacyStore.IsFeatureEnabledAsync(featureFile))
+            throw new InvalidOperationException("This feature is turned off in Data Source Settings.");
+        if (!await storage.IsReadyAsync(cancellationToken))
+            throw new InvalidOperationException("The selected canonical data source is not ready.");
     }
 
     public async Task<string?> SaveAsync<T>(
