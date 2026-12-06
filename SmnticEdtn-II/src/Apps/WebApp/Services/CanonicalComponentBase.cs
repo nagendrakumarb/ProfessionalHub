@@ -3,14 +3,16 @@ using ProfessionalHub.CanonicalWorkspace;
 
 namespace ProfessionalHub.Services;
 
-/// <summary>Blazor base for components that borrow canonical records. Every checkout is registered for automatic release during component teardown.</summary>
-public abstract class CanonicalComponentBase : ComponentBase, IAsyncDisposable
+/// <summary>Blazor base for components that borrow canonical records. Every checkout is registered and released when the component is disposed.</summary>
+public abstract class CanonicalComponentBase : ComponentBase, IDisposable
 {
     private readonly List<(Guid Id, Func<ValueTask> Release)> releaseActions = [];
     private readonly Dictionary<Guid, Guid> leaseRegistrations = [];
+    private bool disposed;
 
     protected Guid TrackLease(Func<ValueTask> releaseWithoutChanges)
     {
+        ObjectDisposedException.ThrowIf(disposed, this);
         var id = Guid.NewGuid();
         releaseActions.Add((id, releaseWithoutChanges));
         return id;
@@ -22,6 +24,7 @@ public abstract class CanonicalComponentBase : ComponentBase, IAsyncDisposable
         ICanonicalHome<TKey, TItem> home, TKey id, string borrowerComponent,
         CancellationToken ct = default) where TKey : notnull
     {
+        ObjectDisposedException.ThrowIf(disposed, this);
         var lease = await home.CheckoutAsync(id, borrowerComponent, ct);
         leaseRegistrations[lease.LeaseId] = TrackLease(() => home.ReleaseWithoutChangesAsync(lease));
         return lease;
@@ -31,27 +34,15 @@ public abstract class CanonicalComponentBase : ComponentBase, IAsyncDisposable
         ICanonicalHome<TKey, TItem> home, CheckoutLease<TKey, TItem> lease, TItem updated,
         CancellationToken ct = default) where TKey : notnull
     {
-        try
-        {
-            return await home.ReturnAsync(lease, updated, ct);
-        }
-        finally
-        {
-            ForgetLeaseFor(lease.LeaseId);
-        }
+        try { return await home.ReturnAsync(lease, updated, ct); }
+        finally { ForgetLeaseFor(lease.LeaseId); }
     }
 
     protected async ValueTask ReleaseBorrowedAsync<TKey, TItem>(
         ICanonicalHome<TKey, TItem> home, CheckoutLease<TKey, TItem> lease) where TKey : notnull
     {
-        try
-        {
-            await home.ReleaseWithoutChangesAsync(lease);
-        }
-        finally
-        {
-            ForgetLeaseFor(lease.LeaseId);
-        }
+        try { await home.ReleaseWithoutChangesAsync(lease); }
+        finally { ForgetLeaseFor(lease.LeaseId); }
     }
 
     private void ForgetLeaseFor(Guid leaseId)
@@ -60,14 +51,17 @@ public abstract class CanonicalComponentBase : ComponentBase, IAsyncDisposable
             ForgetLease(registration);
     }
 
-    public virtual async ValueTask DisposeAsync()
+    public virtual void Dispose()
     {
+        if (disposed) return;
+        disposed = true;
         for (var i = releaseActions.Count - 1; i >= 0; i--)
         {
-            try { await releaseActions[i].Release(); }
+            try { releaseActions[i].Release().GetAwaiter().GetResult(); }
             catch (Exception) { /* Continue releasing remaining leases during teardown. */ }
         }
         releaseActions.Clear();
         leaseRegistrations.Clear();
+        GC.SuppressFinalize(this);
     }
 }
