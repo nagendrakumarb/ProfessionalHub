@@ -242,8 +242,8 @@
             var attemptPage = await attemptTask;
             var certificatePage = await certificateTask;
             var analysisPage = await analysisTask;
-            attempts = attemptPage.Items.Where(a => string.IsNullOrEmpty(a.OwnerId) || a.OwnerId == ownerId).ToList();
-            certificates = certificatePage.Items.Where(c => string.IsNullOrEmpty(c.OwnerId) || c.OwnerId == ownerId).ToList();
+            attempts = attemptPage.Items.Where(a => a.OwnerId == ownerId).ToList();
+            certificates = certificatePage.Items.Where(c => c.OwnerId == ownerId).ToList();
             analyses = analysisPage.Items.ToList();
             attemptTotal = attemptPage.Total; certificateTotal = certificatePage.Total; analysisTotal = analysisPage.Total;
             attemptsHasMore = attemptPage.HasMore; certificatesHasMore = certificatePage.HasMore; analysesHasMore = analysisPage.HasMore;
@@ -271,7 +271,7 @@
     public async Task LoadMoreAttemptsAsync()
     {
         if (loadingAttempts || !attemptsHasMore) return; loadingAttempts = true;
-        try { var page = await AttemptsCatalog.ReadPageAsync(attemptsOffset, pageSize).AsTask(); attempts.AddRange(page.Items.Where(a => string.IsNullOrEmpty(a.OwnerId) || a.OwnerId == ownerId)); attemptsOffset += page.Items.Count; attemptsHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
+        try { var page = await AttemptsCatalog.ReadPageAsync(attemptsOffset, pageSize).AsTask(); attempts.AddRange(page.Items.Where(a => a.OwnerId == ownerId)); attemptsOffset += page.Items.Count; attemptsHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
         catch { SetNotice("Could not load older exam attempts. Refresh and try again."); } finally { loadingAttempts = false; }
     }
 
@@ -279,7 +279,7 @@
     public async Task LoadMoreCertificatesAsync()
     {
         if (loadingCertificates || !certificatesHasMore) return; loadingCertificates = true;
-        try { var page = await CertificatesCatalog.ReadPageAsync(certificatesOffset, pageSize).AsTask(); certificates.AddRange(page.Items.Where(c => string.IsNullOrEmpty(c.OwnerId) || c.OwnerId == ownerId)); certificatesOffset += page.Items.Count; certificatesHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
+        try { var page = await CertificatesCatalog.ReadPageAsync(certificatesOffset, pageSize).AsTask(); certificates.AddRange(page.Items.Where(c => c.OwnerId == ownerId)); certificatesOffset += page.Items.Count; certificatesHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
         catch { SetNotice("Could not load older certificates. Refresh and try again."); } finally { loadingCertificates = false; }
     }
 
