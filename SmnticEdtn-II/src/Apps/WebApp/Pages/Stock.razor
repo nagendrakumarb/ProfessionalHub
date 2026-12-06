@@ -3,6 +3,8 @@
 @implements IDisposable
 @inject SessionYamlStore YamlStore
 @inject CanonicalCollectionStore CanonicalStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,HouseholdStockItem> StockHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,HouseholdStockItem> StockDeleteHome
 @inject CanonicalCollectionStore CanonicalStore
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
@@ -117,12 +119,29 @@
             if(persistedSnapshots.TryGetValue(item.Id,out var previous)&&previous==serialized)continue;
             item.UpdatedUtc=DateTimeOffset.UtcNow;
             serialized=System.Text.Json.JsonSerializer.Serialize(item);
-            canonicalVersions[item.Id]=await CanonicalStore.SaveAsync("Stock","Items",item,item.Id,canonicalVersions.GetValueOrDefault(item.Id));
-            persistedSnapshots[item.Id]=serialized;
+            if (previous is null)
+            {
+                canonicalVersions[item.Id]=await CanonicalStore.SaveAsync("Stock","Items",item,item.Id,null);
+            }
+            else
+            {
+                var lease=await StockHome.CheckoutAsync(item.Id,"Stock inventory");
+                var working=lease.WorkingCopy;
+                working.Name=item.Name;working.Category=item.Category;working.CustomType=item.CustomType;
+                working.Quantity=item.Quantity;working.Unit=item.Unit;working.LowStockThreshold=item.LowStockThreshold;
+                working.DailyUseRate=item.DailyUseRate;working.SupplierLeadDays=item.SupplierLeadDays;
+                working.PersonName=item.PersonName;working.Context=item.Context;
+                working.LinkedVaultItemId=item.LinkedVaultItemId;working.LinkedPrescriptionId=item.LinkedPrescriptionId;
+                working.AlertState=item.AlertState;working.SnoozedUntilUtc=item.SnoozedUntilUtc;working.UpdatedUtc=item.UpdatedUtc;
+                var returned=await StockHome.ReturnAsync(lease,working);
+                if(!returned.Success)throw new CanonicalConflictException(item.Id);
+                canonicalVersions[item.Id]=returned.NewVersionToken;
+            }
+            persistedSnapshots[item.Id]=System.Text.Json.JsonSerializer.Serialize(item);
         }
         foreach(var removedId in persistedSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
         {
-            await CanonicalStore.DeleteAsync("Stock","Items",removedId,canonicalVersions.GetValueOrDefault(removedId));
+            await StockDeleteHome.DeleteAsync(removedId,canonicalVersions.GetValueOrDefault(removedId));
             persistedSnapshots.Remove(removedId);
             canonicalVersions.Remove(removedId);
         }
