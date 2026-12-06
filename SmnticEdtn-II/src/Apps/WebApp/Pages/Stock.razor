@@ -6,6 +6,10 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,HouseholdStockItem> StockHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,HouseholdStockItem> StockDeleteHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,HouseholdStockItem> StockCreateHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<DirectoryPerson> PeopleCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<VaultRecord> VaultCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<PrescriptionMedication> PrescriptionCatalog
 @inject CanonicalCollectionStore CanonicalStore
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
@@ -27,6 +31,7 @@
             {
                 <article class="ph-stock-row" @key="item.Id"><div><strong>@item.Name</strong><span>@item.Quantity @item.Unit · @(item.Category=="Custom Type"?item.CustomType:item.Category)</span><small>@(item.DailyUseRate > 0 ? $"Use {item.DailyUseRate} {item.Unit}/day · " : "")Lead time @item.SupplierLeadDays day(s)@if (!string.IsNullOrWhiteSpace(item.PersonName)){<text> · @item.PersonName</text>}</small></div><div class="ph-stock-actions">@if (item.Category == "Medicines"){<a class="ph-config-secondary" href="/medical-records">Open medical journal</a>}<button type="button" class="ph-config-remove" @onclick="() => DeleteAsync(item)" aria-label="Delete @item.Name">Delete</button></div></article>
             }
+            @if(stockHasMore){<div class="ph-config-actions"><button type="button" class="ph-config-secondary" @onclick="LoadMoreStockAsync" disabled="@loadingMoreStock">@(loadingMoreStock ? "Loading…" : "Load more inventory")</button></div>}
         </section></RadzenTabsItem><RadzenTabsItem Text="Import"><SpreadsheetImportStudio Module="Household Stock" ReturnTaskId="@OcrTaskId" SaveWorkbook="SaveTaskCenterStockAsync" /></RadzenTabsItem><RadzenTabsItem Text="@($"Needs attention ({ActiveAlerts.Count})")"><section class="ph-config-section" aria-labelledby="stock-alert-heading">
             <div class="ph-config-section-title"><span class="ph-config-icon">!</span><div><h2 id="stock-alert-heading">Needs attention (@ActiveAlerts.Count)</h2><p>Alert when current stock is at or below the threshold, or projected stock will fall below it during lead time.</p></div></div>
             @if (ActiveAlerts.Count == 0) { <p>Nothing is currently below its alert level.</p> }
@@ -54,6 +59,9 @@
     private string readinessMessage = "";
     private bool error, loading = true, ready;
     private int snoozeHours = 24;
+    private const int StockPageSize=50;
+    private int stockOffset;
+    private bool stockHasMore,loadingMoreStock;
     [SupplyParameterFromQuery(Name = "ocrTask")] public string? OcrTaskId { get; set; }
     private int StockTabIndex { get; set; }
     private List<HouseholdStockItem> ActiveAlerts => items.Where(IsAlertActive).ToList();
@@ -67,16 +75,17 @@
             var auth=(await AuthState.GetAuthenticationStateAsync()).User;signedInUserName=auth.Identity?.Name?.Trim()??"You";var status=await YamlStore.StatusAsync();var config=UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));readinessMessage=!status.Mapped?"Sign in and choose a Data Source.":!status.PermissionGranted?"Your selected Data Source needs access restored.":!config.Features.GetValueOrDefault("Household stock and low-stock reminders")?"Enable Household stock and low-stock reminders to continue.":"Household stock is unavailable.";ready=status.Mapped&&status.PermissionGranted&&config.Features.GetValueOrDefault("Household stock and low-stock reminders");if(!ready)return;
             // These collections are independent. Load them together so opening
             // Household Stock does not wait for four sequential storage scans.
-            var stockTask=CanonicalStore.LoadAsync<HouseholdStockItem>("household-stock.yaml","Stock","Items",x=>x.Id);
-            var peopleTask=CanonicalStore.LoadAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id);
-            var vaultTask=CanonicalStore.LoadAsync<VaultRecord>("personal-vault.yaml","Vault","Entries",x=>x.Id);
-            var prescriptionsTask=CanonicalStore.LoadAsync<PrescriptionMedication>("prescriptions.yaml","Health","Prescriptions",x=>x.Id);
+            var stockTask=StockCatalog.ReadPageAsync(0,StockPageSize).AsTask();
+            var peopleTask=PeopleCatalog.ReadPageAsync(0,100).AsTask();
+            var vaultTask=VaultCatalog.ReadPageAsync(0,100).AsTask();
+            var prescriptionsTask=PrescriptionCatalog.ReadPageAsync(0,100).AsTask();
             await Task.WhenAll(stockTask,peopleTask,vaultTask,prescriptionsTask);
             var stockSnapshot=await stockTask;
             var peopleSnapshot=await peopleTask;
             var vaultSnapshot=await vaultTask;
             var prescriptionSnapshot=await prescriptionsTask;
             items=stockSnapshot.Items.ToList();
+            stockOffset=items.Count;stockHasMore=stockSnapshot.HasMore;
             canonicalVersions.Clear();foreach(var pair in stockSnapshot.Versions)canonicalVersions[pair.Key]=pair.Value;
             persistedSnapshots.Clear();foreach(var item in items)persistedSnapshots[item.Id]=System.Text.Json.JsonSerializer.Serialize(item);
             people=peopleSnapshot.Items.ToList();
@@ -92,6 +101,29 @@
         }
         catch { SetMessage("Could not load inventory. Check your selected Data Source and feature settings.", true); }
         finally { loading = false; }
+    }
+
+    private async Task LoadMoreStockAsync()
+    {
+        if(loadingMoreStock||!stockHasMore)return;
+        loadingMoreStock=true;
+        try
+        {
+            var page=await StockCatalog.ReadPageAsync(stockOffset,StockPageSize);
+            foreach(var item in page.Items)
+            {
+                if(items.Any(x=>x.Id==item.Id))continue;
+                items.Add(item);
+                persistedSnapshots[item.Id]=System.Text.Json.JsonSerializer.Serialize(item);
+            }
+            foreach(var pair in page.Versions)canonicalVersions[pair.Key]=pair.Value;
+            stockOffset+=page.Items.Count;
+            stockHasMore=page.HasMore;
+            BuildInventoryWorkbook();
+            SetMessage($"Loaded {items.Count} stock records.");
+        }
+        catch{SetMessage("Could not load more inventory records. Try again.",true);}
+        finally{loadingMoreStock=false;}
     }
 
     private bool IsLow(HouseholdStockItem item) => item.Quantity <= item.LowStockThreshold ||
