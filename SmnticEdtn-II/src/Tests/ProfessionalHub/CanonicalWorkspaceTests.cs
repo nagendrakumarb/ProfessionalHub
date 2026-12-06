@@ -105,7 +105,6 @@ public class CanonicalWorkspaceTests(ITestOutputHelper output)
         home.Seed("k","before");
         var component=new BorrowingLeaseComponent();
         var lease=await component.BorrowAsyncForTest(home,"k");
-        lease.WorkingCopy="after";
         var returned=await component.ReturnAsyncForTest(home,lease,"after");
         Assert.True(returned.Success);
         Assert.True(lease.IsReleased);
