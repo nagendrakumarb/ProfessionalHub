@@ -2870,7 +2870,8 @@ html[data-theme="high-contrast"] .ph-personal-page .ph-workspace-tabs>.rz-tabvie
 
 
 /* Shared blocking progress dialog: mask the page and prevent background input. */
-.ph-progress-mask{position:fixed;top:5.25rem;right:1rem;z-index:30000;display:flex;align-items:flex-start;justify-content:flex-end;padding:.25rem;background:transparent;pointer-events:none}
+/* Progress overlay is viewport-centred; do not anchor it to the navigation or page content. */
+.ph-progress-mask{position:fixed;inset:0;z-index:30000;display:grid;place-items:center;padding:20px;background:rgba(8,15,27,.58);backdrop-filter:blur(3px);pointer-events:all;overscroll-behavior:contain}
 .ph-progress-dialog{width:min(360px,calc(100vw - 2rem));display:flex;flex-direction:row;align-items:center;gap:.65rem;padding:.7rem .9rem;border:1px solid var(--ph-border,#cbd5e1);border-radius:12px;background:var(--ph-surface,#fff);color:var(--ph-text,#172b4d);box-shadow:0 8px 28px rgba(0,0,0,.14);text-align:left;pointer-events:none}
 .ph-progress-dialog>span:last-child{display:none}
 .ph-progress-dialog .ph-progress-chair-svg{width:1.8rem;height:1.8rem;flex:0 0 auto}
@@ -3806,3 +3807,8 @@ html[data-theme="high-contrast"] .rz-popup {
     border: 2px solid #ff0 !important;
 }
 
+
+
+/* Final positioning guard: Google Drive renewal and all shared operations use the true viewport centre. */
+body .ph-progress-mask{position:fixed!important;inset:0!important;top:0!important;right:0!important;bottom:0!important;left:0!important;display:grid!important;place-items:center!important;align-items:initial!important;justify-content:initial!important;padding:20px!important;pointer-events:all!important}
+body .ph-progress-dialog{margin:auto!important;justify-self:center!important;align-self:center!important;display:flex!important;flex-direction:column!important;align-items:center!important;text-align:center!important;width:min(92vw,360px)!important;max-width:calc(100vw - 40px)!important}
