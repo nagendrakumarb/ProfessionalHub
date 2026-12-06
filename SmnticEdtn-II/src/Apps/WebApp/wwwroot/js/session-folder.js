@@ -431,9 +431,11 @@ window.professionalHub.sessionFolder = {
     async readCanonicalCollection(fileName) {
         const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
         const [module,entity]=config,prefix=`${module}/${entity}`,paths=await this.listCanonicalYaml(prefix),records=[];
-        // Read collection files concurrently; the prior serial loop paid one file
-        // system/Drive round trip for every record.
-        const savedEntries=await Promise.all(paths.map(path=>this.readCanonicalYaml(path)));
+        // Read in bounded batches: avoid both serial file round-trips and an
+        // unbounded Promise.all when a legacy collection contains many records.
+        const savedEntries=[];
+        for(let offset=0;offset<paths.length;offset+=12)
+            savedEntries.push(...await Promise.all(paths.slice(offset,offset+12).map(path=>this.readCanonicalYaml(path))));
         for(let index=0;index<paths.length;index++){
             const path=paths[index],saved=savedEntries[index];if(!saved)continue;
             let payload;try{payload=window.professionalHub.yaml.parse(saved.yaml);}catch{throw new Error(`Canonical record ${path} contains invalid YAML.`);}
