@@ -4,6 +4,7 @@
 @implements IDisposable
 @implements IAsyncDisposable
 @inject SessionYamlStore YamlStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,VaultRecord> VaultHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,VaultRecord> VaultDeleteHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,VaultRecord> VaultCreateHome
@@ -184,7 +185,7 @@
             var subject = user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "local";
             storageOwnerId = BrowserExamStore.OwnerIdFor(subject);
             var status = await YamlStore.StatusAsync();
-            var config = UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));
+            var config = UserStorageConfiguration.WithDefaults(await StorageConfigurationHome.LocateAsync("current"));
             readinessMessage = !status.Mapped ? "Sign in and choose a Data Source."
                 : !status.PermissionGranted ? "Your selected Data Source needs access restored."
                 : !config.Features.GetValueOrDefault("People directory and personal vault") ? "Enable People directory and personal vault to continue."
