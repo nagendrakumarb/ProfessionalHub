@@ -55,7 +55,7 @@ window.professionalHub.sessionFolder = {
                 tx.oncomplete = () => db.close();
                 tx.onerror = () => reject(tx.error);
             });
-        } catch (error) { this.resetCanonicalDb(db); throw error; }
+        } catch (error) { try { db?.close(); } catch { } throw error; }
     },
 
     async activate(accountId, googleClientId = "", signedInEmail = "") {
