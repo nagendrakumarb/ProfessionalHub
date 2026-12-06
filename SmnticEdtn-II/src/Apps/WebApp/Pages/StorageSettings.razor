@@ -1,6 +1,8 @@
 @page "/storage-settings"
+@inherits CanonicalComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject IConfiguration Configuration
@@ -236,7 +238,7 @@
     private async Task LoadMappedFolderStateAsync()
     {
         if (isConnectingDrive) ReportDataLoadProgress("storage-config.yaml", 0, 4);
-        configuration = UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));
+        configuration = UserStorageConfiguration.WithDefaults(await StorageConfigurationHome.LocateAsync("current"));
         await RefreshActiveFilesAsync();
         if (isConnectingDrive) ReportDataLoadProgress("user-preferences.yaml", 3, 4);
         var preferences = await YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml");
