@@ -489,11 +489,9 @@ window.professionalHub.sessionFolder = {
             return result;
         };
         const lockKey=await this.canonicalKey(relativePath);
-        const result=window.navigator?.locks?.request
+        return window.navigator?.locks?.request
             ? await window.navigator.locks.request(`ph-canonical:${lockKey}`,{mode:"exclusive"},commit)
             : await commit();
-        if(deletedYaml)await this.updateCanonicalMonthIndexForPath(relativePath,deletedYaml,null);
-        return result;
     },
     async deleteCanonicalYaml(relativePath, expectedVersion = null) {
         let deletedYaml=null;
@@ -508,9 +506,11 @@ window.professionalHub.sessionFolder = {
             this.canonicalCollectionVersions.delete(relativePath);
         };
         const lockKey=await this.canonicalKey(relativePath);
-        return window.navigator?.locks?.request
+        const result=window.navigator?.locks?.request
             ? await window.navigator.locks.request(`ph-canonical:${lockKey}`,{mode:"exclusive"},commit)
             : await commit();
+        if(deletedYaml)await this.updateCanonicalMonthIndexForPath(relativePath,deletedYaml,null);
+        return result;
     },
     invalidateCanonicalMetadata(relativePath) {
         const parts = String(relativePath || "").split("/").filter(Boolean);
