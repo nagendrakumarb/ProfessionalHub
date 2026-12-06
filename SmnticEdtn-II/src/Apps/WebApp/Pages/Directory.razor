@@ -3,6 +3,8 @@
 @implements IDisposable
 @inject SessionYamlStore YamlStore
 @inject CanonicalCollectionStore CanonicalStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,DirectoryPerson> DirectoryHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,DirectoryPerson> DirectoryDeleteHome
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 
@@ -125,12 +127,27 @@
                 existing.TryGetValue(person.Id,out var old);
                 if(old is not null&&System.Text.Json.JsonSerializer.Serialize(old)==System.Text.Json.JsonSerializer.Serialize(person))continue;
                 person.UpdatedUtc=DateTimeOffset.UtcNow;
-                canonicalVersions[person.Id]=await CanonicalStore.SaveAsync("Directory","People",person,person.Id,canonicalVersions.GetValueOrDefault(person.Id));
+                if (old is null)
+                {
+                    canonicalVersions[person.Id]=await CanonicalStore.SaveAsync("Directory","People",person,person.Id,null);
+                }
+                else
+                {
+                    var lease=await DirectoryHome.CheckoutAsync(person.Id,"Directory spreadsheet");
+                    var working=lease.WorkingCopy;
+                    working.Name=person.Name;working.EntityType=person.EntityType;working.Relationship=person.Relationship;
+                    working.Mobile=person.Mobile;working.WhatsApp=person.WhatsApp;working.Email=person.Email;
+                    working.Address=person.Address;working.Notes=person.Notes;working.Birthday=person.Birthday;
+                    working.UpdatedUtc=person.UpdatedUtc;
+                    var returned=await DirectoryHome.ReturnAsync(lease,working);
+                    if(!returned.Success)throw new CanonicalConflictException(person.Id);
+                    canonicalVersions[person.Id]=returned.NewVersionToken;
+                }
             }
             people=updated;
             foreach(var old in removed)
             {
-                await CanonicalStore.DeleteAsync("Directory","People",old.Id,canonicalVersions.GetValueOrDefault(old.Id));
+                await DirectoryDeleteHome.DeleteAsync(old.Id,canonicalVersions.GetValueOrDefault(old.Id));
                 canonicalVersions.Remove(old.Id);
             }
             BuildDirectoryWorkbook();
@@ -158,7 +175,7 @@
         people.RemoveAt(index);
         try
         {
-            await CanonicalStore.DeleteAsync("Directory","People",person.Id,canonicalVersions.GetValueOrDefault(person.Id));
+            await DirectoryDeleteHome.DeleteAsync(person.Id,canonicalVersions.GetValueOrDefault(person.Id));
             canonicalVersions.Remove(person.Id);
             BuildDirectoryWorkbook();
             message="Directory entry deleted. Existing linked records retain their saved person name.";
