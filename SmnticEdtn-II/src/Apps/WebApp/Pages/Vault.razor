@@ -8,6 +8,7 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,VaultRecord> VaultDeleteHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,VaultRecord> VaultCreateHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,VaultReminderState> VaultReminderHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,VaultReminderState> VaultReminderCreateHome
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 
@@ -328,7 +329,9 @@
         state.AcknowledgedUtc=snooze?null:DateTimeOffset.UtcNow;
         var id=key;
         if (!reminderStateVersions.TryGetValue(id,out var stateVersion))
-            reminderStateVersions[id]=await CanonicalStore.SaveAsync("Vault","ReminderState",state,id,null);
+            var created=await VaultReminderCreateHome.CreateAsync(state);
+            if(!created.Success)throw new IOException("Could not create the vault reminder state.");
+            reminderStateVersions[id]=created.NewVersionToken;
         else
         {
             var lease=await VaultReminderHome.CheckoutAsync(id,"Vault reminder state");
