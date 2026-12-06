@@ -299,6 +299,30 @@ window.professionalHub.sessionFolder = {
         return `${id}/${relativePath}`;
     },
     canonicalIdSegment(id) { return encodeURIComponent(String(id)).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`) || "empty"; },
+    parseCanonicalEntity(yaml, module, entity, idField, path) {
+        let payload;
+        try { payload = window.professionalHub.yaml.parse(yaml); }
+        catch { throw new Error(`Canonical record ${path} contains invalid YAML.`); }
+        const canonical = payload?.canonical;
+        const record = payload?.record;
+        const id = canonical?.entityId;
+        if (!canonical || !record || canonical.moduleName !== module || canonical.entityFolder !== entity
+            || id == null || String(record[idField]) !== String(id)
+            || path !== `${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`)
+            throw new Error(`Canonical record ${path} has inconsistent shelf or identity metadata.`);
+        return { record, id: String(id) };
+    },
+    parseCanonicalState(yaml, module, entity, id, fileName) {
+        let payload;
+        try { payload = window.professionalHub.yaml.parse(yaml); }
+        catch { throw new Error(`Canonical settings ${fileName} contains invalid YAML.`); }
+        const canonical = payload?.canonical;
+        if (!canonical || !Object.prototype.hasOwnProperty.call(payload, "record")
+            || canonical.moduleName !== module || canonical.entityFolder !== entity
+            || String(canonical.entityId) !== String(id))
+            throw new Error(`Canonical settings key mismatch for ${fileName}.`);
+        return payload.record;
+    },
     canonicalLocalIndexKey(scopedPrefix) { return `ph-canonical-index:${scopedPrefix}`; },
     async readCanonicalLocalIndex(relativePrefix) {
         const scopedPrefix=await this.canonicalKey(relativePrefix);
@@ -428,10 +452,7 @@ window.professionalHub.sessionFolder = {
             if(path.startsWith(prefix)&&path.endsWith(".yaml")){fileName=candidate;config=entry;break;}
         }
         if(!fileName||!config)return;
-        const parseRecord=yaml=>{
-            if(!yaml)return null;
-            try{const payload=window.professionalHub.yaml.parse(yaml);return payload?.record??payload;}catch{return null;}
-        };
+        const parseRecord=yaml=>yaml?this.parseCanonicalEntity(yaml,module,entity,config[2],path).record:null;
         const prior=parseRecord(previousYaml),next=parseRecord(nextYaml);
         const id=String(next?.[config[2]]??prior?.[config[2]]??"");
         if(!id)return;
@@ -533,10 +554,7 @@ window.professionalHub.sessionFolder = {
             savedEntries.push(...await Promise.all(paths.slice(offset,offset+12).map(path=>this.readCanonicalYaml(path))));
         for(let index=0;index<paths.length;index++){
             const path=paths[index],saved=savedEntries[index];if(!saved)continue;
-            let payload;try{payload=window.professionalHub.yaml.parse(saved.yaml);}catch{throw new Error(`Canonical record ${path} contains invalid YAML.`);}
-            const record=payload?.record??payload,id=payload?.canonical?.entityId??record?.[config[2]];
-            if(id==null||!record)throw new Error(`Canonical record ${path} is missing its identity.`);
-            if(path!==`${prefix}/${this.canonicalIdSegment(id)}.yaml`)throw new Error(`Canonical record ${path} does not match its deterministic key.`);
+            const {record,id}=this.parseCanonicalEntity(saved.yaml,module,entity,config[2],path);
             records.push(record);this.canonicalCollectionVersions.set(path,saved.versionToken);
         }
         return records;
@@ -589,11 +607,10 @@ window.professionalHub.sessionFolder = {
                 });
                     const items=[],versions={};
                     for(const entry of result.items){
-                        let payload;try{payload=window.professionalHub.yaml.parse(entry.yaml);}catch{throw new Error(`Canonical record ${entry.key} contains invalid YAML.`);}
-                        const record=payload?.record??payload,id=payload?.canonical?.entityId??record?.[config[2]];
-                        if(id==null||!record||entry.key!==`${prefix}${this.canonicalIdSegment(id)}.yaml`)throw new Error(`Canonical record ${entry.key} has an invalid identity.`);
+                        const relativePath=`${module}/${entity}/${entry.key.slice(prefix.length)}`;
+                        const {record,id}=this.parseCanonicalEntity(entry.yaml,module,entity,config[2],relativePath);
                         this.canonicalCollectionVersions.set(entry.key.slice(entry.key.indexOf("/") + 1),entry.version);
-                        versions[String(id)]=entry.version;
+                        versions[id]=entry.version;
                         items.push(record);
                     }
                 return {...result,items,versions};
@@ -615,11 +632,10 @@ window.professionalHub.sessionFolder = {
                     const batch=await Promise.all(selected.slice(offset,offset+8).map(async entry=>{
                         const stored=await this.canonicalFallbackRead(entry.key);
                         if(!stored)return null;
-                        let payload;try{payload=window.professionalHub.yaml.parse(stored.yaml);}catch{throw new Error(`Canonical record ${entry.key} contains invalid YAML.`);}
-                        const record=payload?.record??payload,id=payload?.canonical?.entityId??record?.[config[2]];
-                        if(id==null||!record||entry.key!==`${prefix}${this.canonicalIdSegment(id)}.yaml`)throw new Error(`Canonical record ${entry.key} has an invalid identity.`);
+                        const relativePath=`${module}/${entity}/${entry.key.slice(prefix.length)}`;
+                        const {record,id}=this.parseCanonicalEntity(stored.yaml,module,entity,config[2],relativePath);
                         this.canonicalCollectionVersions.set(entry.key.slice(entry.key.indexOf("/") + 1),stored.version);
-                        versions[String(id)]=stored.version;
+                        versions[id]=stored.version;
                         return record;
                     }));
                     items.push(...batch.filter(Boolean));
@@ -653,13 +669,9 @@ window.professionalHub.sessionFolder = {
                     const path=`${prefix}/${name}`;
                     const saved=await this.readCanonicalYaml(path);
                     if(!saved)return null;
-                    let payload;try{payload=window.professionalHub.yaml.parse(saved.yaml);}
-                    catch{throw new Error(`Canonical record ${path} contains invalid YAML.`);}
-                    const record=payload?.record??payload,id=payload?.canonical?.entityId??record?.[config[2]];
-                    if(id==null||!record||path!==`${prefix}/${this.canonicalIdSegment(id)}.yaml`)
-                        throw new Error(`Canonical record ${path} has an invalid identity.`);
+                    const {record,id}=this.parseCanonicalEntity(saved.yaml,module,entity,config[2],path);
                     this.canonicalCollectionVersions.set(path,saved.versionToken);
-                    versions[String(id)]=saved.versionToken;
+                    versions[id]=saved.versionToken;
                     return record;
                 }));
                 items.push(...batch.filter(Boolean));
@@ -704,13 +716,9 @@ window.professionalHub.sessionFolder = {
             const batch = await Promise.all(selected.slice(offset, offset + 8).map(async entry => {
                 const saved = await this.readCanonicalYaml(entry.path);
                 if (!saved) return null;
-                let payload; try { payload = window.professionalHub.yaml.parse(saved.yaml); }
-                catch { throw new Error(`Canonical record ${entry.path} contains invalid YAML.`); }
-                const record = payload?.record ?? payload, id = payload?.canonical?.entityId ?? record?.[config[2]];
-                if (id == null || !record || entry.path !== `${prefix}/${this.canonicalIdSegment(id)}.yaml`)
-                    throw new Error(`Canonical record ${entry.path} has an invalid identity.`);
-                this.canonicalCollectionVersions.set(entry.path, saved.versionToken);
-                versions[String(id)] = saved.versionToken;
+                const {record,id}=this.parseCanonicalEntity(saved.yaml,module,entity,config[2],entry.path);
+                this.canonicalCollectionVersions.set(entry.path,saved.versionToken);
+                versions[id]=saved.versionToken;
                 return record;
             }));
             items.push(...batch.filter(Boolean));
@@ -721,8 +729,7 @@ window.professionalHub.sessionFolder = {
         const config=this.canonicalStates[fileName];if(!config)throw new Error(`No canonical state is registered for ${fileName}.`);
         const [module,entity,id]=config,path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`,saved=await this.readCanonicalYaml(path);
         if(!saved)return null;
-        const payload=window.professionalHub.yaml.parse(saved.yaml),record=payload?.record??payload;
-        if(payload?.canonical?.entityId&&payload.canonical.entityId!==id)throw new Error(`Canonical settings key mismatch for ${fileName}.`);
+        const record=this.parseCanonicalState(saved.yaml,module,entity,id,fileName);
         this.canonicalCollectionVersions.set(path,saved.versionToken);return record;
     },
     async writeCanonicalState(fileName, record) {
@@ -741,11 +748,8 @@ window.professionalHub.sessionFolder = {
         const path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`;
         const saved=await this.readCanonicalYaml(path);
         if(!saved)return null;
-        let payload;
-        try{payload=window.professionalHub.yaml.parse(saved.yaml);}catch{throw new Error(`Canonical record ${path} contains invalid YAML.`);}
-        const record=payload?.record??payload,recordId=payload?.canonical?.entityId??record?.[idField];
-        if(!record||String(recordId)!==String(id)||path!==`${module}/${entity}/${this.canonicalIdSegment(recordId)}.yaml`)
-            throw new Error(`Canonical record ${path} has an invalid identity.`);
+        const {record}=this.parseCanonicalEntity(saved.yaml,module,entity,idField,path);
+        if(String(id)!==String(idField===undefined?"":id)) throw new Error(`Canonical record ${path} has an invalid identity.`);
         this.canonicalCollectionVersions.set(path,saved.versionToken);
         return record;
     },
@@ -761,9 +765,8 @@ window.professionalHub.sessionFolder = {
         if(current&&known&&known!==current.versionToken)throw new Error(`Record '${id}' changed in another window. Reload the latest data before saving.`);
         const stable=value=>Array.isArray(value)?`[${value.map(stable).join(",")}]`:value&&typeof value==="object"?`{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`:JSON.stringify(value);
         if(current){
-            let payload;try{payload=window.professionalHub.yaml.parse(current.yaml);}catch{payload=null;}
-            const prior=payload?.record??payload;
-            if(prior&&stable(prior)===stable(record)){this.canonicalCollectionVersions.set(path,current.versionToken);return this.lastSavedUtc;}
+            const prior=this.parseCanonicalEntity(current.yaml,module,entity,idField,path).record;
+            if(stable(prior)===stable(record)){this.canonicalCollectionVersions.set(path,current.versionToken);return this.lastSavedUtc;}
         }
         const now=new Date().toISOString();
         const yaml=window.professionalHub.yaml.stringify({canonical:{moduleName:module,entityFolder:entity,entityId:String(id),lastModifiedUtc:now},record});
@@ -792,7 +795,7 @@ window.professionalHub.sessionFolder = {
         for(const record of records){const id=record?.[idField];if(id==null||String(id).trim()==="")throw new Error(`A ${entity} record is missing its stable ${idField}.`);const path=`${folder}/${this.canonicalIdSegment(id)}.yaml`;if(incoming.has(path))throw new Error(`Duplicate ${entity} key '${id}' in one save.`);incoming.set(path,{id:String(id),record});}
         const now=new Date().toISOString();
         const stable=value=>Array.isArray(value)?`[${value.map(stable).join(",")}]`:value&&typeof value==="object"?`{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`:JSON.stringify(value);
-        for(const [path,{id,record}] of incoming){const current=await this.readCanonicalYaml(path),known=this.canonicalCollectionVersions.get(path),expected=known??current?.versionToken??null;if(current&&known&&current.versionToken!==known)throw new Error(`Record '${id}' changed in another window. Reload the latest data before saving.`);if(current){let payload;try{payload=window.professionalHub.yaml.parse(current.yaml);}catch{payload=null;}const prior=payload?.record??payload;if(prior&&stable(prior)===stable(record)){this.canonicalCollectionVersions.set(path,current.versionToken);continue;}}const yaml=window.professionalHub.yaml.stringify({canonical:{moduleName:module,entityFolder:entity,entityId:id,lastModifiedUtc:now},record});const result=await this.writeCanonicalYaml(path,yaml,expected);if(!result.success){if(result.conflictDetected)throw new Error(`Record '${id}' changed in storage. Reload the latest data before saving.`);throw new Error(`Could not save canonical ${entity} record '${id}'.`);}this.canonicalCollectionVersions.set(path,result.newVersionToken);}
+        for(const [path,{id,record}] of incoming){const current=await this.readCanonicalYaml(path),known=this.canonicalCollectionVersions.get(path),expected=known??current?.versionToken??null;if(current&&known&&current.versionToken!==known)throw new Error(`Record '${id}' changed in another window. Reload the latest data before saving.`);if(current){const prior=this.parseCanonicalEntity(current.yaml,module,entity,idField,path).record;if(stable(prior)===stable(record)){this.canonicalCollectionVersions.set(path,current.versionToken);continue;}}const yaml=window.professionalHub.yaml.stringify({canonical:{moduleName:module,entityFolder:entity,entityId:id,lastModifiedUtc:now},record});const result=await this.writeCanonicalYaml(path,yaml,expected);if(!result.success){if(result.conflictDetected)throw new Error(`Record '${id}' changed in storage. Reload the latest data before saving.`);throw new Error(`Could not save canonical ${entity} record '${id}'.`);}this.canonicalCollectionVersions.set(path,result.newVersionToken);}
         for(const path of existingPaths){if(incoming.has(path))continue;const current=await this.readCanonicalYaml(path);if(!current)continue;const known=this.canonicalCollectionVersions.get(path);if(known&&known!==current.versionToken)throw new Error(`A ${entity} record changed in another window. Reload before removing it.`);await this.deleteCanonicalYaml(path,known??current.versionToken);this.canonicalCollectionVersions.delete(path);}
         this.lastSavedUtc=now;return now;
     },
