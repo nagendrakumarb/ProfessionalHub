@@ -2,7 +2,6 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @implements IDisposable
 @inject SessionYamlStore YamlStore
-@inject CanonicalCollectionStore CanonicalStore
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,QuickCaptureItem> CaptureHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,QuickCaptureItem> CaptureDeleteHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,QuickCaptureItem> CaptureCreateHome
