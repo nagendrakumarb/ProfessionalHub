@@ -337,10 +337,10 @@
                 }
                 else
                 {
-                    var lease=await DirectoryHome.CheckoutAsync(person.Id,"Income and expenditure contributor sync");
+                    var lease=await BorrowAsync(DirectoryHome, person.Id,"Income and expenditure contributor sync");
                     lease.WorkingCopy.EntityType=person.EntityType;
                     lease.WorkingCopy.UpdatedUtc=person.UpdatedUtc;
-                    var returned=await DirectoryHome.ReturnAsync(lease,lease.WorkingCopy);
+                    var returned=await ReturnBorrowedAsync(DirectoryHome, lease,lease.WorkingCopy);
                     if(!returned.Success)throw new CanonicalConflictException(person.Id);
                 }
             }
