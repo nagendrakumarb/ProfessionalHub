@@ -27,7 +27,6 @@ builder.Services.AddScoped<BrowserExamStore>();
 builder.Services.AddScoped<GlobalProgressService>();
 builder.Services.AddScoped<GlobalToastService>();
 builder.Services.AddScoped<SessionYamlStore>();
-builder.Services.AddScoped<CanonicalCollectionStore>();
 builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,StickyReminderSchedule>>(sp=>new CanonicalShelfHome<StickyReminderSchedule>(sp.GetRequiredService<ProfessionalHub.CanonicalWorkspace.ICanonicalStorageProvider>(),sp.GetRequiredService<ProfessionalHub.CanonicalWorkspace.ICanonicalYamlSerializer>(),sp.GetRequiredService<SessionYamlStore>(),"Reminders","Sticky","sticky-reminders.yaml",x=>x.Id));
 builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,StickyReminderSchedule>>(sp=>sp.GetRequiredService<ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,StickyReminderSchedule>>() as ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,StickyReminderSchedule> ?? throw new InvalidOperationException("Canonical shelf home is not deletable."));
 builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,StickyReminderSchedule>>(sp=>sp.GetRequiredService<ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,StickyReminderSchedule>>() as ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,StickyReminderSchedule> ?? throw new InvalidOperationException("Canonical shelf home is not creatable."));
