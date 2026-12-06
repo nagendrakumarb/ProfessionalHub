@@ -4,6 +4,7 @@
 @inject SessionYamlStore YamlStore
 @inject CanonicalCollectionStore CanonicalStore
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,StickyReminderSchedule> ReminderHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,StickyReminderSchedule> ReminderDeleteHome
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 @inject ILogger<Reminders> Logger
@@ -236,7 +237,7 @@
             {
                 if (activeEdits.Remove(removedId, out var removedLease))
                     await ReminderHome.ReleaseWithoutChangesAsync(removedLease);
-                await CanonicalStore.DeleteAsync("Reminders","Sticky",removedId,canonicalVersions.GetValueOrDefault(removedId));
+                await ReminderDeleteHome.DeleteAsync(removedId,canonicalVersions.GetValueOrDefault(removedId));
                 persistedSnapshots.Remove(removedId);
                 canonicalVersions.Remove(removedId);
             }
