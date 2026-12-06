@@ -9,6 +9,7 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,PrescriptionMedication> PrescriptionCreateHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<PrescriptionMedication> PrescriptionCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<DirectoryPerson> DirectoryCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<MedicalFamilyMember> MedicalFamilyCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,DirectoryPerson> DirectoryHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,DirectoryPerson> DirectoryCreateHome
 @inject ResumeParserService ResumeParser
@@ -186,7 +187,7 @@
             if (!sourceMapped || !sourcePermission) return;
             var config = await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml") ?? UserStorageConfiguration.Defaults();
             ready = config.Features.GetValueOrDefault("Doctor visits and medical reports");
-            if (ready) { familyMembers = await Records.GetMedicalFamilyMembersAsync(); var prescriptionSnapshot=await PrescriptionCatalog.ReadPageAsync(0,PrescriptionPageSize); prescriptions=prescriptionSnapshot.Items.ToList();prescriptionOffset=prescriptions.Count;prescriptionHasMore=prescriptionSnapshot.HasMore; prescriptionVersions.Clear();foreach(var pair in prescriptionSnapshot.Versions)prescriptionVersions[pair.Key]=pair.Value; persistedPrescriptionSnapshots.Clear();foreach(var record in prescriptions)persistedPrescriptionSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record); BuildPrescriptionWorkbook(); await SyncDirectoryAsync(familyMembers.Where(x => !x.IsArchived).Select(x => (x.Name,x.Relationship))); await LoadMonthAsync(); BuildMedicalWorkbook(); await RestoreOcrResultAsync(); }
+            if (ready) { var familyPage=await MedicalFamilyCatalog.ReadPageAsync(0,100);familyMembers=familyPage.Items.ToList();familyMemberOffset=familyMembers.Count;familyMemberHasMore=familyPage.HasMore; var prescriptionSnapshot=await PrescriptionCatalog.ReadPageAsync(0,PrescriptionPageSize); prescriptions=prescriptionSnapshot.Items.ToList();prescriptionOffset=prescriptions.Count;prescriptionHasMore=prescriptionSnapshot.HasMore; prescriptionVersions.Clear();foreach(var pair in prescriptionSnapshot.Versions)prescriptionVersions[pair.Key]=pair.Value; persistedPrescriptionSnapshots.Clear();foreach(var record in prescriptions)persistedPrescriptionSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record); BuildPrescriptionWorkbook(); await SyncDirectoryAsync(familyMembers.Where(x => !x.IsArchived).Select(x => (x.Name,x.Relationship))); await LoadMonthAsync(); BuildMedicalWorkbook(); await RestoreOcrResultAsync(); }
         }
         catch { SetMessage("Could not load the Personal Health Journal. Check your Data Source connection and retry.", true); }
         finally { loading = false; }
@@ -206,6 +207,30 @@
     private string ShareText => "Prescription list (confirm all medicines with your pharmacist):\n" + string.Join("\n",prescriptions.Select(x=>$"{x.PersonName}: {x.BrandName}{(string.IsNullOrWhiteSpace(x.GenericName)?"":$" (generic: {x.GenericName})")} · {x.Composition} · {x.Dosage} · {x.Frequency} · {x.Timing}"));
     private string WhatsAppShareUrl => "https://wa.me/?text="+Uri.EscapeDataString(ShareText);
     private string EmailShareUrl => "mailto:?subject="+Uri.EscapeDataString("Prescription medicine list")+"&body="+Uri.EscapeDataString(ShareText);
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if(firstRender) _ = LoadRemainingFamilyMembersAsync();
+        return Task.CompletedTask;
+    }
+
+    private async Task LoadRemainingFamilyMembersAsync()
+    {
+        if(loadingFamilyMembers)return;
+        loadingFamilyMembers=true;
+        try
+        {
+            while(familyMemberHasMore)
+            {
+                var page=await MedicalFamilyCatalog.ReadPageAsync(familyMemberOffset,100);
+                foreach(var member in page.Items)if(familyMembers.All(x=>x.Id!=member.Id))familyMembers.Add(member);
+                familyMemberOffset+=page.Items.Count;familyMemberHasMore=page.HasMore;
+            }
+            await InvokeAsync(StateHasChanged);
+        }
+        catch{SetMessage("Some family member choices could not be loaded.",true);}
+        finally{loadingFamilyMembers=false;}
+    }
+
     private async Task LoadMorePrescriptionsAsync()
     {
         if(loadingMorePrescriptions||!prescriptionHasMore)return;
