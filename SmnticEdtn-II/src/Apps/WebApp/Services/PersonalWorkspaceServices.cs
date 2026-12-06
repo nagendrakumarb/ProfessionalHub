@@ -277,7 +277,6 @@ public sealed class PersonalRecordsService(
     ICanonicalHome<string,FinanceRecord> financeHome,
     ICanonicalCreatableHome<string,FinanceRecord> financeCreateHome,
     ICanonicalDeletableHome<string,FinanceRecord> financeDeleteHome,
-    ICanonicalShelfCatalog<MedicalRecord> medicalCatalog,
     ICanonicalHome<string,MedicalRecord> medicalHome,
     ICanonicalCreatableHome<string,MedicalRecord> medicalCreateHome,
     ICanonicalDeletableHome<string,MedicalRecord> medicalDeleteHome,
