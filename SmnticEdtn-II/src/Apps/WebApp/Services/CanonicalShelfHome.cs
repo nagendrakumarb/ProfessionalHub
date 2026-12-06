@@ -82,24 +82,6 @@ public sealed class CanonicalShelfHome<T>(
         return ValueTask.CompletedTask;
     }
 
-    public async ValueTask<CanonicalStoragePage<T>> ReadPageAsync(int offset = 0, int limit = 30, CancellationToken ct = default)
-    {
-        await EnsureReadyAsync(ct);
-        if (storage is not ICanonicalPagedStorageProvider paged)
-            throw new NotSupportedException("The selected canonical provider does not support bounded shelf paging.");
-
-        var page = await paged.ReadCollectionPageAsync<T>(featureFile, Math.Max(0, offset), Math.Clamp(limit, 1, 100), null, ct);
-        foreach (var item in page.Items)
-        {
-            var id = idSelector(item);
-            if (string.IsNullOrWhiteSpace(id))
-                throw new InvalidDataException($"The {moduleName}/{entityFolder} shelf contains a record without a stable ID.");
-            if (!page.Versions.TryGetValue(id, out var version) || string.IsNullOrWhiteSpace(version))
-                throw new InvalidDataException($"The canonical page did not return a version token for '{id}'.");
-        }
-        return page;
-    }
-
     public async ValueTask<ReturnResult> CreateAsync(T item, CancellationToken ct = default)
     {
         await EnsureReadyAsync(ct);
@@ -123,6 +105,24 @@ public sealed class CanonicalShelfHome<T>(
     {
         await EnsureReadyAsync(ct);
         await storage.DeleteAsync(PathFor(key), expectedVersionToken, ct);
+    }
+
+    public async ValueTask<CanonicalStoragePage<T>> ReadPageAsync(int offset = 0, int limit = 30, CancellationToken ct = default)
+    {
+        await EnsureReadyAsync(ct);
+        if (storage is not ICanonicalPagedStorageProvider paged)
+            throw new NotSupportedException("The selected canonical provider does not support bounded shelf paging.");
+
+        var page = await paged.ReadCollectionPageAsync<T>(featureFile, Math.Max(0, offset), Math.Clamp(limit, 1, 100), null, ct);
+        foreach (var item in page.Items)
+        {
+            var id = idSelector(item);
+            if (string.IsNullOrWhiteSpace(id))
+                throw new InvalidDataException($"The {moduleName}/{entityFolder} shelf contains a record without a stable ID.");
+            if (!page.Versions.TryGetValue(id, out var version) || string.IsNullOrWhiteSpace(version))
+                throw new InvalidDataException($"The canonical page did not return a version token for '{id}'.");
+        }
+        return page;
     }
 
     public int ActiveLeaseCount => leases.Count;
@@ -152,5 +152,23 @@ public sealed class CanonicalShelfHome<T>(
     {
         if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A stable canonical entity ID is required.", nameof(id));
         return CanonicalRecordPath.Build(moduleName, entityFolder, id);
+    }
+}
+
+public static class CanonicalShelfCatalogExtensions
+{
+    /// <summary>Reads a complete catalog as bounded pages for report calculations and explicit full exports.</summary>
+    public static async Task<List<T>> ReadAllPagesAsync<T>(this ICanonicalShelfCatalog<T> catalog, int pageSize = 100, CancellationToken ct = default)
+    {
+        var all = new List<T>();
+        var offset = 0;
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            var page = await catalog.ReadPageAsync(offset, pageSize, ct);
+            all.AddRange(page.Items);
+            offset += page.Items.Count;
+            if (!page.HasMore || page.Items.Count == 0) return all;
+        }
     }
 }
