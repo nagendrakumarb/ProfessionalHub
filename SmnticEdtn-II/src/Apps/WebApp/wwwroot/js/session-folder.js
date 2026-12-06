@@ -541,20 +541,22 @@ window.professionalHub.sessionFolder = {
             }
             const page = await directory.entriesPage(pageToken, size, minimumModifiedUtc);
             const items = [], versions = {};
-            const pageItems=await Promise.all(page.items.map(async ([name])=>{
-                const path=`${prefix}/${name}`;
-                const saved=await this.readCanonicalYaml(path);
-                if(!saved)return null;
-                let payload;try{payload=window.professionalHub.yaml.parse(saved.yaml);}
-                catch{throw new Error(`Canonical record ${path} contains invalid YAML.`);}
-                const record=payload?.record??payload,id=payload?.canonical?.entityId??record?.[config[2]];
-                if(id==null||!record||path!==`${prefix}/${this.canonicalIdSegment(id)}.yaml`)
-                    throw new Error(`Canonical record ${path} has an invalid identity.`);
-                this.canonicalCollectionVersions.set(path,saved.versionToken);
-                versions[String(id)]=saved.versionToken;
-                return record;
-            }));
-            items.push(...pageItems.filter(Boolean));
+            for(let offset=0;offset<page.items.length;offset+=8){
+                const batch=await Promise.all(page.items.slice(offset,offset+8).map(async ([name])=>{
+                    const path=`${prefix}/${name}`;
+                    const saved=await this.readCanonicalYaml(path);
+                    if(!saved)return null;
+                    let payload;try{payload=window.professionalHub.yaml.parse(saved.yaml);}
+                    catch{throw new Error(`Canonical record ${path} contains invalid YAML.`);}
+                    const record=payload?.record??payload,id=payload?.canonical?.entityId??record?.[config[2]];
+                    if(id==null||!record||path!==`${prefix}/${this.canonicalIdSegment(id)}.yaml`)
+                        throw new Error(`Canonical record ${path} has an invalid identity.`);
+                    this.canonicalCollectionVersions.set(path,saved.versionToken);
+                    versions[String(id)]=saved.versionToken;
+                    return record;
+                }));
+                items.push(...batch.filter(Boolean));
+            }
             if (page.nextPageToken)
                 this.canonicalDrivePageTokens.set(`${pageKey}|${start + page.items.length}`, page.nextPageToken);
             return { items, total: null, hasMore: page.hasMore, versions };
