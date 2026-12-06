@@ -1,34 +1,53 @@
 using Microsoft.JSInterop;
+using ProfessionalHub.CanonicalWorkspace;
 
 namespace ProfessionalHub.Services;
 
 /// <summary>
 /// Exam data is serialized to feature-specific YAML files in the session-authorized provider.
 /// </summary>
-public sealed class BrowserExamStore(SessionYamlStore json, Microsoft.JSInterop.IJSRuntime js)
+public sealed class BrowserExamStore(
+    SessionYamlStore json,
+    Microsoft.JSInterop.IJSRuntime js,
+    ICanonicalShelfCatalog<StoredExam> examsCatalog,
+    ICanonicalHome<string,StoredExam> examsHome,
+    ICanonicalCreatableHome<string,StoredExam> examsCreate,
+    ICanonicalDeletableHome<string,StoredExam> examsDelete,
+    ICanonicalShelfCatalog<StoredAttempt> attemptsCatalog,
+    ICanonicalHome<string,StoredAttempt> attemptsHome,
+    ICanonicalCreatableHome<string,StoredAttempt> attemptsCreate,
+    ICanonicalDeletableHome<string,StoredAttempt> attemptsDelete,
+    ICanonicalShelfCatalog<StoredCertificate> certificatesCatalog,
+    ICanonicalHome<string,StoredCertificate> certificatesHome,
+    ICanonicalCreatableHome<string,StoredCertificate> certificatesCreate,
+    ICanonicalDeletableHome<string,StoredCertificate> certificatesDelete,
+    ICanonicalShelfCatalog<StoredScheduledExam> scheduledCatalog,
+    ICanonicalHome<string,StoredScheduledExam> scheduledHome,
+    ICanonicalCreatableHome<string,StoredScheduledExam> scheduledCreate,
+    ICanonicalDeletableHome<string,StoredScheduledExam> scheduledDelete)
 {
     /// <summary>Stable, non-reversible id for a signed-in account (same value used to scope the candidate profile).</summary>
     public static string OwnerIdFor(string? subject) => string.IsNullOrWhiteSpace(subject)
         ? "local"
         : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(subject)));
 
-    public async Task<List<StoredExam>> GetExamsAsync() => await json.ReadAsync<List<StoredExam>>("exam-library.yaml") ?? [];
-    public async Task SaveExamAsync(StoredExam exam) { var items = await GetExamsAsync(); items.RemoveAll(x => x.Id == exam.Id); items.Add(exam); await json.WriteAsync("exam-library.yaml", items); }
-    public async Task RemoveExamAsync(string id) { var items = await GetExamsAsync(); items.RemoveAll(x => x.Id == id); await json.WriteAsync("exam-library.yaml", items); }
-    public Task<List<StoredAttempt>> GetAttemptsAsync() => ReadListAsync<StoredAttempt>("exam-attempts.yaml");
-    public async Task SaveAttemptAsync(StoredAttempt attempt) { var items = await GetAttemptsAsync(); items.RemoveAll(x => x.Id == attempt.Id); items.Add(attempt); await json.WriteAsync("exam-attempts.yaml", items); }
-    public Task<List<StoredCertificate>> GetCertificatesAsync() => ReadListAsync<StoredCertificate>("exam-certificates.yaml");
-    public async Task SaveCertificateAsync(StoredCertificate certificate) { var items = await GetCertificatesAsync(); items.RemoveAll(x => x.Id == certificate.Id); items.Add(certificate); await json.WriteAsync("exam-certificates.yaml", items); }
+    public Task<List<StoredExam>> GetExamsAsync() => examsCatalog.ReadAllPagesAsync();
+    public Task SaveExamAsync(StoredExam exam) => SaveEntityAsync(exam, exam.Id, examsHome, examsCreate);
+    public Task RemoveExamAsync(string id) => DeleteEntityAsync(id, examsHome, examsDelete);
+    public Task<List<StoredAttempt>> GetAttemptsAsync() => attemptsCatalog.ReadAllPagesAsync();
+    public Task SaveAttemptAsync(StoredAttempt attempt) => SaveEntityAsync(attempt, attempt.Id, attemptsHome, attemptsCreate);
+    public Task<List<StoredCertificate>> GetCertificatesAsync() => certificatesCatalog.ReadAllPagesAsync();
+    public Task SaveCertificateAsync(StoredCertificate certificate) => SaveEntityAsync(certificate, certificate.Id, certificatesHome, certificatesCreate);
     public async Task PrintCertificateAsync(StoredCertificate certificate) => await (await GetModuleAsync()).InvokeVoidAsync("printCertificate", certificate);
     public async Task PrepareResultEmailAsync(object result, string recipient, string password) => await (await GetModuleAsync()).InvokeVoidAsync("prepareResultEmail", result, recipient, password);
     public async Task<StorageStatus> GetStorageStatusAsync() { var status = await json.StatusAsync(); return new StorageStatus { Mapped = status.Mapped, PermissionGranted = status.PermissionGranted, FolderName = status.FolderName, Persisted = status.Mapped && status.PermissionGranted }; }
-    public Task ClearAttemptsAsync() => json.WriteAsync("exam-attempts.yaml", new List<StoredAttempt>());
-    public Task<List<StoredScheduledExam>> GetScheduledExamsAsync() => ReadListAsync<StoredScheduledExam>("scheduled-exams.yaml");
-    public async Task SaveScheduledExamAsync(StoredScheduledExam scheduled)
+    public async Task ClearAttemptsAsync()
     {
-        var all = await GetScheduledExamsAsync(); all.RemoveAll(x => x.Id == scheduled.Id); all.Add(scheduled);
-        await json.WriteAsync("scheduled-exams.yaml", all);
+        var all=await GetAttemptsAsync();
+        foreach(var attempt in all)await DeleteEntityAsync(attempt.Id,attemptsHome,attemptsDelete);
     }
+    public Task<List<StoredScheduledExam>> GetScheduledExamsAsync() => scheduledCatalog.ReadAllPagesAsync();
+    public Task SaveScheduledExamAsync(StoredScheduledExam scheduled) => SaveEntityAsync(scheduled, scheduled.Id, scheduledHome, scheduledCreate);
 
     public async Task<string?> GetSettingAsync(string key)
     {
@@ -43,7 +62,35 @@ public sealed class BrowserExamStore(SessionYamlStore json, Microsoft.JSInterop.
         await json.WriteAsync("candidate-profile.yaml", settings);
     }
 
-    private async Task<List<T>> ReadListAsync<T>(string fileName) => await json.ReadAsync<List<T>>(fileName) ?? [];
+    private static async Task SaveEntityAsync<T>(T item,string id,ICanonicalHome<string,T> home,ICanonicalCreatableHome<string,T> createHome) where T:class
+    {
+        if(await home.LocateAsync(id) is null)
+        {
+            var created=await createHome.CreateAsync(item);
+            if(created.Success)return;
+            if(!created.ConflictDetected)throw new IOException($"Could not create exam record '{id}'.");
+        }
+        var lease=await home.CheckoutAsync(id,"Exam workspace");
+        CopyInto(item,lease.WorkingCopy);
+        var returned=await home.ReturnAsync(lease,lease.WorkingCopy);
+        if(!returned.Success)throw new CanonicalConflictException(id);
+    }
+
+    private static async Task DeleteEntityAsync<T>(string id,ICanonicalHome<string,T> home,ICanonicalDeletableHome<string,T> deleteHome) where T:class
+    {
+        var lease=await home.CheckoutAsync(id,"Exam workspace delete");
+        var version=lease.CheckoutVersionToken;
+        await home.ReleaseWithoutChangesAsync(lease);
+        await deleteHome.DeleteAsync(id,version);
+    }
+
+    private static void CopyInto<T>(T source,T target) where T:class
+    {
+        var copy=System.Text.Json.JsonSerializer.Deserialize<T>(System.Text.Json.JsonSerializer.Serialize(source))
+            ?? throw new InvalidDataException("The exam record could not be copied into its checkout lease.");
+        foreach(var property in typeof(T).GetProperties(System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.Instance))
+            if(property.CanRead&&property.CanWrite)property.SetValue(target,property.GetValue(copy));
+    }
     private IJSObjectReference? _module;
     private async ValueTask<IJSObjectReference> GetModuleAsync() => _module ??= await js.InvokeAsync<IJSObjectReference>("import", "./js/openexam-storage.js");
 }
