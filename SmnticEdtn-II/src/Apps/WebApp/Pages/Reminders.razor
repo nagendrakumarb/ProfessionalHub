@@ -3,6 +3,7 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
 @inject CanonicalCollectionStore CanonicalStore
+@inject StickyReminderHome ReminderHome
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 @inject ILogger<Reminders> Logger
@@ -23,12 +24,12 @@
                     @foreach (var color in Colors) { <button type="button" class="ph-swatch @(note.Color == color.Id ? "selected" : "")" style="--note-color:@color.Hex;background-color:@(color.Hex) !important" aria-label="@color.Name" aria-pressed="@(note.Color == color.Id)" @onclick="() => ChangeColorAsync(note, color.Id)"></button> }
                 </div><button type="button" class="ph-sticky-delete" aria-label="Delete note" title="Delete note" @onclick="() => DeleteAsync(note)">×</button> }</div>
                 @if (note.IsFinanceBalanceReminder) { <h2 class="ph-live-sticky-title">@note.Title</h2> }
-                else { <input class="ph-live-sticky-title" aria-label="Note title" placeholder="Title" maxlength="100" @bind="note.Title" @bind:event="oninput" @bind:after="() => QueueSave(note)" @onblur="() => SaveNoteAsync(note)" /> }
+                else { <input class="ph-live-sticky-title" aria-label="Note title" placeholder="Title" maxlength="100" @bind="note.Title" @bind:event="oninput" @bind:after="() => QueueSave(note)" @onfocus="() => BeginEditAsync(note)" @onblur="() => SaveNoteAsync(note)" /> }
                 <div class="ph-sticky-format-tools" aria-label="Text formatting"><button type="button" title="Insert a bulleted list" aria-label="Insert bulleted list" @onclick="() => InsertListAsync(note.Id, false)">• Bullets</button><button type="button" title="Insert a numbered list" aria-label="Insert a numbered list" @onclick="() => InsertListAsync(note.Id, true)">1. Numbered</button><button type="button" title="Insert a date and time link" aria-label="Insert a date and time link" @onclick="() => InsertDateLinkAsync(note.Id)">↗ Insert date/time</button></div>
-                <div id="body-@note.Id" class="ph-live-sticky-body" role="textbox" aria-label="Note body" aria-multiline="true" contenteditable="@(note.IsFinanceBalanceReminder ? "false" : "true")" data-placeholder="Write a note… Use the list buttons for bullets and numbering; Tab indents." @onblur="() => SaveNoteAsync(note)">@((MarkupString)BodyMarkup(note))</div>
+                <div id="body-@note.Id" class="ph-live-sticky-body" role="textbox" @onfocus="() => BeginEditAsync(note)" aria-label="Note body" aria-multiline="true" contenteditable="@(note.IsFinanceBalanceReminder ? "false" : "true")" data-placeholder="Write a note… Use the list buttons for bullets and numbering; Tab indents." @onblur="() => SaveNoteAsync(note)">@((MarkupString)BodyMarkup(note))</div>
                 <div class="ph-sticky-card-footer">
                     @if (note.IsFinanceBalanceReminder) { <a class="ph-sticky-schedule-link" href="/income-expenses">Due @note.ScheduledAtLocal?.ToString("dd MMM yyyy") · Open finance entry</a> }
-                    else if (note.IsScheduled) { <button type="button" class="ph-sticky-schedule-link" @onclick="() => OpenSchedule(note)">◷ @ScheduleSummary(note)</button> }
+                    else if (note.IsScheduled) { <button type="button" class="ph-sticky-schedule-link" @onclick="() => OpenScheduleAsync(note)">◷ @ScheduleSummary(note)</button> }
                     else { <button type="button" class="ph-sticky-calendar" title="Schedule this note" aria-label="Schedule this note" @onclick="() => OpenSchedule(note)">▦</button> }
                     <small>@(note.IsFinanceBalanceReminder ? "Auto-updated from the open finance balance" : note.IsScheduled ? "Scheduled · browser must be open for live alerts" : "Saved automatically")</small>
                 </div>
@@ -66,6 +67,7 @@
     private List<StickyReminderSchedule> notes = [];
     private readonly Dictionary<string,string?> canonicalVersions = new(StringComparer.Ordinal);
     private readonly Dictionary<string,string> persistedSnapshots = new(StringComparer.Ordinal);
+    private readonly Dictionary<string,CheckoutLease<string,StickyReminderSchedule>> activeEdits = new(StringComparer.Ordinal);
     private StickyReminderSchedule? scheduleNote;
     private string message = "", repeat = "daily";
     private DateTime scheduleDateTime = DateTime.Now.AddHours(1);
@@ -138,11 +140,13 @@
         catch (Exception ex) { Logger.LogDebug(ex, "The quiet long-term reminder cue could not be shown."); }
     }
     [JSInvokable]
-    public Task OnStickyBodyInput(string noteId, string body)
+    public async Task OnStickyBodyInput(string noteId, string body)
     {
+        var current = notes.FirstOrDefault(x => x.Id == noteId);
+        if (current is null || body.Length > 6000) return;
+        await BeginEditAsync(current);
         var note = notes.FirstOrDefault(x => x.Id == noteId);
-        if (note is not null && body.Length <= 6000) { note.Body = body; QueueSave(note); }
-        return Task.CompletedTask;
+        if (note is not null) { note.Body = body; QueueSave(note); }
     }
     [JSInvokable]
     public Task OpenStickyDateLink(string noteId, string stamp)
@@ -157,6 +161,16 @@
         notes.Insert(0, note);
         if (await PersistAsync()) message = "New note created. It saves as you edit.";
     }
+    private async Task BeginEditAsync(StickyReminderSchedule note)
+    {
+        if (activeEdits.ContainsKey(note.Id) || !persistedSnapshots.ContainsKey(note.Id)) return;
+        var lease = await ReminderHome.CheckoutAsync(note.Id, "Reminders");
+        activeEdits[note.Id] = lease;
+        var index = notes.FindIndex(x => x.Id == note.Id);
+        if (index >= 0) notes[index] = lease.WorkingCopy;
+        if (scheduleNote?.Id == note.Id) scheduleNote = lease.WorkingCopy;
+    }
+
     private void QueueSave(StickyReminderSchedule note)
     {
         if (pendingSaves.Remove(note.Id, out var old)) { old.Cancel(); old.Dispose(); }
@@ -171,7 +185,13 @@
         finally { if (pendingSaves.GetValueOrDefault(note.Id) == token) pendingSaves.Remove(note.Id); token.Dispose(); }
     }
     private async Task SaveNoteAsync(StickyReminderSchedule note) { note.Title = note.Title.Trim(); if (pendingSaves.Remove(note.Id, out var pending)) { pending.Cancel(); pending.Dispose(); } await PersistAsync(); }
-    private async Task ChangeColorAsync(StickyReminderSchedule note, string color) { note.Color = color; await PersistAsync(); }
+    private async Task ChangeColorAsync(StickyReminderSchedule note, string color)
+    {
+        await BeginEditAsync(note);
+        note = notes.First(x => x.Id == note.Id);
+        note.Color = color;
+        await PersistAsync();
+    }
     private async Task DeleteAsync(StickyReminderSchedule note)
     {
         var index=notes.IndexOf(note);
@@ -189,11 +209,30 @@
             {
                 var serialized=System.Text.Json.JsonSerializer.Serialize(note);
                 if(persistedSnapshots.TryGetValue(note.Id,out var previous)&&previous==serialized)continue;
-                canonicalVersions[note.Id]=await CanonicalStore.SaveAsync("Reminders","Sticky",note,note.Id,canonicalVersions.GetValueOrDefault(note.Id));
-                persistedSnapshots[note.Id]=serialized;
+                if (previous is null)
+                {
+                    canonicalVersions[note.Id]=await CanonicalStore.SaveAsync("Reminders","Sticky",note,note.Id,null);
+                }
+                else
+                {
+                    if (!activeEdits.TryGetValue(note.Id, out var lease))
+                    {
+                        lease = await ReminderHome.CheckoutAsync(note.Id, "Reminders autosave");
+                        activeEdits[note.Id] = lease;
+                        var index = notes.FindIndex(x => x.Id == note.Id);
+                        if (index >= 0) notes[index] = note = lease.WorkingCopy;
+                    }
+                    var returned = await ReminderHome.ReturnAsync(lease, note);
+                    activeEdits.Remove(note.Id);
+                    if (!returned.Success) throw new CanonicalConflictException(note.Id);
+                    canonicalVersions[note.Id] = returned.NewVersionToken;
+                }
+                persistedSnapshots[note.Id]=System.Text.Json.JsonSerializer.Serialize(note);
             }
             foreach(var removedId in persistedSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
             {
+                if (activeEdits.Remove(removedId, out var removedLease))
+                    await ReminderHome.ReleaseWithoutChangesAsync(removedLease);
                 await CanonicalStore.DeleteAsync("Reminders","Sticky",removedId,canonicalVersions.GetValueOrDefault(removedId));
                 persistedSnapshots.Remove(removedId);
                 canonicalVersions.Remove(removedId);
@@ -214,8 +253,10 @@
     }
     private async Task ConfigureAsync() => await JS.InvokeVoidAsync("professionalHub.reminders.configure", notes.Select(x => new { id=x.Id, title=x.Title, body=x.Body, isScheduled=x.IsScheduled, repeatMode=x.RepeatMode, cron=x.Cron, startDate=x.StartDate.ToString("yyyy-MM-dd"), endDate=x.EndDate?.ToString("yyyy-MM-dd"), noExpiry=x.NoExpiry, scheduledAtLocal=x.ScheduledAtLocal?.ToString("O") }).ToArray());
     private async Task RequestPermissionAsync() { try { message = await JS.InvokeAsync<string>("professionalHub.reminders.requestPermission"); notificationsEnabled = message == "Browser notifications enabled."; } catch (Exception ex) { Logger.LogWarning(ex, "Browser notification permission is unavailable."); message = "Browser notifications are unavailable. Notes and saved schedules continue to work."; } }
-    private void OpenSchedule(StickyReminderSchedule note)
+    private async Task OpenScheduleAsync(StickyReminderSchedule note)
     {
+        await BeginEditAsync(note);
+        note = notes.First(x => x.Id == note.Id);
         scheduleNote = note;
         repeat = note.RepeatMode;
         scheduleWasActiveWhenOpened = note.IsScheduled;
@@ -269,5 +310,12 @@
     private static string CronDescription(string cron) => cron switch { "0 9 * * *" => "Daily at 9:00 AM", "0 9 * * 1-5" => "Weekdays at 9:00 AM", "0 9 * * 1" => "Weekly on Monday at 9:00 AM", "0 9 1 * *" => "Monthly on day 1 at 9:00 AM", _ => "Custom recurring schedule" };
     private async Task InsertListAsync(string id, bool numbered) => await JS.InvokeVoidAsync("professionalHub.stickyNotes.insertList", "body-" + id, numbered);
     private async Task InsertDateLinkAsync(string id) => await JS.InvokeVoidAsync("professionalHub.stickyNotes.insertDateTime", "body-" + id);
-    public void Dispose() { disposed=true; bodyBridge?.Dispose(); foreach(var pending in pendingSaves.Values){pending.Cancel();pending.Dispose();} }
+    public void Dispose()
+    {
+        disposed=true;
+        bodyBridge?.Dispose();
+        foreach(var pending in pendingSaves.Values){pending.Cancel();pending.Dispose();}
+        foreach(var lease in activeEdits.Values) lease.Dispose();
+        activeEdits.Clear();
+    }
 }
