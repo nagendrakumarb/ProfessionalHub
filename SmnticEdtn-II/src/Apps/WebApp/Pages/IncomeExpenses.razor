@@ -5,7 +5,9 @@
 @inject PersonalRecordsService Records
 @inject FinanceBalanceReminderService BalanceReminders
 @inject SessionYamlStore YamlStore
-@inject CanonicalCollectionStore CanonicalStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<DirectoryPerson> DirectoryCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,DirectoryPerson> DirectoryHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,DirectoryPerson> DirectoryCreateHome
 @inject ResumeParserService ResumeParser
 @inject IJSRuntime JS
 @inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthenticationStateProvider
@@ -307,8 +309,16 @@
     {
         try
         {
-            var snapshot=await CanonicalStore.LoadAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id);
-            var directory=snapshot.Items.ToList();
+            var directory=new List<DirectoryPerson>();
+            var versions=new Dictionary<string,string?>(StringComparer.Ordinal);
+            var offset=0;CanonicalStoragePage<DirectoryPerson> page;
+            do
+            {
+                page=await DirectoryCatalog.ReadPageAsync(offset,100);
+                directory.AddRange(page.Items);
+                foreach(var pair in page.Versions)versions[pair.Key]=pair.Value;
+                offset+=page.Items.Count;
+            } while(page.HasMore);
             var changed=new List<DirectoryPerson>();
             foreach(var name in names)
             {
@@ -318,7 +328,21 @@
                 else if(person.EntityType=="Family Member"){person.EntityType="Contributor & Family Member";person.UpdatedUtc=DateTimeOffset.UtcNow;changed.Add(person);}
             }
             foreach(var person in changed)
-                await CanonicalStore.SaveAsync("Directory","People",person,person.Id,snapshot.Versions.GetValueOrDefault(person.Id));
+            {
+                if(!versions.ContainsKey(person.Id))
+                {
+                    var created=await DirectoryCreateHome.CreateAsync(person);
+                    if(!created.Success)throw new IOException("Could not create the Directory contributor record.");
+                }
+                else
+                {
+                    var lease=await DirectoryHome.CheckoutAsync(person.Id,"Income and expenditure contributor sync");
+                    lease.WorkingCopy.EntityType=person.EntityType;
+                    lease.WorkingCopy.UpdatedUtc=person.UpdatedUtc;
+                    var returned=await DirectoryHome.ReturnAsync(lease,lease.WorkingCopy);
+                    if(!returned.Success)throw new CanonicalConflictException(person.Id);
+                }
+            }
         }
         catch { /* Directory is optional and can be enabled independently. */ }
     }
