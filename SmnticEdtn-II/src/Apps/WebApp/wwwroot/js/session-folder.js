@@ -452,6 +452,7 @@ window.professionalHub.sessionFolder = {
             if(path.startsWith(prefix)&&path.endsWith(".yaml")){fileName=candidate;config=entry;break;}
         }
         if(!fileName||!config)return;
+        const [module,entity]=config;
         const parseRecord=yaml=>yaml?this.parseCanonicalEntity(yaml,module,entity,config[2],path).record:null;
         const prior=parseRecord(previousYaml),next=parseRecord(nextYaml);
         const id=String(next?.[config[2]]??prior?.[config[2]]??"");
@@ -735,6 +736,7 @@ window.professionalHub.sessionFolder = {
     async writeCanonicalState(fileName, record) {
         const config=this.canonicalStates[fileName];if(!config)throw new Error(`No canonical state is registered for ${fileName}.`);
         const [module,entity,id]=config,path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`,current=await this.readCanonicalYaml(path),known=this.canonicalCollectionVersions.get(path),expected=known??current?.versionToken??null,now=new Date().toISOString();
+        if(current)this.parseCanonicalState(current.yaml,module,entity,id,fileName);
         if(current&&known&&known!==current.versionToken)throw new Error(`Settings '${fileName}' changed in another window. Reload before saving.`);
         const yaml=window.professionalHub.yaml.stringify({canonical:{moduleName:module,entityFolder:entity,entityId:id,lastModifiedUtc:now},record}),result=await this.writeCanonicalYaml(path,yaml,expected);
         if(!result.success)throw new Error(`Could not save canonical settings '${fileName}'.`);
@@ -749,7 +751,6 @@ window.professionalHub.sessionFolder = {
         const saved=await this.readCanonicalYaml(path);
         if(!saved)return null;
         const {record}=this.parseCanonicalEntity(saved.yaml,module,entity,idField,path);
-        if(String(id)!==String(idField===undefined?"":id)) throw new Error(`Canonical record ${path} has an invalid identity.`);
         this.canonicalCollectionVersions.set(path,saved.versionToken);
         return record;
     },
