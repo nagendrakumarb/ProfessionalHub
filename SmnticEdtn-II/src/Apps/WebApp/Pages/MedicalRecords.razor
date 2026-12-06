@@ -8,6 +8,7 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,PrescriptionMedication> PrescriptionDeleteHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,PrescriptionMedication> PrescriptionCreateHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,DirectoryPerson> DirectoryHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,DirectoryPerson> DirectoryCreateHome
 @inject ResumeParserService ResumeParser
 @inject IJSRuntime JS
 @inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthenticationState
@@ -361,7 +362,8 @@
             {
                 if(!snapshot.Versions.ContainsKey(person.Id))
                 {
-                    await CanonicalStore.SaveAsync("Directory","People",person,person.Id,null);
+                    var created=await DirectoryCreateHome.CreateAsync(person);
+                    if(!created.Success)throw new IOException("Could not create the family directory record.");
                     continue;
                 }
                 var lease=await DirectoryHome.CheckoutAsync(person.Id,"Medical family member sync");
