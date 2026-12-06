@@ -125,6 +125,32 @@ public sealed class CanonicalCollectionStore(
 
     public sealed record Snapshot<T>(IReadOnlyList<T> Items, IReadOnlyDictionary<string, string?> Versions);
 
+    /// <summary>Reads only one bounded page from a canonical shelf. No other record payloads are opened.</summary>
+    public async Task<CanonicalCollectionPage<T>> LoadPageAsync<T>(
+        string featureFile, string module, string entityFolder, Func<T, string> idSelector,
+        int offset = 0, int pageSize = 30, string? minimumModifiedUtc = null,
+        CancellationToken cancellationToken = default)
+    {
+        await EnsureReadyAsync(featureFile, cancellationToken);
+        if (storage is not ICanonicalPagedStorageProvider pagedStorage)
+            throw new NotSupportedException("The selected canonical provider does not support bounded collection paging.");
+
+        var page = await pagedStorage.ReadCollectionPageAsync<T>(
+            featureFile, Math.Max(0, offset), Math.Clamp(pageSize, 1, 100), minimumModifiedUtc, cancellationToken);
+        var versions = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var item in page.Items)
+        {
+            var id = idSelector(item);
+            if (string.IsNullOrWhiteSpace(id))
+                throw new InvalidDataException($"Canonical collection '{module}/{entityFolder}' contains an item without a stable ID.");
+            var expectedPath = BuildPath(module, entityFolder, id);
+            versions[id] = page.Versions.GetValueOrDefault(id);
+            if (versions[id] is null)
+                throw new InvalidDataException($"Canonical page did not return a version token for '{expectedPath}'.");
+        }
+        return new CanonicalCollectionPage<T>(page.Items, page.Total, page.HasMore, versions);
+    }
+
     public async Task<Snapshot<T>> LoadAsync<T>(
         string featureFile,
         string module,
