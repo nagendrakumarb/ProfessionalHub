@@ -215,7 +215,7 @@
     }
 
     private async Task OnVaultTabChangedAsync(){if(VaultTabIndex==2&&auditOffset==0)await LoadAuditPageAsync(false);}
-    private async Task LoadAuditPageAsync(bool append){if(auditLoading)return;auditLoading=true;try{auditPageSize=await JS.InvokeAsync<int>("professionalHub.viewerPaging.pageSize");var page=await VaultAuditCatalog.ReadPageAsync(auditOffset,auditPageSize);if(!append)audit.Clear();audit.AddRange(page.Items);auditOffset+=page.Items.Count;auditTotal=page.Total;auditHasMore=page.HasMore;await InvokeAsync(StateHasChanged);}catch{message="The audit trail could not be loaded. Check your Data Source and try again.";}finally{auditLoading=false;}}
+    private async Task LoadAuditPageAsync(bool append){if(auditLoading)return;auditLoading=true;try{auditPageSize=await JS.InvokeAsync<int>("professionalHub.viewerPaging.pageSize");var page=await VaultAuditCatalog.ReadPageAsync(auditOffset,auditPageSize);if(!append)audit.Clear();audit.AddRange(page.Items);auditOffset+=page.Items.Count;auditTotal=page.Total ?? (auditOffset + page.Items.Count);auditHasMore=page.HasMore;await InvokeAsync(StateHasChanged);}catch{message="The audit trail could not be loaded. Check your Data Source and try again.";}finally{auditLoading=false;}}
     [JSInvokable] public async Task LoadMoreAuditAsync(){if(!auditHasMore)return;await LoadAuditPageAsync(true);}
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
