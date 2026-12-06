@@ -15,6 +15,12 @@
 @inject IConfiguration configuration
 @inject NavigationManager Navigation
 @inject SessionYamlStore YamlStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<SpreadsheetTemplateDefinition> SpreadsheetTemplateCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,SpreadsheetTemplateDefinition> SpreadsheetTemplateHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,SpreadsheetTemplateDefinition> SpreadsheetTemplateCreateHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,SpreadsheetTemplateDefinition> SpreadsheetTemplateDeleteHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<SpreadsheetTemplateMapperDefinition> SpreadsheetMapperCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,SpreadsheetTemplateMapperDefinition> SpreadsheetMapperCreateHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,CommunicationSettings> CommunicationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,CommunicationSettings> CommunicationCreateHome
 
@@ -510,8 +516,8 @@
             await LoadSearchDataAsync();
             if (folderReady)
             {
-                spreadsheetTemplates = await YamlStore.ReadAsync<List<SpreadsheetTemplateDefinition>>("spreadsheet-import-templates.yaml") ?? [];
-                spreadsheetMappers = await YamlStore.ReadAsync<List<SpreadsheetTemplateMapperDefinition>>("spreadsheet-template-mappers.yaml") ?? [];
+                spreadsheetTemplates = await SpreadsheetTemplateCatalog.ReadAllPagesAsync();
+                spreadsheetMappers = await SpreadsheetMapperCatalog.ReadAllPagesAsync();
                 await EnsurePrescriptionDefaultTemplateAsync();
                 communicationSettings = await CommunicationHome.LocateAsync("current") ?? new();
             }
@@ -568,9 +574,9 @@
             Name = "Prescription medicines (default)",
             Headers = SpreadsheetTemplateMatcher.ExistingGridHeaders("Prescription medicines").ToList()
         };
-        spreadsheetTemplates.Add(template);
-        try { await YamlStore.WriteAsync("spreadsheet-import-templates.yaml", spreadsheetTemplates); }
-        catch { spreadsheetTemplates.Remove(template); }
+        var created=await SpreadsheetTemplateCreateHome.CreateAsync(template);
+        if(created.Success)spreadsheetTemplates.Add(template);
+        else if(created.ConflictDetected)spreadsheetTemplates=await SpreadsheetTemplateCatalog.ReadAllPagesAsync();
     }
 
     private void AddTemplateColumn()
@@ -586,16 +592,28 @@
         var headers = templateHeadersText.Split(['\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         if (string.IsNullOrWhiteSpace(templateName) || headers.Count == 0) { ShowFeedback("Enter a template name and at least one header.", isError: true); return; }
         var saved = new SpreadsheetTemplateDefinition { Module = templateModule, Name = templateName.Trim(), Headers = headers };
-        spreadsheetTemplates.Add(saved);
-        try { await YamlStore.WriteAsync("spreadsheet-import-templates.yaml", spreadsheetTemplates); templateName = templateHeadersText = ""; ShowFeedback($"Saved {saved.Name} with {headers.Count} columns."); }
-        catch { spreadsheetTemplates.Remove(saved); ShowFeedback("Could not save the template. Check your Data Source and retry.", isError: true); }
+        try
+        {
+            var created=await SpreadsheetTemplateCreateHome.CreateAsync(saved);
+            if(!created.Success)throw new IOException(created.ConflictDetected?"A template with this ID already exists.":"The template could not be created.");
+            spreadsheetTemplates.Add(saved);
+            templateName = templateHeadersText = "";
+            ShowFeedback($"Saved {saved.Name} with {headers.Count} columns.");
+        }
+        catch { ShowFeedback("Could not save the template. Check your Data Source and retry.", isError: true); }
     }
 
     private async Task RemoveSpreadsheetTemplateAsync(SpreadsheetTemplateDefinition value)
     {
-        spreadsheetTemplates.Remove(value);
-        try { await YamlStore.WriteAsync("spreadsheet-import-templates.yaml", spreadsheetTemplates); }
-        catch { spreadsheetTemplates.Add(value); ShowFeedback("Could not delete the template.", isError: true); }
+        try
+        {
+            var lease=await BorrowAsync(SpreadsheetTemplateHome,value.Id,"Configuration");
+            var version=lease.CheckoutVersionToken;
+            await ReleaseBorrowedAsync(SpreadsheetTemplateHome,lease);
+            await SpreadsheetTemplateDeleteHome.DeleteAsync(value.Id,version);
+            spreadsheetTemplates.Remove(value);
+        }
+        catch { ShowFeedback("Could not delete the template.", isError: true); }
     }
 
     private void AddMapperRule()
@@ -609,9 +627,15 @@
     {
         if (string.IsNullOrWhiteSpace(mapperName) || pendingMapperRules.Count == 0) { ShowFeedback("Enter a mapper name and add at least one mapping rule.", isError: true); return; }
         var mapper = new SpreadsheetTemplateMapperDefinition { Module = mapperModule, Name = mapperName.Trim(), Mappings = pendingMapperRules.ToList() };
-        spreadsheetMappers.Add(mapper);
-        try { await YamlStore.WriteAsync("spreadsheet-template-mappers.yaml", spreadsheetMappers); mapperName = ""; pendingMapperRules.Clear(); ShowFeedback($"Saved mapper {mapper.Name}."); }
-        catch { spreadsheetMappers.Remove(mapper); ShowFeedback("Could not save the mapper. Check your Data Source and retry.", isError: true); }
+        try
+        {
+            var created=await SpreadsheetMapperCreateHome.CreateAsync(mapper);
+            if(!created.Success)throw new IOException(created.ConflictDetected?"A mapper with this ID already exists.":"The mapper could not be created.");
+            spreadsheetMappers.Add(mapper);
+            mapperName = ""; pendingMapperRules.Clear();
+            ShowFeedback($"Saved mapper {mapper.Name}.");
+        }
+        catch { ShowFeedback("Could not save the mapper. Check your Data Source and retry.", isError: true); }
     }
 
     private async Task SaveTaskHistoryRetentionAsync(ChangeEventArgs args)
