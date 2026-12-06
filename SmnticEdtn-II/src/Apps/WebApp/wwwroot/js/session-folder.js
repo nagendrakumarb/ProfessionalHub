@@ -306,21 +306,9 @@ window.professionalHub.sessionFolder = {
                     ? transaction.objectStore("records")
                     : db.createObjectStore("records",{keyPath:"key"});
                 if(!store.indexNames.contains("prefixModified"))store.createIndex("prefixModified",["prefix","modified"],{unique:false});
-                // Backfill index metadata for records created by the previous schema.
-                const cursorRequest=store.openCursor();
-                cursorRequest.onsuccess=()=>{
-                    const cursor=cursorRequest.result;
-                    if(!cursor)return;
-                    const value=cursor.value||{};
-                    if(!value.prefix||!Number.isFinite(value.modified)){
-                        const key=String(value.key||""),slash=key.lastIndexOf("/");
-                        const match=String(value.yaml||"").match(/lastModifiedUtc:\s*["']?([^"'\r\n]+)["']?/i);
-                        value.prefix=slash>=0?key.slice(0,slash+1):"";
-                        value.modified=Date.parse(match?.[1]?.trim()||"")||0;
-                        cursor.update(value);
-                    }
-                    cursor.continue();
-                };
+                // Do not scan the entire account store during a schema upgrade.
+                // Legacy records are queried by their canonical primary-key prefix
+                // until they are naturally rewritten with indexed metadata.
             };
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);
@@ -454,12 +442,17 @@ window.professionalHub.sessionFolder = {
         // fallback uses the IndexedDB metadata index and reads only the selected YAML records.
         if(!this.handle){
             try{
-                const [module,entity]=config,prefix=await this.canonicalKey(`${module}/${entity}/`),cutoff=Date.parse(minimumModifiedUtc)||0,range=IDBKeyRange.bound([prefix,cutoff],[prefix,Number.MAX_SAFE_INTEGER]);
+                const [module,entity]=config,prefix=await this.canonicalKey(`${module}/${entity}/`),cutoff=Date.parse(minimumModifiedUtc)||0;
+                // Normal page requests use the primary-key range, which works for
+                // both old and new records and touches only this entity shelf. The
+                // metadata index is reserved for explicit modified-since queries.
+                const range=cutoff?IDBKeyRange.bound([prefix,cutoff],[prefix,Number.MAX_SAFE_INTEGER]):IDBKeyRange.bound(prefix,prefix+"\\uffff");
                 const db=await this.canonicalDb();
                 try{
                     const result=await new Promise((resolve,reject)=>{
-                        const tx=db.transaction("records","readonly"),index=tx.objectStore("records").index("prefixModified");
-                        const countRequest=index.count(range),cursorRequest=index.openCursor(range,"prev"),items=[];
+                        const tx=db.transaction("records","readonly"),store=tx.objectStore("records");
+                        const source=cutoff?store.index("prefixModified"):store;
+                        const countRequest=source.count(range),cursorRequest=source.openCursor(range,cutoff?"prev":"next"),items=[];
                         let total=0,skipped=0;
                         countRequest.onsuccess=()=>total=countRequest.result||0;
                         countRequest.onerror=()=>reject(countRequest.error);
