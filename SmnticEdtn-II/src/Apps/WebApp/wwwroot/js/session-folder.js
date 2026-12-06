@@ -559,8 +559,8 @@ window.professionalHub.sessionFolder = {
             }
         }
         const [module,entity]=config,prefix=`${module}/${entity}`,parts=prefix.split("/");let directory=await this.userDataDirectory(false);
-        for(const part of parts){if(!directory)return {items:[],total:0,hasMore:false};directory=await this.childDirectory(directory,part,false);}
-        if(!directory)return {items:[],total:0,hasMore:false};
+        for(const part of parts){if(!directory)return {items:[],total:0,hasMore:false,versions:{}};directory=await this.childDirectory(directory,part,false);}
+        if(!directory)return {items:[],total:0,hasMore:false,versions:{}};
         if (this.provider === "google-drive" && typeof directory.entriesPage === "function") {
             // Drive's page token is opaque. Cache the token at each numeric page
             // boundary so scroll requests fetch only the next page instead of
