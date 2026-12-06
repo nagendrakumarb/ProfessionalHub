@@ -112,6 +112,7 @@ builder.Services.AddScoped<ResumeArchiveStore>();
 builder.Services.AddScoped<ResumeHeadingStyleService>();
 builder.Services.AddScoped<PersonalRecordsService>();
 builder.Services.AddScoped<FinanceBalanceReminderService>();
+builder.Services.AddScoped<ScheduledExamReconciliationService>();
 builder.Services.AddScoped<ResumeParserService>();
 builder.Services.AddScoped<ResumeOwnershipValidator>();
 builder.Services.AddScoped<ExamRecommendationService>();
