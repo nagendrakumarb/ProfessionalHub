@@ -16,6 +16,25 @@ public class CanonicalWorkspaceTests
     [Fact] public void ReorderRemovesSourceTextAndCompacts() { var changed = TextEditing.ReorderAndAlign("aa  one\nbb  two",new(0,1,4,7),[1,0]); Assert.Contains("two",changed); Assert.Contains("one",changed); Assert.Equal(1,changed.Split("one").Length-1); }
     [Fact] public void ZoomOnlyEnablesOverflowWhenNeeded() { var z = new ZoomController(); Assert.Equal("hidden",z.Calculate(50,50,100,100).OverflowX); z.SetZoom(2); Assert.Equal("auto",z.Calculate(60,50,100,100).OverflowX); }
     [Fact] public async Task CanonicalHomeDetectsConflictAndReleasesLease() { var h=new InMemoryCanonicalHome<string,string>(); h.Seed("k","v1"); var lease=await h.CheckoutAsync("k"); h.Seed("k","v2"); var result=await h.ReturnAsync(lease,"v3");Assert.False(result.Success);Assert.True(result.ConflictDetected);Assert.True(lease.IsReleased);var l2=await h.CheckoutAsync("k"); await h.ReleaseWithoutChangesAsync(l2); }
+    [Fact] public async Task CanonicalDirectLookupRemainsOneReadAsShelfGrows()
+    {
+        var storage=new MemoryCanonicalStorage();
+        var home=new CanonicalYamlHome<string,CareerDocument>(storage,Yaml,k=>CanonicalRecordPath.Build("Career","Documents",k),x=>x.Key);
+        for(var i=0;i<500;i++)
+        {
+            var record=new CareerDocument($"doc-{i}","Document","Test",$"content-{i}");
+            await storage.WriteAsync(CanonicalRecordPath.Build("Career","Documents",record.Key),Yaml.Serialize(record),null);
+        }
+        storage.ResetCounters();
+        var timer=System.Diagnostics.Stopwatch.StartNew();
+        var located=await home.LocateAsync("doc-499");
+        timer.Stop();
+        Assert.NotNull(located);
+        Assert.Equal(1,storage.ReadCount);
+        Assert.Equal(0,storage.ListCount);
+        Assert.True(timer.Elapsed >= TimeSpan.Zero);
+    }
+
     [Fact] public async Task PersistentCanonicalHomeUsesOneYamlFilePerEntityAndReturnsWithVersionCheck()
     {
         var storage=new MemoryCanonicalStorage();var home=new CanonicalYamlHome<string,CareerDocument>(storage,Yaml,k=>CanonicalRecordPath.Build("Career","Documents",k),x=>x.Key);
