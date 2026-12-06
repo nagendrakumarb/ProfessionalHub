@@ -267,7 +267,20 @@
         scheduleStartDateWhenOpened = note.StartDate;
         scheduleDateTime = note.ScheduledAtLocal ?? MinimumDateTime.AddHours(9);
     }
-    private void CloseSchedule() => scheduleNote = null;
+    private async Task CloseSchedule()
+    {
+        if (scheduleNote is not null && activeEdits.Remove(scheduleNote.Id, out var lease))
+        {
+            await ReminderHome.ReleaseWithoutChangesAsync(lease);
+            if (persistedSnapshots.TryGetValue(scheduleNote.Id, out var saved))
+            {
+                var restored = System.Text.Json.JsonSerializer.Deserialize<StickyReminderSchedule>(saved);
+                var index = notes.FindIndex(x => x.Id == scheduleNote.Id);
+                if (restored is not null && index >= 0) notes[index] = restored;
+            }
+        }
+        scheduleNote = null;
+    }
     private void UpdateScheduleDate() { if (scheduleNote is not null) scheduleNote.ScheduledAtLocal = scheduleDateTime; }
     private void OnNoExpiryChanged()
     {
