@@ -109,8 +109,9 @@
         {
             try
             {
-                var latest=await CanonicalStore.LoadAsync<QuickCaptureItem>("quick-capture.yaml","Notes","Captures",x=>x.Id);
+                var latest=await CaptureCatalog.ReadPageAsync(0,CapturePageSize);
                 items=latest.Items.ToList();
+                captureOffset=items.Count;captureHasMore=latest.HasMore;
                 canonicalVersions.Clear();foreach(var pair in latest.Versions)canonicalVersions[pair.Key]=pair.Value;
                 BuildWorkbook();
             }
