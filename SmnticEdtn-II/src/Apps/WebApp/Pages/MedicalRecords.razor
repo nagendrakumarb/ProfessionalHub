@@ -156,6 +156,7 @@
     private Workbook parsedWorkbook = new();
     private string rawImportText = string.Empty;
     private List<MedicalFamilyMember> familyMembers = new();
+    private int familyMemberOffset; private bool familyMemberHasMore, loadingFamilyMembers;
     private List<PrescriptionMedication> prescriptions = new();
     private const int PrescriptionPageSize=50;private int prescriptionOffset;private bool prescriptionHasMore,loadingMorePrescriptions;
     private readonly Dictionary<string,string?> prescriptionVersions=new(StringComparer.Ordinal);
