@@ -4,6 +4,9 @@
 @inject PersonalRecordsService Records
 @inject SessionYamlStore YamlStore
 @inject CanonicalCollectionStore CanonicalStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,PrescriptionMedication> PrescriptionHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,PrescriptionMedication> PrescriptionDeleteHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,DirectoryPerson> DirectoryHome
 @inject ResumeParserService ResumeParser
 @inject IJSRuntime JS
 @inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthenticationState
@@ -310,13 +313,28 @@
         {
             var serialized=System.Text.Json.JsonSerializer.Serialize(record);
             if(persistedPrescriptionSnapshots.TryGetValue(record.Id,out var previous)&&previous==serialized)continue;
-            prescriptionVersions[record.Id]=await CanonicalStore.SaveAsync("Health","Prescriptions",record,record.Id,prescriptionVersions.GetValueOrDefault(record.Id));
-            persistedPrescriptionSnapshots[record.Id]=serialized;
+            if (previous is null)
+            {
+                prescriptionVersions[record.Id]=await CanonicalStore.SaveAsync("Health","Prescriptions",record,record.Id,null);
+            }
+            else
+            {
+                var lease=await PrescriptionHome.CheckoutAsync(record.Id,"Medical records prescriptions");
+                var working=lease.WorkingCopy;
+                working.BrandName=record.BrandName;working.GenericName=record.GenericName;working.Composition=record.Composition;
+                working.Dosage=record.Dosage;working.Frequency=record.Frequency;working.Timing=record.Timing;
+                working.PersonId=record.PersonId;working.PersonName=record.PersonName;working.Prescriber=record.Prescriber;
+                working.PrescribedOn=record.PrescribedOn;working.Notes=record.Notes;
+                var returned=await PrescriptionHome.ReturnAsync(lease,working);
+                if(!returned.Success)throw new CanonicalConflictException(record.Id);
+                prescriptionVersions[record.Id]=returned.NewVersionToken;
+            }
+            persistedPrescriptionSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record);
         }
         if(!preserveMissing)
         foreach(var removedId in persistedPrescriptionSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
         {
-            await CanonicalStore.DeleteAsync("Health","Prescriptions",removedId,prescriptionVersions.GetValueOrDefault(removedId));
+            await PrescriptionDeleteHome.DeleteAsync(removedId,prescriptionVersions.GetValueOrDefault(removedId));
             persistedPrescriptionSnapshots.Remove(removedId);
             prescriptionVersions.Remove(removedId);
         }
@@ -337,7 +355,18 @@
                 else if(string.IsNullOrWhiteSpace(person.Relationship)){person.Relationship=entry.Relationship;person.UpdatedUtc=DateTimeOffset.UtcNow;changed.Add(person);}
             }
             foreach(var person in changed)
-                await CanonicalStore.SaveAsync("Directory","People",person,person.Id,snapshot.Versions.GetValueOrDefault(person.Id));
+            {
+                if(!snapshot.Versions.ContainsKey(person.Id))
+                {
+                    await CanonicalStore.SaveAsync("Directory","People",person,person.Id,null);
+                    continue;
+                }
+                var lease=await DirectoryHome.CheckoutAsync(person.Id,"Medical family member sync");
+                lease.WorkingCopy.Relationship=person.Relationship;
+                lease.WorkingCopy.UpdatedUtc=person.UpdatedUtc;
+                var returned=await DirectoryHome.ReturnAsync(lease,lease.WorkingCopy);
+                if(!returned.Success)throw new CanonicalConflictException(person.Id);
+            }
         }
         catch { /* Directory is optional and can be enabled independently. */ }
     }
