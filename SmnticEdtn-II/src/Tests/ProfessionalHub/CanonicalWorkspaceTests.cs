@@ -122,11 +122,11 @@ public class CanonicalWorkspaceTests(ITestOutputHelper output)
         var returned=await component.ReturnAsyncForTest(home,lease,"after");
         Assert.True(returned.Success);
         Assert.True(lease.IsReleased);
-        await component.DisposeAsync();
+        component.Dispose();
 
         var secondComponent=new BorrowingLeaseComponent();
         var outstanding=await secondComponent.BorrowAsyncForTest(home,"k");
-        await secondComponent.DisposeAsync();
+        secondComponent.Dispose();
         Assert.True(outstanding.IsReleased);
         await Assert.ThrowsAsync<InvalidOperationException>(()=>home.ReturnAsync(outstanding,"ignored").AsTask());
     }
@@ -282,7 +282,7 @@ public class CanonicalWorkspaceTests(ITestOutputHelper output)
         Assert.Equal(item.Date,restored.Record.Date);
     }
     [Fact] public void YamlCodecRoundTripsCanonicalEntities() { var original=new CareerDocument("career/01","Resume","Resume","Example text");var yaml=Yaml.Serialize(original);var restored=Yaml.Deserialize<CareerDocument>(yaml);Assert.Equal(original.LastModifiedUtc,restored!.LastModifiedUtc);Assert.Equal(original,restored); }
-    [Fact] public async Task CanonicalComponentDisposalReleasesItsLease() { var home=new InMemoryCanonicalHome<string,string>();home.Seed("k","before");var lease=await home.CheckoutAsync("k");var component=new LeaseComponent();component.Hold(()=>home.ReleaseWithoutChangesAsync(lease));await component.DisposeAsync();await Assert.ThrowsAsync<InvalidOperationException>(()=>home.ReturnAsync(lease,"after").AsTask()); }
+    [Fact] public async Task CanonicalComponentDisposalReleasesItsLease() { var home=new InMemoryCanonicalHome<string,string>();home.Seed("k","before");var lease=await home.CheckoutAsync("k");var component=new LeaseComponent();component.Hold(()=>home.ReleaseWithoutChangesAsync(lease));component.Dispose();await Assert.ThrowsAsync<InvalidOperationException>(()=>home.ReturnAsync(lease,"after").AsTask()); }
 
     [Fact] public async Task CanonicalComponentReleasesOutstandingLeasesInReverseOrderAndSkipsReturnedLeases()
     {
@@ -291,8 +291,8 @@ public class CanonicalWorkspaceTests(ITestOutputHelper output)
         var returned=component.Hold(()=>{released.Add(2);return ValueTask.CompletedTask;});
         component.MarkReturned(returned);
         component.Hold(()=>{released.Add(3);return ValueTask.CompletedTask;});
-        await component.DisposeAsync();
-        await component.DisposeAsync();
+        component.Dispose();
+        component.Dispose();
         Assert.Equal(new[]{3,1},released);
     }
 
