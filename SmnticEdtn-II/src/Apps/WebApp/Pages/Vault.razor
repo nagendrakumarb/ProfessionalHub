@@ -180,12 +180,19 @@
                 : "The personal vault is unavailable.";
             ready = status.Mapped && status.PermissionGranted && config.Features.GetValueOrDefault("People directory and personal vault");
             if (!ready) return;
-            var peopleSnapshot=await CanonicalStore.LoadAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id); people=peopleSnapshot.Items.ToList();
-            var vaultSnapshot=await CanonicalStore.LoadAsync<VaultRecord>("personal-vault.yaml","Vault","Entries",x=>x.Id);
+            // People, vault records and reminder state are independent reads.
+            // Fetch them concurrently instead of serializing three collection scans.
+            var peopleTask=CanonicalStore.LoadAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id);
+            var vaultTask=CanonicalStore.LoadAsync<VaultRecord>("personal-vault.yaml","Vault","Entries",x=>x.Id);
+            var reminderTask=CanonicalStore.LoadAsync<VaultReminderState>("vault-reminder-state.yaml","Vault","ReminderState",x=>x.Key);
+            await Task.WhenAll(peopleTask,vaultTask,reminderTask);
+            var peopleSnapshot=await peopleTask;
+            var vaultSnapshot=await vaultTask;
+            var reminderSnapshot=await reminderTask;
+            people=peopleSnapshot.Items.ToList();
             records=vaultSnapshot.Items.ToList();
             canonicalRecordVersions.Clear();foreach(var pair in vaultSnapshot.Versions)canonicalRecordVersions[pair.Key]=pair.Value;
             persistedRecordSnapshots.Clear();foreach(var record in records)persistedRecordSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record);
-            var reminderSnapshot=await CanonicalStore.LoadAsync<VaultReminderState>("vault-reminder-state.yaml","Vault","ReminderState",x=>x.Key);
             reminderStates=reminderSnapshot.Items.ToList();
             reminderStateVersions.Clear();foreach(var pair in reminderSnapshot.Versions)reminderStateVersions[pair.Key]=pair.Value;
             BuildVaultWorkbook();
