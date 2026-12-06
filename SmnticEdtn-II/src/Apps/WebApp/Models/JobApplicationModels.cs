@@ -1,3 +1,5 @@
+using ProfessionalHub.CanonicalWorkspace;
+
 namespace ProfessionalHub.Models;
 
 public sealed record AppliedJobRecord(
@@ -15,7 +17,14 @@ public sealed record AppliedJobRecord(
     string Status,
     string RecordedAt,
     string ResumeFileName,
-    string ResumeBase64);
+    string ResumeBase64) : ICanonicalEntity<string>
+{
+    public string Id => Fingerprint;
+    public string ModuleName => "Career";
+    public string EntityFolder => "Applications";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+}
 
 public sealed record AppliedJobReview(
     string Fingerprint,
