@@ -220,12 +220,15 @@
                         lease = await ReminderHome.CheckoutAsync(note.Id, "Reminders autosave");
                         activeEdits[note.Id] = lease;
                         var index = notes.FindIndex(x => x.Id == note.Id);
-                        if (index >= 0) notes[index] = note = lease.WorkingCopy;
+                        if (index >= 0) notes[index] = lease.WorkingCopy;
                     }
-                    var returned = await ReminderHome.ReturnAsync(lease, note);
+                    var workingCopy = lease.WorkingCopy;
+                    var returned = await ReminderHome.ReturnAsync(lease, workingCopy);
                     activeEdits.Remove(note.Id);
                     if (!returned.Success) throw new CanonicalConflictException(note.Id);
                     canonicalVersions[note.Id] = returned.NewVersionToken;
+                    persistedSnapshots[note.Id]=System.Text.Json.JsonSerializer.Serialize(workingCopy);
+                    continue;
                 }
                 persistedSnapshots[note.Id]=System.Text.Json.JsonSerializer.Serialize(note);
             }
