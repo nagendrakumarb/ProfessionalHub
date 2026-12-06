@@ -4,8 +4,7 @@
 @inject AuthenticationStateProvider AuthState
 @inject LocalActivityStore LocalActivity
 @inject SessionYamlStore YamlStore
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<StoredScheduledExam> ScheduledExamCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,StoredScheduledExam> ScheduledExamHome
+@inject ScheduledExamReconciliationService ScheduleReconciler
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<ProfessionalHub.Services.StickyReminderSchedule> ReminderCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<VaultRecord> VaultCatalog
@@ -132,80 +131,7 @@
     });
 
     [JSInvokable]
-    public async Task ReconcileScheduledExamsAsync()
-    {
-        try
-        {
-            var principal = (await AuthState.GetAuthenticationStateAsync()).User;
-            if (principal.Identity?.IsAuthenticated != true) return;
-            var status = await YamlStore.StatusAsync(); if (!status.Mapped || !status.PermissionGranted) return;
-            var subject = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-            var ownerId = BrowserExamStore.OwnerIdFor(subject);
-            var schedulesTask = ScheduledExamCatalog.ReadAllPagesAsync();
-            var settingsTask = YamlStore.ReadAsync<Dictionary<string, string>>("candidate-profile.yaml");
-            await Task.WhenAll(schedulesTask, settingsTask);
-            var schedules = await schedulesTask;
-            var interval = 60;
-            var settings = await settingsTask;
-            if (settings is not null && int.TryParse(settings.GetValueOrDefault($"candidate-profile:{ownerId}:exam-reminder-minutes"), out var configured)) interval = Math.Clamp(configured, 15, 1440);
-            var now = DateTimeOffset.UtcNow;
-            var changedSchedules = new List<StoredScheduledExam>();
-            foreach (var item in schedules.Where(x => x.OwnerId == ownerId && (x.Status is "Scheduled" or "Started")))
-            {
-                if (!DateTimeOffset.TryParse(item.ScheduledUtc, out var start)) continue;
-                var changed = false;
-                if (item.Status == "Started")
-                {
-                    if (now > start.AddMinutes(Math.Max(1, item.ExamDurationMinutes) + Math.Clamp(item.NoShowGraceMinutes, 0, 1440)))
-                    {
-                        item.Status = "Cancelled";
-                        item.CancellationReason = "Automatically closed after an interrupted exam session";
-                        changed = true;
-                        try { await Toasts.WarningAsync($"The interrupted {item.ExamTitle} session was closed."); } catch { }
-                    }
-                }
-                else if (now > start.AddMinutes(Math.Clamp(item.NoShowGraceMinutes, 0, 1440)))
-                {
-                    item.Status = "NoShow";
-                    item.CancellationReason = "Automatically cancelled after the no-show grace period";
-                    changed = true;
-                    try { await Toasts.ErrorAsync($"{item.ExamTitle} was automatically cancelled because you did not attend."); } catch { }
-                }
-                else if (now < start)
-                {
-                    var last = DateTimeOffset.TryParse(item.LastReminderUtc, out var parsed) ? parsed : DateTimeOffset.MinValue;
-                    if (last == DateTimeOffset.MinValue || now - last >= TimeSpan.FromMinutes(interval))
-                    {
-                        item.LastReminderUtc = now.ToString("O");
-                        changed = true;
-                        try { await Toasts.InfoAsync($"Reminder: {item.ExamTitle} is scheduled for {start.ToLocalTime():f}."); } catch { }
-                    }
-                }
-                if (changed) changedSchedules.Add(item);
-            }
-
-            // Return each changed schedule through its own canonical lease. Never rewrite
-            // the complete schedule shelf to persist a few status updates.
-            foreach (var changedItem in changedSchedules)
-            {
-                var lease = await ScheduledExamHome.CheckoutAsync(changedItem.Id, "Main layout exam reconciliation");
-                try
-                {
-                    var working = lease.WorkingCopy;
-                    working.Status = changedItem.Status;
-                    working.CancellationReason = changedItem.CancellationReason;
-                    working.LastReminderUtc = changedItem.LastReminderUtc;
-                    var returned = await ScheduledExamHome.ReturnAsync(lease, working);
-                    if (!returned.Success) throw new CanonicalConflictException(changedItem.Id);
-                }
-                finally
-                {
-                    if (!lease.IsReleased) await ScheduledExamHome.ReleaseWithoutChangesAsync(lease);
-                }
-            }
-        }
-        catch { /* Scheduling reminders are best-effort in this browser-only build. */ }
-    }
+    public Task ReconcileScheduledExamsAsync() => ScheduleReconciler.ReconcileAsync();
 
     private async Task ApplySavedThemeAsync()
     {
