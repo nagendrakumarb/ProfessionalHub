@@ -78,6 +78,7 @@ public sealed class BrowserExamStore(
 
     private static async Task DeleteEntityAsync<T>(string id,ICanonicalHome<string,T> home,ICanonicalDeletableHome<string,T> deleteHome) where T:class
     {
+        if(await home.LocateAsync(id) is null)return;
         var lease=await home.CheckoutAsync(id,"Exam workspace delete");
         var version=lease.CheckoutVersionToken;
         await home.ReleaseWithoutChangesAsync(lease);
