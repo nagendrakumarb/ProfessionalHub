@@ -21,7 +21,8 @@ public sealed class FinanceBalanceReminderService(
             {
                 var lease=await home.CheckoutAsync(note.Id,"Finance balance reminder cleanup");
                 var version=lease.CheckoutVersionToken;
-                await home.ReleaseWithoutChangesAsync(lease);
+                try { await home.ReleaseWithoutChangesAsync(lease); }
+                finally { if(!lease.IsReleased) await home.ReleaseWithoutChangesAsync(lease); }
                 await deleteHome.DeleteAsync(note.Id,version);
             }
 
