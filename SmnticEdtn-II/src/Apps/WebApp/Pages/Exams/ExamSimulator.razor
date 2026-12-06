@@ -320,7 +320,7 @@
     private string ScheduleMinimumLocal => DateTime.Now.AddHours(Math.Max(24, scheduleCard?.Exam.Properties.MinimumAdvanceSchedulingHours ?? 24)).AddMinutes(1).ToString("yyyy-MM-ddTHH:mm");
     private int reminderIntervalMinutes = 60;
     private string? activeExamCueId;
-    private bool examCueClaimed, disposed;
+    private bool examCueClaimed, disposed, publishedSyncStarted;
     private string? scheduleEditingId;
     private StoredCertificate? currentCertificate;
     private List<Question> _questions = [];
@@ -444,25 +444,13 @@
             profilePhone = await Store.GetSettingAsync(ProfileSetting("phone")) ?? "";
             profileAddress = await Store.GetSettingAsync(ProfileSetting("address")) ?? "";
             profilePhotoDataUrl = await Store.GetSettingAsync(ProfileSetting("photo")) ?? "";
-            // Migrate a legacy browser profile only when its email matches the signed-in account.
-            var signedInEmail = principal.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value;
-            var oldEmail = await Store.GetSettingAsync("candidate-profile-email");
-            if (string.IsNullOrWhiteSpace(profileEmail) && !string.IsNullOrWhiteSpace(signedInEmail) && string.Equals(signedInEmail, oldEmail, StringComparison.OrdinalIgnoreCase))
-            {
-                profileName = await Store.GetSettingAsync("candidate-profile-name") ?? profileName;
-                profileEmail = oldEmail;
-                profilePhone = await Store.GetSettingAsync("candidate-profile-phone") ?? profilePhone;
-                profileAddress = await Store.GetSettingAsync("candidate-profile-address") ?? profileAddress;
-                profilePhotoDataUrl = await Store.GetSettingAsync("candidate-profile-photo") ?? profilePhotoDataUrl;
-                await SaveCandidateProfileSettingsAsync();
-            }
-            await PrefillCandidateProfileFromSignInAsync();
+             await PrefillCandidateProfileFromSignInAsync();
             candidateName = profileName;
             await LoadLibraryAsync();
             activeSchedules = (await Store.GetScheduledExamsAsync()).Where(x => x.OwnerId == CurrentOwnerId).ToList();
             if (int.TryParse(await Store.GetSettingAsync(ProfileSetting("exam-reminder-minutes")), out var savedInterval)) reminderIntervalMinutes = Math.Clamp(savedInterval, 15, 1440);
             await ReconcileSchedulesAsync();
-            await SyncPublishedExamsAsync();
+            // Published exam synchronization starts after the first UI render.
             await OpenPracticeFromQueryAsync();
         }
         catch (Exception ex) { Logger.LogError(ex, "Could not initialize the exam library."); ShowMessage("Could not load the exam library. Check Data Source access in Data Source Settings and try again.", true); }
@@ -471,6 +459,11 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender && !publishedSyncStarted && !disposed)
+        {
+            publishedSyncStarted = true;
+            _ = SyncPublishedExamsInBackgroundAsync();
+        }
         if (isLoading || screen != Screen.Library || examCueClaimed || disposed) return;
         try
         {
@@ -559,9 +552,8 @@
     {
         exams.Clear();
         var attempts = await Store.GetAttemptsAsync();
-        // Only this account's records (records from older builds have no owner and stay visible).
-        recentAttempts = attempts.Where(a => string.IsNullOrEmpty(a.OwnerId) || a.OwnerId == CurrentOwnerId).OrderByDescending(a => ParseDate(a.CompletedUtc)).ToList();
-        certificates = (await Store.GetCertificatesAsync()).Where(c => string.IsNullOrEmpty(c.OwnerId) || c.OwnerId == CurrentOwnerId).ToList();
+        recentAttempts = attempts.Where(a => a.OwnerId == CurrentOwnerId).OrderByDescending(a => ParseDate(a.CompletedUtc)).ToList();
+        certificates = (await Store.GetCertificatesAsync()).Where(c => c.OwnerId == CurrentOwnerId).ToList();
         foreach (var stored in await Store.GetExamsAsync())
         {
             try
@@ -590,6 +582,16 @@
     /// appear, replaced files update, and exams the administrator removed disappear. Ids are derived
     /// from the file name, so syncing can never create duplicates. Candidates cannot add, copy or delete.
     /// </summary>
+    private async Task SyncPublishedExamsInBackgroundAsync()
+    {
+        try
+        {
+            await SyncPublishedExamsAsync();
+            if (!disposed) await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex) { Logger.LogWarning(ex, "Published exam synchronization could not finish in the background."); }
+    }
+
     private async Task SyncPublishedExamsAsync()
     {
         List<string>? published = null;
@@ -602,7 +604,6 @@
         catch { /* Offline or manifest unavailable: keep whatever is already in the library. */ }
         if (published is null) return;
 
-        var stored = await Store.GetExamsAsync();
         var changed = false;
         var wanted = new HashSet<string>(StringComparer.Ordinal);
 
@@ -617,7 +618,7 @@
                 var parsed = reader.FromOef(stream);
                 if (!parsed.Success || parsed.Exam is null) { wanted.Remove(id); continue; }
                 var base64 = Convert.ToBase64String(bytes);
-                var existing = stored.FirstOrDefault(x => x.Id == id);
+                var existing = await Store.GetExamAsync(id);
                 if (existing is not null && existing.DataBase64 == base64) continue;
                 await Store.SaveExamAsync(new StoredExam
                 {
@@ -635,30 +636,13 @@
             }
         }
 
-        // Retire published copies the administrator removed, plus entries from older builds
-        // ("sample-*" random ids and in-browser "(copy)" duplicates) that the sync now manages.
-        var idByFile = published.ToDictionary(
-            n => n,
-            n => PublishedIdPrefix + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(n.ToLowerInvariant())))[..16].ToLowerInvariant(),
-            StringComparer.OrdinalIgnoreCase);
-        var repointed = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var item in stored)
+        // Each published exam is located by its deterministic ID. No shelf-wide read or
+        // rewriting of existing attempts/certificates is needed during synchronization.
+        if (changed)
         {
-            var managed = item.Id.StartsWith(PublishedIdPrefix, StringComparison.Ordinal) || item.Id.StartsWith("sample-", StringComparison.Ordinal);
-            if (!managed || wanted.Contains(item.Id)) continue;
-            // Keep history attached to the exam when an older build stored it under a random id.
-            if (idByFile.TryGetValue(item.FileName, out var newId) && wanted.Contains(newId)) repointed[item.Id] = newId;
-            await Store.RemoveExamAsync(item.Id);
-            changed = true;
+            await LoadLibraryAsync();
+            await InvokeAsync(StateHasChanged);
         }
-        if (repointed.Count > 0)
-        {
-            foreach (var attempt in await Store.GetAttemptsAsync())
-                if (repointed.TryGetValue(attempt.ExamId, out var id)) { attempt.ExamId = id; await Store.SaveAttemptAsync(attempt); }
-            foreach (var certificate in await Store.GetCertificatesAsync())
-                if (repointed.TryGetValue(certificate.ExamId, out var id)) { certificate.ExamId = id; await Store.SaveCertificateAsync(certificate); }
-        }
-        if (changed) await LoadLibraryAsync();
     }
 
     private bool HasActiveSchedule(ExamCardModel card) => activeSchedules.Any(x => x.OwnerId == CurrentOwnerId && x.ExamId == card.Stored.Id && (x.Status is "Scheduled" or "Started"));
