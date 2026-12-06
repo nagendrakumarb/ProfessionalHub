@@ -299,6 +299,25 @@ window.professionalHub.sessionFolder = {
         return `${id}/${relativePath}`;
     },
     canonicalIdSegment(id) { return encodeURIComponent(String(id)).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`) || "empty"; },
+    canonicalLocalIndexKey(scopedPrefix) { return `ph-canonical-index:${scopedPrefix}`; },
+    async readCanonicalLocalIndex(relativePrefix) {
+        const scopedPrefix=await this.canonicalKey(relativePrefix);
+        try {
+            const paths=JSON.parse(localStorage.getItem(this.canonicalLocalIndexKey(scopedPrefix))||"[]");
+            return Array.isArray(paths)?paths.filter(x=>typeof x==="string"&&x.endsWith(".yaml")):[];
+        } catch { return []; }
+    },
+    async updateCanonicalLocalIndex(relativePath, add) {
+        const scopedPath=await this.canonicalKey(relativePath),slash=scopedPath.lastIndexOf("/");
+        if(slash<0)return;
+        const prefix=scopedPath.slice(0,slash+1),indexKey=this.canonicalLocalIndexKey(prefix);
+        let paths=[];
+        try { const current=JSON.parse(localStorage.getItem(indexKey)||"[]");if(Array.isArray(current))paths=current.filter(x=>typeof x==="string"); } catch { }
+        const next=new Set(paths);
+        if(add)next.add(scopedPath);else next.delete(scopedPath);
+        localStorage.setItem(indexKey,JSON.stringify([...next].sort()));
+    },
+
     async canonicalDb() {
         if (this.canonicalDbConnection) return this.canonicalDbConnection;
         if (this.canonicalDbPromise) return this.canonicalDbPromise;
@@ -372,7 +391,7 @@ window.professionalHub.sessionFolder = {
             try {
                 db=await this.canonicalDb();
             } catch {
-                const commit=()=>{const storageKey=`ph-canonical:${key}`;let current=null;try{current=JSON.parse(localStorage.getItem(storageKey)||"null");}catch{}if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion))return {success:false,conflictDetected:true,newVersionToken:current?.version||null};const modified=Date.now(),slash=key.lastIndexOf("/");localStorage.setItem(storageKey,JSON.stringify({key,yaml,version}));localStorage.setItem("ph-canonical-meta:"+key,JSON.stringify({key,version,modified,prefix:slash>=0?key.slice(0,slash+1):""}));return {success:true,conflictDetected:false,newVersionToken:version};};
+                const commit=async()=>{const storageKey=`ph-canonical:${key}`;let current=null;try{current=JSON.parse(localStorage.getItem(storageKey)||"null");}catch{}if((expectedVersion===null&&current)||(expectedVersion!==null&&current?.version!==expectedVersion))return {success:false,conflictDetected:true,newVersionToken:current?.version||null};const modified=Date.now(),slash=key.lastIndexOf("/");localStorage.setItem(storageKey,JSON.stringify({key,yaml,version}));localStorage.setItem("ph-canonical-meta:"+key,JSON.stringify({key,version,modified,prefix:slash>=0?key.slice(0,slash+1):""}));await this.updateCanonicalLocalIndex(relativePath,true);return {success:true,conflictDetected:false,newVersionToken:version};};
                 const result=window.navigator?.locks?.request?await window.navigator.locks.request(`ph-canonical:${key}`,{mode:"exclusive"},commit):commit();
                 if(result?.success)this.canonicalCollectionVersions.set(relativePath,result.newVersionToken);
                 return result;
@@ -755,15 +774,9 @@ window.professionalHub.sessionFolder = {
             }catch{
                 const out=[];
                 try{
-                    const storagePrefix="ph-canonical:"+scopedPrefix;
-                    for(let i=0;i<localStorage.length;i++){
-                        const key=localStorage.key(i)||"";
-                        if(!key.startsWith(storagePrefix))continue;
-                        const path=key.slice(("ph-canonical:"+accountPrefix).length);
-                        if(path.endsWith(".yaml"))out.push(path);
-                    }
-                }catch{}
-                return out.sort();
+                    const indexed=await this.readCanonicalLocalIndex(base);
+                    return indexed.map(key=>key.slice(accountPrefix.length)).sort();
+                }catch{return out;}
             }
         }
         const out=[];
