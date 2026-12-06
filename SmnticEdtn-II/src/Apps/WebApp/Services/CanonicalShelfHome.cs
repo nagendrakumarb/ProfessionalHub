@@ -15,7 +15,7 @@ public sealed class CanonicalShelfHome<T>(
     string moduleName,
     string entityFolder,
     string featureFile,
-    Func<T, string> idSelector) : ICanonicalHome<string, T>, ICanonicalDeletableHome<string, T>, ICanonicalCreatableHome<string, T> where T : class
+    Func<T, string> idSelector) : ICanonicalHome<string, T>, ICanonicalDeletableHome<string, T>, ICanonicalCreatableHome<string, T>, ICanonicalShelfCatalog<T> where T : class
 {
     private readonly ConcurrentDictionary<Guid, CheckoutLease<string, T>> leases = new();
 
@@ -80,6 +80,24 @@ public sealed class CanonicalShelfHome<T>(
         lease.Dispose();
         leases.TryRemove(lease.LeaseId, out _);
         return ValueTask.CompletedTask;
+    }
+
+    public async ValueTask<CanonicalStoragePage<T>> ReadPageAsync(int offset = 0, int limit = 30, CancellationToken ct = default)
+    {
+        await EnsureReadyAsync(ct);
+        if (storage is not ICanonicalPagedStorageProvider paged)
+            throw new NotSupportedException("The selected canonical provider does not support bounded shelf paging.");
+
+        var page = await paged.ReadCollectionPageAsync<T>(featureFile, Math.Max(0, offset), Math.Clamp(limit, 1, 100), null, ct);
+        foreach (var item in page.Items)
+        {
+            var id = idSelector(item);
+            if (string.IsNullOrWhiteSpace(id))
+                throw new InvalidDataException($"The {moduleName}/{entityFolder} shelf contains a record without a stable ID.");
+            if (!page.Versions.TryGetValue(id, out var version) || string.IsNullOrWhiteSpace(version))
+                throw new InvalidDataException($"The canonical page did not return a version token for '{id}'.");
+        }
+        return page;
     }
 
     public async ValueTask<ReturnResult> CreateAsync(T item, CancellationToken ct = default)
