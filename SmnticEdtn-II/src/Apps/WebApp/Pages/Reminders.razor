@@ -378,13 +378,12 @@
     private static string CronDescription(string cron) => cron switch { "0 9 * * *" => "Daily at 9:00 AM", "0 9 * * 1-5" => "Weekdays at 9:00 AM", "0 9 * * 1" => "Weekly on Monday at 9:00 AM", "0 9 1 * *" => "Monthly on day 1 at 9:00 AM", _ => "Custom recurring schedule" };
     private async Task InsertListAsync(string id, bool numbered) => await JS.InvokeVoidAsync("professionalHub.stickyNotes.insertList", "body-" + id, numbered);
     private async Task InsertDateLinkAsync(string id) => await JS.InvokeVoidAsync("professionalHub.stickyNotes.insertDateTime", "body-" + id);
-    public void Dispose()
-    {
-        disposed=true;
+    public override void Dispose(){disposed=true;
         bodyBridge?.Dispose();
         foreach(var pending in pendingSaves.Values){pending.Cancel();pending.Dispose();}
         foreach(var lease in activeEdits.Values) lease.Dispose();
         activeEdits.Clear();
+        base.Dispose();
     }
-    public override async ValueTask DisposeAsync(){Dispose();await base.DisposeAsync();}
+
 }
