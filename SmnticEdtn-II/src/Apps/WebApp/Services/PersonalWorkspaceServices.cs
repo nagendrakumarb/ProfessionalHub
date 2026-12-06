@@ -279,7 +279,19 @@ public sealed class PersonalRecordsService(
     ICanonicalDeletableHome<string,FinanceRecord> financeDeleteHome,
     ICanonicalHome<string,MedicalRecord> medicalHome,
     ICanonicalCreatableHome<string,MedicalRecord> medicalCreateHome,
-    ICanonicalDeletableHome<string,MedicalRecord> medicalDeleteHome)
+    ICanonicalDeletableHome<string,MedicalRecord> medicalDeleteHome,
+    ICanonicalShelfCatalog<FinanceContributor> contributorCatalog,
+    ICanonicalHome<string,FinanceContributor> contributorHome,
+    ICanonicalCreatableHome<string,FinanceContributor> contributorCreateHome,
+    ICanonicalDeletableHome<string,FinanceContributor> contributorDeleteHome,
+    ICanonicalShelfCatalog<PaymentSettlement> settlementCatalog,
+    ICanonicalHome<string,PaymentSettlement> settlementHome,
+    ICanonicalCreatableHome<string,PaymentSettlement> settlementCreateHome,
+    ICanonicalDeletableHome<string,PaymentSettlement> settlementDeleteHome,
+    ICanonicalShelfCatalog<MedicalFamilyMember> familyCatalog,
+    ICanonicalHome<string,MedicalFamilyMember> familyHome,
+    ICanonicalCreatableHome<string,MedicalFamilyMember> familyCreateHome,
+    ICanonicalDeletableHome<string,MedicalFamilyMember> familyDeleteHome)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -316,16 +328,16 @@ public sealed class PersonalRecordsService(
     }
 
     public async Task<List<FinanceContributor>> GetFinanceContributorsAsync() =>
-        await json.ReadAsync<List<FinanceContributor>>("finance-contributors.yaml") ?? [];
+        await contributorCatalog.ReadAllPagesAsync();
 
     public Task<DateTimeOffset> SaveFinanceContributorsAsync(List<FinanceContributor> contributors) =>
-        json.WriteAsync("finance-contributors.yaml", contributors);
+        SaveShelfAsync(contributors, contributorCatalog, contributorHome, contributorCreateHome, contributorDeleteHome, x => x.Id);
 
     public async Task<List<PaymentSettlement>> GetPaymentSettlementsAsync() =>
-        await json.ReadAsync<List<PaymentSettlement>>("payment-settlements.yaml") ?? [];
+        await settlementCatalog.ReadAllPagesAsync();
 
     public Task<DateTimeOffset> SavePaymentSettlementsAsync(List<PaymentSettlement> settlements) =>
-        json.WriteAsync("payment-settlements.yaml", settlements);
+        SaveShelfAsync(settlements, settlementCatalog, settlementHome, settlementCreateHome, settlementDeleteHome, x => x.Id);
 
     public async Task<List<MedicalRecord>> GetMedicalMonthAsync(int year, int month) =>
         await json.ReadMonthAsync<List<MedicalRecord>>("medical-records.yaml", year, month) ?? [];
@@ -359,6 +371,43 @@ public sealed class PersonalRecordsService(
         }
     }
 
+    private static async Task<DateTimeOffset> SaveShelfAsync<T>(
+        List<T> records,
+        ICanonicalShelfCatalog<T> catalog,
+        ICanonicalHome<string,T> home,
+        ICanonicalCreatableHome<string,T> createHome,
+        ICanonicalDeletableHome<string,T> deleteHome,
+        Func<T,string> idSelector) where T : class
+    {
+        var existing = await catalog.ReadAllPagesAsync();
+        var existingIds = existing.Select(idSelector).ToHashSet(StringComparer.Ordinal);
+        var incomingIds = records.Select(idSelector).ToHashSet(StringComparer.Ordinal);
+        foreach (var record in records)
+        {
+            var id = idSelector(record);
+            if (!existingIds.Contains(id))
+            {
+                var created = await createHome.CreateAsync(record);
+                if (!created.Success) throw new IOException($"Could not create canonical record '{id}'.");
+                continue;
+            }
+
+            var lease = await home.CheckoutAsync(id, "Personal records");
+            CopyInto(record, lease.WorkingCopy);
+            var returned = await home.ReturnAsync(lease, lease.WorkingCopy);
+            if (!returned.Success) throw new CanonicalConflictException(id);
+        }
+
+        foreach (var removedId in existingIds.Where(id => !incomingIds.Contains(id)))
+        {
+            var lease = await home.CheckoutAsync(removedId, "Personal records delete");
+            var version = lease.CheckoutVersionToken;
+            await home.ReleaseWithoutChangesAsync(lease);
+            await deleteHome.DeleteAsync(removedId, version);
+        }
+        return DateTimeOffset.UtcNow;
+    }
+
     private static void CopyInto<T>(T source, T target) where T : class
     {
         var copy = JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(source, JsonOptions), JsonOptions)
@@ -369,10 +418,10 @@ public sealed class PersonalRecordsService(
     }
 
     public async Task<List<MedicalFamilyMember>> GetMedicalFamilyMembersAsync() =>
-        await json.ReadAsync<List<MedicalFamilyMember>>("medical-family-members.yaml") ?? [];
+        await familyCatalog.ReadAllPagesAsync();
 
     public Task<DateTimeOffset> SaveMedicalFamilyMembersAsync(List<MedicalFamilyMember> members) =>
-        json.WriteAsync("medical-family-members.yaml", members);
+        SaveShelfAsync(members, familyCatalog, familyHome, familyCreateHome, familyDeleteHome, x => x.Id);
 
     public async Task<FinancialYearOptions> GetFinancialYearAsync() =>
         await json.ReadAsync<FinancialYearOptions>("financial-year.yaml") ?? new FinancialYearOptions();
