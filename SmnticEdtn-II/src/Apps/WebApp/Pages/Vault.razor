@@ -14,6 +14,7 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<VaultReminderState> VaultReminderCatalog
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
+@inject ILogger<Vault> Logger
 
 <PageTitle>Personal vault | Professional Hub</PageTitle>
 <main class="ph-personal-page ph-vault-page">
@@ -377,10 +378,12 @@
         state.SnoozedUntilUtc=snooze?DateTimeOffset.UtcNow.AddDays(1):null;
         state.AcknowledgedUtc=snooze?null:DateTimeOffset.UtcNow;
         var id=key;
-        if (!reminderStateVersions.TryGetValue(id,out var stateVersion))
+        if (!reminderStateVersions.ContainsKey(id))
+        {
             var created=await VaultReminderCreateHome.CreateAsync(state);
             if(!created.Success)throw new IOException("Could not create the vault reminder state.");
             reminderStateVersions[id]=created.NewVersionToken;
+        }
         else
         {
             var lease=await VaultReminderHome.CheckoutAsync(id,"Vault reminder state");
