@@ -307,8 +307,7 @@ window.professionalHub.sessionFolder = {
                     : db.createObjectStore("records",{keyPath:"key"});
                 if(!store.indexNames.contains("prefixModified"))store.createIndex("prefixModified",["prefix","modified"],{unique:false});
                 // Do not scan the entire account store during a schema upgrade.
-                // Legacy records are queried by their canonical primary-key prefix
-                // until they are naturally rewritten with indexed metadata.
+                // Default reads use deterministic primary keys and do not require the secondary metadata index.
             };
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);
@@ -420,7 +419,7 @@ window.professionalHub.sessionFolder = {
         const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
         const [module,entity]=config,prefix=`${module}/${entity}`,paths=await this.listCanonicalYaml(prefix),records=[];
         // Read in bounded batches: avoid both serial file round-trips and an
-        // unbounded Promise.all when a legacy collection contains many records.
+        // unbounded Promise.all when a collection contains many records.
         const savedEntries=[];
         for(let offset=0;offset<paths.length;offset+=12)
             savedEntries.push(...await Promise.all(paths.slice(offset,offset+12).map(path=>this.readCanonicalYaml(path))));
@@ -928,10 +927,6 @@ window.professionalHub.sessionFolder = {
             if (!file.size) return null;
             const parsed = window.professionalHub.yaml.parse(await file.text());
             if (fileName === "storage-config.yaml") this.invalidateFeatureConfig(parsed);
-            // Older settings application versions initialized this list as an
-            // empty object. Treat that specific legacy shape as an empty list.
-            if (fileName === "medical-family-members.yaml" && parsed && !Array.isArray(parsed)
-                && typeof parsed === "object" && Object.keys(parsed).length === 0) return "[]";
             return JSON.stringify(parsed);
         } catch (error) {
             if (error?.name === "NotFoundError") return null;
