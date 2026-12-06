@@ -1,29 +1,119 @@
+using System.Collections.Concurrent;
+using System.Globalization;
 using ProfessionalHub.CanonicalWorkspace;
 
 namespace ProfessionalHub.Services;
 
 /// <summary>
-/// A scoped, shelf-specific canonical home. Register one instance per module/entity pair;
-/// do not share an instance across shelves.
+/// Shelf-specific physical custodian for one canonical entity collection.
+/// Register a separate scoped instance for every module/entity pair.
 /// </summary>
 public sealed class CanonicalShelfHome<T>(
-    CanonicalCollectionStore store,
+    ICanonicalStorageProvider storage,
+    ICanonicalYamlSerializer serializer,
+    SessionYamlStore sessionStore,
     string moduleName,
     string entityFolder,
+    string featureFile,
     Func<T, string> idSelector) : ICanonicalHome<string, T> where T : class
 {
-    public ValueTask<T?> LocateAsync(string key, CancellationToken ct = default)
-        => new(store.LocateAsync<T>(moduleName, entityFolder, key, ct));
+    private readonly ConcurrentDictionary<Guid, CheckoutLease<string, T>> leases = new();
+
+    public async ValueTask<T?> LocateAsync(string key, CancellationToken ct = default)
+    {
+        await EnsureReadyAsync(ct);
+        var read = await storage.ReadAsync(PathFor(key), ct);
+        if (string.IsNullOrWhiteSpace(read.Yaml)) return null;
+        return ReadDocument(read.Yaml, key).Record;
+    }
 
     public async ValueTask<CheckoutLease<string, T>> CheckoutAsync(string key, CancellationToken ct = default)
         => await CheckoutAsync(key, $"{moduleName}/{entityFolder}", ct);
 
     public async ValueTask<CheckoutLease<string, T>> CheckoutAsync(string key, string borrowerComponent, CancellationToken ct = default)
-        => await store.CheckoutAsync<T>(moduleName, entityFolder, key, borrowerComponent, ct);
+    {
+        await EnsureReadyAsync(ct);
+        var read = await storage.ReadAsync(PathFor(key), ct);
+        if (string.IsNullOrWhiteSpace(read.Yaml))
+            throw new KeyNotFoundException($"Canonical record '{key}' was not found in {moduleName}/{entityFolder}.");
 
-    public ValueTask<ReturnResult> ReturnAsync(CheckoutLease<string, T> lease, T updated, CancellationToken ct = default)
-        => new(store.ReturnAsync(moduleName, entityFolder, lease, updated, idSelector, ct));
+        var record = ReadDocument(read.Yaml, key).Record;
+        var lease = new CheckoutLease<string, T>(
+            Guid.NewGuid(), key, record, read.VersionToken ?? string.Empty,
+            id => leases.TryRemove(id, out _), borrowerComponent);
+        leases[lease.LeaseId] = lease;
+        return lease;
+    }
+
+    public async ValueTask<ReturnResult> ReturnAsync(CheckoutLease<string, T> lease, T updated, CancellationToken ct = default)
+    {
+        if (lease.IsReleased || !leases.ContainsKey(lease.LeaseId))
+            throw new InvalidOperationException("The canonical checkout lease is no longer active.");
+
+        try
+        {
+            if (!string.Equals(idSelector(updated), lease.EntityId, StringComparison.Ordinal))
+                throw new InvalidOperationException("A canonical entity cannot change its identity while checked out.");
+
+            var document = new CanonicalCollectionDocument<T>
+            {
+                Canonical = new CanonicalCollectionMetadata
+                {
+                    ModuleName = moduleName,
+                    EntityFolder = entityFolder,
+                    EntityId = lease.EntityId,
+                    LastModifiedUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)
+                },
+                Record = updated
+            };
+            var result = await storage.WriteAsync(PathFor(lease.EntityId), serializer.Serialize(document), lease.CheckoutVersionToken, ct);
+            return new ReturnResult(result.Success, result.ConflictDetected, result.NewVersionToken);
+        }
+        finally
+        {
+            lease.Dispose();
+        }
+    }
 
     public ValueTask ReleaseWithoutChangesAsync(CheckoutLease<string, T> lease)
-        => store.ReleaseWithoutChangesAsync(lease);
+    {
+        lease.Dispose();
+        leases.TryRemove(lease.LeaseId, out _);
+        return ValueTask.CompletedTask;
+    }
+
+    public async Task DeleteAsync(string key, string? expectedVersionToken, CancellationToken ct = default)
+    {
+        await EnsureReadyAsync(ct);
+        await storage.DeleteAsync(PathFor(key), expectedVersionToken, ct);
+    }
+
+    public int ActiveLeaseCount => leases.Count;
+
+    private async Task EnsureReadyAsync(CancellationToken ct)
+    {
+        if (!await sessionStore.IsFeatureEnabledAsync(featureFile))
+            throw new InvalidOperationException($"The {moduleName}/{entityFolder} feature is disabled in Data Source Settings.");
+        if (!await storage.IsReadyAsync(ct))
+            throw new InvalidOperationException("The selected canonical data source is not ready.");
+    }
+
+    private CanonicalCollectionDocument<T> ReadDocument(string yaml, string id)
+    {
+        var document = serializer.Deserialize<CanonicalCollectionDocument<T>>(yaml);
+        if (document?.Record is null || document.Canonical is null)
+            throw new InvalidDataException($"Canonical record '{PathFor(id)}' contains an invalid document.");
+        if (!string.Equals(document.Canonical.ModuleName, moduleName, StringComparison.Ordinal)
+            || !string.Equals(document.Canonical.EntityFolder, entityFolder, StringComparison.Ordinal)
+            || !string.Equals(document.Canonical.EntityId, id, StringComparison.Ordinal)
+            || !string.Equals(idSelector(document.Record), id, StringComparison.Ordinal))
+            throw new InvalidDataException($"Canonical record '{PathFor(id)}' has inconsistent identity metadata.");
+        return document;
+    }
+
+    private string PathFor(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A stable canonical entity ID is required.", nameof(id));
+        return CanonicalRecordPath.Build(moduleName, entityFolder, id);
+    }
 }
