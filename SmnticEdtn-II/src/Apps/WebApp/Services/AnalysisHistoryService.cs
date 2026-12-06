@@ -37,7 +37,8 @@ public sealed class AnalysisHistoryService(
             var removedId=Key(removed);
             var deleteLease=await home.CheckoutAsync(removedId,"Resume analysis history retention");
             var version=deleteLease.CheckoutVersionToken;
-            await home.ReleaseWithoutChangesAsync(deleteLease);
+            try { await home.ReleaseWithoutChangesAsync(deleteLease); }
+            finally { if(!deleteLease.IsReleased) await home.ReleaseWithoutChangesAsync(deleteLease); }
             await deleteHome.DeleteAsync(removedId,version);
         }
     }
@@ -45,9 +46,16 @@ public sealed class AnalysisHistoryService(
     private async Task UpdateExistingAsync(string id,AnalysisRecord record)
     {
         var lease=await home.CheckoutAsync(id,"Resume analysis history");
-        CopyInto(record,lease.WorkingCopy);
-        var returned=await home.ReturnAsync(lease,lease.WorkingCopy);
-        if(!returned.Success)throw new CanonicalConflictException(id);
+        try
+        {
+            CopyInto(record,lease.WorkingCopy);
+            var returned=await home.ReturnAsync(lease,lease.WorkingCopy);
+            if(!returned.Success)throw new CanonicalConflictException(id);
+        }
+        finally
+        {
+            if(!lease.IsReleased)await home.ReleaseWithoutChangesAsync(lease);
+        }
     }
 
     public async ValueTask<AnalysisRecord[]> GetAllAsync() =>
