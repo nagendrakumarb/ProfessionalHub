@@ -20,7 +20,7 @@ Object.assign(window.professionalHub || {}, {
         _observer: null,
         _controls: new Map(),
         _palette: 0,
-        setGuide: function (guide) { this._guide = guide || null; },
+        setGuide: function (guide) { this._guide = guide || null; if (this._observer) this._scan(document); },
         initializeFieldIcons: function () {
             if (this._observer) { this._scan(document); return; }
             this._scan(document);
@@ -40,8 +40,7 @@ Object.assign(window.professionalHub || {}, {
             candidates.forEach(target => {
                 if (target.closest('.ph-help-anchor,.ph-page-help-anchor,.ph-context-help-popover,.rz-spreadsheet,[hidden]')) return;
                 const field = this._field(target);
-                if (!field || this._controls.has(field.host)) return;
-                if (!this._guideMatch(field.label)) return;
+                if (!field || this._controls.has(target)) return;
                 if (field.host.querySelector?.('.ph-help-anchor')) return;
                 const rect = field.host.getBoundingClientRect();
                 if (!rect.width || !rect.height) return;
@@ -55,10 +54,10 @@ Object.assign(window.professionalHub || {}, {
                 icon.addEventListener('pointerdown', event => { event.preventDefault(); event.stopPropagation(); });
                 icon.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); this._show(target, icon, label); });
                 document.body.appendChild(icon);
-                this._controls.set(host, { target, icon, label, host });
+                this._controls.set(target, { target, icon, label, host });
             });
-            for (const [host, control] of this._controls) {
-                if (!host.isConnected || !this._guideMatch(control.label)) { control.icon.remove(); this._controls.delete(host); }
+            for (const [target, control] of this._controls) {
+                if (!target.isConnected || !control.host.isConnected) { control.icon.remove(); this._controls.delete(target); }
             }
             this._positionIcons();
         },
@@ -74,18 +73,20 @@ Object.assign(window.professionalHub || {}, {
         _field: function (target) {
             if (target.matches('.ph-radzen-sheet')) return { label: target.closest('section,article')?.querySelector('h1,h2,h3')?.textContent?.trim() || 'Spreadsheet', host: target };
             const aria = target.getAttribute('aria-label');
+            const labelledBy = (target.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => document.getElementById(id)?.innerText || '').filter(Boolean).join(' ');
             const id = target.id;
             const labelElement = (id && document.querySelector(`label[for="${CSS.escape(id)}"]`)) || target.closest('label');
-            const group = target.closest('.ph-config-field,.ph-form-field,.ph-directory-form label,.ph-vault-form label,.ph-form-group,.ph-field,.ph-config-label-row');
-            const host = group || labelElement;
+            const group = target.closest('.ph-config-field,.ph-form-field,.ph-directory-form label,.ph-vault-form label,.ph-form-group,.ph-field,.ph-config-label-row,fieldset');
+            const previousLabel = target.previousElementSibling?.matches('label') ? target.previousElementSibling : null;
+            const host = group || labelElement || previousLabel || target.parentElement;
             if (!host) return null;
-            const text = aria || host.querySelector('legend,label')?.innerText || labelElement?.innerText || target.getAttribute('placeholder') || target.name || target.type || 'Field';
+            const text = aria || labelledBy || labelElement?.innerText || group?.querySelector('legend,label')?.innerText || previousLabel?.innerText || target.getAttribute('placeholder') || target.getAttribute('data-label') || target.name || target.type || 'Field';
             return { label: String(text).replace(/\s+/g, ' ').trim().slice(0, 110), host };
         },
         _positionIcons: function () {
-            for (const { host, icon } of this._controls.values()) {
-                if (!host.isConnected) continue;
-                const rect = host.getBoundingClientRect();
+            for (const { target, icon } of this._controls.values()) {
+                if (!target.isConnected) continue;
+                const rect = target.getBoundingClientRect();
                 if (!rect.width || !rect.height) { icon.style.display = 'none'; continue; }
                 icon.style.display = 'grid';
                 const left = Math.max(4, Math.min(rect.right - 23, window.innerWidth - 28));
