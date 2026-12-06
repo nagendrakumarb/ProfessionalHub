@@ -433,7 +433,7 @@ window.professionalHub.sessionFolder = {
             const current=await this.readCanonicalYaml(relativePath);
             if(!current)return;
             if(expectedVersion!==null&&current.versionToken!==expectedVersion)throw new Error("This canonical record changed after checkout. Reload before deleting it.");
-            if(!this.handle){const key=await this.canonicalKey(relativePath);try{const db=await this.canonicalDb();await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite");tx.objectStore("records").delete(key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}catch(error){this.resetCanonicalDb(db);localStorage.removeItem(`ph-canonical:${key}`);localStorage.removeItem("ph-canonical-meta:"+key);}this.canonicalCollectionVersions.delete(relativePath);return;}
+            if(!this.handle){const key=await this.canonicalKey(relativePath);try{const db=await this.canonicalDb();await new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite");tx.objectStore("records").delete(key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}catch(error){this.resetCanonicalDb(db);localStorage.removeItem(`ph-canonical:${key}`);localStorage.removeItem("ph-canonical-meta:"+key);await this.updateCanonicalLocalIndex(relativePath,false);}this.canonicalCollectionVersions.delete(relativePath);return;}
             const parts=this.canonicalPath(relativePath);let directory=await this.userDataDirectory(false);for(const segment of parts.slice(0,-1))directory=await this.childDirectory(directory,segment,false);if(directory)await directory.removeEntry(parts.at(-1));
             this.invalidateCanonicalMetadata(relativePath);
             this.canonicalCollectionVersions.delete(relativePath);
@@ -533,26 +533,13 @@ window.professionalHub.sessionFolder = {
                 // localStorage is the last-resort browser store when IndexedDB is
                 // blocked. Enumerate its lightweight record keys/metadata, but only
                 // parse the YAML payloads selected for this page.
-                const [module,entity]=config,prefix=await this.canonicalKey(`${module}/${entity}/`),storagePrefix=`ph-canonical:${prefix}`,cutoff=Date.parse(minimumModifiedUtc)||0,entries=[];
-                try{
-                    for(let i=0;i<localStorage.length;i++){
-                        const storageKey=localStorage.key(i)||"";
-                        if(!storageKey.startsWith(storagePrefix)||!storageKey.endsWith(".yaml"))continue;
-                        const key=storageKey.slice("ph-canonical:".length);
-                        const metaKey="ph-canonical-meta:"+key;
-                        let metadata=null;try{metadata=JSON.parse(localStorage.getItem(metaKey)||"null");}catch{}
-                        let modified=Number(metadata?.modified)||0;
-                        if(!metadata||!Number.isFinite(modified)){
-                            const raw=localStorage.getItem(storageKey);
-                            if(!raw)continue;
-                            let entry;try{entry=JSON.parse(raw);}catch{continue;}
-                            const match=String(entry?.yaml||"").match(/lastModifiedUtc:\s*["']?([^"'\r\n]+)["']?/i);
-                            modified=Date.parse(match?.[1]?.trim()||"")||0;
-                            if(entry?.version)localStorage.setItem(metaKey,JSON.stringify({key,version:entry.version,modified,prefix:key.slice(0,key.lastIndexOf("/")+1)}));
-                        }
-                        if(!cutoff||modified>=cutoff)entries.push({key,modified});
-                    }
-                }catch(error){throw new Error(`Browser storage could not enumerate canonical records: ${error.message}`);}
+                const [module,entity]=config,prefix=await this.canonicalKey(`${module}/${entity}/`),cutoff=Date.parse(minimumModifiedUtc)||0,entries=[];
+                const indexed=await this.readCanonicalLocalIndex(`${module}/${entity}/`);
+                for(const key of indexed){
+                    let metadata=null;try{metadata=JSON.parse(localStorage.getItem("ph-canonical-meta:"+key)||"null");}catch{}
+                    const modified=Number(metadata?.modified)||0;
+                    if(!cutoff||modified>=cutoff)entries.push({key,modified});
+                }
                 entries.sort((a,b)=>b.modified-a.modified||b.key.localeCompare(a.key));
                 const selected=entries.slice(start,start+size),items=[],versions={};
                 for(let offset=0;offset<selected.length;offset+=8){
