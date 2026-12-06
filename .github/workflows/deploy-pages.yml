@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - completion/professionalhub-final
   workflow_dispatch:
 
 permissions:
@@ -15,7 +16,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify-canonical-return:
+    if: github.ref == 'refs/heads/completion/professionalhub-final'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: SmnticEdtn-II
+    steps:
+      - name: Check out source repository
+        uses: actions/checkout@v4
+      - name: Install .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Verify browser JavaScript syntax
+        run: node --check src/Apps/WebApp/wwwroot/js/session-folder.js
+      - name: Build and run Professional Hub tests
+        run: dotnet test src/Tests/ProfessionalHub/ProfessionalHub.Import.Tests.csproj -c Release
+
   publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
     defaults:
