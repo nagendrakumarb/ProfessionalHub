@@ -6,6 +6,7 @@
 @inject PersonalRecordsService Records
 @inject FinanceBalanceReminderService BalanceReminders
 @inject SessionYamlStore YamlStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<DirectoryPerson> DirectoryCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,DirectoryPerson> DirectoryHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,DirectoryPerson> DirectoryCreateHome
@@ -214,7 +215,7 @@
             sourceMapped = status.Mapped;
             sourcePermission = status.PermissionGranted;
             if (!sourceMapped || !sourcePermission) return;
-            var config = UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));
+            var config = UserStorageConfiguration.WithDefaults(await StorageConfigurationHome.LocateAsync("current"));
             ready = config.Features.GetValueOrDefault("Income and expenditure");
             if (!ready) return;
             contributors = await Records.GetFinanceContributorsAsync();
