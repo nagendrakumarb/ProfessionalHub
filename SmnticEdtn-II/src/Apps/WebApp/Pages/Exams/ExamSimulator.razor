@@ -444,7 +444,7 @@
             profilePhone = await Store.GetSettingAsync(ProfileSetting("phone")) ?? "";
             profileAddress = await Store.GetSettingAsync(ProfileSetting("address")) ?? "";
             profilePhotoDataUrl = await Store.GetSettingAsync(ProfileSetting("photo")) ?? "";
-             await PrefillCandidateProfileFromSignInAsync();
+            await PrefillCandidateProfileFromSignInAsync();
             candidateName = profileName;
             await LoadLibraryAsync();
             activeSchedules = (await Store.GetScheduledExamsAsync()).Where(x => x.OwnerId == CurrentOwnerId).ToList();
@@ -605,18 +605,16 @@
         if (published is null) return;
 
         var changed = false;
-        var wanted = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var name in published)
         {
             var id = PublishedIdPrefix + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name.ToLowerInvariant())))[..16].ToLowerInvariant();
-            wanted.Add(id);
             try
             {
                 var bytes = await Http.GetByteArrayAsync($"exams/{Uri.EscapeDataString(name)}");
                 using var stream = new MemoryStream(bytes);
                 var parsed = reader.FromOef(stream);
-                if (!parsed.Success || parsed.Exam is null) { wanted.Remove(id); continue; }
+                if (!parsed.Success || parsed.Exam is null) continue;
                 var base64 = Convert.ToBase64String(bytes);
                 var existing = await Store.GetExamAsync(id);
                 if (existing is not null && existing.DataBase64 == base64) continue;
@@ -631,8 +629,7 @@
             }
             catch
             {
-                // Download failed (offline, or listed but not deployed yet): keep an already-stored copy.
-                if (stored.All(x => x.Id != id)) wanted.Remove(id);
+                // Download failed (offline, or listed but not deployed yet): keep the existing canonical record.
             }
         }
 
