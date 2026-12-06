@@ -281,14 +281,14 @@
             }
             else
             {
-                var lease=await VaultHome.CheckoutAsync(record.Id,"Personal vault");
+                var lease=await BorrowAsync(VaultHome, record.Id,"Personal vault");
                 var working=lease.WorkingCopy;
                 working.Name=record.Name;working.Category=record.Category;working.PersonId=record.PersonId;working.PersonName=record.PersonName;
                 working.Details=record.Details;working.ProtectDetails=record.ProtectDetails;working.EncryptedSecret=record.EncryptedSecret;
                 working.SecretIv=record.SecretIv;working.SecretSalt=record.SecretSalt;working.MaturityDate=record.MaturityDate;
                 working.ExpiryDate=record.ExpiryDate;working.RenewalDate=record.RenewalDate;working.Proofs=record.Proofs.ToList();
                 working.UpdatedUtc=record.UpdatedUtc;
-                var returned=await VaultHome.ReturnAsync(lease,working);
+                var returned=await ReturnBorrowedAsync(VaultHome, lease,working);
                 if(!returned.Success)throw new CanonicalConflictException(record.Id);
                 canonicalRecordVersions[record.Id]=returned.NewVersionToken;
             }
@@ -386,10 +386,10 @@
         }
         else
         {
-            var lease=await VaultReminderHome.CheckoutAsync(id,"Vault reminder state");
+            var lease=await BorrowAsync(VaultReminderHome, id,"Vault reminder state");
             lease.WorkingCopy.SnoozedUntilUtc=state.SnoozedUntilUtc;
             lease.WorkingCopy.AcknowledgedUtc=state.AcknowledgedUtc;
-            var returned=await VaultReminderHome.ReturnAsync(lease,lease.WorkingCopy);
+            var returned=await ReturnBorrowedAsync(VaultReminderHome, lease,lease.WorkingCopy);
             if(!returned.Success)throw new CanonicalConflictException(id);
             reminderStateVersions[id]=returned.NewVersionToken;
         }
