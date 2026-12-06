@@ -810,7 +810,9 @@
         spreadsheetRows = [];
         await SaveMedicalGridAsync(); BuildMedicalWorkbook(); message = "Imported medical records saved to your YAML data store.";
     }
-    public void Dispose(){prescriptionAutoSave.StatusChanged-=OnAutoSaveStatusChanged;medicalAutoSave.StatusChanged-=OnAutoSaveStatusChanged;prescriptionAutoSave.Dispose();medicalAutoSave.Dispose();}
-    public override async ValueTask DisposeAsync(){Dispose();await base.DisposeAsync();}
+    public override void Dispose(){prescriptionAutoSave.StatusChanged-=OnAutoSaveStatusChanged;medicalAutoSave.StatusChanged-=OnAutoSaveStatusChanged;prescriptionAutoSave.Dispose();medicalAutoSave.Dispose();
+        base.Dispose();
+    }
+
     private static string MonthName(int value) => new DateTime(2000, value, 1).ToString("MMMM");
 }
