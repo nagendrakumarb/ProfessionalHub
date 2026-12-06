@@ -5,9 +5,8 @@ using ProfessionalHub.CanonicalWorkspace;
 namespace ProfessionalHub.Services;
 
 /// <summary>
-/// Metadata envelope compatible with the browser's existing canonical collection
-/// reader. The feature record remains the payload, so legacy collection APIs and
-/// canonical paging can read the same per-record files.
+/// Metadata envelope shared by the canonical browser storage reader and the
+/// feature shelf service. The feature record remains the payload.
 /// </summary>
 public sealed class CanonicalCollectionMetadata
 {
@@ -24,9 +23,8 @@ public sealed class CanonicalCollectionDocument<T>
 }
 
 /// <summary>
-/// Per-record bridge for feature collections. It additively imports existing YAML
-/// records, then uses stable canonical paths and optimistic storage versions. The
-/// browser's canonical collection APIs use the same envelope and paths.
+/// Per-record canonical shelf service. It uses deterministic entity paths and
+/// optimistic storage versions; it never copies data between storage formats.
 /// </summary>
 public sealed record CanonicalCollectionPage<T>(IReadOnlyList<T> Items,int Total,bool HasMore,IReadOnlyDictionary<string,string?> Versions);
 
