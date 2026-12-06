@@ -307,7 +307,7 @@ window.professionalHub.googleDrive = (() => {
             return items;
         },
 
-        // Fetch only the requested Drive page. The legacy listChildren method
+        // Fetch only the requested Drive page. The listChildren method
         // remains for operations that genuinely need to traverse a whole folder.
         async listChildrenPage(parentId, pageToken = "", pageSize = 30, minimumModifiedUtc = "") {
             const size = Math.max(1, Math.min(1000, Number(pageSize) || 30));
