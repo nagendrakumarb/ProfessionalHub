@@ -3,6 +3,8 @@
 @implements IDisposable
 @inject SessionYamlStore YamlStore
 @inject CanonicalCollectionStore CanonicalStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,QuickCaptureItem> CaptureHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,QuickCaptureItem> CaptureDeleteHome
 @inject AuthenticationStateProvider AuthState
 
 <PageTitle>Quick capture | Professional Hub</PageTitle>
@@ -55,13 +57,26 @@
             {
                 existing.TryGetValue(item.Id,out var previous);
                 var expected=previous is null?null:canonicalVersions.GetValueOrDefault(item.Id);
-                nextVersions[item.Id]=await CanonicalStore.SaveAsync("Notes","Captures",item,item.Id,expected);
+                if (previous is null)
+                {
+                    nextVersions[item.Id]=await CanonicalStore.SaveAsync("Notes","Captures",item,item.Id,null);
+                }
+                else
+                {
+                    var lease=await CaptureHome.CheckoutAsync(item.Id,"Quick capture spreadsheet");
+                    lease.WorkingCopy.Date=item.Date;
+                    lease.WorkingCopy.KeyName=item.KeyName;
+                    lease.WorkingCopy.KeyValue=item.KeyValue;
+                    var returned=await CaptureHome.ReturnAsync(lease,lease.WorkingCopy);
+                    if(!returned.Success)throw new CanonicalConflictException(item.Id);
+                    nextVersions[item.Id]=returned.NewVersionToken;
+                }
                 canonicalVersions[item.Id]=nextVersions[item.Id];
             }
             items=updated;
             foreach(var old in removed)
             {
-                await CanonicalStore.DeleteAsync("Notes","Captures",old.Id,canonicalVersions.GetValueOrDefault(old.Id));
+                await CaptureDeleteHome.DeleteAsync(old.Id,canonicalVersions.GetValueOrDefault(old.Id));
                 nextVersions.Remove(old.Id);
                 canonicalVersions.Remove(old.Id);
             }
