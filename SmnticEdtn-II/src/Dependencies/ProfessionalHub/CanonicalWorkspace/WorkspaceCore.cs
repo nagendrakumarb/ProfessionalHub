@@ -201,6 +201,20 @@ public interface ICanonicalStorageProvider
     ValueTask DeleteAsync(string relativePath, string? expectedVersionToken = null, CancellationToken ct = default);
     ValueTask<IReadOnlyList<string>> ListAsync(string folderPrefix, CancellationToken ct = default);
 }
+public sealed record CanonicalStoragePage<T>(
+    IReadOnlyList<T> Items,
+    int Total,
+    bool HasMore,
+    IReadOnlyDictionary<string, string?> Versions);
+
+/// <summary>Optional provider capability for bounded canonical shelf reads.</summary>
+public interface ICanonicalPagedStorageProvider : ICanonicalStorageProvider
+{
+    ValueTask<CanonicalStoragePage<T>> ReadCollectionPageAsync<T>(
+        string fileName, int offset, int limit, string? minimumModifiedUtc = null,
+        CancellationToken ct = default);
+}
+
 public interface ICanonicalHome<TKey, TItem> where TKey : notnull
 {
     ValueTask<TItem?> LocateAsync(TKey key, CancellationToken ct = default);
