@@ -5,6 +5,7 @@
 @inject CanonicalCollectionStore CanonicalStore
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,QuickCaptureItem> CaptureHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,QuickCaptureItem> CaptureDeleteHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,QuickCaptureItem> CaptureCreateHome
 @inject AuthenticationStateProvider AuthState
 
 <PageTitle>Quick capture | Professional Hub</PageTitle>
@@ -59,7 +60,9 @@
                 var expected=previous is null?null:canonicalVersions.GetValueOrDefault(item.Id);
                 if (previous is null)
                 {
-                    nextVersions[item.Id]=await CanonicalStore.SaveAsync("Notes","Captures",item,item.Id,null);
+                    var created=await CaptureCreateHome.CreateAsync(item);
+                    if(!created.Success)throw new IOException("Could not create the quick capture record.");
+                    nextVersions[item.Id]=created.NewVersionToken;
                 }
                 else
                 {
