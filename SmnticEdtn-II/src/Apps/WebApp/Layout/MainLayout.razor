@@ -66,10 +66,17 @@
     {
         try { await JS.InvokeVoidAsync("professionalHub.reminders.attachExamReconciler", schedulerRef); } catch { }
         try { await JS.InvokeVoidAsync("professionalHub.sessionFolder.setAuthorizationBridge", schedulerRef); } catch { }
-        // Run independent startup tasks together after the first paint. A slow or
-        // unavailable optional reminder source must not delay the main interface.
-        await Task.WhenAll(ApplySavedThemeAsync(), ApplyReminderSchedulesAsync(), ReconcileScheduledExamsAsync(), RefreshDriveAuthorizationStatusAsync());
+        // Give the active route's first data request priority. The reminder
+        // reconciler previously competed with page initialization by reading four
+        // additional YAML collections immediately after first paint.
+        await ApplySavedThemeAsync();
+        await RefreshDriveAuthorizationStatusAsync();
         await InvokeAsync(StateHasChanged);
+
+        // Reminder scheduling is optional background work. Start it only after
+        // the route has had a head start, then run its independent tasks together.
+        await Task.Delay(2500);
+        await Task.WhenAll(ApplyReminderSchedulesAsync(), ReconcileScheduledExamsAsync());
     }
 
     private void OnProgressChanged() => _ = InvokeAsync(StateHasChanged);
