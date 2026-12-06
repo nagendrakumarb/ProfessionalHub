@@ -299,9 +299,11 @@ public sealed class PersonalRecordsService(
 
     public async Task<List<FinanceRecord>> GetFinanceMonthAsync(int year, int month)
     {
-        var all = await financeCatalog.ReadAllPagesAsync();
-        return all.Where(x => x.TransactionDate.Year == year && x.TransactionDate.Month == month)
-            .OrderBy(x => x.TransactionDate).ThenBy(x => x.CreatedUtc).ToList();
+        // session-folder maintains a month-to-ID index as canonical records are created,
+        // returned, or deleted. Read only IDs for the requested month, then direct-read
+        // those records; do not enumerate the complete Finance/Transactions shelf.
+        var records = await json.ReadMonthAsync<List<FinanceRecord>>("finance-records.yaml", year, month) ?? [];
+        return records.OrderBy(x => x.TransactionDate).ThenBy(x => x.CreatedUtc).ToList();
     }
 
     public async Task SaveFinanceMonthAsync(int year, int month, List<FinanceRecord> records)
@@ -347,9 +349,10 @@ public sealed class PersonalRecordsService(
 
     public async Task<List<MedicalRecord>> GetMedicalMonthAsync(int year, int month)
     {
-        var all = await medicalCatalog.ReadAllPagesAsync();
-        return all.Where(x => x.RecordedDate.Year == year && x.RecordedDate.Month == month)
-            .OrderBy(x => x.RecordedDate).ThenBy(x => x.CreatedUtc).ToList();
+        // The Health/MedicalRecords month index keeps this view independent of the
+        // total number of records stored for other months.
+        var records = await json.ReadMonthAsync<List<MedicalRecord>>("medical-records.yaml", year, month) ?? [];
+        return records.OrderBy(x => x.RecordedDate).ThenBy(x => x.CreatedUtc).ToList();
     }
 
     public async Task SaveMedicalMonthAsync(int year, int month, List<MedicalRecord> records)
