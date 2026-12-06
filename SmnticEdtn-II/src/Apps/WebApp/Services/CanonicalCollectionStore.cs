@@ -26,7 +26,7 @@ public sealed class CanonicalCollectionDocument<T>
 /// Per-record canonical shelf service. It uses deterministic entity paths and
 /// optimistic storage versions; it never copies data between storage formats.
 /// </summary>
-public sealed record CanonicalCollectionPage<T>(IReadOnlyList<T> Items,int Total,bool HasMore,IReadOnlyDictionary<string,string?> Versions);
+public sealed record CanonicalCollectionPage<T>(IReadOnlyList<T> Items,int? Total,bool HasMore,IReadOnlyDictionary<string,string?> Versions);
 
 public sealed class CanonicalCollectionStore(
     SessionYamlStore sessionStore,
