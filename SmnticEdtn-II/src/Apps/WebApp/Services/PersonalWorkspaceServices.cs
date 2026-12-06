@@ -315,6 +315,8 @@ public sealed class HouseholdStockItem : ICanonicalEntity<string>
 
 public sealed class PersonalRecordsService(
     SessionYamlStore json,
+    ICanonicalHome<string,FinancialYearOptions> financialYearHome,
+    ICanonicalCreatableHome<string,FinancialYearOptions> financialYearCreateHome,
     ICanonicalHome<string,FinanceRecord> financeHome,
     ICanonicalCreatableHome<string,FinanceRecord> financeCreateHome,
     ICanonicalDeletableHome<string,FinanceRecord> financeDeleteHome,
@@ -491,10 +493,25 @@ public sealed class PersonalRecordsService(
         SaveShelfAsync(members, familyCatalog, familyHome, familyCreateHome, familyDeleteHome, x => x.Id);
 
     public async Task<FinancialYearOptions> GetFinancialYearAsync() =>
-        await json.ReadAsync<FinancialYearOptions>("financial-year.yaml") ?? new FinancialYearOptions();
+        await financialYearHome.LocateAsync("current") ?? new FinancialYearOptions();
 
-    public Task<DateTimeOffset> SaveFinancialYearAsync(FinancialYearOptions options) =>
-        json.WriteAsync("financial-year.yaml", options);
+    public async Task<DateTimeOffset> SaveFinancialYearAsync(FinancialYearOptions options)
+    {
+        var existing=await financialYearHome.LocateAsync("current");
+        if(existing is null)
+        {
+            var created=await financialYearCreateHome.CreateAsync(options);
+            if(!created.Success && !created.ConflictDetected)
+                throw new IOException("Financial year settings could not be created.");
+            if(created.ConflictDetected)
+                await UpdateWithLeaseAsync(financialYearHome,"current","Financial year settings",working=>working.StartMonth=options.StartMonth);
+        }
+        else
+        {
+            await UpdateWithLeaseAsync(financialYearHome,"current","Financial year settings",working=>working.StartMonth=options.StartMonth);
+        }
+        return DateTimeOffset.UtcNow;
+    }
 
     public static List<FinanceRecord> ParseFinanceCsv(string csv, int year, int month)
     {
