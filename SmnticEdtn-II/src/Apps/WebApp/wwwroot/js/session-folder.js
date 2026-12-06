@@ -661,15 +661,16 @@ window.professionalHub.sessionFolder = {
             const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(owner));
             const account=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("");
             const accountPrefix=account+"/";
+            const scopedPrefix=accountPrefix+base;
             try{
                 const db=await this.canonicalDb();
                 try{
-                    // Enumerate primary keys only. getAll() also materialized every YAML
-                    // payload, defeating the lightweight-index design on large stores.
+                    // Restrict the cursor to this collection instead of scanning
+                    // every canonical key belonging to the account.
                     const keys=await new Promise((resolve,reject)=>{
                         const tx=db.transaction("records","readonly");
                         const store=tx.objectStore("records");
-                        const range=IDBKeyRange.bound(accountPrefix,accountPrefix+"\uffff");
+                        const range=IDBKeyRange.bound(scopedPrefix,scopedPrefix+"\uffff");
                         const request=store.openKeyCursor(range);
                         const found=[];
                         request.onsuccess=()=>{
@@ -683,38 +684,50 @@ window.professionalHub.sessionFolder = {
                         tx.onerror=()=>reject(tx.error);
                         tx.onabort=()=>reject(tx.error||new Error("Canonical key listing was aborted."));
                     });
-                    return keys
-                        .filter(key=>key.startsWith(accountPrefix))
-                        .map(key=>key.slice(accountPrefix.length))
-                        .filter(path=>path.endsWith(".yaml")&&path.startsWith(base))
-                        .sort();
+                    return keys.map(key=>key.slice(accountPrefix.length))
+                        .filter(path=>path.endsWith(".yaml")).sort();
                 }finally{db.close();}
             }catch{
                 const out=[];
                 try{
+                    const storagePrefix="ph-canonical:"+scopedPrefix;
                     for(let i=0;i<localStorage.length;i++){
                         const key=localStorage.key(i)||"";
-                        if(!key.startsWith("ph-canonical:"+accountPrefix))continue;
+                        if(!key.startsWith(storagePrefix))continue;
                         const path=key.slice(("ph-canonical:"+accountPrefix).length);
-                        if(path.endsWith(".yaml")&&path.startsWith(base))out.push(path);
+                        if(path.endsWith(".yaml"))out.push(path);
                     }
                 }catch{}
                 return out.sort();
             }
         }
         const out=[];
+        const root=await this.userDataDirectory(false);
+        if(!root)return out;
+        if(base){
+            // For a known collection, inspect only UserData/<module>/<entity>.
+            // The old recursive walk traversed unrelated modules and monthly folders
+            // before filtering, so even an empty collection could take seconds.
+            let directory=root;
+            for(const segment of base.split("/").filter(Boolean)){
+                directory=await this.childDirectory(directory,segment,false);
+                if(!directory)return out;
+            }
+            for await(const [name,entry] of directory.entries())
+                if(entry.kind==="file"&&name.toLowerCase().endsWith(".yaml"))out.push(base+name);
+            return out.sort();
+        }
         const walk=async(dir,prefix)=>{
             for await(const [name,entry] of dir.entries()){
                 const path=prefix+name;
                 if(entry.kind==="directory")await walk(entry,path+"/");
-                else if(name.endsWith(".yaml")&&path.startsWith(base))out.push(path);
+                else if(name.toLowerCase().endsWith(".yaml"))out.push(path);
             }
         };
-        const root=await this.userDataDirectory(false);
-        if(root)await walk(root,"");
+        await walk(root,"");
         return out.sort();
     },
-    
+
     getRecordMonth(fileName, item) {
         const stamp = fileName === "resume-analysis.yaml" ? item.createdAt
             : fileName === "exam-library.yaml" ? item.addedUtc
