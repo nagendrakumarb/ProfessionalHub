@@ -38,8 +38,8 @@ public sealed partial class JobApplicationStore(
     public async ValueTask<StoredJobResume> GetResumeAsync(string postedDate, string fingerprint)
     {
         var record=await home.LocateAsync(fingerprint);
-        if(string.IsNullOrWhiteSpace(record?.ResumeBase64))
-            throw new Error("No tailored resume is stored for this job.");
+        if(record is null||string.IsNullOrWhiteSpace(record.ResumeBase64))
+            throw new InvalidOperationException("No tailored resume is stored for this job.");
         return new StoredJobResume(
             string.IsNullOrWhiteSpace(record.ResumeFileName)?"Job-Tailored-Resume.docx":record.ResumeFileName,
             record.ResumeBase64);
