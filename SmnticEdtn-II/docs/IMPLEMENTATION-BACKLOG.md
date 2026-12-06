@@ -51,3 +51,12 @@ Deployment target: static Blazor WebAssembly on GitHub Pages.
 - Keep `main` untouched and do not merge or deploy from this branch.
 - Do not add sample user data or any code that copies or converts old data.
 - Deliver replacement/new files only for local testing after the final implementation and verification pass is complete.
+
+## Verification record — 2026-12-06
+
+- Branch head includes the IndexedDB canonical shelf paging boundary correction (commit `2cbca977c45a640f875fa5f8d2795317ddffaa0c`).
+- GitHub Actions run `47627415688` completed successfully: canonical-return verification job passed; publish job was correctly skipped because this is not `main`.
+- Verified in the workflow: .NET 11 test project `ProfessionalHub.Import.Tests.csproj` and JavaScript syntax check for `session-folder.js`.
+- Source review confirms dedicated scoped canonical shelf homes, bounded list pages, version-checked checkout/return, disposal release, and indexed monthly finance/medical reads are present in the reviewed feature paths.
+- Not claimed complete: real-browser end-to-end checks against Local Folder and Google Drive permissions, file version conflicts, concurrent tabs, and provider latency. These require browser sessions and user-authorized storage providers; source-level CI does not prove them.
+- No data conversion or old-record copying was added by this work. 
