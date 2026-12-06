@@ -28,7 +28,7 @@
     private bool open;
     private string PaletteClass { get; } = $"ph-help-palette-{Random.Shared.Next(4)}";
     protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) => _ = InvokeAsync(() => open = false);
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) => _ = InvokeAsync(async () => { open = false; await RefreshGuideAsync(); StateHasChanged(); });
     private void OnKeyDown(KeyboardEventArgs args) { if (args.Key == "Escape") open = false; }
     private HelpGuide Guide
     {
@@ -39,7 +39,9 @@
         }
     }
     private void Toggle() => open = !open;
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override Task OnAfterRenderAsync(bool firstRender) => RefreshGuideAsync();
+
+    private async Task RefreshGuideAsync()
     {
         try
         {
