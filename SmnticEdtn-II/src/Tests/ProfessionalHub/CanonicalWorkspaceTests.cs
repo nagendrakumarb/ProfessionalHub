@@ -2,11 +2,12 @@ using ProfessionalHub.CanonicalWorkspace;
 using ProfessionalHub.CanonicalInfrastructure.Yaml;
 using ProfessionalHub.Services;
 using Xunit;
+using Xunit.Abstractions;
 using Microsoft.JSInterop;
 
 namespace ProfessionalHub.Import.Tests;
 
-public class CanonicalWorkspaceTests
+public class CanonicalWorkspaceTests(ITestOutputHelper output)
 {
     private static readonly ICanonicalYamlSerializer Yaml = new YamlDotNetCanonicalSerializer();
     [Fact] public void ParsesDelimitedPasteAndMatchesTemplates() { var svc = new IngestionService(); var parsed = svc.ParseText("Name,Score\nAda,10"); Assert.Equal(2, parsed.Rows.Count); Assert.Equal("Ada", parsed.Rows[1][0]); Assert.Equal("people", svc.MatchTemplates("Ada person", [new("people","People",["person","name"])]).First().TemplateKey); }
@@ -26,13 +27,15 @@ public class CanonicalWorkspaceTests
             await storage.WriteAsync(CanonicalRecordPath.Build("Career","Documents",record.Key),Yaml.Serialize(record),null);
         }
         storage.ResetCounters();
+        const int iterations=1000;
         var timer=System.Diagnostics.Stopwatch.StartNew();
-        var located=await home.LocateAsync("doc-499");
+        CareerDocument? located=null;
+        for(var i=0;i<iterations;i++)located=await home.LocateAsync("doc-499");
         timer.Stop();
         Assert.NotNull(located);
-        Assert.Equal(1,storage.ReadCount);
+        Assert.Equal(iterations,storage.ReadCount);
         Assert.Equal(0,storage.ListCount);
-        Assert.True(timer.Elapsed >= TimeSpan.Zero);
+        output.WriteLine($"Direct lookup benchmark: {iterations} lookups across 500 shelf records; average {timer.Elapsed.TotalMilliseconds/iterations:F4} ms per lookup (in-memory storage provider).");
     }
 
     [Fact] public async Task PersistentCanonicalHomeUsesOneYamlFilePerEntityAndReturnsWithVersionCheck()
