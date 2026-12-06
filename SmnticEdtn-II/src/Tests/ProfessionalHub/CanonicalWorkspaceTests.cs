@@ -87,7 +87,36 @@ public class CanonicalWorkspaceTests(ITestOutputHelper output)
         Assert.DoesNotContain(references,x=>x.Contains("ProfessionalHub",StringComparison.OrdinalIgnoreCase)&&!x.Contains("CanonicalWorkspace",StringComparison.OrdinalIgnoreCase));
     }
     [Fact] public void YamlSerializerLivesInTheInfrastructureAssembly() { var assembly=typeof(YamlDotNetCanonicalSerializer).Assembly;Assert.Contains(assembly.GetReferencedAssemblies(),x=>x.Name?.Contains("YamlDotNet",StringComparison.OrdinalIgnoreCase)==true);Assert.DoesNotContain(typeof(ICanonicalHome<,>).Assembly.GetReferencedAssemblies(),x=>x.Name?.Contains("YamlDotNet",StringComparison.OrdinalIgnoreCase)==true); }
-    [Fact] public void CanonicalHomeRazorConsumersUseTheLeaseDisposalBase() { var page=typeof(CareerDocumentHome).Assembly.GetType("ProfessionalHub.Pages.CareerWorkspace");Assert.NotNull(page);Assert.True(typeof(ProfessionalHub.Services.CanonicalComponentBase).IsAssignableFrom(page)); }
+    [Fact] public void EveryRazorComponentInjectingCanonicalHomeUsesTheLeaseDisposalBase()
+    {
+        var assembly=typeof(CareerDocumentHome).Assembly;
+        var consumers=assembly.GetTypes().Where(type=>type.GetProperties(System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic)
+            .Any(property=>property.GetCustomAttributes(typeof(Microsoft.AspNetCore.Components.InjectAttribute),true).Length>0
+                && property.PropertyType.IsGenericType
+                && property.PropertyType.GetGenericTypeDefinition()==typeof(ICanonicalHome<,>))).ToArray();
+        Assert.NotEmpty(consumers);
+        foreach(var component in consumers)
+            Assert.True(typeof(ProfessionalHub.Services.CanonicalComponentBase).IsAssignableFrom(component),$"{component.FullName} must inherit CanonicalComponentBase.");
+    }
+
+    [Fact] public async Task ComponentBorrowHelperReturnsOrReleasesTheLease()
+    {
+        var home=new InMemoryCanonicalHome<string,string>();
+        home.Seed("k","before");
+        var component=new BorrowingLeaseComponent();
+        var lease=await component.BorrowAsyncForTest(home,"k");
+        lease.WorkingCopy="after";
+        var returned=await component.ReturnAsyncForTest(home,lease,"after");
+        Assert.True(returned.Success);
+        Assert.True(lease.IsReleased);
+        await component.DisposeAsync();
+
+        var secondComponent=new BorrowingLeaseComponent();
+        var outstanding=await secondComponent.BorrowAsyncForTest(home,"k");
+        await secondComponent.DisposeAsync();
+        Assert.True(outstanding.IsReleased);
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>home.ReturnAsync(outstanding,"ignored").AsTask());
+    }
     [Fact] public async Task CanonicalCollectionLoadDoesNotCopyOrImportOtherData()
     {
         var unusedSourceJson=System.Text.Json.JsonSerializer.Serialize(new List<QuickCaptureItem>
@@ -258,6 +287,14 @@ public class CanonicalWorkspaceTests(ITestOutputHelper output)
     {
         public Guid Hold(Func<ValueTask> release)=>TrackLease(release);
         public void MarkReturned(Guid id)=>ForgetLease(id);
+    }
+
+    private sealed class BorrowingLeaseComponent : ProfessionalHub.Services.CanonicalComponentBase
+    {
+        public Task<CheckoutLease<string,string>> BorrowAsyncForTest(ICanonicalHome<string,string> home,string id)
+            => BorrowAsync(home,id,"test component");
+        public ValueTask<ReturnResult> ReturnAsyncForTest(ICanonicalHome<string,string> home,CheckoutLease<string,string> lease,string updated)
+            => ReturnBorrowedAsync(home,lease,updated);
     }
     private sealed class TestYamlRuntime(string json) : IJSRuntime
     {
