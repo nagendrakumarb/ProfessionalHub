@@ -3838,3 +3838,139 @@ body .ph-progress-dialog .ph-progress-chair {
 body .ph-progress-dialog strong {
     font-size: 1rem !important;
 }
+
+
+/* Application-wide editor theme: full workbench coverage.
+   The selected palette is the source of truth for every shared surface. */
+html[data-theme-page-background="true"] {
+    color-scheme: dark;
+    --ph-control-bg: var(--ph-surface);
+    --ph-control-text: var(--ph-text);
+    --ph-control-border: var(--ph-border);
+}
+html[data-theme-page-background="true"] body,
+html[data-theme-page-background="true"] #app,
+html[data-theme-page-background="true"] .page-shell,
+html[data-theme-page-background="true"] main,
+html[data-theme-page-background="true"] .ph-personal-page,
+html[data-theme-page-background="true"] .ph-config-page,
+html[data-theme-page-background="true"] .ph-task-center,
+html[data-theme-page-background="true"] .ph-storage-page {
+    background: var(--ph-page) !important;
+    background-image: none !important;
+    color: var(--ph-text) !important;
+}
+html[data-theme-page-background="true"] :is(
+    .ph-nav-shell, .site-header, .crawler-header, footer,
+    .ph-nav-menu, .ph-nav-more, .ph-nav-more-btn,
+    .ph-storage-card, .ph-config-section, .ph-feedback-panel,
+    .ph-dash, .ph-panel, .panel, .card, .workspace,
+    .ph-theme-picker, .ph-theme-preview,
+    .ph-dashboard-card, .ph-task-card, .ph-task-row, .ph-task-summary,
+    .ph-job-card, .ph-exam-card, .ph-chart-card, .ph-insight-card,
+    .ph-insight-panel, .ph-finance-entry, .ph-finance-record-card,
+    .ph-finance-summary, .ph-finance-contributors, .ph-finance-contributor-card,
+    .ph-storage-summary, .ph-import-grid-panel, .ph-import-review,
+    .ph-import-review-card, .ph-import-savebar, .ph-radzen-sheet,
+    .ph-vault-record, .ph-vault-milestone, .ph-vault-lockbar,
+    .ph-vault-proof-upload, .ph-vault-proofs,
+    .ph-exception-row, .ph-provider-editor, .ph-action-feedback,
+    .ph-task-center-card, .ph-task-center-summary article,
+    .rz-card, .rz-dialog, .rz-dialog-content, .rz-popup,
+    .rz-overlaypanel, .rz-menu, .rz-tabview, .rz-tabview-nav,
+    .rz-tabview-panels, .rz-tabview-panel, .rz-datatable,
+    .rz-grid-table, .rz-paginator, .dropdown-menu, .modal-content,
+    .offcanvas, .accordion-item, .list-group-item
+) {
+    background-color: var(--ph-surface) !important;
+    color: var(--ph-text) !important;
+    border-color: var(--ph-border) !important;
+    box-shadow: none;
+}
+html[data-theme-page-background="true"] :is(
+    .ph-nav-shell nav, .ph-nav-shell nav a, .ph-nav-menu a,
+    .ph-nav-menu button, .ph-nav-user, .ph-nav-more-btn,
+    .ph-storage-section-head, .ph-config-section h2,
+    .ph-storage-card h2, .ph-storage-card h3
+) { color: var(--ph-text) !important; }
+html[data-theme-page-background="true"] :is(
+    input:not([type="checkbox"]):not([type="radio"]),
+    textarea, select, .form-control, .form-select,
+    .rz-inputtext, .rz-textbox, .rz-dropdown, .rz-multiselect,
+    .rz-datepicker, .rz-numeric, .rz-textarea,
+    .rz-spinner, .rz-autocomplete, .rz-combobox
+) {
+    background-color: var(--ph-control-bg) !important;
+    color: var(--ph-control-text) !important;
+    border-color: var(--ph-control-border) !important;
+}
+html[data-theme-page-background="true"] :is(input, textarea)::placeholder {
+    color: var(--ph-muted) !important;
+    opacity: 1;
+}
+html[data-theme-page-background="true"] :is(
+    .ph-nav-shell a, .ph-nav-menu a, .ph-nav-more a,
+    .ph-storage-card a, .ph-config-section a, .ph-personal-page a,
+    .ph-task-center a, .ph-dashboard-card a, .ph-insight-card a
+) { color: var(--ph-user-accent) !important; }
+html[data-theme-page-background="true"] :is(
+    .ph-nav-shell button:not(.ph-nav-backdrop),
+    .ph-nav-menu button, .ph-nav-more-btn,
+    .ph-storage-card button:not(.ph-config-primary):not(.ph-config-remove),
+    .ph-config-section button:not(.ph-config-primary):not(.ph-config-remove),
+    .ph-task-center-toolbar button,
+    .btn-outline-primary, .btn-outline-secondary
+) {
+    background-color: var(--ph-surface) !important;
+    color: var(--ph-text) !important;
+    border-color: var(--ph-border) !important;
+}
+html[data-theme-page-background="true"] :is(
+    .ph-config-primary, .ph-storage-primary, .btn-primary,
+    .rz-button.rz-primary, button.ph-config-primary
+) {
+    background-color: var(--ph-user-accent) !important;
+    color: var(--ph-accent-foreground, #fff) !important;
+    border-color: var(--ph-user-accent) !important;
+}
+html[data-theme-page-background="true"] :is(
+    table, .table, .rz-grid-table, .rz-datatable table,
+    .ph-entry-grid, .ph-dash-table table
+) {
+    --bs-table-bg: var(--ph-surface);
+    --bs-table-color: var(--ph-text);
+    --bs-table-border-color: var(--ph-border);
+    background-color: var(--ph-surface) !important;
+    color: var(--ph-text) !important;
+    border-color: var(--ph-border) !important;
+}
+html[data-theme-page-background="true"] :is(th, td, .rz-cell-data) {
+    color: var(--ph-text) !important;
+    border-color: var(--ph-border) !important;
+}
+html[data-theme-page-background="true"] :is(
+    .ph-muted, .text-muted, .form-text, .ph-storage-card p,
+    .ph-storage-card small, .ph-nav-menu-group,
+    .rz-text-secondary-color
+) { color: var(--ph-muted) !important; }
+html[data-theme-page-background="true"] .bg-white {
+    background-color: var(--ph-surface) !important;
+    color: var(--ph-text) !important;
+}
+html[data-theme-page-background="true"] input[type="checkbox"],
+html[data-theme-page-background="true"] input[type="radio"],
+html[data-theme-page-background="true"] input[type="range"] {
+    accent-color: var(--ph-user-accent);
+}
+.ph-theme-workbench-note {
+    display: grid;
+    gap: .2rem;
+    grid-column: 1 / -1;
+    margin: .8rem 0;
+    padding: .85rem 1rem;
+    border: 1px solid var(--ph-border);
+    border-radius: 12px;
+    background: var(--ph-surface);
+    color: var(--ph-text);
+}
+.ph-theme-workbench-note small { color: var(--ph-muted); line-height: 1.45; }
