@@ -504,15 +504,18 @@ window.professionalHub.sessionFolder = {
                 }catch(error){throw new Error(`Browser storage could not enumerate canonical records: ${error.message}`);}
                 entries.sort((a,b)=>b.modified-a.modified||b.key.localeCompare(a.key));
                 const selected=entries.slice(start,start+size),items=[],versions={};
-                for(const entry of selected){
-                    const stored=await this.canonicalFallbackRead(entry.key);
-                    if(!stored)continue;
-                    let payload;try{payload=window.professionalHub.yaml.parse(stored.yaml);}catch{throw new Error(`Canonical record ${entry.key} contains invalid YAML.`);}
-                    const record=payload?.record??payload,id=payload?.canonical?.entityId??record?.[config[2]];
-                    if(id==null||!record||entry.key!==`${prefix}${this.canonicalIdSegment(id)}.yaml`)throw new Error(`Canonical record ${entry.key} has an invalid identity.`);
-                    this.canonicalCollectionVersions.set(entry.key.slice(entry.key.indexOf("/") + 1),stored.version);
-                    versions[String(id)]=stored.version;
-                    items.push(record);
+                for(let offset=0;offset<selected.length;offset+=8){
+                    const batch=await Promise.all(selected.slice(offset,offset+8).map(async entry=>{
+                        const stored=await this.canonicalFallbackRead(entry.key);
+                        if(!stored)return null;
+                        let payload;try{payload=window.professionalHub.yaml.parse(stored.yaml);}catch{throw new Error(`Canonical record ${entry.key} contains invalid YAML.`);}
+                        const record=payload?.record??payload,id=payload?.canonical?.entityId??record?.[config[2]];
+                        if(id==null||!record||entry.key!==`${prefix}${this.canonicalIdSegment(id)}.yaml`)throw new Error(`Canonical record ${entry.key} has an invalid identity.`);
+                        this.canonicalCollectionVersions.set(entry.key.slice(entry.key.indexOf("/") + 1),stored.version);
+                        versions[String(id)]=stored.version;
+                        return record;
+                    }));
+                    items.push(...batch.filter(Boolean));
                 }
                 return {items,total:entries.length,hasMore:start+items.length<entries.length,versions};
             }
@@ -538,21 +541,20 @@ window.professionalHub.sessionFolder = {
             }
             const page = await directory.entriesPage(pageToken, size, minimumModifiedUtc);
             const items = [], versions = {};
-            for (const [name] of page.items) {
-                const path = `${prefix}/${name}`;
-                const saved = await this.readCanonicalYaml(path);
-                if (!saved) continue;
-                let payload;
-                try { payload = window.professionalHub.yaml.parse(saved.yaml); }
-                catch { throw new Error(`Canonical record ${path} contains invalid YAML.`); }
-                const record = payload?.record ?? payload;
-                const id = payload?.canonical?.entityId ?? record?.[config[2]];
-                if (id == null || !record || path !== `${prefix}/${this.canonicalIdSegment(id)}.yaml`)
+            const pageItems=await Promise.all(page.items.map(async ([name])=>{
+                const path=`${prefix}/${name}`;
+                const saved=await this.readCanonicalYaml(path);
+                if(!saved)return null;
+                let payload;try{payload=window.professionalHub.yaml.parse(saved.yaml);}
+                catch{throw new Error(`Canonical record ${path} contains invalid YAML.`);}
+                const record=payload?.record??payload,id=payload?.canonical?.entityId??record?.[config[2]];
+                if(id==null||!record||path!==`${prefix}/${this.canonicalIdSegment(id)}.yaml`)
                     throw new Error(`Canonical record ${path} has an invalid identity.`);
-                this.canonicalCollectionVersions.set(path, saved.versionToken);
-                versions[String(id)] = saved.versionToken;
-                items.push(record);
-            }
+                this.canonicalCollectionVersions.set(path,saved.versionToken);
+                versions[String(id)]=saved.versionToken;
+                return record;
+            }));
+            items.push(...pageItems.filter(Boolean));
             if (page.nextPageToken)
                 this.canonicalDrivePageTokens.set(`${pageKey}|${start + page.items.length}`, page.nextPageToken);
             return { items, total: null, hasMore: page.hasMore, versions };
