@@ -52,6 +52,7 @@ public sealed class CanonicalShelfHome<T>(
 
         try
         {
+            ValidateEntity(updated, lease.EntityId);
             if (!string.Equals(idSelector(updated), lease.EntityId, StringComparison.Ordinal))
                 throw new InvalidOperationException("A canonical entity cannot change its identity while checked out.");
 
@@ -86,6 +87,7 @@ public sealed class CanonicalShelfHome<T>(
     {
         await EnsureReadyAsync(ct);
         var id = idSelector(item);
+        ValidateEntity(item, id);
         var document = new CanonicalCollectionDocument<T>
         {
             Canonical = new CanonicalCollectionMetadata
@@ -145,7 +147,17 @@ public sealed class CanonicalShelfHome<T>(
             || !string.Equals(document.Canonical.EntityId, id, StringComparison.Ordinal)
             || !string.Equals(idSelector(document.Record), id, StringComparison.Ordinal))
             throw new InvalidDataException($"Canonical record '{PathFor(id)}' has inconsistent identity metadata.");
+        ValidateEntity(document.Record, id);
         return document;
+    }
+
+    private void ValidateEntity(T record, string id)
+    {
+        if (record is not ICanonicalEntity<string> entity) return;
+        if (!string.Equals(entity.Id, id, StringComparison.Ordinal)
+            || !string.Equals(entity.ModuleName, moduleName, StringComparison.Ordinal)
+            || !string.Equals(entity.EntityFolder, entityFolder, StringComparison.Ordinal))
+            throw new InvalidDataException($"Entity '{id}' does not belong to its registered canonical shelf {moduleName}/{entityFolder}.");
     }
 
     private string PathFor(string id)
