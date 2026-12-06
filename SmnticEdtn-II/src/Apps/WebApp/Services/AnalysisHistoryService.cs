@@ -1,16 +1,51 @@
+using System.Text.Json;
 using ProfessionalHub.Models;
+using ProfessionalHub.CanonicalWorkspace;
 
 namespace ProfessionalHub.Services;
 
-public sealed class AnalysisHistoryService(SessionYamlStore json)
+public sealed class AnalysisHistoryService(
+    ICanonicalShelfCatalog<AnalysisRecord> catalog,
+    ICanonicalHome<string,AnalysisRecord> home,
+    ICanonicalCreatableHome<string,AnalysisRecord> createHome,
+    ICanonicalDeletableHome<string,AnalysisRecord> deleteHome)
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static string Key(AnalysisRecord record) => JsonSerializer.Serialize(record.CreatedAt, JsonOptions).Trim('"');
+
     public async ValueTask SaveAsync(AnalysisRecord record)
     {
-        var records = await json.ReadAsync<List<AnalysisRecord>>("resume-analysis.yaml") ?? [];
-        records.Insert(0, record);
-        await json.WriteAsync("resume-analysis.yaml", records.Take(100).ToList());
+        var id=Key(record);
+        if(await home.LocateAsync(id) is null)
+        {
+            var created=await createHome.CreateAsync(record);
+            if(!created.Success&&!created.ConflictDetected)throw new IOException($"Could not save analysis record '{id}'.");
+        }
+        var lease=await home.CheckoutAsync(id,"Resume analysis history");
+        CopyInto(record,lease.WorkingCopy);
+        var returned=await home.ReturnAsync(lease,lease.WorkingCopy);
+        if(!returned.Success)throw new CanonicalConflictException(id);
+
+        var all=await catalog.ReadAllPagesAsync();
+        var keep=all.OrderByDescending(x=>x.CreatedAt).Take(100).Select(Key).ToHashSet(StringComparer.Ordinal);
+        foreach(var removed in all.Where(x=>!keep.Contains(Key(x))))
+        {
+            var removedId=Key(removed);
+            var deleteLease=await home.CheckoutAsync(removedId,"Resume analysis history retention");
+            var version=deleteLease.CheckoutVersionToken;
+            await home.ReleaseWithoutChangesAsync(deleteLease);
+            await deleteHome.DeleteAsync(removedId,version);
+        }
     }
 
     public async ValueTask<AnalysisRecord[]> GetAllAsync() =>
-        (await json.ReadAsync<List<AnalysisRecord>>("resume-analysis.yaml") ?? []).ToArray();
+        (await catalog.ReadAllPagesAsync()).OrderByDescending(x=>x.CreatedAt).ToArray();
+
+    private static void CopyInto(AnalysisRecord source,AnalysisRecord target)
+    {
+        var copy=JsonSerializer.Deserialize<AnalysisRecord>(JsonSerializer.Serialize(source,JsonOptions),JsonOptions)
+            ?? throw new InvalidDataException("The analysis record could not be copied into its checkout lease.");
+        foreach(var property in typeof(AnalysisRecord).GetProperties(System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.Instance))
+            if(property.CanRead&&property.CanWrite)property.SetValue(target,property.GetValue(copy));
+    }
 }
