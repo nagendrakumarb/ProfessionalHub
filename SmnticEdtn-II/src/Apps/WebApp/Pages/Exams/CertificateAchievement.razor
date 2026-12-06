@@ -147,21 +147,6 @@
                 && string.Equals(item.OwnerId, ownerId, StringComparison.Ordinal));
             if (certificate is null)
             {
-                string? signedInEmail = principal.FindFirst(ClaimTypes.Email)?.Value;
-                var legacyCertificate = certificates.FirstOrDefault(item =>
-                    string.Equals(item.CertificateNumber, CertificateNumber, StringComparison.OrdinalIgnoreCase)
-                    && string.IsNullOrWhiteSpace(item.OwnerId)
-                    && !string.IsNullOrWhiteSpace(signedInEmail)
-                    && string.Equals(item.CandidateEmail, signedInEmail, StringComparison.OrdinalIgnoreCase));
-                if (legacyCertificate is not null)
-                {
-                    legacyCertificate.OwnerId = ownerId;
-                    await Store.SaveCertificateAsync(legacyCertificate);
-                    certificate = legacyCertificate;
-                }
-            }
-            if (certificate is null)
-            {
                 stateTitle = "This achievement is not available for this profile";
                 errorMessage = "Sign in with the candidate profile that earned this result and connect its saved Data Source. Achievement records are private to their owner.";
                 return;
@@ -169,7 +154,7 @@
 
             relatedCertificates = certificates.Where(item => item.OwnerId == ownerId && item.Id != certificate.Id)
                 .OrderByDescending(item => ParseDate(item.CompletedUtc)).Take(3).ToList();
-            var storedExam = (await Store.GetExamsAsync()).FirstOrDefault(item => item.Id == certificate.ExamId);
+            var storedExam = await Store.GetExamAsync(certificate.ExamId);
             if (storedExam is not null)
             {
                 try
