@@ -11,7 +11,7 @@ public sealed class AnalysisHistoryService(
     ICanonicalDeletableHome<string,AnalysisRecord> deleteHome)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    private static string Key(AnalysisRecord record) => JsonSerializer.Serialize(record.CreatedAt, JsonOptions).Trim('"');
+    private static string Key(AnalysisRecord record) => record.Id;
 
     public async ValueTask SaveAsync(AnalysisRecord record)
     {
