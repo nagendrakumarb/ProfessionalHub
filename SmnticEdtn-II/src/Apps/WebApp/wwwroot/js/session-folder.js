@@ -291,7 +291,9 @@ window.professionalHub.sessionFolder = {
             throw new Error("Invalid canonical YAML path.");
         return parts;
     },
-    canonicalStorageReady() { return typeof indexedDB !== "undefined" || typeof localStorage !== "undefined" || !!this.handle; },
+    // Canonical records require an explicitly selected, authorized YAML-file provider.
+    // IndexedDB is reserved for restoring folder mappings; it is not a record store.
+    canonicalStorageReady() { return !!this.handle && this.permissionGranted; },
     async canonicalKey(relativePath) {
         const owner = this.accountId || "anonymous";
         const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(owner));
