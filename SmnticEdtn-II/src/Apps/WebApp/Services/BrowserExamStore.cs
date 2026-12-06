@@ -116,14 +116,14 @@ public sealed class StoredExam
 public sealed class StoredAttempt
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
-    /// <summary>Hash of the signed-in account that took the exam; empty for records saved by older builds.</summary>
-    public string OwnerId { get; set; } = string.Empty;
+    /// <summary>Hash of the signed-in account that took the exam; local-only when no account is signed in.</summary>
+    public string OwnerId { get; set; } = "local";
     public string ExamId { get; set; } = string.Empty;
     public string ExamTitle { get; set; } = string.Empty;
     public string ExamCode { get; set; } = string.Empty;
     public int ExamVersion { get; set; }
-    /// <summary>"Practice" or "Exam" for new records; "Unknown" for legacy records.</summary>
-    public string AttemptMode { get; set; } = "Unknown";
+    /// <summary>"Practice" or "Exam".</summary>
+    public string AttemptMode { get; set; } = "Practice";
     public string CandidateName { get; set; } = string.Empty;
     public string CompletedUtc { get; set; } = DateTimeOffset.UtcNow.ToString("O");
     public int Total { get; set; }
@@ -145,7 +145,7 @@ public sealed class ProfileImportSummary
 public sealed class StoredCertificate
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
-    public string OwnerId { get; set; } = string.Empty;
+    public string OwnerId { get; set; } = "local";
     public string CertificateNumber { get; set; } = string.Empty;
     public string ExamId { get; set; } = string.Empty;
     public string ExamTitle { get; set; } = string.Empty;
@@ -173,7 +173,7 @@ public sealed class StorageStatus
 public sealed class StoredScheduledExam
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
-    public string OwnerId { get; set; } = string.Empty;
+    public string OwnerId { get; set; } = "local";
     public string ExamId { get; set; } = string.Empty;
     public string ExamTitle { get; set; } = string.Empty;
     public string ExamCode { get; set; } = string.Empty;
