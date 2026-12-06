@@ -62,18 +62,27 @@ public sealed class CanonicalCollectionStore(
     /// <summary>Returns a checked-out working copy using its checkout version for conflict detection.</summary>
     public async Task<ReturnResult> ReturnAsync<T>(
         string module, string entityFolder, CheckoutLease<string, T> lease, T updated,
-        CancellationToken cancellationToken = default)
+        Func<T, string> idSelector, CancellationToken cancellationToken = default)
         where T : class
     {
         if (lease.IsReleased || !activeLeases.ContainsKey(lease.LeaseId))
             throw new InvalidOperationException("The canonical checkout lease is no longer active.");
-        var result = await storage.WriteAsync(
-            BuildPath(module, entityFolder, lease.EntityId),
-            serializer.Serialize(CreateDocument(module, entityFolder, lease.EntityId, updated)),
-            lease.CheckoutVersionToken,
-            cancellationToken);
-        lease.Dispose();
-        return new ReturnResult(result.Success, result.ConflictDetected, result.NewVersionToken);
+        if (!string.Equals(idSelector(updated), lease.EntityId, StringComparison.Ordinal))
+            throw new InvalidOperationException("A canonical entity cannot change its identity while checked out.");
+
+        try
+        {
+            var result = await storage.WriteAsync(
+                BuildPath(module, entityFolder, lease.EntityId),
+                serializer.Serialize(CreateDocument(module, entityFolder, lease.EntityId, updated)),
+                lease.CheckoutVersionToken,
+                cancellationToken);
+            return new ReturnResult(result.Success, result.ConflictDetected, result.NewVersionToken);
+        }
+        finally
+        {
+            lease.Dispose();
+        }
     }
 
     public ValueTask ReleaseWithoutChangesAsync<T>(CheckoutLease<string, T> lease)
