@@ -133,6 +133,8 @@
         message="Imported quick-capture records saved individually.";
     }
 
-    public void Dispose(){autoSave.StatusChanged-=OnAutoSaveStatusChanged;autoSave.Dispose();}
-    public override async ValueTask DisposeAsync(){Dispose();await base.DisposeAsync();}
+    public override void Dispose(){autoSave.StatusChanged-=OnAutoSaveStatusChanged;autoSave.Dispose();
+        base.Dispose();
+    }
+
 }
