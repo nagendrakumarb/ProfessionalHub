@@ -320,7 +320,7 @@
     private string ScheduleMinimumLocal => DateTime.Now.AddHours(Math.Max(24, scheduleCard?.Exam.Properties.MinimumAdvanceSchedulingHours ?? 24)).AddMinutes(1).ToString("yyyy-MM-ddTHH:mm");
     private int reminderIntervalMinutes = 60;
     private string? activeExamCueId;
-    private bool examCueClaimed, disposed, publishedSyncStarted;
+    private bool examCueClaimed, disposed, publishedSyncStarted, initializationStarted, libraryReady;
     private string? scheduleEditingId;
     private StoredCertificate? currentCertificate;
     private List<Question> _questions = [];
@@ -418,7 +418,9 @@
     private List<int> MissedIndices => Enumerable.Range(0, _questions.Count).Where(i => !IsQuestionCorrect(i)).ToList();
     private List<int> FilteredReviewIndices => reviewFilter switch { "Missed" => MissedIndices, "Correct" => Enumerable.Range(0, _questions.Count).Where(IsQuestionCorrect).ToList(), "Unanswered" => Enumerable.Range(0, _questions.Count).Where(i => !IsAnswered(i)).ToList(), _ => Enumerable.Range(0, _questions.Count).ToList() };
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync() => Task.CompletedTask;
+
+    private async Task InitializeAsync()
     {
         try
         {
@@ -447,24 +449,35 @@
             await PrefillCandidateProfileFromSignInAsync();
             candidateName = profileName;
             await LoadLibraryAsync();
+            libraryReady = true;
             activeSchedules = (await Store.GetScheduledExamsAsync()).Where(x => x.OwnerId == CurrentOwnerId).ToList();
             if (int.TryParse(await Store.GetSettingAsync(ProfileSetting("exam-reminder-minutes")), out var savedInterval)) reminderIntervalMinutes = Math.Clamp(savedInterval, 15, 1440);
             await ReconcileSchedulesAsync();
-            // Published exam synchronization starts after the first UI render.
             await OpenPracticeFromQueryAsync();
         }
         catch (Exception ex) { Logger.LogError(ex, "Could not initialize the exam library."); ShowMessage("Could not load the exam library. Check Data Source access in Data Source Settings and try again.", true); }
-        finally { isLoading = false; }
+        finally
+        {
+            isLoading = false;
+            await InvokeAsync(StateHasChanged);
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && !publishedSyncStarted && !disposed)
+        if (firstRender && !initializationStarted && !disposed)
+        {
+            initializationStarted = true;
+            _ = InitializeAsync();
+            return;
+        }
+        if (isLoading || disposed) return;
+        if (libraryReady && !publishedSyncStarted)
         {
             publishedSyncStarted = true;
             _ = SyncPublishedExamsInBackgroundAsync();
         }
-        if (isLoading || screen != Screen.Library || examCueClaimed || disposed) return;
+        if (screen != Screen.Library || examCueClaimed) return;
         try
         {
             var threshold = await JS.InvokeAsync<int>("professionalHub.reminderHistory.cueDays");
