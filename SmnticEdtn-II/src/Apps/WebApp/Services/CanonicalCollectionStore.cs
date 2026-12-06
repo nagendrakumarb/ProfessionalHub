@@ -110,15 +110,25 @@ public sealed class CanonicalCollectionStore(
                 // collection reader. Each source item is copied only when its stable path
                 // is absent; the source collection is never rewritten or deleted.
                 var legacy = await legacyStore.ReadAsync<List<T>>(legacyFile) ?? [];
-                foreach (var item in legacy)
+                // Legacy import is a one-time operation, but serial file round-trips
+                // made first access proportional to the sum of every record latency.
+                // Import independent deterministic keys in small bounded batches.
+                const int importBatchSize = 8;
+                for (var offset = 0; offset < legacy.Count; offset += importBatchSize)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    var batch = legacy.Skip(offset).Take(importBatchSize);
+                    await Task.WhenAll(batch.Select(ImportOneAsync));
+                }
+
+                async Task ImportOneAsync(T item)
+                {
                     var id = idSelector(item);
-                    if (string.IsNullOrWhiteSpace(id)) continue;
+                    if (string.IsNullOrWhiteSpace(id)) return;
                     var path = BuildPath(module, entityFolder, id);
                     var existing = await storage.ReadAsync(path, cancellationToken);
-                    if (existing.Yaml is not null) continue;
-    
+                    if (existing.Yaml is not null) return;
+
                     var created = await storage.WriteAsync(path, serializer.Serialize(CreateDocument(module, entityFolder, id, item)), null, cancellationToken);
                     if (!created.Success && !created.ConflictDetected)
                         throw new IOException($"Could not import canonical record '{id}'.");
