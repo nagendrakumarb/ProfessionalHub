@@ -220,12 +220,16 @@ public class CanonicalWorkspaceTests
     }
     private sealed class MemoryCanonicalStorage : ICanonicalStorageProvider
     {
-        private readonly Dictionary<string,(string Yaml,string Version)> files=[];\n        public int WriteCount { get; private set; }\n        public int ReadCount { get; private set; }\n        public int ListCount { get; private set; }
+        private readonly Dictionary<string,(string Yaml,string Version)> files=[];
+        public int WriteCount { get; private set; }
+        public int ReadCount { get; private set; }
+        public int ListCount { get; private set; }
         public string ProviderName=>"memory-test";
         public ValueTask<bool> IsReadyAsync(CancellationToken ct=default)=>ValueTask.FromResult(true);
         public ValueTask<CanonicalStorageRead> ReadAsync(string path,CancellationToken ct=default){ReadCount++;return ValueTask.FromResult(files.TryGetValue(path,out var f)?new CanonicalStorageRead(f.Yaml,f.Version):new CanonicalStorageRead(null,null));}
         public ValueTask<CanonicalStorageWrite> WriteAsync(string path,string yaml,string? expectedVersionToken,CancellationToken ct=default)
         {
+            WriteCount++;
             files.TryGetValue(path,out var old);
             if((expectedVersionToken is null&&old.Version is not null)||(expectedVersionToken is not null&&old.Version!=expectedVersionToken))return ValueTask.FromResult(new CanonicalStorageWrite(false,true,old.Version));
             var version=Guid.NewGuid().ToString("N");files[path]=(yaml,version);return ValueTask.FromResult(new CanonicalStorageWrite(true,false,version));
