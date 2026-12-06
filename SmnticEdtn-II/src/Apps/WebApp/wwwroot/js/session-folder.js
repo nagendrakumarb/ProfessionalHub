@@ -309,7 +309,6 @@ window.professionalHub.sessionFolder = {
                 const store=db.objectStoreNames.contains("records")
                     ? transaction.objectStore("records")
                     : db.createObjectStore("records",{keyPath:"key"});
-                if(!store.indexNames.contains("prefixModified"))store.createIndex("prefixModified",["prefix","modified"],{unique:false});
                 // Default reads use deterministic primary keys; no secondary index scan is required.
             };
             request.onsuccess = () => {
@@ -466,13 +465,13 @@ window.professionalHub.sessionFolder = {
                 // Normal page requests use the primary-key range, which works for
                 // both old and new records and touches only this entity shelf. The
                 // metadata index is reserved for explicit modified-since queries.
-                const range=cutoff?IDBKeyRange.bound([prefix,cutoff],[prefix,Number.MAX_SAFE_INTEGER]):IDBKeyRange.bound(prefix,prefix+"\uffff");
+                const range=IDBKeyRange.bound(prefix,prefix+"\\uffff");
                 const db=await this.canonicalDb();
                 const result=await new Promise((resolve,reject)=>{
-                        const tx=db.transaction("records","readonly"),store=tx.objectStore("records");
-                        const source=cutoff?store.index("prefixModified"):store;
-                        const countRequest=source.count(range),cursorRequest=source.openCursor(range,cutoff?"prev":"next"),items=[];
-                        let total=0,skipped=0;
+                    const tx=db.transaction("records","readonly"),store=tx.objectStore("records"),items=[];
+                    let total=0,skipped=0;
+                    if(!cutoff){
+                        const countRequest=store.count(range),cursorRequest=store.openCursor(range,"next");
                         countRequest.onsuccess=()=>total=countRequest.result||0;
                         countRequest.onerror=()=>reject(countRequest.error);
                         cursorRequest.onsuccess=()=>{
@@ -482,10 +481,24 @@ window.professionalHub.sessionFolder = {
                             items.push(cursor.value);cursor.continue();
                         };
                         cursorRequest.onerror=()=>reject(cursorRequest.error);
-                        tx.oncomplete=()=>resolve({items,total,hasMore:start+items.length<total});
-                        tx.onerror=()=>reject(tx.error);
-                        tx.onabort=()=>reject(tx.error||new Error("Canonical page read was aborted."));
-                    });
+                    }else{
+                        const cursorRequest=store.openCursor(range,"next");
+                        cursorRequest.onsuccess=()=>{
+                            const cursor=cursorRequest.result;
+                            if(!cursor)return;
+                            if((Number(cursor.value?.modified)||0)>=cutoff){
+                                if(skipped<start)skipped++;
+                                else if(items.length<size)items.push(cursor.value);
+                                total++;
+                            }
+                            cursor.continue();
+                        };
+                        cursorRequest.onerror=()=>reject(cursorRequest.error);
+                    }
+                    tx.oncomplete=()=>resolve({items,total,hasMore:start+items.length<total});
+                    tx.onerror=()=>reject(tx.error);
+                    tx.onabort=()=>reject(tx.error||new Error("Canonical page read was aborted."));
+                });
                     const items=[],versions={};
                     for(const entry of result.items){
                         let payload;try{payload=window.professionalHub.yaml.parse(entry.yaml);}catch{throw new Error(`Canonical record ${entry.key} contains invalid YAML.`);}
