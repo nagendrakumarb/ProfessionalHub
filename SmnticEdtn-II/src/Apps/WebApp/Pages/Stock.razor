@@ -30,6 +30,7 @@
             @foreach (var item in items.OrderBy(x => x.Category).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
             {
                 <article class="ph-stock-row" @key="item.Id"><div><strong>@item.Name</strong><span>@item.Quantity @item.Unit · @(item.Category=="Custom Type"?item.CustomType:item.Category)</span><small>@(item.DailyUseRate > 0 ? $"Use {item.DailyUseRate} {item.Unit}/day · " : "")Lead time @item.SupplierLeadDays day(s)@if (!string.IsNullOrWhiteSpace(item.PersonName)){<text> · @item.PersonName</text>}</small></div><div class="ph-stock-actions">@if (item.Category == "Medicines"){<a class="ph-config-secondary" href="/medical-records">Open medical journal</a>}<button type="button" class="ph-config-remove" @onclick="() => DeleteAsync(item)" aria-label="Delete @item.Name">Delete</button></div></article>
+                <CanonicalVersionHistory Module="Stock" EntityFolder="Items" EntityId="@item.Id" OnRestored="() => RefreshStockItemAsync(item.Id)" />
             }
             @if(stockHasMore){<div class="ph-config-actions"><button type="button" class="ph-config-secondary" @onclick="LoadMoreStockAsync" disabled="@loadingMoreStock">@(loadingMoreStock ? "Loading…" : "Load more inventory")</button></div>}
         </section></RadzenTabsItem><RadzenTabsItem Text="Import"><SpreadsheetImportStudio Module="Household Stock" ReturnTaskId="@OcrTaskId" SaveWorkbook="SaveTaskCenterStockAsync" /></RadzenTabsItem><RadzenTabsItem Text="@($"Needs attention ({ActiveAlerts.Count})")"><section class="ph-config-section" aria-labelledby="stock-alert-heading">
@@ -171,6 +172,22 @@
     private async Task RestockAsync(HouseholdStockItem item) { item.Quantity = Math.Max(item.Quantity, item.LowStockThreshold + Math.Max(1, item.DailyUseRate * Math.Max(1, item.SupplierLeadDays))); item.AlertState = ""; item.SnoozedUntilUtc = null; item.UpdatedUtc = DateTimeOffset.UtcNow; await PersistAsync(); SetMessage($"{item.Name} marked as restocked. Adjust its quantity if needed."); }
     private async Task SnoozeAsync(HouseholdStockItem item) { item.SnoozedUntilUtc = DateTimeOffset.UtcNow.AddHours(Math.Clamp(snoozeHours,1,72)); item.UpdatedUtc=DateTimeOffset.UtcNow; await PersistAsync(); SetMessage($"Alert for {item.Name} snoozed for {snoozeHours} hour(s)."); }
     private async Task DismissAsync(HouseholdStockItem item) { item.AlertState = "dismissed"; item.SnoozedUntilUtc = null; await PersistAsync(); SetMessage($"Alert for {item.Name} dismissed until its stock changes."); }
+    private async Task RefreshStockItemAsync(string id)
+    {
+        try
+        {
+            var restored = await StockHome.LocateAsync(id);
+            if (restored is null) throw new InvalidOperationException("The restored stock item could not be read.");
+            var index = items.FindIndex(item => item.Id == id);
+            if (index >= 0) items[index] = restored;
+            persistedSnapshots[id] = System.Text.Json.JsonSerializer.Serialize(restored);
+            var page = await StockCatalog.ReadPageAsync(0, Math.Max(StockPageSize, items.Count));
+            if (page.Versions.TryGetValue(id, out var version)) canonicalVersions[id] = version;
+            BuildInventoryWorkbook();
+            SetMessage("The selected version is now current.");
+        }
+        catch { SetMessage("The version was restored, but the inventory view could not refresh. Reload the page to see the current record.", true); }
+    }
     private async Task DeleteAsync(HouseholdStockItem item)
     {
         var index=items.IndexOf(item);if(index<0)return;
