@@ -24,6 +24,13 @@ public sealed class GitHubPublishDialog : Window
     private readonly TextBox _googleClientId = new();
     private readonly CheckBox _showCorrectionOptions = new() { Content = "Show resume correction options panel" };
     private readonly CheckBox _showJobMatchImprovements = new() { Content = "Show job-match improvement suggestions panel" };
+    private readonly CheckBox _adsEnabled = new() { Content = "Enable advertising for website visitors" };
+    private readonly CheckBox _adsApproved = new() { Content = "Google AdSense has approved this site" };
+    private readonly CheckBox _adsVerification = new() { Content = "Enable site verification mode (no ad placements)" };
+    private readonly TextBox _adsPublisher = new();
+    private readonly TextBox _adsDashboard = new();
+    private readonly TextBox _adsLearning = new();
+    private readonly TextBox _adsPractice = new();
     private readonly TextBlock _status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly Border _statusToast = new() { IsVisible = false, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 9), BorderThickness = new Thickness(1) };
     private readonly Button _publish = new() { Content = "Publish exam" };
@@ -46,15 +53,24 @@ public sealed class GitHubPublishDialog : Window
         _googleClientId.Text = settings.GoogleClientId;
         _showCorrectionOptions.IsChecked = settings.ShowCorrectionOptionsPanel;
         _showJobMatchImprovements.IsChecked = settings.ShowJobMatchImprovementsPanel;
+        _adsEnabled.IsChecked = settings.AdvertisingEnabled;
+        _adsApproved.IsChecked = settings.AdvertisingSiteApproved;
+        _adsVerification.IsChecked = settings.AdvertisingVerificationMode;
+        _adsPublisher.Text = settings.AdvertisingPublisherId;
+        _adsDashboard.Text = settings.AdvertisingDashboardSlot;
+        _adsLearning.Text = settings.AdvertisingLearningSlot;
+        _adsPractice.Text = settings.AdvertisingPracticeSlot;
 
         var save = new Button { Content = "Save settings" };
         var close = new Button { Content = "Close" };
         var publishSignIn = new Button { Content = "Publish website settings" };
+        var publishAdvertising = new Button { Content = "Publish signed advertising settings" };
         _publish.IsVisible = !string.IsNullOrWhiteSpace(file);
         save.Click += (_, _) => SaveSettings();
         close.Click += (_, _) => Close();
         _publish.Click += async (_, _) => await PublishAsync();
         publishSignIn.Click += async (_, _) => await PublishSignInSettingsAsync();
+        publishAdvertising.Click += async (_, _) => await PublishAdvertisingSettingsAsync();
         _clearCatalog.Click += async (_, _) => await ClearJobCatalogAsync();
         _refreshPublished.Click += async (_, _) => await RefreshPublishedAsync();
         _duplicatePublished.Click += async (_, _) => await DuplicatePublishedAsync();
@@ -103,6 +119,19 @@ public sealed class GitHubPublishDialog : Window
         signInActions.Children.Add(publishSignIn);
         signInFields.Children.Add(signInActions);
         tabs.Items.Add(new TabItem { Header = "Website & sign-in", Content = TabScroll(signInSection) });
+
+        var advertisingSection = CreateSection("Advertising", "Control website-wide Google AdSense from Creator. The Owner key signs each published setting. OFF is the default and remains OFF if verification fails.");
+        var advertisingFields = (Panel)advertisingSection.Child!;
+        advertisingFields.Children.Add(_adsEnabled);
+        advertisingFields.Children.Add(_adsApproved);
+        advertisingFields.Children.Add(_adsVerification);
+        AddField(advertisingFields, "AdSense publisher ID (ca-pub-…)", _adsPublisher, "Enter the public publisher ID from AdSense. Never enter account passwords or secrets.");
+        AddField(advertisingFields, "Dashboard ad unit ID", _adsDashboard, "Optional ad unit ID for dashboard placements.");
+        AddField(advertisingFields, "Learning ad unit ID", _adsLearning, "Optional ad unit ID for learning pages.");
+        AddField(advertisingFields, "Practice ad unit ID", _adsPractice, "Optional ad unit ID for practice pages.");
+        advertisingFields.Children.Add(new TextBlock { Text = "Save settings, then publish signed advertising settings. The private Owner key stays on this Windows account; only the public verification key and signed configuration are published. Google approval must be completed separately in AdSense.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.8 });
+        advertisingFields.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { publishAdvertising } });
+        tabs.Items.Add(new TabItem { Header = "Advertising", Content = TabScroll(advertisingSection) });
 
         var examsSection = CreateSection("Published exams", "Manage exams currently published for candidates. Removed exams do not delete candidates' saved results.");
         var examFields = (Panel)examsSection.Child!;
@@ -203,7 +232,14 @@ public sealed class GitHubPublishDialog : Window
         Path = _path.Text?.Trim() ?? "", Token = _token.Text?.Trim() ?? "",
         GoogleClientId = _googleClientId.Text?.Trim() ?? "",
         ShowCorrectionOptionsPanel = _showCorrectionOptions.IsChecked == true,
-        ShowJobMatchImprovementsPanel = _showJobMatchImprovements.IsChecked == true
+        ShowJobMatchImprovementsPanel = _showJobMatchImprovements.IsChecked == true,
+        AdvertisingEnabled = _adsEnabled.IsChecked == true,
+        AdvertisingSiteApproved = _adsApproved.IsChecked == true,
+        AdvertisingVerificationMode = _adsVerification.IsChecked == true,
+        AdvertisingPublisherId = _adsPublisher.Text?.Trim() ?? "",
+        AdvertisingDashboardSlot = _adsDashboard.Text?.Trim() ?? "",
+        AdvertisingLearningSlot = _adsLearning.Text?.Trim() ?? "",
+        AdvertisingPracticeSlot = _adsPractice.Text?.Trim() ?? ""
     };
 
     private bool SaveSettings()
@@ -234,6 +270,20 @@ public sealed class GitHubPublishDialog : Window
         try
         {
             var result = await _publisher.PublishSignInSettingsAsync(Read());
+            SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
+        }
+        finally { _publish.IsEnabled = true; }
+    }
+
+    private async Task PublishAdvertisingSettingsAsync()
+    {
+        if (!SaveSettings()) return;
+        var signer = new ConfigurationSigningService();
+        _publish.IsEnabled = false;
+        SetStatus("Signing and publishing advertising settings…", info: true, autoDismiss: false);
+        try
+        {
+            var result = await _publisher.PublishAdvertisingSettingsAsync(Read(), signer);
             SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
         }
         finally { _publish.IsEnabled = true; }
