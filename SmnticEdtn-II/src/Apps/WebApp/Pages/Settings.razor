@@ -3,81 +3,109 @@
 @inject PersonalRecordsService Records
 @inject SessionYamlStore YamlStore
 @inject IJSRuntime JS
+@inject NavigationManager Navigation
 
 <PageTitle>Settings | Professional Hub</PageTitle>
 
-<main class="ph-personal-page ph-global-settings">
-    <GlobalProgressDialog Visible="@(loading || busy)" Message="@(loading ? "Loading your settings…" : "Saving application settings…")" Label="Settings" />
-    <header class="ph-finance-hero">
+<main class="ph-settings-workspace">
+    <header class="ph-settings-heading">
         <span class="oes-eyebrow">PROFESSIONAL HUB · PREFERENCES</span>
         <h1>Settings</h1>
-        <p>Manage application-wide preferences in one place.</p>
+        <p>Manage your preferences, data source, feature access and integrations from one place.</p>
     </header>
 
+    <nav class="ph-settings-tabs" role="tablist" aria-label="Settings sections">
+        <button type="button" role="tab" aria-selected="@(activeTab == SettingsTab.General)" class="@TabClass(SettingsTab.General)" @onclick="() => SelectTab(SettingsTab.General)">
+            <span class="ph-settings-tab-icon">⚙</span><span><strong>General</strong><small>Preferences &amp; display</small></span>
+        </button>
+        <button type="button" role="tab" aria-selected="@(activeTab == SettingsTab.Data)" class="@TabClass(SettingsTab.Data)" @onclick="() => SelectTab(SettingsTab.Data)">
+            <span class="ph-settings-tab-icon">▤</span><span><strong>Data &amp; Features</strong><small>Google Drive &amp; feature access</small></span>
+        </button>
+        <button type="button" role="tab" aria-selected="@(activeTab == SettingsTab.Configuration)" class="@TabClass(SettingsTab.Configuration)" @onclick="() => SelectTab(SettingsTab.Configuration)">
+            <span class="ph-settings-tab-icon">⌘</span><span><strong>Configuration</strong><small>Providers &amp; integrations</small></span>
+        </button>
+    </nav>
 
-    <section class="ph-config-section" aria-labelledby="financial-year-heading">
-        <div class="ph-config-section-title">
-            <span class="ph-config-icon">FY</span>
-            <div><h2 id="financial-year-heading">Financial year</h2><p>Choose the start month used by financial reports. The end month and reporting year are calculated automatically.</p></div>
-        </div>
-        @if (!loading && initialLoadFailed)
+    <section class="ph-settings-tab-panel" role="tabpanel" aria-label="@ActiveTabTitle">
+        @if (activeTab == SettingsTab.General)
         {
-            <p>@message Open <a href="/storage-settings">Data Source Settings</a> to check the connection, then try again.</p>
-        }
-        else if (!loading && !ready)
-        {
-            <p>Connect your Data Source in <a href="/storage-settings">Data Source Settings</a> to manage your financial-year preference.</p>
-        }
-        else if (!loading)
-        {
-            <div class="ph-finance-period-controls">
-                <label for="financial-year-start">Financial year starts in
-                    <select id="financial-year-start" @bind="options.StartMonth" @bind:after="SaveAsync" disabled="@busy">
-                        @for (var m = 1; m <= 12; m++) { <option value="@m">@MonthName(m)</option> }
-                    </select>
+            <GlobalProgressDialog Visible="@(loading || busy)" Message="@(loading ? "Loading your settings…" : "Saving application settings…")" Label="Settings" />
+            <section class="ph-config-section" aria-labelledby="financial-year-heading">
+                <div class="ph-config-section-title">
+                    <span class="ph-config-icon">FY</span>
+                    <div><h2 id="financial-year-heading">Financial year</h2><p>Choose the start month used by financial reports. The end month and reporting year are calculated automatically.</p></div>
+                </div>
+                @if (!loading && initialLoadFailed)
+                {
+                    <p>@message Open the <button type="button" class="ph-settings-inline-link" @onclick="() => SelectTab(SettingsTab.Data)">Data &amp; Features tab</button> to check the connection, then try again.</p>
+                }
+                else if (!loading && !ready)
+                {
+                    <p>Connect your data source in the <button type="button" class="ph-settings-inline-link" @onclick="() => SelectTab(SettingsTab.Data)">Data &amp; Features tab</button> to manage your financial-year preference.</p>
+                }
+                else if (!loading)
+                {
+                    <div class="ph-finance-period-controls">
+                        <label for="financial-year-start">Financial year starts in
+                            <select id="financial-year-start" @bind="options.StartMonth" @bind:after="SaveAsync" disabled="@busy">
+                                @for (var m = 1; m <= 12; m++) { <option value="@m">@MonthName(m)</option> }
+                            </select>
+                        </label>
+                        <p>Current financial year: <strong>@MonthName(options.StartMonth) @FinancialYearStartYear – @MonthName(options.EndMonth) @options.EndYearFor(FinancialYearStartYear)</strong></p>
+                        <small>This preference is shared by Income &amp; Expenditure, Insights and financial reports.</small>
+                    </div>
+                }
+            </section>
+
+            <section class="ph-config-section" aria-labelledby="connectivity-settings-heading">
+                <div class="ph-config-section-title"><span class="ph-config-icon">↯</span><div><h2 id="connectivity-settings-heading">Online / Disconnected mode</h2><p>The global switch is in the app header. Disconnected mode keeps local workflows available; online mode permits network-backed integrations. This static app cannot guarantee background work after the browser closes.</p></div></div>
+                <label class="ph-connectivity-policy">When a network becomes available
+                    <select @bind="offlinePolicy" @bind:after="SaveConnectivityPolicyAsync"><option value="manual">Ask before switching Online</option><option value="automatic">Switch Online automatically</option></select>
                 </label>
-                <p>Current financial year: <strong>@MonthName(options.StartMonth) @FinancialYearStartYear – @MonthName(options.EndMonth) @options.EndYearFor(FinancialYearStartYear)</strong></p>
-                <small>This preference is shared by Income &amp; Expenditure, Insights and financial reports.</small>
-            </div>
+                <small>The mode preference and transition policy are saved in this browser profile, so they work without a connected data source.</small>
+            </section>
+            <section class="ph-config-section" aria-labelledby="viewer-load-heading">
+                <div class="ph-config-section-title"><span class="ph-config-icon">↕</span><div><h2 id="viewer-load-heading">Viewer loading</h2><p>Set how many newest records load initially in list viewers. Scroll to append older records.</p></div></div>
+                <label class="ph-connectivity-policy">Initial records per viewer
+                    <select value="@viewerPageSize" @onchange="SetViewerPageSizeAsync"><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option></select>
+                </label>
+                <small>This setting applies to Dashboard feeds, Task Center, application history, reminder history and other paged viewers.</small>
+            </section>
+            <section class="ph-config-section">
+                <div class="ph-config-section-title"><span class="ph-config-icon">UI</span><div><h2>Appearance &amp; themes</h2><p>Choose the coordinated theme, accent, foreground and background colours in Data &amp; Features.</p></div></div>
+                <button type="button" class="ph-settings-inline-link" @onclick="() => SelectTab(SettingsTab.Data)">Open appearance settings →</button>
+            </section>
         }
-    </section>
-
-    <section class="ph-config-section" aria-labelledby="appearance-settings-heading">
-        <div class="ph-config-section-title"><span class="ph-config-icon">UI</span><div><h2 id="appearance-settings-heading">Appearance &amp; themes</h2><p>Choose a theme and accent in Data Source Settings. The coordinated palette applies across pages, menus, panels, tables and controls.</p></div></div>
-        <p><a class="ph-config-secondary" href="/storage-settings">Open appearance and theme settings →</a></p>
-    </section>
-    <section class="ph-config-section" aria-labelledby="data-source-settings-heading">
-        <div class="ph-config-section-title"><span class="ph-config-icon">DATA</span><div><h2 id="data-source-settings-heading">Data source &amp; feature access</h2><p>Review your selected local or Google Drive folder, enable application modules, and manage data-source access.</p></div></div>
-        <p><a class="ph-config-secondary" href="/storage-settings">Manage data source and enabled features →</a></p>
-    </section>
-    <section class="ph-config-section" aria-labelledby="connectivity-settings-heading">
-        <div class="ph-config-section-title"><span class="ph-config-icon">↯</span><div><h2 id="connectivity-settings-heading">Online / Disconnected mode</h2><p>The global switch is in the app header. Disconnected mode keeps local workflows available; online mode permits network-backed integrations. This static app cannot guarantee background work after the browser closes.</p></div></div>
-        <label class="ph-connectivity-policy">When a network becomes available
-            <select @bind="offlinePolicy" @bind:after="SaveConnectivityPolicyAsync"><option value="manual">Ask before switching Online</option><option value="automatic">Switch Online automatically</option></select>
-        </label>
-        <small>The mode preference and transition policy are saved in this browser profile, so they work without a connected Data Source.</small>
-    </section>
-    <section class="ph-config-section" aria-labelledby="viewer-load-heading">
-        <div class="ph-config-section-title"><span class="ph-config-icon">↕</span><div><h2 id="viewer-load-heading">Viewer loading</h2><p>Set how many newest records load initially in list viewers. Scroll to append older records.</p></div></div>
-        <label class="ph-connectivity-policy">Initial records per viewer
-            <select value="@viewerPageSize" @onchange="SetViewerPageSizeAsync"><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option></select>
-        </label>
-        <small>This setting applies to Dashboard feeds, Task Center, application history, reminder history and other paged viewers.</small>
+        else if (activeTab == SettingsTab.Data)
+        {
+            <StorageSettings />
+        }
+        else
+        {
+            <Configuration />
+        }
     </section>
 </main>
 
 @code {
+    private enum SettingsTab { General, Data, Configuration }
+    private SettingsTab activeTab = SettingsTab.General;
     private FinancialYearOptions options = new();
-    private bool ready, busy, failed, loading = true, initialLoadFailed;
+    private bool ready, busy, loading = true, initialLoadFailed;
     private string? message;
     private string offlinePolicy = "manual";
-    private int viewerPageSize=30;
+    private int viewerPageSize = 30;
     private int year = DateTime.Today.Year;
     private int month = DateTime.Today.Month;
     private int FinancialYearStartYear => month >= options.StartMonth ? year : year - 1;
+    private string ActiveTabTitle => activeTab switch { SettingsTab.Data => "Data and feature settings", SettingsTab.Configuration => "Configuration settings", _ => "General settings" };
 
     protected override async Task OnInitializedAsync()
     {
+        var query = new Uri(Navigation.Uri).Query;
+        if (query.Contains("tab=data", StringComparison.OrdinalIgnoreCase)) activeTab = SettingsTab.Data;
+        else if (query.Contains("tab=configuration", StringComparison.OrdinalIgnoreCase) || query.Contains("tab=config", StringComparison.OrdinalIgnoreCase)) activeTab = SettingsTab.Configuration;
+
         try { offlinePolicy = await JS.InvokeAsync<string>("professionalHub.connectivity.getPolicy"); } catch { }
         try { viewerPageSize = await JS.InvokeAsync<int>("professionalHub.viewerPaging.pageSize"); } catch { }
         try
@@ -86,9 +114,19 @@
             ready = status.Mapped && status.PermissionGranted;
             if (ready) { options = await Records.GetFinancialYearAsync(); options.StartMonth = Math.Clamp(options.StartMonth, 1, 12); }
         }
-        catch { failed = true; initialLoadFailed = true; message = "Settings could not be loaded."; _ = JS.InvokeVoidAsync("professionalHub.toast.show", message, "error"); }
+        catch { initialLoadFailed = true; message = "Settings could not be loaded."; _ = JS.InvokeVoidAsync("professionalHub.toast.show", message, "error"); }
         finally { loading = false; }
     }
+
+    private async Task SelectTab(SettingsTab tab)
+    {
+        activeTab = tab;
+        var key = tab switch { SettingsTab.Data => "data", SettingsTab.Configuration => "configuration", _ => "general" };
+        Navigation.NavigateTo($"/settings?tab={key}", replace: true);
+        await Task.CompletedTask;
+    }
+
+    private string TabClass(SettingsTab tab) => $"ph-settings-tab{(activeTab == tab ? " active" : "")}";
 
     private async Task SaveConnectivityPolicyAsync()
     {
@@ -98,8 +136,8 @@
 
     private async Task SetViewerPageSizeAsync(ChangeEventArgs args)
     {
-        try { viewerPageSize=await JS.InvokeAsync<int>("professionalHub.viewerPaging.setPageSize",args.Value?.ToString());_ = JS.InvokeVoidAsync("professionalHub.toast.show","Initial viewer count saved for this browser profile.","success"); }
-        catch { _=JS.InvokeVoidAsync("professionalHub.toast.show","Could not save the viewer loading preference.","error"); }
+        try { viewerPageSize = await JS.InvokeAsync<int>("professionalHub.viewerPaging.setPageSize", args.Value?.ToString()); _ = JS.InvokeVoidAsync("professionalHub.toast.show", "Initial viewer count saved for this browser profile.", "success"); }
+        catch { _ = JS.InvokeVoidAsync("professionalHub.toast.show", "Could not save the viewer loading preference.", "error"); }
     }
 
     private async Task SaveAsync()
@@ -109,11 +147,10 @@
         {
             options.StartMonth = Math.Clamp(options.StartMonth, 1, 12);
             await Records.SaveFinancialYearAsync(options);
-            failed = false;
             message = "Financial-year settings saved.";
             _ = JS.InvokeVoidAsync("professionalHub.toast.show", message, "success");
         }
-        catch { failed = true; message = "Could not save the financial-year setting. Check your Data Source and try again."; _ = JS.InvokeVoidAsync("professionalHub.toast.show", message, "error"); }
+        catch { message = "Could not save the financial-year setting. Check your data source and try again."; _ = JS.InvokeVoidAsync("professionalHub.toast.show", message, "error"); }
         finally { busy = false; }
     }
 
