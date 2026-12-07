@@ -410,7 +410,7 @@
         var body = ResumeTemplateClass == "modern"
             ? $"<div class=\"columns\"><pre>{System.Net.WebUtility.HtmlEncode(string.Join("\n\n", sections.Take(2)))}</pre><pre>{System.Net.WebUtility.HtmlEncode(string.Join("\n\n", sections.Skip(2)))}</pre></div>"
             : $"<pre>{System.Net.WebUtility.HtmlEncode(resumeText)}</pre>";
-        return $"<!doctype html><meta charset=\"utf-8\"><title>{System.Net.WebUtility.HtmlEncode(profileName)} resume</title><style>@page{{margin:15mm}}body{{color:#152c3d;line-height:1.5}}.resume{{max-width:850px;margin:auto}}{css}.profile-photo{{width:105px;height:105px;object-fit:cover;border-radius:50%}}pre{{font:inherit;white-space:pre-wrap}}@media print{{body{{margin:0}}}}</style><main class=\"resume {ResumeTemplateClass}\"><header class=\"header\">{image}<h1>{System.Net.WebUtility.HtmlEncode(profileName)}</h1><p>{System.Net.WebUtility.HtmlEncode(profileEmail)}</p></header>{body}</main>";
+        return $"<!doctype html><meta charset=\"utf-8\"><title>{System.Net.WebUtility.HtmlEncode(profileName)} resume</title><style>@@page{{margin:15mm}}body{{color:#152c3d;line-height:1.5}}.resume{{max-width:850px;margin:auto}}{css}.profile-photo{{width:105px;height:105px;object-fit:cover;border-radius:50%}}pre{{font:inherit;white-space:pre-wrap}}@@media print{{body{{margin:0}}}}</style><main class=\"resume {ResumeTemplateClass}\"><header class=\"header\">{image}<h1>{System.Net.WebUtility.HtmlEncode(profileName)}</h1><p>{System.Net.WebUtility.HtmlEncode(profileEmail)}</p></header>{body}</main>";
     }
 
     private async Task PrintResume()=>await JS.InvokeVoidAsync("professionalHub.career.printHtml",$"Resume · {resumeTemplate}",ResumeHtml());
