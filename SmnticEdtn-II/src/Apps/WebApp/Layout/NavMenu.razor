@@ -44,8 +44,16 @@
             <div class="ph-nav-categories">
                 <div class="ph-nav-category @(activeMenu == "career" ? "open" : "")">
                     <button type="button" class="ph-nav-category-btn" aria-expanded="@(activeMenu == "career")" @onclick='() => ToggleMenu("career")'>Career</button>
-                    @if (activeMenu == "career") { <div class="ph-nav-backdrop" @onclick="CloseMenus"></div><div class="ph-nav-category-menu" @onclick="CloseMenus">
-                        <NavLink href="/" Match="NavLinkMatch.All">Resume tools</NavLink><NavLink href="/applications">Applied jobs</NavLink><NavLink href="/career-workspace">Career &amp; documents</NavLink>
+                    @if (activeMenu == "career") { <div class="ph-nav-backdrop" @onclick="CloseMenus"></div><div class="ph-nav-category-menu ph-nav-grouped-menu" @onclick="CloseMenus">
+                        <div class="ph-nav-menu-group">
+                            <h3 class="ph-nav-menu-heading">Career tools</h3>
+                            <NavLink href="/" Match="NavLinkMatch.All">Resume tools</NavLink>
+                            <NavLink href="/career-workspace">Career &amp; documents</NavLink>
+                        </div>
+                        <div class="ph-nav-menu-group">
+                            <h3 class="ph-nav-menu-heading">Job search</h3>
+                            <NavLink href="/applications">Applied jobs</NavLink>
+                        </div>
                     </div> }
                 </div>
                 <div class="ph-nav-category @(activeMenu == "learning" ? "open" : "")">
@@ -54,14 +62,46 @@
                 </div>
                 <div class="ph-nav-category @(activeMenu == "personal" ? "open" : "")">
                     <button type="button" class="ph-nav-category-btn" aria-expanded="@(activeMenu == "personal")" @onclick='() => ToggleMenu("personal")'>Personal Life</button>
-                    @if (activeMenu == "personal") { <div class="ph-nav-backdrop" @onclick="CloseMenus"></div><div class="ph-nav-category-menu" @onclick="CloseMenus">
-                        <NavLink href="/income-expenses">Income &amp; expenditure</NavLink><NavLink href="/medical-records">Medical records</NavLink><NavLink href="/stock">Household stock</NavLink><NavLink href="/directory">People &amp; address book</NavLink><NavLink href="/vault">Personal vault</NavLink><NavLink href="/payments">Payments</NavLink>
+                    @if (activeMenu == "personal") { <div class="ph-nav-backdrop" @onclick="CloseMenus"></div><div class="ph-nav-category-menu ph-nav-grouped-menu" @onclick="CloseMenus">
+                        <div class="ph-nav-menu-group">
+                            <h3 class="ph-nav-menu-heading">Finance</h3>
+                            <NavLink href="/income-expenses">Income &amp; expenditure</NavLink>
+                            <NavLink href="/payments">Payments</NavLink>
+                        </div>
+                        <div class="ph-nav-menu-group">
+                            <h3 class="ph-nav-menu-heading">Health</h3>
+                            <NavLink href="/medical-records">Medical records</NavLink>
+                        </div>
+                        <div class="ph-nav-menu-group">
+                            <h3 class="ph-nav-menu-heading">Home &amp; household</h3>
+                            <NavLink href="/stock">Household stock</NavLink>
+                        </div>
+                        <div class="ph-nav-menu-group">
+                            <h3 class="ph-nav-menu-heading">People &amp; privacy</h3>
+                            <NavLink href="/directory">People &amp; address book</NavLink>
+                            <NavLink href="/vault">Personal vault</NavLink>
+                        </div>
                     </div> }
                 </div>
                 <div class="ph-nav-category @(activeMenu == "productivity" ? "open" : "")">
                     <button type="button" class="ph-nav-category-btn" aria-expanded="@(activeMenu == "productivity")" @onclick='() => ToggleMenu("productivity")'>Productivity</button>
-                    @if (activeMenu == "productivity") { <div class="ph-nav-backdrop" @onclick="CloseMenus"></div><div class="ph-nav-category-menu" @onclick="CloseMenus">
-                        <NavLink href="/task-center">Task Center</NavLink><NavLink href="/quick-capture">Quick Capture</NavLink><NavLink href="/reminders">Reminders</NavLink><NavLink href="/reminder-history">Reminder history</NavLink><NavLink href="/scheduler">Scheduler</NavLink><NavLink href="/communications">Communications</NavLink><NavLink href="/exception-reports">Exception reports</NavLink>
+                    @if (activeMenu == "productivity") { <div class="ph-nav-backdrop" @onclick="CloseMenus"></div><div class="ph-nav-category-menu ph-nav-grouped-menu" @onclick="CloseMenus">
+                        <div class="ph-nav-menu-group">
+                            <h3 class="ph-nav-menu-heading">Tasks &amp; capture</h3>
+                            <NavLink href="/task-center">Task Center</NavLink>
+                            <NavLink href="/quick-capture">Quick Capture</NavLink>
+                        </div>
+                        <div class="ph-nav-menu-group">
+                            <h3 class="ph-nav-menu-heading">Planning</h3>
+                            <NavLink href="/reminders">Reminders</NavLink>
+                            <NavLink href="/reminder-history">Reminder history</NavLink>
+                            <NavLink href="/scheduler">Scheduler</NavLink>
+                        </div>
+                        <div class="ph-nav-menu-group">
+                            <h3 class="ph-nav-menu-heading">Communication &amp; monitoring</h3>
+                            <NavLink href="/communications">Communications</NavLink>
+                            <NavLink href="/exception-reports">Exception reports</NavLink>
+                        </div>
                     </div> }
                 </div>
                 <div class="ph-nav-category @(activeMenu == "reports" ? "open" : "")">
