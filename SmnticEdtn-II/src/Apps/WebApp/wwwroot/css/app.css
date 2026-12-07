@@ -4170,3 +4170,57 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
 .ph-exception-no-results{margin-top:15px;padding:22px;border:1px dashed #bfd5df;border-radius:14px;background:#f8fcfd;text-align:center}
 .ph-exception-no-results strong{color:#1c4b60}.ph-exception-no-results p{margin:5px 0 0;color:#698091;font-size:.83rem}
 @media(max-width:760px){.ph-exception-workflow,.ph-exception-results{grid-template-columns:1fr}.ph-exception-filter-details .ph-exception-builder,.ph-exception-saved-grid{grid-template-columns:1fr}.ph-exception-step-card{padding:16px}.ph-exception-step-card>label,.ph-exception-step-card .ph-exception-condition,.ph-exception-step-card>details{grid-column:1/-1}.ph-exception-step-number{grid-row:auto}.ph-exception-premium{padding:17px!important}}
+
+
+/* Five-area navigation: one compact entry point instead of a row of competing links. */
+.ph-nav-explore-menu {
+    display: none;
+    width: min(920px, calc(100vw - 2rem));
+    max-height: min(78vh, 720px);
+    overflow: auto;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .65rem;
+    padding: .85rem;
+}
+.ph-nav-more:not(.open) > .ph-nav-explore-menu { display: none; }
+.ph-nav-menu-section {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: .55rem;
+    border: 1px solid #e5edf2;
+    border-radius: 11px;
+    background: #fbfdfe;
+}
+.ph-nav-menu-section .ph-nav-menu-group {
+    padding: .35rem .55rem .5rem;
+    color: #0f766e;
+    font-size: .75rem;
+    font-weight: 850;
+    letter-spacing: .035em;
+    text-transform: uppercase;
+}
+.ph-nav-menu-section a {
+    white-space: normal;
+    line-height: 1.35;
+}
+.ph-nav-menu-section a.active {
+    background: #e6f5f2;
+    color: #0f766e;
+    font-weight: 750;
+}
+@media (max-width: 760px) {
+    .ph-nav-explore-menu {
+        position: fixed;
+        top: auto;
+        left: 1rem;
+        right: 1rem;
+        width: auto;
+        max-height: min(72vh, 650px);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 480px) {
+    .ph-nav-explore-menu { grid-template-columns: 1fr; }
+}
