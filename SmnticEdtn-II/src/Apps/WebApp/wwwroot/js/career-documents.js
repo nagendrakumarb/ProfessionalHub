@@ -1,5 +1,71 @@
 window.professionalHub = window.professionalHub || {};
 window.professionalHub.career = {
+
+  async saveToConfiguredFolder(category, fileName, mimeType, base64) {
+    const storage = window.professionalHub?.sessionFolder;
+    if (!storage?.handle || !(await storage.hasPermission(false)))
+      throw new Error("Reconnect your configured data source in Settings before saving this file.");
+    const groups = {
+      "Resume": ["Career", "Resume"], "Photograph": ["Career", "Identity"],
+      "Bonafide Certificate": ["Career", "Academic", "Bonafide Certificate"],
+      "Transfer Certificate (TC)": ["Career", "Academic", "Transfer Certificate"],
+      "Marks / Memorandum Certificate": ["Career", "Academic", "Marks and Memorandums"],
+      "Semester-wise Marksheet Certificate": ["Career", "Academic", "Semester Marksheets"],
+      "Convocation Certificate": ["Career", "Academic", "Convocation"],
+      "Conduct Certificate": ["Career", "Academic", "Conduct"],
+      "Experience Document": ["Career", "Experience", "Experience Documents"],
+      "Offer Letter": ["Career", "Experience", "Offer Letters"],
+      "Appointment Letter": ["Career", "Experience", "Appointment Letters"],
+      "Appraisal Letter": ["Career", "Experience", "Appraisal Letters"],
+      "Relieving Letter": ["Career", "Experience", "Relieving Letters"],
+      "Awards & Achievements": ["Career", "Achievements", "Awards"],
+      "Certification Achievements": ["Career", "Achievements", "Certifications"]
+    };
+    const segments = groups[category] || ["Career", "Other Records"];
+    let directory = await storage.requireRoot(false);
+    for (const segment of segments) directory = await storage.childDirectory(directory, segment, true);
+    const safeName = storage.safeFileName(fileName);
+    const binary = atob(base64), bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const handle = await directory.getFileHandle(safeName, { create: true });
+    const writable = await handle.createWritable();
+    await writable.write(new Blob([bytes], { type: mimeType || "application/octet-stream" }));
+    await writable.close();
+    const relativePath = segments.concat(safeName).join("/");
+    const manifest = { category, fileName: safeName, mimeType: mimeType || "application/octet-stream", size: bytes.byteLength, savedUtc: new Date().toISOString(), relativePath };
+    await storage.writeYamlInDirectory(directory, safeName + ".professionalhub.yaml", manifest);
+    return relativePath;
+  },
+  async deleteFromConfiguredFolder(category, fileName) {
+    const storage = window.professionalHub?.sessionFolder;
+    if (!storage?.handle || !(await storage.hasPermission(false)))
+      throw new Error("Reconnect your configured data source in Settings before deleting this file.");
+    const groups = {
+      "Resume": ["Career", "Resume"], "Photograph": ["Career", "Identity"],
+      "Bonafide Certificate": ["Career", "Academic", "Bonafide Certificate"],
+      "Transfer Certificate (TC)": ["Career", "Academic", "Transfer Certificate"],
+      "Marks / Memorandum Certificate": ["Career", "Academic", "Marks and Memorandums"],
+      "Semester-wise Marksheet Certificate": ["Career", "Academic", "Semester Marksheets"],
+      "Convocation Certificate": ["Career", "Academic", "Convocation"],
+      "Conduct Certificate": ["Career", "Academic", "Conduct"],
+      "Experience Document": ["Career", "Experience", "Experience Documents"],
+      "Offer Letter": ["Career", "Experience", "Offer Letters"],
+      "Appointment Letter": ["Career", "Experience", "Appointment Letters"],
+      "Appraisal Letter": ["Career", "Experience", "Appraisal Letters"],
+      "Relieving Letter": ["Career", "Experience", "Relieving Letters"],
+      "Awards & Achievements": ["Career", "Achievements", "Awards"],
+      "Certification Achievements": ["Career", "Achievements", "Certifications"]
+    };
+    const segments = groups[category] || ["Career", "Other Records"];
+    let directory = await storage.requireRoot(false);
+    for (const segment of segments) directory = await storage.childDirectory(directory, segment, false);
+    if (!directory) return false;
+    const safeName = storage.safeFileName(fileName);
+    for (const name of [safeName, safeName + ".professionalhub.yaml"]) {
+      try { await directory.removeEntry(name); } catch (error) { if (error?.name !== "NotFoundError") throw error; }
+    }
+    return true;
+  },
   download(name, type, base64) {
     const binary = atob(base64), bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
