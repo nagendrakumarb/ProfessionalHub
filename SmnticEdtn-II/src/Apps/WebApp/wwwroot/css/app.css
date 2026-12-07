@@ -4581,3 +4581,45 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
     .site-header .ph-nav-category-btn{font-size:12.5px!important}
 }
 
+
+
+/* Navigation readability: give category labels, dropdown headings and links
+   comfortable desktop-sized type instead of the previous compact 11–13px scale. */
+.site-header .ph-nav-shell>nav>a:first-child,
+.site-header .ph-nav-category-btn{
+    font-size:15px!important;
+    font-weight:700!important;
+    line-height:1.4!important;
+}
+.site-header .ph-nav-category-btn{gap:7px;padding:9px 2px}
+.site-header .ph-nav-category-btn::after{font-size:11px}
+.ph-nav-category-menu,
+.ph-nav-grouped-menu{padding:10px!important}
+.ph-nav-grouped-menu .ph-nav-menu-heading,
+.ph-nav-menu-group .ph-nav-menu-heading{
+    margin:5px 9px 6px!important;
+    padding:2px 0 5px!important;
+    color:var(--ph-text,#243746)!important;
+    font-size:14px!important;
+    font-weight:800!important;
+    line-height:1.4!important;
+    letter-spacing:.015em!important;
+    text-transform:none!important;
+}
+.ph-nav-category-menu a,
+.ph-nav-grouped-menu .ph-nav-menu-group>a{
+    padding:9px 11px!important;
+    font-size:14px!important;
+    font-weight:550!important;
+    line-height:1.5!important;
+}
+.ph-nav-category-menu a.active,
+.ph-nav-grouped-menu .ph-nav-menu-group>a.active{font-weight:700!important}
+@media(max-width:900px){
+    .site-header .ph-nav-category-btn{font-size:14px!important}
+    .ph-nav-category-menu a,
+    .ph-nav-grouped-menu .ph-nav-menu-group>a{font-size:14px!important}
+}
+@media(max-width:480px){
+    .site-header .ph-nav-category-btn{font-size:14px!important}
+}
