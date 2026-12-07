@@ -35,17 +35,21 @@
                 {
                     @foreach(var group in FilteredDocuments.GroupBy(x=>CategoryGroup(x.Category)))
                     {
-                        <div class="ph-career-library-group"><div class="ph-career-library-group-title"><h3>@group.Key</h3><span>@group.Count() types</span></div>
+                        var orderedGroup=OrderedGroup(group.Key,group);
+                        <div class="ph-career-library-group" @ondragover:preventDefault="true" @ondrop="()=>DropDocument(group.Key)">
+                            <div class="ph-career-library-group-title"><h3>@group.Key</h3><span>@group.Count() folder types · reorder within this group only</span></div>
                             <div class="ph-career-document-grid">
-                                @foreach(var doc in group)
+                                @for(var folderIndex=0;folderIndex<orderedGroup.Count;folderIndex++)
                                 {
-                                    var isSaved=savedDocumentKeys.Contains(doc.Key);
-                                    <button type="button" class="ph-career-document-tile @(selectedKey==doc.Key?"active":"")" @onclick="()=>Select(doc.Key)" aria-label="Open @doc.Title">
+                                    var doc=orderedGroup[folderIndex]; var isSaved=savedDocumentKeys.Contains(doc.Key);
+                                    <article class="ph-career-document-tile ph-career-sortable-tile @(selectedKey==doc.Key?"active":"") @(draggedKey==doc.Key?"dragging":"")" draggable="true" @ondragstart="()=>StartDocumentDrag(group.Key,doc.Key)" @ondragover:preventDefault="true" @ondrop:stopPropagation="true" @ondrop="()=>DropDocument(group.Key,doc.Key)" @ondragend="EndDocumentDrag">
+                                        <span class="ph-career-order-number">@((folderIndex+1).ToString("00"))</span>
                                         <span class="ph-career-document-icon">@DocumentGlyph(doc.Category)</span>
                                         <span class="ph-career-document-copy"><strong>@doc.Title</strong><small>@doc.Category</small></span>
-                                        <span class="ph-career-document-status @(isSaved?"saved":"")">@(isSaved?"Saved":"Ready")</span>
-                                        <span class="ph-career-document-open">Open <span aria-hidden="true">→</span></span>
-                                    </button>
+                                        <span class="ph-career-document-status @(isSaved?"saved":"")">@(isSaved?"Saved":"Empty")</span>
+                                        <div class="ph-career-card-order"><button type="button" title="Move earlier in @group.Key" aria-label="Move @doc.Title earlier" disabled="@(folderIndex==0)" @onclick="()=>MoveDocument(group.Key,doc.Key,-1)">↑</button><button type="button" title="Move later in @group.Key" aria-label="Move @doc.Title later" disabled="@(folderIndex==orderedGroup.Count-1)" @onclick="()=>MoveDocument(group.Key,doc.Key,1)">↓</button></div>
+                                        <button type="button" class="ph-career-document-open" @onclick="()=>Select(doc.Key)">Open folder <span aria-hidden="true">→</span></button>
+                                    </article>
                                 }
                             </div>
                         </div>
@@ -83,11 +87,42 @@
 @code {
     private List<CareerDocument> documents=CareerDocumentCatalog.EmptyData().ToList(); private HashSet<string> savedDocumentKeys=new(StringComparer.OrdinalIgnoreCase); private CheckoutLease<string,CareerDocument>? activeLease; private Guid activeLeaseRegistration;
     private string view="overview", selectedKey="overview", editText="", resumeText="", message="", resumeTemplate="Executive / Classic", profileName="", profileEmail="";
-    private string documentSearch="", selectedCategory="All", documentFolderPath="";
+    private string documentSearch="", selectedCategory="All", documentFolderPath="", draggedKey="", draggedGroup="";\n    private readonly Dictionary<string,List<string>> groupDocumentOrder=new(StringComparer.OrdinalIgnoreCase);
     private static readonly string[] CareerGroups=["All","Career","Academic","Identity","Insurance & policies"];
     private IEnumerable<CareerDocument> FilteredDocuments=>documents.Where(d=>(selectedCategory=="All"||CategoryGroup(d.Category)==selectedCategory)&&(string.IsNullOrWhiteSpace(documentSearch)||d.Title.Contains(documentSearch,StringComparison.OrdinalIgnoreCase)||d.Category.Contains(documentSearch,StringComparison.OrdinalIgnoreCase)));
     private static string DocumentGlyph(string category)=>category switch { "Resume"=>"CV","Experience Document" or "Offer Letter" or "Appointment Letter" or "Appraisal Letter" or "Relieving Letter"=>"EXP","Bonafide Certificate" or "Transfer Certificate (TC)" or "Marks / Memorandum Certificate" or "Convocation Certificate" or "Semester-wise Marksheet Certificate" or "Conduct Certificate"=>"EDU","Awards & Achievements" or "Certification Achievements"=>"★",_=>"DOC"};
-    private void ClearDocumentFilters(){documentSearch="";selectedCategory="All";}
+    private void ClearDocumentFilters(){documentSearch="";selectedCategory="All";}\n    private List<CareerDocument> OrderedGroup(string group,IEnumerable<CareerDocument> source)
+    {
+        var items=source.ToList();var order=groupDocumentOrder.GetValueOrDefault(group)??[];
+        return items.OrderBy(x=>{var index=order.IndexOf(x.Key);return index<0?int.MaxValue:index;}).ThenBy(x=>x.Title,StringComparer.OrdinalIgnoreCase).ToList();
+    }
+    private async Task PersistGroupOrderAsync(string group)
+    {
+        var all=documents.Where(x=>CategoryGroup(x.Category)==group).ToList();
+        var ordered=OrderedGroup(group,all).Select(x=>x.Key).ToList();
+        groupDocumentOrder[group]=ordered;
+        await JS.InvokeVoidAsync("professionalHub.career.saveGroupDocumentOrder",group,ordered);
+    }
+    private async Task MoveDocument(string group,string key,int delta)
+    {
+        var ordered=OrderedGroup(group,documents.Where(x=>CategoryGroup(x.Category)==group)).Select(x=>x.Key).ToList();
+        var index=ordered.IndexOf(key);var target=index+delta;
+        if(index<0||target<0||target>=ordered.Count)return;
+        (ordered[index],ordered[target])=(ordered[target],ordered[index]);groupDocumentOrder[group]=ordered;
+        await JS.InvokeVoidAsync("professionalHub.career.saveGroupDocumentOrder",group,ordered);
+    }
+    private void StartDocumentDrag(string group,string key){draggedGroup=group;draggedKey=key;}
+    private async Task DropDocument(string group,string targetKey)
+    {
+        if(string.IsNullOrWhiteSpace(draggedKey)||draggedGroup!=group)return;
+        var ordered=OrderedGroup(group,documents.Where(x=>CategoryGroup(x.Category)==group)).Select(x=>x.Key).ToList();
+        var from=ordered.IndexOf(draggedKey);var to=ordered.IndexOf(targetKey);
+        if(from<0||to<0)return;ordered.RemoveAt(from);ordered.Insert(to,draggedKey);groupDocumentOrder[group]=ordered;
+        draggedKey="";draggedGroup="";
+        await JS.InvokeVoidAsync("professionalHub.career.saveGroupDocumentOrder",group,ordered);
+    }
+    private void EndDocumentDrag(){draggedKey="";draggedGroup="";}
+
     private bool includeEducation=true, includeExperience=true, includeAwards=true, includePhoto=false;
     private string profileSummary="", documentPreviewHtml="";
     private CareerDocument? Selected=>documents.FirstOrDefault(x=>x.Key==selectedKey);
@@ -98,7 +133,7 @@
     {
         try
         {
-            savedDocumentKeys = await DocumentCatalog.ListKeysAsync();
+            savedDocumentKeys = await DocumentCatalog.ListKeysAsync();\n            var storedOrder=await JS.InvokeAsync<Dictionary<string,string[]>>("professionalHub.career.getGroupDocumentOrder");\n            foreach(var entry in storedOrder??new()) groupDocumentOrder[entry.Key]=entry.Value.Where(key=>documents.Any(d=>d.Key==key&&CategoryGroup(d.Category)==entry.Key)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
         catch (Exception ex)
         {
