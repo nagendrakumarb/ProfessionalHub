@@ -180,7 +180,7 @@ public sealed class GitHubPublisher
         if (!signer.HasKey) return new(false, "Create the Owner key before publishing advertising settings.");
         var publisherId = settings.AdvertisingPublisherId.Trim();
         if (settings.AdvertisingEnabled && (!settings.AdvertisingSiteApproved ||
-            !System.Text.RegularExpressions.Regex.IsMatch(publisherId, @"^ca-pub-\\d{16}$")))
+            !System.Text.RegularExpressions.Regex.IsMatch(publisherId, @"^ca-pub-\d{16}$")))
             return new(false, "To turn advertising ON, confirm provider approval and enter a valid AdSense publisher ID.");
         if (!string.Equals(settings.AdvertisingProvider, "GoogleAdSense", StringComparison.Ordinal))
             return new(false, "Only Google AdSense has an installed advertising adapter.");
