@@ -2831,7 +2831,7 @@ footer a:hover{color:var(--color-brand-700);text-decoration:underline}
 html[data-theme="light"]{--ph-page:#f5f8fc;--ph-surface:#ffffff;--ph-text:#172b4d;--ph-muted:#64748b;--ph-border:#d7e0ea}
 html[data-theme="light"],html[data-theme="solarized-light"],html[data-theme="github-light"],html[data-theme="catppuccin-latte"],html[data-theme="gruvbox-light"],html[data-theme="quiet-light"]{color-scheme:light}
 html[data-theme]{--ph-control-bg:var(--ph-surface);--ph-control-text:var(--ph-text);--ph-control-border:var(--ph-border)}
-html[data-theme] body{background:var(--ph-page)!important;color:var(--ph-text)!important}
+html[data-theme] body{color:var(--ph-text)!important}
 html[data-theme] .page-shell,html[data-theme] main,html[data-theme] .ph-personal-page,html[data-theme] .ph-config-page{color:var(--ph-text)}
 html[data-theme] .site-header,html[data-theme] footer,html[data-theme] .panel,html[data-theme] .ph-dash,html[data-theme] .ph-config-section,html[data-theme] .ph-feedback-panel,html[data-theme] .ph-storage-card,html[data-theme] .oes-panel,html[data-theme] .oes-profile-panel,html[data-theme] .ph-personal-page>header,html[data-theme] .ph-finance-contributor-card,html[data-theme] .ph-finance-unassigned-drop,html[data-theme] .ph-finance-total,html[data-theme] .ph-provider-editor,html[data-theme] .ph-nav-menu,html[data-theme] .ph-action-feedback,html[data-theme] .ph-theme-picker,html[data-theme] .ph-theme-preview{background:var(--ph-surface)!important;color:var(--ph-text)!important;border-color:var(--ph-border)!important}
 html[data-theme] h1,html[data-theme] h2,html[data-theme] h3,html[data-theme] h4,html[data-theme] p,html[data-theme] label,html[data-theme] small,html[data-theme] strong,html[data-theme] td,html[data-theme] th,html[data-theme] legend,html[data-theme] summary{color:var(--ph-text)}
@@ -2990,7 +2990,7 @@ html[data-theme] {
     color-scheme: light;
 }
 html[data-theme]:not([data-theme="light"]):not([data-theme="solarized-light"]):not([data-theme="github-light"]):not([data-theme="catppuccin-latte"]):not([data-theme="gruvbox-light"]):not([data-theme="quiet-light"]):not([data-theme="high-contrast"]) { color-scheme: dark; }
-html[data-theme] body, html[data-theme] #app { background: var(--ph-page, #f7f9fc) !important; color: var(--ph-text, #172b4d) !important; }
+html[data-theme] body, html[data-theme] #app { background: transparent !important; color: var(--ph-text, #172b4d) !important; }
 html[data-theme] .page-shell, html[data-theme] main, html[data-theme] .ph-personal-page,
 html[data-theme] .ph-finance-page, html[data-theme] .ph-insights, html[data-theme] .workspace,
 html[data-theme] .content, html[data-theme] .container, html[data-theme] .container-fluid {
