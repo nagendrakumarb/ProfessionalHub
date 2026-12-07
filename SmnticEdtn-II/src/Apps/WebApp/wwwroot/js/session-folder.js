@@ -327,6 +327,15 @@ window.professionalHub.sessionFolder = {
             throw new Error(`Canonical record ${path} has inconsistent shelf or identity metadata.`);
         return { record, id: String(id) };
     },
+    tryParseCanonicalEntity(yaml, module, entity, idField, path) {
+        try { return this.parseCanonicalEntity(yaml, module, entity, idField, path); }
+        catch (error) {
+            // Keep one damaged record from taking down an entire collection view.
+            // The source YAML is deliberately left untouched for later repair.
+            console.warn("[ProfessionalHub] Skipping unreadable canonical record:", path, error);
+            return null;
+        }
+    },
     parseCanonicalState(yaml, module, entity, id, fileName) {
         let payload;
         try { payload = window.professionalHub.yaml.parse(yaml); }
@@ -492,7 +501,9 @@ window.professionalHub.sessionFolder = {
             savedEntries.push(...await Promise.all(paths.slice(offset,offset+12).map(path=>this.readCanonicalYaml(path))));
         for(let index=0;index<paths.length;index++){
             const path=paths[index],saved=savedEntries[index];if(!saved)continue;
-            const {record,id}=this.parseCanonicalEntity(saved.yaml,module,entity,config[2],path);
+            const parsed=this.tryParseCanonicalEntity(saved.yaml,module,entity,config[2],path);
+            if(!parsed)continue;
+            const {record}=parsed;
             records.push(record);this.canonicalCollectionVersions.set(path,saved.versionToken);
         }
         return records;
@@ -531,7 +542,9 @@ window.professionalHub.sessionFolder = {
                     const path=`${prefix}/${name}`;
                     const saved=await this.readCanonicalYaml(path);
                     if(!saved)return null;
-                    const {record,id}=this.parseCanonicalEntity(saved.yaml,module,entity,config[2],path);
+                    const parsed=this.tryParseCanonicalEntity(saved.yaml,module,entity,config[2],path);
+                    if(!parsed)return null;
+                    const {record,id}=parsed;
                     this.canonicalCollectionVersions.set(path,saved.versionToken);
                     versions[id]=saved.versionToken;
                     return record;
@@ -578,7 +591,9 @@ window.professionalHub.sessionFolder = {
             const batch = await Promise.all(selected.slice(offset, offset + 8).map(async entry => {
                 const saved = await this.readCanonicalYaml(entry.path);
                 if (!saved) return null;
-                const {record,id}=this.parseCanonicalEntity(saved.yaml,module,entity,config[2],entry.path);
+                const parsed=this.tryParseCanonicalEntity(saved.yaml,module,entity,config[2],entry.path);
+                if(!parsed)return null;
+                const {record,id}=parsed;
                 this.canonicalCollectionVersions.set(entry.path,saved.versionToken);
                 versions[id]=saved.versionToken;
                 return record;
