@@ -62,7 +62,13 @@
     private bool reconnectingDrive;
     private string driveReconnectAction = "dialog";
     private string lastNavigationUri = "";
-    private string CurrentReturnUrl => new Uri(Navigation.Uri).PathAndQuery;\n\n    private async Task GoBack()\n    {\n        try { await JS.InvokeVoidAsync("professionalHub.navigation.backOrDashboard"); }\n        catch { Navigation.NavigateTo("/dashboard"); }\n    }
+    private string CurrentReturnUrl => new Uri(Navigation.Uri).PathAndQuery;
+
+    private async Task GoBack()
+    {
+        try { await JS.InvokeVoidAsync("professionalHub.navigation.backOrDashboard"); }
+        catch { Navigation.NavigateTo("/dashboard"); }
+    }
 
     protected override Task OnInitializedAsync()
     {
