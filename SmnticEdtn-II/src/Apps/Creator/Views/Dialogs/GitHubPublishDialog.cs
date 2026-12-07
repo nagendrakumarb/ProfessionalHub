@@ -62,7 +62,6 @@ public sealed class GitHubPublishDialog : Window
 
         var panel = new StackPanel { Margin = new Thickness(18), Spacing = 12 };
         var tabs = new TabControl { MinHeight = 500 };
-        panel.Children.Add(tabs);
         if (!string.IsNullOrWhiteSpace(file))
             panel.Children.Add(new TextBlock { Text = $"File: {Path.GetFileName(file)}", FontWeight = Avalonia.Media.FontWeight.SemiBold });
         panel.Children.Add(new TextBlock
@@ -84,6 +83,7 @@ public sealed class GitHubPublishDialog : Window
         statusRow.Children.Add(dismissStatus);
         _statusToast.Child = statusRow;
         panel.Children.Add(_statusToast);
+        panel.Children.Add(tabs);
         var repositorySection = CreateSection("GitHub repository", "Where this website's shared files and exams are stored.");
         var repositoryFields = (Panel)repositorySection.Child!;
         AddField(repositoryFields, "Owner (user or organisation)", _owner, "The GitHub account or organisation that owns the repository.");
