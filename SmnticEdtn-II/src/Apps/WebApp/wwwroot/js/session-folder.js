@@ -456,7 +456,7 @@ window.professionalHub.sessionFolder = {
         if (!history) throw new Error("Could not create the canonical version history folder.");
         let highest = 0;
         for await (const [name, handle] of history.entries()) {
-            const match = /^V([1-9][0-9]*)\\.yaml$/i.exec(name);
+            const match = /^V([1-9][0-9]*)\.yaml$/i.exec(name);
             if (!match || handle.kind !== "file") continue;
             const number = Number(match[1]);
             highest = Math.max(highest, number);
@@ -466,7 +466,7 @@ window.professionalHub.sessionFolder = {
         const archiveName = `V${highest + 1}.yaml`;
         const handle = await history.getFileHandle(archiveName, { create: true });
         const writable = await handle.createWritable();
-        await writable.write(current.yaml.endsWith("\\n") ? current.yaml : `${current.yaml}\\n`);
+        await writable.write(current.yaml.endsWith("\n") ? current.yaml : `${current.yaml}\n`);
         await writable.close();
     },
     async listCanonicalVersions(relativePath) {
@@ -479,7 +479,7 @@ window.professionalHub.sessionFolder = {
         let highest = 0;
         if (history) {
             for await (const [name, handle] of history.entries()) {
-                const match = /^V([1-9][0-9]*)\\.yaml$/i.exec(name);
+                const match = /^V([1-9][0-9]*)\.yaml$/i.exec(name);
                 if (!match || handle.kind !== "file") continue;
                 const number = Number(match[1]);
                 const file = await handle.getFile();
