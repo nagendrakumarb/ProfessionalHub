@@ -1065,7 +1065,6 @@ Object.assign(window.professionalHub || {}, {
             };
             const accentForeground = bestReadable(selectedAccent, "#ffffff");
             root.dataset.theme = themes.has(value) ? value : "light";
-            root.dataset.themePageBackground = applyToPageBackground === false ? "false" : "true";
             const palette = getComputedStyle(root);
             const page = palette.getPropertyValue("--ph-page").trim() || "#f5f8fc";
             const surface = palette.getPropertyValue("--ph-surface").trim() || "#ffffff";
@@ -1075,12 +1074,9 @@ Object.assign(window.professionalHub || {}, {
             const readableText = bestReadable(surface, text, 4.5);
             const readableMuted = bestReadable(surface, muted, 3);
             root.style.setProperty("--ph-user-accent", selectedAccent);
-            root.style.setProperty("--ph-page", page);
-            root.style.setProperty("--ph-workbench", page);
             root.style.setProperty("--ph-surface", surface);
             root.style.setProperty("--ph-panel", surface);
             root.style.setProperty("--ph-text", readableText);
-            root.style.setProperty("--ph-page-text", bestReadable(page, text, 4.5));
             root.style.setProperty("--ph-muted", readableMuted);
             root.style.setProperty("--ph-border", border);
             root.style.setProperty("--ph-button", selectedAccent);
