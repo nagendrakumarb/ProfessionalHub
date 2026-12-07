@@ -20,6 +20,14 @@ public sealed class GitHubPublishSettings
     public string GoogleClientId { get; set; } = "";
     public bool ShowCorrectionOptionsPanel { get; set; }
     public bool ShowJobMatchImprovementsPanel { get; set; }
+    public bool AdvertisingEnabled { get; set; }
+    public bool AdvertisingSiteApproved { get; set; }
+    public bool AdvertisingVerificationMode { get; set; }
+    public string AdvertisingProvider { get; set; } = "GoogleAdSense";
+    public string AdvertisingPublisherId { get; set; } = "";
+    public string AdvertisingDashboardSlot { get; set; } = "";
+    public string AdvertisingLearningSlot { get; set; } = "";
+    public string AdvertisingPracticeSlot { get; set; } = "";
     public bool IsComplete => !string.IsNullOrWhiteSpace(Owner) && !string.IsNullOrWhiteSpace(Repo)
         && !string.IsNullOrWhiteSpace(Branch) && !string.IsNullOrWhiteSpace(Path) && !string.IsNullOrWhiteSpace(Token);
 }
@@ -49,6 +57,14 @@ public sealed class GitHubSettingsStore
             settings.GoogleClientId = node["googleClientId"]?.GetValue<string>() ?? "";
             settings.ShowCorrectionOptionsPanel = node["showCorrectionOptionsPanel"]?.GetValue<bool>() ?? false;
             settings.ShowJobMatchImprovementsPanel = node["showJobMatchImprovementsPanel"]?.GetValue<bool>() ?? false;
+            settings.AdvertisingEnabled = node["advertisingEnabled"]?.GetValue<bool>() ?? false;
+            settings.AdvertisingSiteApproved = node["advertisingSiteApproved"]?.GetValue<bool>() ?? false;
+            settings.AdvertisingVerificationMode = node["advertisingVerificationMode"]?.GetValue<bool>() ?? false;
+            settings.AdvertisingProvider = node["advertisingProvider"]?.GetValue<string>() ?? "GoogleAdSense";
+            settings.AdvertisingPublisherId = node["advertisingPublisherId"]?.GetValue<string>() ?? "";
+            settings.AdvertisingDashboardSlot = node["advertisingDashboardSlot"]?.GetValue<string>() ?? "";
+            settings.AdvertisingLearningSlot = node["advertisingLearningSlot"]?.GetValue<string>() ?? "";
+            settings.AdvertisingPracticeSlot = node["advertisingPracticeSlot"]?.GetValue<string>() ?? "";
             var protectedToken = node["token"]?.GetValue<string>() ?? "";
             if (protectedToken.Length > 0) settings.Token = Unprotect(protectedToken);
         }
@@ -68,6 +84,14 @@ public sealed class GitHubSettingsStore
             ["googleClientId"] = settings.GoogleClientId.Trim(),
             ["showCorrectionOptionsPanel"] = settings.ShowCorrectionOptionsPanel,
             ["showJobMatchImprovementsPanel"] = settings.ShowJobMatchImprovementsPanel,
+            ["advertisingEnabled"] = settings.AdvertisingEnabled,
+            ["advertisingSiteApproved"] = settings.AdvertisingSiteApproved,
+            ["advertisingVerificationMode"] = settings.AdvertisingVerificationMode,
+            ["advertisingProvider"] = settings.AdvertisingProvider,
+            ["advertisingPublisherId"] = settings.AdvertisingPublisherId,
+            ["advertisingDashboardSlot"] = settings.AdvertisingDashboardSlot,
+            ["advertisingLearningSlot"] = settings.AdvertisingLearningSlot,
+            ["advertisingPracticeSlot"] = settings.AdvertisingPracticeSlot,
             ["token"] = string.IsNullOrWhiteSpace(settings.Token) ? "" : Protect(settings.Token.Trim())
         };
         File.WriteAllText(_file, node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
@@ -147,6 +171,50 @@ public sealed class GitHubPublisher
                 : result;
         }
         catch (Exception ex) { return new(false, $"Could not publish sign-in settings: {ex.Message}"); }
+    }
+
+    public async Task<GitHubPublishResult> PublishAdvertisingSettingsAsync(
+        GitHubPublishSettings settings, ConfigurationSigningService signer, CancellationToken cancellationToken = default)
+    {
+        if (!settings.IsComplete) return new(false, "Complete the GitHub repository and token settings first.");
+        if (!signer.HasKey) return new(false, "Create the Owner key before publishing advertising settings.");
+        var publisherId = settings.AdvertisingPublisherId.Trim();
+        if (settings.AdvertisingEnabled && (!settings.AdvertisingSiteApproved ||
+            !System.Text.RegularExpressions.Regex.IsMatch(publisherId, @"^ca-pub-\\d{16}$")))
+            return new(false, "To turn advertising ON, confirm provider approval and enter a valid AdSense publisher ID.");
+        if (!string.Equals(settings.AdvertisingProvider, "GoogleAdSense", StringComparison.Ordinal))
+            return new(false, "Only Google AdSense has an installed advertising adapter.");
+        try
+        {
+            var payload = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                enabled = settings.AdvertisingEnabled && settings.AdvertisingSiteApproved,
+                provider = settings.AdvertisingProvider,
+                siteApproved = settings.AdvertisingSiteApproved,
+                verificationMode = settings.AdvertisingVerificationMode,
+                publisherId,
+                ads = new {
+                    dashboard = settings.AdvertisingDashboardSlot.Trim(),
+                    learning = settings.AdvertisingLearningSlot.Trim(),
+                    practice = settings.AdvertisingPracticeSlot.Trim()
+                }
+            }, new JsonSerializerOptions { WriteIndented = true });
+            var signed = signer.SignConfigurationBytes(payload);
+            var webRoot = settings.Path.Trim().Trim('/');
+            if (webRoot.EndsWith("/exams", StringComparison.OrdinalIgnoreCase)) webRoot = webRoot[..^"/exams".Length];
+            var folder = $"{webRoot}/_content/ProfessionalHub.Advertising";
+            var publicKey = Encoding.UTF8.GetBytes(signer.ExportPublicKeyPem());
+            var keyResult = await PutFileAsync(settings, $"{folder}/owner-public-key.pem", publicKey,
+                "Publish advertising verification key", cancellationToken);
+            if (!keyResult.Success) return keyResult;
+            var configResult = await PutFileAsync(settings, $"{folder}/advertising-config.signed.json", signed,
+                "Publish signed advertising configuration", cancellationToken);
+            if (!configResult.Success) return configResult;
+            return new(true, settings.AdvertisingEnabled
+                ? "Signed advertising settings published. The site will serve ads only after the signed configuration is verified and provider approval is true."
+                : "Signed advertising OFF switch published. The site will stop creating ad placements after deployment/cache refresh.", configResult.Url);
+        }
+        catch (Exception ex) { return new(false, $"Could not publish advertising settings: {ex.Message}"); }
     }
 
     public async Task<GitHubPublishResult> ClearSharedJobCatalogAsync(
