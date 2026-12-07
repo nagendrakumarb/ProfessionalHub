@@ -4465,10 +4465,9 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
     margin:0 0 0 auto!important;
 }
 
-/* At widths where all three groups would become cramped, keep the logo and
-   account controls on row one and place the complete navigation on row two.
-   Home remains inside the navigation row, never inside or over the logo. */
-@media(max-width:1450px){
+/* Only stack the navigation on genuinely narrow screens. On normal desktop
+   widths keep the brand, menus and account controls on one compact header row. */
+@media(max-width:1180px){
     .site-header{
         grid-template-columns:minmax(0,1fr) auto!important;
         grid-template-areas:"brand account" "navigation navigation";
