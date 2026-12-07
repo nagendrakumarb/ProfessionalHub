@@ -42,7 +42,15 @@
         <article class="ph-storage-card ph-storage-provider-option">
             <span class="ph-storage-provider-icon" aria-hidden="true">G</span><h2>Google Drive</h2>
             <p>Keep your data in a dedicated Professional Hub area in your Drive. The folder mapping is remembered for this browser profile. If Google access expires or you reopen the app, select Reconnect to continue.</p>
-            <button type="button" class="ph-storage-primary" @onclick="ConnectDriveAsync" disabled="@(busy || !GoogleDriveConfigured)">@(folderStatus.Provider == "google-drive" ? (folderStatus.PermissionGranted ? "Renew Google Drive access" : "Reconnect Google Drive") : "Connect Google Drive")</button>
+            <button id="ph-google-drive-connect" type="button" class="ph-storage-primary" @onclick="ConnectDriveAsync" disabled="@(busy || !GoogleDriveConfigured)">@(folderStatus.Provider == "google-drive" ? (folderStatus.PermissionGranted ? "Renew Google Drive access" : "Reconnect Google Drive") : "Connect Google Drive")</button>
+            <div class="ph-drive-reconnect-preference">
+                <label for="ph-drive-reconnect-mode">Reconnect button behaviour</label>
+                <select id="ph-drive-reconnect-mode" @bind="reconnectNavigationMode" @bind:after="SaveReconnectNavigationModeAsync">
+                    <option value="focus">Open this page and focus the Google Drive button</option>
+                    <option value="page">Open Data Source Settings only</option>
+                </select>
+                <small>When focused, the page scrolls to the Google Drive section, highlights the button and places keyboard focus on it.</small>
+            </div>
         </article>
     </section>
 
@@ -154,7 +162,7 @@
 </main>
 
 @code {
-    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }\n    [SupplyParameterFromQuery] public bool FocusDrive { get; set; }\n    private string reconnectNavigationMode = "focus";
     private string? SafeReturnUrl => !string.IsNullOrWhiteSpace(ReturnUrl) && ReturnUrl.StartsWith('/') && !ReturnUrl.StartsWith("//", StringComparison.Ordinal) ? ReturnUrl : null;
     private static readonly Dictionary<string, string[]> FeatureFiles = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -259,6 +267,12 @@
             folderStatus = await YamlStore.StatusAsync();
             if (folderStatus.Mapped && folderStatus.PermissionGranted)
                 await LoadMappedFolderStateAsync();
+            try
+            {
+                var savedMode = await JS.InvokeAsync<string?>("localStorage.getItem", "professionalHub.driveReconnectNavigationMode");
+                if (savedMode is "focus" or "page") reconnectNavigationMode = savedMode;
+            }
+            catch { reconnectNavigationMode = "focus"; }
             if (GoogleDriveConfigured)
             {
                 try { await JS.InvokeVoidAsync("professionalHub.googleDrive.prepare"); }
@@ -267,6 +281,22 @@
             if (!folderStatus.Supported) SetMessage("No data source option is available in this browser.", true);
         }
         finally { busy = false; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && FocusDrive && reconnectNavigationMode == "focus")
+        {
+            try { await JS.InvokeVoidAsync("professionalHub.sessionFolder.focusGoogleDriveButton"); }
+            catch (Exception ex) { Logger.LogDebug(ex, "Could not focus the Google Drive reconnect button."); }
+        }
+    }
+
+    private async Task SaveReconnectNavigationModeAsync()
+    {
+        if (reconnectNavigationMode is not ("focus" or "page")) reconnectNavigationMode = "focus";
+        try { await JS.InvokeVoidAsync("localStorage.setItem", "professionalHub.driveReconnectNavigationMode", reconnectNavigationMode); }
+        catch (Exception ex) { Logger.LogDebug(ex, "Could not save the Google Drive reconnect navigation preference."); }
     }
 
     private async Task LoadMappedFolderStateAsync()
