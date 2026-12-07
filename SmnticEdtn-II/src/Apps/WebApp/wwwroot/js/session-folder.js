@@ -19,6 +19,19 @@ window.professionalHub.sessionFolder = {
     canonicalDrivePageTokens: new Map(),
     canonicalLocalMetadataCache: new Map(),
 
+    focusGoogleDriveButton() {
+        const section = document.getElementById("ph-google-drive-settings");
+        const button = document.getElementById("ph-google-drive-connect");
+        if (!section || !button) return false;
+        section.scrollIntoView({ behavior: "smooth", block: "center" });
+        section.classList.add("ph-drive-reconnect-target");
+        window.setTimeout(() => section.classList.remove("ph-drive-reconnect-target"), 2600);
+        window.setTimeout(() => {
+            if (!button.disabled) button.focus({ preventScroll: true });
+        }, 450);
+        return true;
+    },
+
     setAuthorizationBridge(bridge) { this.authorizationBridge = bridge; },
     setProgressBridge(bridge) {
         this.progressBridge = bridge;
