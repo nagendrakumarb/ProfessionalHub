@@ -15,7 +15,9 @@
     @if(!string.IsNullOrWhiteSpace(message)){<p role="status" class="ph-action-feedback">@message</p>}
     @if(!loading && loadFailed){<section class="ph-config-section"><p>Quick capture could not load. Check your <a href="/storage-settings">Data Source Settings</a> and try again.</p></section>}else if(!loading && !ready){<section class="ph-config-section"><p>@ReadinessMessage<a href="/storage-settings">Data Source Settings</a>.</p></section>}else if(!loading){
     <RadzenTabs class="ph-workspace-tabs" @bind-SelectedIndex="QuickCaptureTabIndex"><Tabs><RadzenTabsItem Text="@($"Captures ({items.Count})")"><section class="ph-config-section"><div class="ph-config-section-title"><span class="ph-config-icon">GRID</span><div><h2>Quick capture spreadsheet</h2><p>Use each row as an untitled note: paste ideas, references, or reminders into separate rows. Changes save automatically when you leave a cell; clearing a saved row’s key and value deletes it.</p></div></div><StandardGridTemplateTools Module="Quick Capture" Headers="@CaptureHeaders" GridWorkbook="@captureWorkbook" WorkbookImported="OnWorkbookChanged" /><p class="ph-autosave-status" role="status">@autoSave.Status</p><div class="ph-radzen-sheet"><RadzenSpreadsheet Workbook="@captureWorkbook" WorkbookChanged="@OnWorkbookChanged" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Quick capture spreadsheet" ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowDataValidation="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div>
-            @if(captureHasMore){<div class="ph-config-actions"><button type="button" class="ph-config-secondary" @onclick="LoadMoreCapturesAsync" disabled="@loadingMoreCaptures">@(loadingMoreCaptures ? "Loading…" : "Load more captures")</button></div>}</section></RadzenTabsItem><RadzenTabsItem Text="Import"><SpreadsheetImportStudio Module="Quick Capture" ReturnTaskId="@OcrTaskId" SaveWorkbook="SaveTaskCenterCaptureAsync" /></RadzenTabsItem></Tabs></RadzenTabs>
+            @if(captureHasMore){<div class="ph-config-actions"><button type="button" class="ph-config-secondary" @onclick="LoadMoreCapturesAsync" disabled="@loadingMoreCaptures">@(loadingMoreCaptures ? "Loading…" : "Load more captures")</button></div>}
+            @if(items.Count>0){<details class="ph-config-section"><summary>Record version history (@items.Count loaded captures)</summary>@foreach(var item in items){<div class="ph-config-actions" @key="item.Id"><strong>@(string.IsNullOrWhiteSpace(item.KeyName)?"Untitled capture":item.KeyName)</strong><CanonicalVersionHistory Module="Notes" EntityFolder="Captures" EntityId="@item.Id" OnRestored="() => RefreshCaptureAsync(item.Id)" /></div>}</details>}
+            </section></RadzenTabsItem><RadzenTabsItem Text="Import"><SpreadsheetImportStudio Module="Quick Capture" ReturnTaskId="@OcrTaskId" SaveWorkbook="SaveTaskCenterCaptureAsync" /></RadzenTabsItem></Tabs></RadzenTabs>
 }
 </main>
 @code{
@@ -40,6 +42,22 @@
         }
         catch{message="Could not load more captures. Check your Data Source and try again.";}
         finally{loadingMoreCaptures=false;}
+    }
+
+    private async Task RefreshCaptureAsync(string id)
+    {
+        try
+        {
+            var restored = await CaptureHome.LocateAsync(id);
+            if (restored is null) throw new InvalidOperationException("The restored capture could not be read.");
+            var index = items.FindIndex(item => item.Id == id);
+            if (index >= 0) items[index] = restored;
+            var page = await CaptureCatalog.ReadPageAsync(0, Math.Max(CapturePageSize, items.Count));
+            if (page.Versions.TryGetValue(id, out var version)) canonicalVersions[id] = version;
+            BuildWorkbook();
+            message = "The selected version is now current.";
+        }
+        catch { message = "The version was restored, but Quick Capture could not refresh. Reload the page to see the current record."; }
     }
 
     private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
