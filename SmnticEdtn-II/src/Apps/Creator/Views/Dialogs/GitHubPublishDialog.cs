@@ -129,10 +129,10 @@ public sealed class GitHubPublishDialog : Window
         tabs.Items.Add(new TabItem { Header = "Sign configuration", Content = TabScroll(signConfigSection) });
 
         var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 8, 14, 12) };
-        var close = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 90 };
-        close.Click += (_, _) => Close();
-        DockPanel.SetDock(close, Dock.Right);
-        footer.Children.Add(close);
+        var closeButton = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 90 };
+        closeButton.Click += (_, _) => Close();
+        DockPanel.SetDock(closeButton, Dock.Right);
+        footer.Children.Add(closeButton);
         footer.Children.Add(_statusToast);
         Content = new Grid
         {
