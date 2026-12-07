@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using OpenExamSuite.Creator.Services;
 
 namespace OpenExamSuite.Creator.Views;
@@ -44,7 +45,7 @@ public partial class ConfigurationSigningView : UserControl
             Title = "Select readable appsettings.json", AllowMultiple = false,
             FileTypeFilter = [new Avalonia.Platform.Storage.FilePickerFileType("JSON") { Patterns = ["*.json"] }]
         });
-        if (files.Count > 0) InputPath.Text = files[0].TryGetLocalPath() ?? files[0].Path.LocalPath;
+        if (files.Count > 0) InputPath.Text = GetLocalPath(files[0]);
         if (string.IsNullOrWhiteSpace(OutputPath.Text) && !string.IsNullOrWhiteSpace(InputPath.Text))
             OutputPath.Text = Path.Combine(Path.GetDirectoryName(InputPath.Text)!, "appsettings.signed.json");
     }
@@ -58,7 +59,7 @@ public partial class ConfigurationSigningView : UserControl
             Title = "Save signed configuration", SuggestedFileName = "appsettings.signed.json",
             FileTypeChoices = [new Avalonia.Platform.Storage.FilePickerFileType("JSON") { Patterns = ["*.json"] }]
         });
-        if (file != null) OutputPath.Text = file.TryGetLocalPath() ?? file.Path.LocalPath;
+        if (file != null) OutputPath.Text = GetLocalPath(file);
     }
 
     private async void ExportPublicKey_Click(object? sender, RoutedEventArgs e)
@@ -72,8 +73,15 @@ public partial class ConfigurationSigningView : UserControl
             FileTypeChoices = [new Avalonia.Platform.Storage.FilePickerFileType("PEM") { Patterns = ["*.pem"] }]
         });
         if (file == null) return;
-        try { _signer.ExportPublicKey(file.TryGetLocalPath() ?? file.Path.LocalPath); StatusText.Text = "Public key exported. It is safe to publish."; }
+        try { _signer.ExportPublicKey(GetLocalPath(file)); StatusText.Text = "Public key exported. It is safe to publish."; }
         catch (Exception ex) { StatusText.Text = ex.Message; }
+    }
+
+    private static string GetLocalPath(IStorageFile file)
+    {
+        if (!file.Path.IsFile)
+            throw new InvalidOperationException("The selected location is not a local file path.");
+        return file.Path.LocalPath;
     }
 
     private void Sign_Click(object? sender, RoutedEventArgs e)
