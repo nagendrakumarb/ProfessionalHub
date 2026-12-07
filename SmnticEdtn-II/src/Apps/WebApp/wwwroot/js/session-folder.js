@@ -460,8 +460,6 @@ window.professionalHub.sessionFolder = {
             if (!match || handle.kind !== "file") continue;
             const number = Number(match[1]);
             highest = Math.max(highest, number);
-            const file = await handle.getFile();
-            if (await file.text() === current.yaml) return;
         }
         const archiveName = `V${highest + 1}.yaml`;
         const handle = await history.getFileHandle(archiveName, { create: true });
