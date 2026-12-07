@@ -4315,3 +4315,11 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
  .ph-nav-category-menu-end{left:1rem;right:1rem}
 }
 @media(max-width:480px){.ph-nav-categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:2px 12px}.ph-nav-category-btn{padding:8px 0}.ph-nav-category-menu,.ph-nav-category-menu-end{left:.65rem;right:.65rem}}
+
+
+/* Persistent in-screen navigation: return to the previous screen or the dashboard. */
+.ph-screen-navigation{display:flex;align-items:center;gap:.65rem;width:min(1440px,calc(100% - 2rem));margin:.65rem auto 0;padding:.45rem 0}
+.ph-screen-navigation button,.ph-screen-navigation a{display:inline-flex;align-items:center;gap:.35rem;min-height:34px;padding:.38rem .75rem;border:1px solid var(--ph-border,#d9e2ec);border-radius:8px;background:var(--ph-surface,#fff);color:var(--ph-text,#243746);font:inherit;font-size:13px;font-weight:650;text-decoration:none;cursor:pointer}
+.ph-screen-navigation button:hover,.ph-screen-navigation a:hover{border-color:#0f766e;color:#0f766e;background:var(--ph-hover,#f1f8f7)}
+.ph-screen-navigation .ph-screen-home{background:#e8f5f2;border-color:#c8e7df;color:#0d665e}
+@media(max-width:600px){.ph-screen-navigation{width:calc(100% - 1.25rem);margin-top:.45rem}.ph-screen-navigation button,.ph-screen-navigation a{min-height:38px}}
