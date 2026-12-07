@@ -149,3 +149,75 @@
 @media(prefers-reduced-motion:reduce){
   .ph-career-workspace button,.ph-career-workspace .ph-finance-upload{transition:none}
 }
+
+
+/* Premium, consistent controls for the Career Workspace. */
+.ph-career-workspace .ph-career-main-tabs{
+  display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;
+  margin:1.1rem 0 1.35rem;padding:.55rem;
+  border:1px solid var(--ph-border,#dbe5ec);border-radius:1rem;
+  background:linear-gradient(135deg,var(--ph-panel,#f6f9fb),var(--ph-surface,#fff));
+  box-shadow:0 8px 24px rgba(22,45,62,.055);
+}
+.ph-career-workspace .ph-career-main-tabs button,
+.ph-career-workspace .ph-career-report-link{
+  min-height:2.65rem;display:inline-flex;align-items:center;justify-content:center;
+  gap:.45rem;padding:.65rem 1.05rem;border:1px solid transparent;border-radius:.75rem;
+  color:var(--ph-text,#263746);background:transparent;font-weight:650;
+  text-decoration:none;cursor:pointer;transition:background .18s ease,border-color .18s ease,box-shadow .18s ease,transform .18s ease;
+}
+.ph-career-workspace .ph-career-main-tabs button:hover,
+.ph-career-workspace .ph-career-report-link:hover{
+  background:var(--ph-surface,#fff);border-color:var(--ph-border,#dbe5ec);
+  box-shadow:0 4px 12px rgba(22,45,62,.08);transform:translateY(-1px);
+}
+.ph-career-workspace .ph-career-main-tabs button.selected{
+  color:#fff;background:linear-gradient(135deg,var(--ph-accent,#16877e),color-mix(in srgb,var(--ph-accent,#16877e) 72%,#173d54));
+  border-color:transparent;box-shadow:0 5px 14px color-mix(in srgb,var(--ph-accent,#16877e) 24%,transparent);
+}
+.ph-career-workspace .ph-career-report-link{margin-left:auto;color:var(--ph-accent,#087f79)}
+.ph-career-workspace .ph-career-filter{display:flex;flex-wrap:wrap;gap:.5rem}
+.ph-career-workspace .ph-career-filter button{
+  min-height:2.35rem;padding:.48rem .85rem;border:1px solid var(--ph-border,#d8e2e9);
+  border-radius:999px;background:var(--ph-surface,#fff);color:var(--ph-text,#354b5a);
+  font-size:.88rem;font-weight:600;cursor:pointer;
+  transition:all .18s ease;
+}
+.ph-career-workspace .ph-career-filter button:hover{
+  border-color:var(--ph-accent,#16877e);background:color-mix(in srgb,var(--ph-accent,#16877e) 7%,var(--ph-surface,#fff));
+  transform:translateY(-1px);
+}
+.ph-career-workspace .ph-career-filter button.selected{
+  color:var(--ph-accent-contrast,#fff);background:var(--ph-accent,#16877e);
+  border-color:var(--ph-accent,#16877e);box-shadow:0 3px 10px color-mix(in srgb,var(--ph-accent,#16877e) 22%,transparent);
+}
+.ph-career-workspace .ph-career-actions button,
+.ph-career-workspace .ph-career-empty button{
+  min-height:2.55rem;padding:.62rem 1rem;border:1px solid var(--ph-border,#d5e0e7);
+  border-radius:.72rem;background:var(--ph-surface,#fff);color:var(--ph-text,#263746);
+  font-weight:650;cursor:pointer;box-shadow:0 2px 7px rgba(20,48,68,.045);
+  transition:all .18s ease;
+}
+.ph-career-workspace .ph-career-actions button:hover,
+.ph-career-workspace .ph-career-empty button:hover{
+  border-color:var(--ph-accent,#16877e);transform:translateY(-1px);box-shadow:0 5px 14px rgba(20,48,68,.1);
+}
+.ph-career-workspace .ph-career-actions button.ph-config-primary{
+  color:#fff;background:linear-gradient(135deg,var(--ph-accent,#16877e),color-mix(in srgb,var(--ph-accent,#16877e) 72%,#173d54));
+  border-color:transparent;
+}
+.ph-career-workspace .ph-career-actions button.ph-career-delete{
+  color:#a52b35;border-color:#efc6c9;background:#fff8f8;
+}
+.ph-career-workspace button:focus-visible,
+.ph-career-workspace a:focus-visible,
+.ph-career-workspace input:focus-visible,
+.ph-career-workspace select:focus-visible{
+  outline:3px solid color-mix(in srgb,var(--ph-accent,#16877e) 42%,transparent);outline-offset:2px;
+}
+.ph-career-workspace button:disabled{opacity:.52;cursor:not-allowed;transform:none;box-shadow:none}
+@media(max-width:640px){
+  .ph-career-workspace .ph-career-report-link{margin-left:0}
+  .ph-career-workspace .ph-career-main-tabs>*{flex:1 1 auto}
+  .ph-career-workspace .ph-career-main-tabs button{width:100%}
+}
