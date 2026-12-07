@@ -29,3 +29,21 @@
 .ph-career-file-viewer>header{position:sticky;top:0;z-index:1;color:#244b5e}
 .ph-career-document-frame{background:#eef3f6}
 @media(prefers-reduced-motion:reduce){.ph-career-main-tabs button,.ph-career-switcher button{transition:none}}
+
+
+.ph-career-folder-location{display:flex;align-items:center;flex-wrap:wrap;gap:.55rem;margin:.75rem 0;padding:.7rem .85rem;border:1px solid var(--ph-border,#dce6ec);border-radius:.7rem;background:var(--ph-panel,#f5f8fa);font-size:.8rem}
+.ph-career-folder-location span{font-weight:700;color:var(--ph-muted,#63798a)}
+.ph-career-folder-location code{color:var(--ph-text,#183448);overflow-wrap:anywhere}
+.ph-career-delete{border:1px solid #d97757!important;color:#b54732!important;background:transparent!important}
+.ph-career-delete:hover{background:color-mix(in srgb,#d97757 10%,transparent)!important}
+.ph-career-document-copy{min-width:0;display:grid;gap:.2rem}
+.ph-career-document-copy strong{font-size:.87rem;line-height:1.25;overflow-wrap:anywhere}
+.ph-career-document-copy small{font-size:.72rem;color:var(--ph-muted,#63798a)}
+.ph-career-document-status{font-size:.66rem;color:var(--ph-muted,#63798a);white-space:nowrap}
+.ph-career-document-status.saved{color:var(--ph-accent,#16877e);font-weight:750}
+.ph-career-document-open{grid-column:2/4;justify-self:start;font-size:.75rem;font-weight:750;color:var(--ph-accent,#16877e)}
+.ph-career-empty{padding:2rem;text-align:center;border:1px dashed var(--ph-border,#dce6ec);border-radius:1rem;color:var(--ph-muted,#63798a)}
+.ph-career-empty strong{display:block;color:var(--ph-text,#183448)}
+.ph-career-empty button{margin-top:.5rem;border:0;background:var(--ph-accent,#16877e);color:white;border-radius:.6rem;padding:.5rem .8rem}
+@media(max-width:1050px){.ph-career-document-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.ph-career-library-heading{align-items:flex-start}.ph-career-library-count{min-width:72px;min-height:68px}.ph-career-document-grid{grid-template-columns:1fr}.ph-career-filter{gap:.35rem}.ph-career-filter button{font-size:.75rem;padding:.38rem .65rem}.ph-career-card-head{align-items:flex-start;flex-direction:column}}
