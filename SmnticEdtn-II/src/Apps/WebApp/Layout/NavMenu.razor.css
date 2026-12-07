@@ -96,23 +96,47 @@
     opacity: 0;
     transform: translate3d(0,-1.8em,0) rotateX(-65deg) scale(.92);
     transform-origin: 50% 100%;
-    animation: ph-tagline-word-cycle 9.2s cubic-bezier(.2,.75,.25,1) infinite;
-    animation-delay: calc(var(--word-order) * .22s);
+    animation: ph-tagline-word-showcase 36s cubic-bezier(.2,.75,.25,1) infinite;
+    animation-delay: calc(var(--word-order) * .20s);
     will-change: transform, opacity;
 }
-.ph-brand-tagline .ph-tagline-word:nth-of-type(1) { --word-exit: -34px; }
+.ph-brand-tagline .ph-tagline-word:nth-of-type(1) { --exit-one: -34px; }
+.ph-brand-tagline .ph-tagline-word:nth-of-type(2) { --exit-one: 30px; }
+.ph-brand-tagline .ph-tagline-word:nth-of-type(3) { --exit-one: 36px; }
+.ph-brand-tagline .ph-tagline-word:nth-of-type(5) { --exit-one: -30px; }
+.ph-brand-tagline .ph-tagline-word:nth-of-type(6) { --exit-one: 32px; }
+.ph-brand-tagline .ph-tagline-word:nth-of-type(7) { --exit-one: 0px; }
+.ph-brand-tagline .ph-tagline-word:nth-of-type(8) { --exit-one: 38px; }
 .ph-brand-tagline .ph-tagline-word:nth-of-type(2) { --word-exit: 30px; }
 .ph-brand-tagline .ph-tagline-word:nth-of-type(3) { --word-exit: 36px; }
 .ph-brand-tagline .ph-tagline-word:nth-of-type(5) { --word-exit: -30px; }
 .ph-brand-tagline .ph-tagline-word:nth-of-type(6) { --word-exit: 32px; }
 .ph-brand-tagline .ph-tagline-word:nth-of-type(7) { --word-exit: 0px; }
 .ph-brand-tagline .ph-tagline-word:nth-of-type(8) { --word-exit: 38px; }
-@keyframes ph-tagline-word-cycle {
-    0%, 4% { opacity: 0; transform: translate3d(0,-1.8em,0) rotateX(-65deg) scale(.92); }
-    9% { opacity: 1; transform: translate3d(0,.18em,0) rotateX(8deg) scale(1.04); }
-    12%, 57% { opacity: 1; transform: translate3d(0,0,0) rotateX(0) scale(1); }
-    65% { opacity: 0; transform: translate3d(var(--word-exit, 0),1.1em,0) rotate(7deg) scale(.88); }
-    100% { opacity: 0; transform: translate3d(var(--word-exit, 0),1.1em,0) rotate(7deg) scale(.88); }
+@keyframes ph-tagline-word-showcase {
+    /* 1. Fall from above, bounce, then sweep away in mixed directions. */
+    0%, 1.5% { opacity: 0; transform: translate3d(0,-2em,0) rotateX(-75deg) scale(.86); }
+    3.5% { opacity: 1; transform: translate3d(0,.2em,0) rotateX(10deg) scale(1.06); }
+    5%, 20% { opacity: 1; transform: translate3d(0,0,0) rotateX(0) scale(1); }
+    24% { opacity: 0; transform: translate3d(var(--exit-one, 28px),1.2em,0) rotate(9deg) scale(.82); }
+
+    /* 2. Enter from the left, then leave from right to left. */
+    25%, 26.5% { opacity: 0; transform: translate3d(-3em,0,0) rotateY(-65deg) scale(.9); }
+    28.5% { opacity: 1; transform: translate3d(.18em,0,0) rotateY(8deg) scale(1.05); }
+    30%, 45% { opacity: 1; transform: translate3d(0,0,0) rotateY(0) scale(1); }
+    49% { opacity: 0; transform: translate3d(-3em,0,0) rotateY(55deg) scale(.8); }
+
+    /* 3. Enter from the right with a soft zoom, then drop away. */
+    50%, 51.5% { opacity: 0; transform: translate3d(3em,0,0) scale(.65) rotate(12deg); }
+    53.5% { opacity: 1; transform: translate3d(-.12em,0,0) scale(1.08) rotate(-3deg); }
+    55%, 70% { opacity: 1; transform: translate3d(0,0,0) scale(1) rotate(0); }
+    74% { opacity: 0; transform: translate3d(0,2.4em,0) rotate(-12deg) scale(.82); }
+
+    /* 4. Rise from below with a flip, then lift out in reverse order. */
+    75%, 76.5% { opacity: 0; transform: translate3d(0,2em,0) rotateX(75deg) scale(.88); }
+    78.5% { opacity: 1; transform: translate3d(0,-.16em,0) rotateX(-8deg) scale(1.05); }
+    80%, 95% { opacity: 1; transform: translate3d(0,0,0) rotateX(0) scale(1); }
+    100% { opacity: 0; transform: translate3d(0,-2em,0) rotateX(-65deg) scale(.86); }
 }
 @media (prefers-reduced-motion: reduce) {
     .ph-brand-tagline .ph-tagline-word {
