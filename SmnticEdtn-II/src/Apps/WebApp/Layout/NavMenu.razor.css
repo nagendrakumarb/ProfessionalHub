@@ -214,3 +214,43 @@
         filter: none;
     }
 }
+
+
+/* Softer, lighter pastel gradient treatment for the animated tagline. */
+.ph-brand-tagline .ph-tagline-word {
+    background-image: linear-gradient(
+        105deg,
+        #ffb8cc 0%,
+        #ffd1a8 14%,
+        #fff0a8 28%,
+        #bcebd5 42%,
+        #b9eaf2 56%,
+        #c5d3ff 70%,
+        #dfc5f5 84%,
+        #ffc5e5 100%
+    );
+    filter: saturate(.92) brightness(1.08);
+}
+
+@keyframes ph-tagline-gradient-colours {
+    0% {
+        background-position: 0% 50%;
+        filter: hue-rotate(0deg) saturate(.92) brightness(1.08);
+    }
+    25% {
+        background-position: 100% 0%;
+        filter: hue-rotate(55deg) saturate(.98) brightness(1.1);
+    }
+    50% {
+        background-position: 100% 100%;
+        filter: hue-rotate(110deg) saturate(.9) brightness(1.12);
+    }
+    75% {
+        background-position: 0% 100%;
+        filter: hue-rotate(165deg) saturate(.98) brightness(1.1);
+    }
+    100% {
+        background-position: 0% 50%;
+        filter: hue-rotate(220deg) saturate(.92) brightness(1.08);
+    }
+}
