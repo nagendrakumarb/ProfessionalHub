@@ -4507,3 +4507,49 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
         margin-right:10px!important;
     }
 }
+
+
+/* Reserve a real logo column so the Home link can never sit over the brand. */
+.site-header{
+    grid-template-columns:minmax(285px,320px) minmax(360px,1fr) auto!important;
+    column-gap:clamp(20px,2vw,30px)!important;
+}
+.site-header>.brand,
+.site-header>.ph-nav-shell,
+.site-header>.ph-nav-auth{
+    box-sizing:border-box;
+    min-width:0;
+}
+.site-header>.brand{
+    width:100%!important;
+    max-width:320px!important;
+    overflow:visible;
+}
+.site-header>.brand .ph-brand-lockup{
+    display:flex;
+    flex-direction:column;
+    width:100%!important;
+    min-width:0;
+}
+.site-header>.ph-nav-shell{
+    padding-left:8px;
+}
+@media(max-width:1280px){
+    .site-header{
+        grid-template-columns:minmax(0,1fr) auto!important;
+    }
+    .site-header>.brand{
+        grid-column:1!important;
+        grid-row:1!important;
+        width:min(320px,100%)!important;
+    }
+    .site-header>.ph-nav-auth{
+        grid-column:2!important;
+        grid-row:1!important;
+    }
+    .site-header>.ph-nav-shell{
+        grid-column:1/-1!important;
+        grid-row:2!important;
+        padding-left:0;
+    }
+}
