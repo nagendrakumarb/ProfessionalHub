@@ -4,9 +4,5 @@
   "siteApproved": false,
   "verificationMode": false,
   "publisherId": "",
-  "ads": {
-    "dashboard": "",
-    "learning": "",
-    "practice": ""
-  }
+  "ads": { "dashboard": "", "learning": "", "practice": "" }
 }

@@ -57,6 +57,7 @@
 	</Target>
 
 	<ItemGroup>
+		<ProjectReference Include="..\\..\\Dependencies\\ProfessionalHub\\ProfessionalHub.Advertising\\ProfessionalHub.Advertising.csproj" />
 		<ProjectReference Include="..\..\Dependencies\OmniFlow\MAF.Agents\OmniFlow.MAF.Agents.csproj" />
 		<ProjectReference Include="..\..\Dependencies\OmniFlow\MAF.Agents.Razor\OmniFlow.MAF.Agents.Razor.csproj" />
 		<ProjectReference Include="..\..\Dependencies\ProfessionalHub\ProfessionalHub.Core\ProfessionalHub.Core.csproj" />

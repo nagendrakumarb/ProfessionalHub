@@ -1,0 +1,19 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="ph-ad-slot" data-ph-ad-slot="@Slot" aria-label="Advertisement" hidden></div>
+
+@code {
+    /// <summary>Logical placement key configured in advertising-config.json.</summary>
+    [Parameter, EditorRequired]
+    public string Slot { get; set; } = string.Empty;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || string.IsNullOrWhiteSpace(Slot)) return;
+        try { await JS.InvokeVoidAsync("professionalHubAdvertising.refresh"); }
+        catch (JSException) { /* Optional provider failures must not break the host page. */ }
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
