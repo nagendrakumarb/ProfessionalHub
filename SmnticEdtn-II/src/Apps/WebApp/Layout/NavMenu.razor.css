@@ -282,3 +282,39 @@
         border-radius: 8px;
     }
 }
+
+
+/* Keep the tagline visually integrated with the existing brand lockup:
+   no second box, just a clearly visible soft pastel text gradient. */
+.ph-brand-tagline {
+    margin-top: .18rem;
+    padding: 0 .15rem;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    text-shadow: none;
+}
+
+.ph-brand-tagline .ph-tagline-word {
+    background-image: linear-gradient(
+        100deg,
+        #c66f91 0%,
+        #d58a65 18%,
+        #b99a45 34%,
+        #559d7d 50%,
+        #4b9cae 66%,
+        #718ac7 82%,
+        #a17abd 100%
+    );
+    filter: saturate(.88) brightness(1.02);
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+}
+
+@media (max-width: 560px) {
+    .ph-brand-tagline {
+        padding: 0 .1rem;
+        border-radius: 0;
+    }
+}
