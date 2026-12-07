@@ -368,25 +368,51 @@
 ',summary);var end=text.IndexOf("
 
 ",start<0?summary:start,StringComparison.Ordinal);if(start>=0)profileSummary=text[(start+1)..(end<0?text.Length:end)].Trim();}}
-    private void GenerateResume(){var sections=new List<string>{$"{profileName}
-{profileEmail}",$"PROFESSIONAL PROFILE
-{profileSummary}"};if(includeEducation)sections.Add("EDUCATION & MARKS
-"+string.Join("
-",documents.Where(x=>x.Category is "Marks / Memorandum Certificate" or "Semester-wise Marksheet Certificate" or "Convocation Certificate").Select(x=>$"{x.Title}: {x.Text}")));if(includeExperience)sections.Add("EXPERIENCE
-"+string.Join("
-",documents.Where(x=>x.Category is "Experience Document" or "Appraisal Letter" or "Appointment Letter").Select(x=>$"{x.Title}: {x.Text}")));if(includeAwards)sections.Add("AWARDS & CERTIFICATIONS
-"+string.Join("
-",documents.Where(x=>x.Category is "Awards & Achievements" or "Certification Achievements").Select(x=>$"{x.Title}: {x.Text}")));if(includePhoto){var photo=documents.FirstOrDefault(x=>x.Category=="Photograph");sections.Add("PHOTOGRAPH
-"+(photo?.OriginalFileName??"Add a photograph in the document viewer."));}resumeText=string.Join("
+    private void GenerateResume()
+    {
+        var sections = new List<string>
+        {
+            $"{profileName}\n{profileEmail}",
+            $"PROFESSIONAL PROFILE\n{profileSummary}"
+        };
+        if (includeEducation)
+            sections.Add("EDUCATION & MARKS\n" + string.Join("\n", documents
+                .Where(x => x.Category is "Marks / Memorandum Certificate" or "Semester-wise Marksheet Certificate" or "Convocation Certificate")
+                .Select(x => $"{x.Title}: {x.Text}")));
+        if (includeExperience)
+            sections.Add("EXPERIENCE\n" + string.Join("\n", documents
+                .Where(x => x.Category is "Experience Document" or "Appraisal Letter" or "Appointment Letter")
+                .Select(x => $"{x.Title}: {x.Text}")));
+        if (includeAwards)
+            sections.Add("AWARDS & CERTIFICATIONS\n" + string.Join("\n", documents
+                .Where(x => x.Category is "Awards & Achievements" or "Certification Achievements")
+                .Select(x => $"{x.Title}: {x.Text}")));
+        if (includePhoto)
+        {
+            var photo = documents.FirstOrDefault(x => x.Category == "Photograph");
+            sections.Add("PHOTOGRAPH\n" + (photo?.OriginalFileName ?? "Add a photograph in the document viewer."));
+        }
+        resumeText = string.Join("\n\n", sections);
+    }
 
-",sections);}
-    private string ResumeHtml(){var image=includePhoto&&Photo?.FileContentBase64 is string b?$"<img class=\"profile-photo\" alt=\"Profile\" src=\"data:{System.Net.WebUtility.HtmlEncode(Photo.MimeType)};base64,{b}\">":"";var css=ResumeTemplateClass switch{"modern"=>"header{background:#123e58;color:white;padding:24px}.columns{display:grid;grid-template-columns:32% 1fr;gap:22px}.resume{border-left:8px solid #16a394}","technical"=>"body{font:10pt Arial}.resume{padding:20px}.header{border-bottom:2px solid #0e7490}",_=>"body{font:11pt Georgia}.header{text-align:center;border-bottom:2px solid #173f5f}.resume{padding:34px 42px}"};var sections=resumeText.Split("
+    private string ResumeHtml()
+    {
+        var image = includePhoto && Photo?.FileContentBase64 is string b
+            ? $"<img class=\"profile-photo\" alt=\"Profile\" src=\"data:{System.Net.WebUtility.HtmlEncode(Photo.MimeType)};base64,{b}\">"
+            : "";
+        var css = ResumeTemplateClass switch
+        {
+            "modern" => "header{background:#123e58;color:white;padding:24px}.columns{display:grid;grid-template-columns:32% 1fr;gap:22px}.resume{border-left:8px solid #16a394}",
+            "technical" => "body{font:10pt Arial}.resume{padding:20px}.header{border-bottom:2px solid #0e7490}",
+            _ => "body{font:11pt Georgia}.header{text-align:center;border-bottom:2px solid #173f5f}.resume{padding:34px 42px}"
+        };
+        var sections = resumeText.Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
+        var body = ResumeTemplateClass == "modern"
+            ? $"<div class=\"columns\"><pre>{System.Net.WebUtility.HtmlEncode(string.Join("\n\n", sections.Take(2)))}</pre><pre>{System.Net.WebUtility.HtmlEncode(string.Join("\n\n", sections.Skip(2)))}</pre></div>"
+            : $"<pre>{System.Net.WebUtility.HtmlEncode(resumeText)}</pre>";
+        return $"<!doctype html><meta charset=\"utf-8\"><title>{System.Net.WebUtility.HtmlEncode(profileName)} resume</title><style>@page{{margin:15mm}}body{{color:#152c3d;line-height:1.5}}.resume{{max-width:850px;margin:auto}}{css}.profile-photo{{width:105px;height:105px;object-fit:cover;border-radius:50%}}pre{{font:inherit;white-space:pre-wrap}}@media print{{body{{margin:0}}}}</style><main class=\"resume {ResumeTemplateClass}\"><header class=\"header\">{image}<h1>{System.Net.WebUtility.HtmlEncode(profileName)}</h1><p>{System.Net.WebUtility.HtmlEncode(profileEmail)}</p></header>{body}</main>";
+    }
 
-",StringSplitOptions.RemoveEmptyEntries);var body=ResumeTemplateClass=="modern"?$"<div class=\"columns\"><pre>{System.Net.WebUtility.HtmlEncode(string.Join("
-
-",sections.Take(2)))}</pre><pre>{System.Net.WebUtility.HtmlEncode(string.Join("
-
-",sections.Skip(2)))}</pre></div>":$"<pre>{System.Net.WebUtility.HtmlEncode(resumeText)}</pre>";return $"<!doctype html><meta charset=\"utf-8\"><title>{System.Net.WebUtility.HtmlEncode(profileName)} resume</title><style>@page{{margin:15mm}}body{{color:#152c3d;line-height:1.5}}.resume{{max-width:850px;margin:auto}}{css}.profile-photo{{width:105px;height:105px;object-fit:cover;border-radius:50%}}pre{{font:inherit;white-space:pre-wrap}}@media print{{body{{margin:0}}}}</style><main class=\"resume {ResumeTemplateClass}\"><header class=\"header\">{image}<h1>{System.Net.WebUtility.HtmlEncode(profileName)}</h1><p>{System.Net.WebUtility.HtmlEncode(profileEmail)}</p></header>{body}</main>";}
     private async Task PrintResume()=>await JS.InvokeVoidAsync("professionalHub.career.printHtml",$"Resume · {resumeTemplate}",ResumeHtml());
     private async Task SaveResume()
     {
