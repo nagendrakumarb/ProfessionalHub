@@ -37,44 +37,59 @@
     </a>
     <div class="ph-nav-shell">
         <nav aria-label="Primary navigation" @onkeydown="OnNavKeyDown">
-            <NavLink href="/" Match="NavLinkMatch.All">Resume tools</NavLink>
-            <NavLink href="/exams">Exam Suite</NavLink>
-            <NavLink href="/dashboard">Dashboard</NavLink>
-            <NavLink href="/task-center">Task Center</NavLink>
-            <NavLink href="/quick-capture">Quick Capture</NavLink>
-            <NavLink href="/reminders">Reminders</NavLink>
-            <NavLink href="/income-expenses">Income &amp; expenditure</NavLink>
-            <NavLink href="/medical-records">Medical records</NavLink>
-            <NavLink href="/insights">Insights</NavLink>
+            <NavLink href="/dashboard" Match="NavLinkMatch.All">Home</NavLink>
             <div class="ph-nav-more @(moreOpen ? "open" : "")">
-                <button type="button" class="ph-nav-more-btn" aria-haspopup="true" aria-expanded="@moreOpen" @onclick="() => moreOpen = !moreOpen">More</button>
+                <button type="button" class="ph-nav-more-btn" aria-haspopup="true" aria-expanded="@moreOpen" @onclick="() => moreOpen = !moreOpen">Explore</button>
                 @if (moreOpen) { <div class="ph-nav-backdrop" @onclick="() => moreOpen = false"></div> }
                 @if (moreOpen)
                 {
-                    <div class="ph-nav-menu" @onclick="CloseMore">
-                        <span class="ph-nav-menu-group">My workspace</span>
-                        <NavLink href="/applications" @onclick="CloseMore">Applied jobs</NavLink>
-                        <NavLink href="/directory" @onclick="CloseMore">People &amp; address book</NavLink>
-                        <NavLink href="/vault" @onclick="CloseMore">Personal vault</NavLink>
-                        <NavLink href="/career-workspace" @onclick="CloseMore">Career &amp; documents</NavLink>
-                        <NavLink href="/exception-reports" @onclick="CloseMore">Exception reports</NavLink>
-                        <NavLink href="/payments" @onclick="CloseMore">Payments</NavLink>
-                        <span class="ph-nav-menu-group">Preferences &amp; settings</span>
-                        <NavLink href="/settings" @onclick="CloseMore">Settings</NavLink>
-                        <NavLink href="/communications" @onclick="CloseMore">Communications</NavLink>
-                        <NavLink href="/stock" @onclick="CloseMore">Household stock</NavLink>
-                        <NavLink href="/storage-settings" @onclick="CloseMore">Data Sources</NavLink>
-                        <NavLink href="/configuration" @onclick="CloseMore">Configuration</NavLink>
-                        <span class="ph-nav-menu-group">Help &amp; information</span>
-                        <a href="/resume-guide.html" @onclick="CloseMore">Resume Guide</a>
-                        <NavLink href="/feedback" @onclick="CloseMore">Feedback</NavLink>
-                        <a href="/support.html" @onclick="CloseMore">Help &amp; Support</a>
-                        <span class="ph-nav-menu-group">Legal &amp; information</span>
-                        <a href="/about.html" @onclick="CloseMore">About ProfessionalHub</a>
-                        <a href="/privacy.html" @onclick="CloseMore">Privacy Policy</a>
-                        <a href="/cookie-policy.html" @onclick="CloseMore">Cookie Policy</a>
-                        <a href="/disclaimer.html" @onclick="CloseMore">Disclaimer</a>
-                        <a href="/terms.html" @onclick="CloseMore">Terms &amp; Conditions</a>
+                    <div class="ph-nav-menu ph-nav-explore-menu" @onclick="CloseMore">
+                        <section class="ph-nav-menu-section">
+                            <span class="ph-nav-menu-group">1. Career</span>
+                            <NavLink href="/" Match="NavLinkMatch.All">Resume tools</NavLink>
+                            <NavLink href="/applications">Applied jobs</NavLink>
+                            <NavLink href="/career-workspace">Career &amp; documents</NavLink>
+                        </section>
+                        <section class="ph-nav-menu-section">
+                            <span class="ph-nav-menu-group">2. Learning</span>
+                            <NavLink href="/exams">Exam Suite</NavLink>
+                        </section>
+                        <section class="ph-nav-menu-section">
+                            <span class="ph-nav-menu-group">3. Personal Life</span>
+                            <NavLink href="/income-expenses">Income &amp; expenditure</NavLink>
+                            <NavLink href="/medical-records">Medical records</NavLink>
+                            <NavLink href="/stock">Household stock</NavLink>
+                            <NavLink href="/directory">People &amp; address book</NavLink>
+                            <NavLink href="/vault">Personal vault</NavLink>
+                            <NavLink href="/payments">Payments</NavLink>
+                        </section>
+                        <section class="ph-nav-menu-section">
+                            <span class="ph-nav-menu-group">4. Productivity</span>
+                            <NavLink href="/task-center">Task Center</NavLink>
+                            <NavLink href="/quick-capture">Quick Capture</NavLink>
+                            <NavLink href="/reminders">Reminders</NavLink>
+                            <NavLink href="/reminder-history">Reminder history</NavLink>
+                            <NavLink href="/communications">Communications</NavLink>
+                            <NavLink href="/exception-reports">Exception reports</NavLink>
+                        </section>
+                        <section class="ph-nav-menu-section">
+                            <span class="ph-nav-menu-group">5. Reports &amp; Settings</span>
+                            <NavLink href="/insights">Insights &amp; reports</NavLink>
+                            <NavLink href="/settings">Settings</NavLink>
+                            <NavLink href="/storage-settings">Data Sources</NavLink>
+                            <NavLink href="/configuration">Configuration</NavLink>
+                        </section>
+                        <section class="ph-nav-menu-section">
+                            <span class="ph-nav-menu-group">Help &amp; information</span>
+                            <a href="/resume-guide.html">Resume Guide</a>
+                            <NavLink href="/feedback">Feedback</NavLink>
+                            <a href="/support.html">Help &amp; Support</a>
+                            <a href="/about.html">About ProfessionalHub</a>
+                            <a href="/privacy.html">Privacy Policy</a>
+                            <a href="/cookie-policy.html">Cookie Policy</a>
+                            <a href="/disclaimer.html">Disclaimer</a>
+                            <a href="/terms.html">Terms &amp; Conditions</a>
+                        </section>
                     </div>
                 }
             </div>
