@@ -86,6 +86,8 @@
             var relativePath = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
             if (string.IsNullOrWhiteSpace(relativePath)) return new();
             var segments = relativePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length == 1 && segments[0].Equals("dashboard", StringComparison.OrdinalIgnoreCase))
+                return new() { ("Dashboard", "/dashboard") };
             var items = new List<(string Label, string Href)> { ("Dashboard", "/dashboard") };
             var path = "";
             foreach (var segment in segments)
