@@ -18,11 +18,18 @@
                             <span><strong>V@version.Number</strong> · @(version.IsCurrent ? "Current" : version.ModifiedUtc?.ToLocalTime().ToString("dd MMM yyyy, HH:mm") ?? "Saved version")</span>
                             @if (!version.IsCurrent)
                             {
-                                <button type="button" class="ph-config-secondary" disabled="@busy" @onclick="() => RestoreAsync(version.Number)">Restore</button>
+                                <div class="ph-canonical-history-actions"><button type="button" class="ph-config-secondary" disabled="@busy" @onclick="() => PreviewAsync(version.Number)">View</button><button type="button" class="ph-config-secondary" disabled="@busy" @onclick="() => RestoreAsync(version.Number)">Restore</button></div>
                             }
                         </li>
                     }
                 </ol>
+            }
+            @if (previewVersion.HasValue)
+            {
+                <section class="ph-canonical-version-preview" aria-label="Archived version preview">
+                    <header><strong>Preview · V@previewVersion</strong><button type="button" class="ph-config-secondary" @onclick="ClosePreview">Close preview</button></header>
+                    @if (!string.IsNullOrEmpty(previewYaml)) { <pre>@previewYaml</pre> }
+                </section>
             }
         </section>
     }
@@ -37,6 +44,8 @@
     private sealed record VersionItem(int Number, DateTime? ModifiedUtc, bool IsCurrent);
     private readonly List<VersionItem> versions = [];
     private bool expanded, loading, busy;
+    private int? previewVersion;
+    private string? previewYaml;
     private string error = "";
 
     private string CanonicalPath => $"{Module}/{EntityFolder}/{Uri.EscapeDataString(EntityId)}.yaml";
@@ -65,6 +74,22 @@
         catch (Exception ex) { error = ex.Message; }
         finally { loading = false; }
     }
+
+    private async Task PreviewAsync(int versionNumber)
+    {
+        if (busy) return;
+        busy = true;
+        error = "";
+        try
+        {
+            previewYaml = await JS.InvokeAsync<string>("professionalHub.sessionFolder.readCanonicalVersion", CanonicalPath, versionNumber);
+            previewVersion = versionNumber;
+        }
+        catch (Exception ex) { error = $"Could not preview V{versionNumber}: {ex.Message}"; }
+        finally { busy = false; }
+    }
+
+    private void ClosePreview() { previewVersion = null; previewYaml = null; }
 
     private async Task RestoreAsync(int versionNumber)
     {
