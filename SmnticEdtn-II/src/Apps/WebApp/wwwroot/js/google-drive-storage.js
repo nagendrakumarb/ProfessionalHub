@@ -192,6 +192,36 @@ window.professionalHub.googleDrive = (() => {
             return profile;
         },
 
+        async renewAccessSilently() {
+            if (this.accessToken && Date.now() < this.expiresAt - 60000) return true;
+            if (!this.clientId || !this.signedInSubject) return false;
+            if (this.renewalTask) return this.renewalTask;
+            this.renewalTask = (async () => {
+                try {
+                    // Reuse the already-authorized Google account without showing
+                    // the consent/account picker. Google may still require a user
+                    // gesture in some browser or account states.
+                    const token = await this.requestToken(
+                        this.clientId,
+                        "",
+                        this.signedInEmail || this.signedInSubject
+                    );
+                    await this.applyToken(token, this.signedInSubject, this.signedInEmail);
+                    return true;
+                } catch (error) {
+                    this.accessToken = null;
+                    this.expiresAt = 0;
+                    this.accountSubject = null;
+                    this.clearSessionToken();
+                    this.lastAuthorizationError = error?.message || "Google Drive needs authorization.";
+                    return false;
+                } finally {
+                    this.renewalTask = null;
+                }
+            })();
+            return this.renewalTask;
+        },
+
         async restore(clientId, signedInSubject, folderId, signedInEmail = "") {
             if (!folderId) return null;
             this.clientId = clientId;
@@ -227,6 +257,14 @@ window.professionalHub.googleDrive = (() => {
             } else {
                 this.clearSessionToken();
             }
+
+            // A saved folder mapping is enough to attempt a silent token renewal
+            // at startup. Do not interrupt app startup if Google requires a click;
+            // the existing Data Source Settings action remains the fallback.
+            if (!this.accessToken || Date.now() >= this.expiresAt - 60000) {
+                const renewed = await this.renewAccessSilently();
+                if (!renewed) window.professionalHub.sessionFolder?.notifyAuthorizationRequired?.();
+            }
             return this.root;
         },
 
@@ -252,11 +290,12 @@ window.professionalHub.googleDrive = (() => {
 
         async ensureAccess() {
             if (this.accessToken && Date.now() < this.expiresAt - 60000) return true;
-            this.accessToken = null;
-            this.expiresAt = 0;
-            this.accountSubject = null;
-            this.clearSessionToken();
-            this.lastAuthorizationError = "Google Drive needs a user-initiated reconnect.";
+            const renewed = await this.renewAccessSilently();
+            if (renewed) {
+                window.professionalHub.sessionFolder?.notifyAuthorizationRestored?.();
+                return true;
+            }
+            this.lastAuthorizationError ||= "Google Drive needs a user-initiated reconnect.";
             window.professionalHub.sessionFolder?.notifyAuthorizationRequired?.();
             return false;
         },
@@ -278,9 +317,20 @@ window.professionalHub.googleDrive = (() => {
             if (response.status === 401) {
                 this.accessToken = null; this.expiresAt = 0; this.accountSubject = null;
                 this.clearSessionToken();
-                this.lastAuthorizationError = "Google Drive needs a user-initiated reconnect.";
-                window.professionalHub.sessionFolder?.notifyAuthorizationRequired?.();
-                message = "Google Drive authorization expired. Reconnect Google Drive in Data Source Settings.";
+                const renewed = await this.renewAccessSilently();
+                if (renewed) {
+                    const retryHeaders = new Headers(init.headers || {});
+                    retryHeaders.set("Authorization", `Bearer ${this.accessToken}`);
+                    const retry = await fetch(url, { ...init, headers: retryHeaders });
+                    if (retry.ok) return retry;
+                    message = retry.status === 401
+                        ? "Google Drive authorization is no longer valid. Reconnect Google Drive in Data Source Settings."
+                        : "Google Drive could not complete the request after authorization was renewed.";
+                } else {
+                    this.lastAuthorizationError ||= "Google Drive needs a user-initiated reconnect.";
+                    window.professionalHub.sessionFolder?.notifyAuthorizationRequired?.();
+                    message = "Google Drive needs your permission again. Reconnect it once in Data Source Settings.";
+                }
             } else if (response.status === 403)
                 message = "Google Drive denied access to this folder or file. Reconnect the same Google account in Data Source Settings and allow Drive access.";
             else if (response.status === 404)
