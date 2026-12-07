@@ -4379,3 +4379,51 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
 @media (max-width: 640px) {
     .ph-breadcrumbs { padding-right: 16px; padding-left: 16px; margin-bottom: .55rem; }
 }
+
+
+/* Header spacing correction: keep the brand compact and use the available
+   horizontal space for navigation instead of creating an unnecessarily tall
+   wrapped menu row. */
+.site-header{
+    align-items:center!important;
+    column-gap:clamp(12px,1.4vw,22px)!important;
+    row-gap:4px!important;
+    padding-block:6px!important;
+}
+.site-header>.brand{
+    flex:0 1 300px!important;
+    width:300px;
+    max-width:34vw;
+    margin-right:0!important;
+}
+.ph-brand-lockup{width:300px!important;max-width:100%}
+.ph-brand-tagline{font-size:11.5px;line-height:1.2;letter-spacing:.025em}
+.ph-nav-shell{flex:1 1 0;min-width:0}
+.ph-nav-shell>nav{
+    flex-wrap:nowrap!important;
+    justify-content:space-between!important;
+    gap:clamp(8px,.9vw,14px)!important;
+    min-width:0;
+}
+.ph-nav-categories{
+    flex:1 1 auto;
+    min-width:0;
+    flex-wrap:nowrap!important;
+    justify-content:space-between!important;
+    gap:clamp(8px,.9vw,14px)!important;
+}
+.ph-nav-category-btn{font-size:12.5px;padding:7px 0}
+.site-header>.ph-nav-auth{gap:10px;margin-left:0;padding-left:12px}
+@media(max-width:1100px){
+    .site-header>.brand{max-width:min(300px,55vw)}
+    .site-header>.ph-nav-auth{order:2;margin-left:auto;padding-left:0}
+    .ph-nav-shell{order:3;flex:1 1 100%;width:100%}
+    .ph-nav-shell>nav{justify-content:flex-start!important}
+    .ph-nav-categories{justify-content:flex-start!important;gap:clamp(12px,2vw,22px)!important}
+}
+@media(max-width:760px){
+    .site-header>.brand{flex:0 1 auto!important;width:auto;max-width:65vw}
+    .ph-brand-lockup{width:min(270px,65vw)!important}
+    .ph-nav-shell>nav{overflow-x:auto!important;overflow-y:visible!important}
+    .ph-nav-categories{flex:0 0 auto;gap:14px!important}
+}
