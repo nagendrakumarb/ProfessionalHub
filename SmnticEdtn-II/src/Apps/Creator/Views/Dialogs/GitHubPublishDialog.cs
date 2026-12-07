@@ -129,7 +129,7 @@ public sealed class GitHubPublishDialog : Window
         AddField(advertisingFields, "Dashboard ad unit ID", _adsDashboard, "Optional ad unit ID for dashboard placements.");
         AddField(advertisingFields, "Learning ad unit ID", _adsLearning, "Optional ad unit ID for learning pages.");
         AddField(advertisingFields, "Practice ad unit ID", _adsPractice, "Optional ad unit ID for practice pages.");
-        advertisingFields.Children.Add(new TextBlock { Text = "Save settings, then publish signed advertising settings. The private Owner key stays on this Windows account; only the public verification key and signed configuration are published. Google approval must be completed separately in AdSense.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.8 });
+        advertisingFields.Children.Add(new TextBlock { Text = "Save settings, then publish signed advertising settings. The private Owner key stays on this Windows account; only the public verification key and signed configuration are published. Google approval must be completed separately in AdSense. For visitors in the EEA, UK or Switzerland, configure a Google-certified consent management platform (CMP) before enabling ads; this adapter does not provide the CMP itself.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.8 });
         advertisingFields.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { publishAdvertising } });
         tabs.Items.Add(new TabItem { Header = "Advertising", Content = TabScroll(advertisingSection) });
 
