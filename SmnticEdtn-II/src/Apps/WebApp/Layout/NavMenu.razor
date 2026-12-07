@@ -38,63 +38,37 @@
     <div class="ph-nav-shell">
         <nav aria-label="Primary navigation" @onkeydown="OnNavKeyDown">
             <NavLink href="/dashboard" Match="NavLinkMatch.All">Home</NavLink>
-            <div class="ph-nav-more @(moreOpen ? "open" : "")">
-                <button type="button" class="ph-nav-more-btn" aria-haspopup="true" aria-expanded="@moreOpen" @onclick="() => moreOpen = !moreOpen">Explore</button>
-                @if (moreOpen) { <div class="ph-nav-backdrop" @onclick="() => moreOpen = false"></div> }
-                @if (moreOpen)
-                {
-                    <div class="ph-nav-menu ph-nav-explore-menu" @onclick="CloseMore">
-                        <section class="ph-nav-menu-section">
-                            <span class="ph-nav-menu-group">1. Career</span>
-                            <NavLink href="/" Match="NavLinkMatch.All">Resume tools</NavLink>
-                            <NavLink href="/applications">Applied jobs</NavLink>
-                            <NavLink href="/career-workspace">Career &amp; documents</NavLink>
-                        </section>
-                        <section class="ph-nav-menu-section">
-                            <span class="ph-nav-menu-group">2. Learning</span>
-                            <NavLink href="/exams">Exam Suite</NavLink>
-                        </section>
-                        <section class="ph-nav-menu-section">
-                            <span class="ph-nav-menu-group">3. Personal Life</span>
-                            <NavLink href="/income-expenses">Income &amp; expenditure</NavLink>
-                            <NavLink href="/medical-records">Medical records</NavLink>
-                            <NavLink href="/stock">Household stock</NavLink>
-                            <NavLink href="/directory">People &amp; address book</NavLink>
-                            <NavLink href="/vault">Personal vault</NavLink>
-                            <NavLink href="/payments">Payments</NavLink>
-                        </section>
-                        <section class="ph-nav-menu-section">
-                            <span class="ph-nav-menu-group">4. Productivity</span>
-                            <NavLink href="/task-center">Task Center</NavLink>
-                            <NavLink href="/quick-capture">Quick Capture</NavLink>
-                            <NavLink href="/reminders">Reminders</NavLink>
-                            <NavLink href="/reminder-history">Reminder history</NavLink>
-                            <NavLink href="/scheduler">Scheduler</NavLink>
-                            <NavLink href="/communications">Communications</NavLink>
-                            <NavLink href="/exception-reports">Exception reports</NavLink>
-                        </section>
-                        <section class="ph-nav-menu-section">
-                            <span class="ph-nav-menu-group">5. Reports &amp; Settings</span>
-                            <NavLink href="/insights">Insights &amp; reports</NavLink>
-                            <NavLink href="/settings">Settings</NavLink>
-                            <NavLink href="/storage-settings">Data Sources</NavLink>
-                            <NavLink href="/configuration">Configuration</NavLink>
-                        </section>
-                        <section class="ph-nav-menu-section">
-                            <span class="ph-nav-menu-group">Help &amp; information</span>
-                            <a href="/resume-guide.html">Resume Guide</a>
-                            <a href="/support.html">Help &amp; Support</a>
-                            <a href="/about.html">About ProfessionalHub</a>
-                            <a href="/privacy.html">Privacy Policy</a>
-                            <a href="/cookie-policy.html">Cookie Policy</a>
-                            <a href="/disclaimer.html">Disclaimer</a>
-                            <a href="/terms.html">Terms &amp; Conditions</a>
-                        </section>
-                    </div>
-                }
+            <div class="ph-nav-categories">
+                <div class="ph-nav-category @(activeMenu == "career" ? "open" : "")">
+                    <button type="button" class="ph-nav-category-btn" aria-expanded="@(activeMenu == "career")" @onclick='() => ToggleMenu("career")'>Career</button>
+                    @if (activeMenu == "career") { <div class="ph-nav-backdrop" @onclick="CloseMenus"></div><div class="ph-nav-category-menu" @onclick="CloseMenus">
+                        <NavLink href="/" Match="NavLinkMatch.All">Resume tools</NavLink><NavLink href="/applications">Applied jobs</NavLink><NavLink href="/career-workspace">Career &amp; documents</NavLink>
+                    </div> }
+                </div>
+                <div class="ph-nav-category @(activeMenu == "learning" ? "open" : "")">
+                    <button type="button" class="ph-nav-category-btn" aria-expanded="@(activeMenu == "learning")" @onclick='() => ToggleMenu("learning")'>Learning</button>
+                    @if (activeMenu == "learning") { <div class="ph-nav-backdrop" @onclick="CloseMenus"></div><div class="ph-nav-category-menu" @onclick="CloseMenus"><NavLink href="/exams">Exam Suite</NavLink></div> }
+                </div>
+                <div class="ph-nav-category @(activeMenu == "personal" ? "open" : "")">
+                    <button type="button" class="ph-nav-category-btn" aria-expanded="@(activeMenu == "personal")" @onclick='() => ToggleMenu("personal")'>Personal Life</button>
+                    @if (activeMenu == "personal") { <div class="ph-nav-backdrop" @onclick="CloseMenus"></div><div class="ph-nav-category-menu" @onclick="CloseMenus">
+                        <NavLink href="/income-expenses">Income &amp; expenditure</NavLink><NavLink href="/medical-records">Medical records</NavLink><NavLink href="/stock">Household stock</NavLink><NavLink href="/directory">People &amp; address book</NavLink><NavLink href="/vault">Personal vault</NavLink><NavLink href="/payments">Payments</NavLink>
+                    </div> }
+                </div>
+                <div class="ph-nav-category @(activeMenu == "productivity" ? "open" : "")">
+                    <button type="button" class="ph-nav-category-btn" aria-expanded="@(activeMenu == "productivity")" @onclick='() => ToggleMenu("productivity")'>Productivity</button>
+                    @if (activeMenu == "productivity") { <div class="ph-nav-backdrop" @onclick="CloseMenus"></div><div class="ph-nav-category-menu" @onclick="CloseMenus">
+                        <NavLink href="/task-center">Task Center</NavLink><NavLink href="/quick-capture">Quick Capture</NavLink><NavLink href="/reminders">Reminders</NavLink><NavLink href="/reminder-history">Reminder history</NavLink><NavLink href="/scheduler">Scheduler</NavLink><NavLink href="/communications">Communications</NavLink><NavLink href="/exception-reports">Exception reports</NavLink>
+                    </div> }
+                </div>
+                <div class="ph-nav-category @(activeMenu == "reports" ? "open" : "")">
+                    <button type="button" class="ph-nav-category-btn" aria-expanded="@(activeMenu == "reports")" @onclick='() => ToggleMenu("reports")'>Reports &amp; Settings</button>
+                    @if (activeMenu == "reports") { <div class="ph-nav-backdrop" @onclick="CloseMenus"></div><div class="ph-nav-category-menu ph-nav-category-menu-end" @onclick="CloseMenus">
+                        <NavLink href="/insights">Insights &amp; reports</NavLink><NavLink href="/settings">Settings</NavLink><NavLink href="/storage-settings">Data Sources</NavLink><NavLink href="/configuration">Configuration</NavLink><a href="/resume-guide.html">Resume Guide</a><a href="/support.html">Help &amp; Support</a><a href="/about.html">About ProfessionalHub</a><a href="/privacy.html">Privacy Policy</a><a href="/cookie-policy.html">Cookie Policy</a><a href="/disclaimer.html">Disclaimer</a><a href="/terms.html">Terms &amp; Conditions</a>
+                    </div> }
+                </div>
             </div>
         </nav>
-    </div>
     <div class="ph-nav-auth">
         <div class="ph-nav-shortcuts" aria-label="Quick help and reminder history">
             <NavLink href="/reminder-history" class="ph-reminder-history-shortcut" aria-label="Missed reminder history" title="Missed reminder history" data-tooltip="Missed reminder history">
@@ -118,7 +92,7 @@
     [Inject] private NavigationManager Navigation { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
-    private bool moreOpen;
+    private string? activeMenu;
     private ConnectivitySnapshot connectivity = new();
     private DotNetObjectReference<NavMenu>? connectivityRef;
 
@@ -156,7 +130,7 @@
 
     private void OnNavKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Escape") moreOpen = false;
+        if (e.Key == "Escape") activeMenu = null;
     }
 
     private async Task SignOutAsync()
