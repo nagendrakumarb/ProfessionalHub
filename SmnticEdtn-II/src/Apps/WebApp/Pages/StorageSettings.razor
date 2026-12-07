@@ -260,6 +260,15 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Keep legacy entry points inside the unified Settings workspace.
+        // When this component is rendered by /settings?tab=data, the path is /settings
+        // and this guard does not run.
+        if (string.Equals(Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/'), "storage-settings", StringComparison.OrdinalIgnoreCase))
+        {
+            Navigation.NavigateTo("/settings?tab=data", replace: true);
+            return;
+        }
+
         busy = true;
         try
         {
