@@ -4516,29 +4516,34 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
     .site-header .ph-nav-category-btn{padding:8px 0}
 }
 
-/* Consistent headings and separators for menus containing multiple modules. */
+/* Compact grouped menus: headings are clearly stronger than their links,
+   without increasing the dropdown's overall footprint. */
 .ph-nav-grouped-menu{
-    min-width:250px;
-    padding:10px!important;
-    gap:8px;
+    min-width:230px;
+    padding:7px!important;
+    gap:4px;
 }
 .ph-nav-menu-group{
     display:flex;
     flex-direction:column;
-    gap:2px;
+    gap:0;
     min-width:0;
-    padding:0 0 7px;
+    padding:0 0 4px;
     border-bottom:1px solid var(--ph-border,#d9e2ec);
 }
 .ph-nav-menu-group:last-child{padding-bottom:0;border-bottom:0}
 .ph-nav-menu-heading{
-    margin:2px 8px 4px;
-    padding:0 0 5px;
-    color:var(--ph-muted,#64748b);
-    font-size:10px;
-    font-weight:800;
-    line-height:1.3;
-    letter-spacing:.09em;
+    margin:2px 7px 3px;
+    padding:0 0 3px;
+    color:var(--ph-text,#243746);
+    font-size:12px;
+    font-weight:850;
+    line-height:1.25;
+    letter-spacing:.035em;
     text-transform:uppercase;
 }
-.ph-nav-grouped-menu .ph-nav-menu-group>a{padding:8px 10px}
+.ph-nav-grouped-menu .ph-nav-menu-group>a{
+    padding:5px 8px;
+    font-size:12px;
+    line-height:1.25;
+}
