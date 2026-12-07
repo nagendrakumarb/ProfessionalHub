@@ -469,6 +469,11 @@
             driveProgressMessage = "Google Drive is ready.";
             Progress.Report(driveProgressMessage, 100);
             SetMessage("Google Drive is connected. Your Professional Hub data source is ready.");
+            if (SafeReturnUrl is { } returnUrl)
+            {
+                await Task.Delay(450);
+                Navigation.NavigateTo(returnUrl);
+            }
         }
         catch (Exception ex)
         {
