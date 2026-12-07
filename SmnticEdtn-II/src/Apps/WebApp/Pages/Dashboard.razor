@@ -32,9 +32,17 @@
         <div class="oes-notice" role="status">@storageNote <a href="/storage-settings">Open Data Source Settings</a></div>
     }
 
-    <section class="ph-config-section ph-dashboard-insights-entry" aria-label="Insights">
-        <div class="ph-config-section-title"><span class="ph-config-icon">✦</span><div><h2>Insights dashboard</h2><p>Open your personal insights for resume progress, applications, learning, income and health tracking.</p></div></div>
-        <div class="ph-config-actions"><a class="ph-config-primary" href="/insights">Explore insights</a></div>
+    <details class="ph-dash-screen-help">
+        <summary>How to use this home screen</summary>
+        <p>Choose one of the five areas to get started. Your recent activity and saved records appear below when the related data source is connected. Use Data Sources if you need to choose or reconnect where your records are stored.</p>
+    </details>
+
+    <section class="ph-dash-areas" aria-label="Explore ProfessionalHub">
+        <a class="ph-dash-area" href="/"><span class="ph-dash-area-number">01</span><span><strong>Career</strong><small>Improve your resume, review job matches and manage applications.</small></span><b aria-hidden="true">→</b></a>
+        <a class="ph-dash-area" href="/exams"><span class="ph-dash-area-number">02</span><span><strong>Learning</strong><small>Practise exams, track scores and view achievements.</small></span><b aria-hidden="true">→</b></a>
+        <a class="ph-dash-area" href="/income-expenses"><span class="ph-dash-area-number">03</span><span><strong>Personal Life</strong><small>Manage household finances, records, people and personal items.</small></span><b aria-hidden="true">→</b></a>
+        <a class="ph-dash-area" href="/task-center"><span class="ph-dash-area-number">04</span><span><strong>Productivity</strong><small>Organize tasks, reminders and everyday follow-ups.</small></span><b aria-hidden="true">→</b></a>
+        <a class="ph-dash-area" href="/insights"><span class="ph-dash-area-number">05</span><span><strong>Reports &amp; Settings</strong><small>Understand your records and manage storage and preferences.</small></span><b aria-hidden="true">→</b></a>
     </section>
 
     <WeatherSummary />
@@ -50,21 +58,25 @@
         <article><small>Completed in latest records</small><strong>@(appliedJobsAvailable ? completedCount.ToString() : "—")</strong></article>
     </section>
 
-    <section class="ph-config-section">
-        <div class="ph-config-section-title"><span class="ph-config-icon">04</span><div><h2>Local site activity</h2><p>This browser/device only. It is not a site-wide visitor or user count.</p></div></div>
-        <div class="ph-dash-cards" aria-label="Local activity summary">
-            <article><small>Page visits on this device</small><strong>@activity.TotalVisits</strong></article>
-            <article><small>Visits while signed in</small><strong>@activity.SignedInVisits</strong></article>
-            <article><small>Local signed-in profiles seen</small><strong>@activity.LocalSignedInProfiles</strong></article>
-            <article><small>Your visits on this device</small><strong>@activity.CurrentUserVisits</strong></article>
-        </div>
-        <p class="ph-dash-hint">Only hashed local profile keys and visit counts are stored. Nothing is sent to a server.</p>
-        <div class="ph-config-actions">
-            <button type="button" class="ph-config-secondary" @onclick="ExportActivityAsync">Download activity backup</button>
-            <InputFile OnChange="ImportActivityAsync" />
-            <button type="button" class="ph-config-remove" @onclick="ClearActivityAsync">Clear local activity</button>
-        </div>
-    </section>
+    <details class="ph-dash-advanced">
+        <summary>Advanced: local browser activity and backup</summary>
+        <p class="ph-dash-hint">These counts describe activity stored in this browser only. They are not public visitor statistics and are not needed for everyday use.</p>
+            <section class="ph-config-section">
+                <div class="ph-config-section-title"><span class="ph-config-icon">04</span><div><h2>Local site activity</h2><p>This browser/device only. It is not a site-wide visitor or user count.</p></div></div>
+                <div class="ph-dash-cards" aria-label="Local activity summary">
+                    <article><small>Page visits on this device</small><strong>@activity.TotalVisits</strong></article>
+                    <article><small>Visits while signed in</small><strong>@activity.SignedInVisits</strong></article>
+                    <article><small>Local signed-in profiles seen</small><strong>@activity.LocalSignedInProfiles</strong></article>
+                    <article><small>Your visits on this device</small><strong>@activity.CurrentUserVisits</strong></article>
+                </div>
+                <p class="ph-dash-hint">Only hashed local profile keys and visit counts are stored. Nothing is sent to a server.</p>
+                <div class="ph-config-actions">
+                    <button type="button" class="ph-config-secondary" @onclick="ExportActivityAsync">Download activity backup</button>
+                    <InputFile OnChange="ImportActivityAsync" />
+                    <button type="button" class="ph-config-remove" @onclick="ClearActivityAsync">Clear local activity</button>
+                </div>
+            </section>
+    </details>
     @if (!appliedJobsAvailable && string.IsNullOrWhiteSpace(storageNote))
     {
         @if (folderMapped)
