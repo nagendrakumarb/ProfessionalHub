@@ -61,16 +61,6 @@ public sealed class GitHubPublishDialog : Window
         _removePublished.Click += async (_, _) => await RemovePublishedAsync();
         Opened += async (_, _) => { if (Read().IsComplete) await RefreshPublishedAsync(saveFirst: false); };
 
-        var panel = new StackPanel { Margin = new Thickness(18), Spacing = 12 };
-        var tabs = new TabControl { MinHeight = 500 };
-        if (!string.IsNullOrWhiteSpace(file))
-            panel.Children.Add(new TextBlock { Text = $"File: {Path.GetFileName(file)}", FontWeight = Avalonia.Media.FontWeight.SemiBold });
-        panel.Children.Add(new TextBlock
-        {
-            Text = "Configure the GitHub destination and the public Google sign-in client ID. Settings are saved on this Windows account; use the publish buttons to send the related changes to GitHub.",
-            Opacity = 0.8,
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap
-        });
         _status.FontWeight = FontWeight.SemiBold;
         _statusToast.Transitions = new Transitions
         {
@@ -83,64 +73,79 @@ public sealed class GitHubPublishDialog : Window
         Grid.SetColumn(dismissStatus, 1);
         statusRow.Children.Add(dismissStatus);
         _statusToast.Child = statusRow;
-        panel.Children.Add(_statusToast);
-        panel.Children.Add(tabs);
-        var repositorySection = CreateSection("GitHub repository", "Where this website's shared files and exams are stored.");
+
+        // One horizontal tab strip owns every settings area. Each tab scrolls
+        // independently; the window itself never becomes a long vertical form.
+        var tabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        var repositorySection = CreateSection("GitHub repository", "Configure the repository used for shared website files and exams.");
         var repositoryFields = (Panel)repositorySection.Child!;
+        if (!string.IsNullOrWhiteSpace(file))
+            repositoryFields.Children.Add(new TextBlock { Text = $"File to publish: {Path.GetFileName(file)}", FontWeight = FontWeight.SemiBold });
         AddField(repositoryFields, "Owner (user or organisation)", _owner, "The GitHub account or organisation that owns the repository.");
         AddField(repositoryFields, "Repository", _repo, "The repository name only, without the owner or a URL.");
-        AddField(repositoryFields, "Branch", _branch, "The branch used by the deployed WebApp. Usually main; the deployment workflow must watch this branch.");
-        AddField(repositoryFields, "Repository folder served as /exams (default: src/Apps/WebApp/wwwroot/exams)", _path, "Repository-relative folder where the website serves exam files. Keep the default for this project unless the WebApp hosting layout changed.");
-        AddField(repositoryFields, "Fine-grained token (Contents: read & write for this repository)", _token, "Create a fine-grained GitHub token limited to this repository and grant Contents read/write. The token is stored encrypted for your Windows account.");
-        tabs.Items.Add(new TabItem { Header = "GitHub", Content = repositorySection });
+        AddField(repositoryFields, "Branch", _branch, "The branch used by the website deployment workflow.");
+        AddField(repositoryFields, "Repository folder served as /exams", _path, "Repository-relative folder where the website serves exam files.");
+        AddField(repositoryFields, "Fine-grained token (Contents: read & write)", _token, "Limit this token to this repository and grant Contents read/write. It is stored encrypted for this Windows account.");
+        var githubActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+        githubActions.Children.Add(save);
+        if (!string.IsNullOrWhiteSpace(file)) githubActions.Children.Add(_publish);
+        repositoryFields.Children.Add(githubActions);
+        tabs.Items.Add(new TabItem { Header = "GitHub", Content = TabScroll(repositorySection) });
 
-        var signInSection = CreateSection("Website Google sign-in", "Enter the public Google web client ID. Do not enter a client secret.");
+        var signInSection = CreateSection("Website & sign-in", "Configure the public Google sign-in client ID and the resume experience shown to visitors.");
         var signInFields = (Panel)signInSection.Child!;
-        AddField(signInFields, "Google OAuth web client ID", _googleClientId, "Paste the Client ID ending in .apps.googleusercontent.com from Google Cloud Console → Google Auth Platform → Clients. Add https://professionalhub.co.in as an authorized JavaScript origin (and localhost origin for local testing). This is a public ID; do not enter a secret.");
-        signInFields.Children.Add(new TextBlock { Text = "Publishing website settings updates the shared Google sign-in ID and the resume-tool panel choices in the deployed WebApp; it does not publish an exam.", Opacity = 0.75, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
-        signInFields.Children.Add(new TextBlock { Text = "Website resume experience", FontSize = 15, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
+        AddField(signInFields, "Google OAuth web client ID", _googleClientId, "Use the public Client ID ending in .apps.googleusercontent.com. Never enter a client secret.");
+        signInFields.Children.Add(new TextBlock { Text = "Website resume experience", FontSize = 15, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 0) });
         signInFields.Children.Add(_showCorrectionOptions);
         signInFields.Children.Add(_showJobMatchImprovements);
-        signInFields.Children.Add(new TextBlock { Text = "These site-wide options default to off. Select what candidates see, save, then publish sign-in setup to deploy the shared settings.", Opacity = 0.75, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
-        tabs.Items.Add(new TabItem { Header = "Website & sign-in", Content = signInSection });
+        signInFields.Children.Add(new TextBlock { Text = "These site-wide options default to off. Save your changes, then publish website settings to update the deployed WebApp.", Opacity = 0.75, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        var signInActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+        signInActions.Children.Add(save);
+        signInActions.Children.Add(publishSignIn);
+        signInFields.Children.Add(signInActions);
+        tabs.Items.Add(new TabItem { Header = "Website & sign-in", Content = TabScroll(signInSection) });
 
-        var examsSection = CreateSection("Published exams", "Administrator-only. Candidates can only take exams; duplicating and removing happens here and reaches the website after deployment.");
+        var examsSection = CreateSection("Published exams", "Manage exams currently published for candidates. Removed exams do not delete candidates' saved results.");
         var examFields = (Panel)examsSection.Child!;
         examFields.Children.Add(_publishedList);
         examFields.Children.Add(new StackPanel
         {
-            Orientation = Orientation.Horizontal, Spacing = 8,
+            Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 10, 0, 0),
             Children = { _refreshPublished, _duplicatePublished, _removePublished }
         });
-        tabs.Items.Add(new TabItem { Header = "Published exams", Content = examsSection });
+        tabs.Items.Add(new TabItem { Header = "Published exams", Content = TabScroll(examsSection) });
 
-        var snapshotSection = CreateSection("Shared job snapshot", "Remove the optional packaged job snapshot for all website visitors. Live job sources remain available.");
+        var snapshotSection = CreateSection("Shared data", "Remove the optional packaged job snapshot for all website visitors. Live job sources remain available.");
         var snapshotFields = (Panel)snapshotSection.Child!;
         _clearCatalog.HorizontalAlignment = HorizontalAlignment.Left;
         snapshotFields.Children.Add(_clearCatalog);
-        tabs.Items.Add(new TabItem { Header = "Shared data", Content = snapshotSection });
+        tabs.Items.Add(new TabItem { Header = "Shared data", Content = TabScroll(snapshotSection) });
 
-        var signingSection = CreateSection("Configuration signing", "Create and protect the owner key, export the public verification key, and sign the website appsettings.json file.");
+        var signingSection = CreateSection("Owner key", "Create and protect the owner key, then export the public verification key for the website.");
         signingSection.Child = new ConfigurationSigningView();
-        tabs.Items.Add(new TabItem { Header = "Configuration signing", Content = signingSection });
-        // Keep related actions in two deliberate, right-aligned rows. A free
-        // wrapping panel can leave the final Close button stranded on the left.
-        panel.Children.Add(new StackPanel
+        tabs.Items.Add(new TabItem { Header = "Configuration signing", Content = TabScroll(signingSection) });
+
+        var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 8, 14, 12) };
+        var close = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 90 };
+        close.Click += (_, _) => Close();
+        DockPanel.SetDock(close, Dock.Right);
+        footer.Children.Add(close);
+        footer.Children.Add(_statusToast);
+        Content = new Grid
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Children = { save, publishSignIn }
-        });
-        panel.Children.Add(new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Children = { _publish, close }
-        });
-        Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            RowDefinitions = new RowDefinitions("*,Auto"),
+            Children = { tabs, footer }
+        };
+        Grid.SetRow(footer, 1);
     }
+
+    private static ScrollViewer TabScroll(Control content) => new()
+    {
+        Content = content,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        Margin = new Thickness(14, 10)
+    };
 
     private static Border CreateSection(string title, string description)
     {
