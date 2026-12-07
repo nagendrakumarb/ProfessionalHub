@@ -45,7 +45,7 @@ window.professionalHub.career = {
     const directory = await this.careerRecordDirectory(category, key, true);
     const entries = [];
     for await (const [name, entry] of directory.entries())
-      if (entry && typeof entry.getFile === "function" && /^V\d+$/.test(name)) entries.push(Number(name.slice(1)));
+      if (entry && typeof entry.entries === "function" && /^V\d+$/.test(name)) entries.push(Number(name.slice(1)));
     let current = 0;
     try {
       const pointer = window.professionalHub.yaml.parse(await (await (await directory.getFileHandle("current.yaml")).getFile()).text());
@@ -81,7 +81,7 @@ window.professionalHub.career = {
         result.push(manifest);
       } catch (error) { if (error?.name !== "NotFoundError") throw error; }
     }
-    return result;
+    return result.map(item => Number(item.version));
   },
   async readVersion(category, key, version) {
     const directory = await this.careerRecordDirectory(category, key, false);
