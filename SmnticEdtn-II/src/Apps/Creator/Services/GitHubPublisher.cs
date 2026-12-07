@@ -204,7 +204,7 @@ public sealed class GitHubPublisher
             if (webRoot.EndsWith("/exams", StringComparison.OrdinalIgnoreCase)) webRoot = webRoot[..^"/exams".Length];
             if (System.Text.RegularExpressions.Regex.IsMatch(publisherId, @"^ca-pub-\d{16}$"))
             {
-                var adsTxt = Encoding.UTF8.GetBytes($"google.com, {publisherId.Replace("ca-pub-", "pub-", StringComparison.Ordinal)}, DIRECT, f08c47fec0942fa0\\n");
+                var adsTxt = Encoding.UTF8.GetBytes($"google.com, {publisherId.Replace("ca-pub-", "pub-", StringComparison.Ordinal)}, DIRECT, f08c47fec0942fa0\n");
                 var adsTxtResult = await PutFileAsync(settings, $"{webRoot}/ads.txt", adsTxt,
                     "Publish AdSense ads.txt authorization", cancellationToken);
                 if (!adsTxtResult.Success) return adsTxtResult;
