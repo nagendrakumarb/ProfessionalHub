@@ -164,42 +164,10 @@
         ["Sticky notes and reminders"] = ["sticky-reminders.yaml"]
     };
 
-    private sealed record ThemeChoice(string Id, string Name, string Page, string Surface, string Accent);
-    private static readonly ThemeChoice[] ThemeOptions =
-    [
-        new("light", "Professional Light", "#f5f8fc", "#ffffff", "#147d72"),
-        new("dark", "Professional Dark", "#111827", "#1f2937", "#38bdf8"),
-        new("high-contrast", "High Contrast", "#000000", "#000000", "#ffff00"),
-        new("dracula", "Dracula", "#282a36", "#343746", "#bd93f9"),
-        new("nord", "Nord", "#2e3440", "#3b4252", "#88c0d0"),
-        new("monokai", "Monokai", "#272822", "#34352f", "#a6e22e"),
-        new("one-dark", "One Dark Pro", "#282c34", "#21252b", "#61afef"),
-        new("solarized-light", "Solarized Light", "#fdf6e3", "#eee8d5", "#268bd2"),
-        new("solarized-dark", "Solarized Dark", "#002b36", "#073642", "#2aa198"),
-        new("github-light", "GitHub Light", "#f6f8fa", "#ffffff", "#0969da"),
-        new("github-dark", "GitHub Dark", "#0d1117", "#161b22", "#58a6ff"),
-        new("tokyo-night", "Tokyo Night", "#1a1b26", "#24283b", "#7aa2f7"),
-        new("catppuccin-mocha", "Catppuccin Mocha", "#1e1e2e", "#313244", "#cba6f7"),
-        new("catppuccin-latte", "Catppuccin Latte", "#eff1f5", "#ffffff", "#8839ef"),
-        new("gruvbox-dark", "Gruvbox Dark", "#282828", "#3c3836", "#fabd2f"),
-        new("gruvbox-light", "Gruvbox Light", "#fbf1c7", "#f2e5bc", "#076678"),
-        new("rose-pine", "Rosé Pine", "#191724", "#26233a", "#c4a7e7"),
-        new("abyss", "Abyss", "#000c18", "#001f33", "#00aaff"),
-        new("quiet-light", "Quiet Light", "#f5f5f5", "#ffffff", "#4b69c6"),
-        new("cobalt2", "Cobalt2", "#193549", "#0d3a58", "#ffc600")
-    ];
-    private sealed record AccentChoice(string Id, string Name);
-    private static readonly AccentChoice[] AccentOptions =
-    [
-        new("teal", "Teal"), new("blue", "Blue"), new("violet", "Violet"), new("purple", "Purple"),
-        new("cyan", "Cyan"), new("green", "Green"), new("lime", "Lime"), new("yellow", "Yellow"),
-        new("orange", "Orange"), new("red", "Red"), new("pink", "Pink"), new("rose", "Rose")
-    ];
-
     private UserStorageConfiguration configuration = UserStorageConfiguration.Defaults();
     private SessionFolderStatus folderStatus = new();
     private string[] activeFeatures = [];
-        private bool applyBackgroundToFullApplication = false;
+    private bool applyBackgroundToFullApplication = false;
     private string selectedForeground = "theme";
     private string selectedBackground = "theme";
     private sealed record ColorChoice(string Id, string Name, string Value);
@@ -520,7 +488,7 @@
                 if(!returned.Success)throw new CanonicalConflictException("current");
             }
             await RefreshActiveFilesAsync();
-            try { await ApplyThemePreviewAsync("light"); }
+            try { await ApplyThemePreviewAsync(); }
             catch (Exception ex) { Logger.LogWarning(ex, "Settings were saved, but the theme preview could not be refreshed."); }
             SetMessage($"Settings applied for {selected.Length} enabled data items. Your existing data was preserved.");
         }
