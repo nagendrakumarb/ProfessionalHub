@@ -55,7 +55,7 @@
             @if (Selected is { } current)
             {
                 <article class="ph-career-card ph-career-selected-record">
-                    <div class="ph-career-card-head"><div><span class="oes-eyebrow">@CategoryGroup(current.Category) · DOCUMENT DETAILS</span><h3>@current.Title</h3></div><div class="ph-career-actions"><button type="button" @onclick="DownloadSelected">Download</button><button type="button" @onclick="PrintSelected">Print</button><button type="button" @onclick='()=>selectedKey="overview"'>Close viewer</button></div></div>
+                    <div class="ph-career-card-head"><div><span class="oes-eyebrow">@CategoryGroup(current.Category) · DOCUMENT DETAILS</span><h3>@current.Title</h3></div><div class="ph-career-actions"><button type="button" @onclick="DownloadSelected" disabled="@string.IsNullOrWhiteSpace(current.FileContentBase64)">Download</button><button type="button" @onclick="PrintSelected">Print</button>@if(!string.IsNullOrWhiteSpace(current.OriginalFileName)){<button type="button" class="ph-career-delete" @onclick="DeleteSelectedFileAsync">Delete file</button>}<button type="button" @onclick='()=>selectedKey="overview"'>Close viewer</button></div></div>
                     @if (!string.IsNullOrWhiteSpace(current.FileContentBase64))
                     {
                         var extension = Path.GetExtension(current.OriginalFileName ?? "").ToLowerInvariant();
@@ -67,6 +67,7 @@
                         else { <p>Uploaded file: <strong>@current.OriginalFileName</strong>. Download the original file or edit the extracted record text below.</p> }
                     }
                     else { <div class="ph-career-no-file"><strong>No file uploaded yet</strong><p>Add a document below to keep the original file with this record.</p></div> }
+                    @if(!string.IsNullOrWhiteSpace(current.OriginalFileName)){<p class="ph-career-folder-location"><span>Saved in configured folder</span><code>@(string.IsNullOrWhiteSpace(documentFolderPath) ? "Career document folder" : documentFolderPath)</code></p>}
                     <details class="ph-career-edit-details"><summary>Edit extracted record text</summary><p>Use this only when you need to correct the searchable text or structured record. Your original uploaded file remains available.</p><MultiTabMonacoEditor Value="@editText" ValueChanged="SetEditText" /></details>
                     <div class="ph-career-actions"><label class="ph-finance-upload">Upload PDF, image, Word, Excel, or CSV<InputFile OnChange="UploadSelected" accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.gif,.doc,.docx,.xls,.xlsx,.csv,text/csv,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/*" /></label><button class="ph-config-primary" type="button" @onclick="SaveSelectedText">Save record</button></div>
                 </article>
