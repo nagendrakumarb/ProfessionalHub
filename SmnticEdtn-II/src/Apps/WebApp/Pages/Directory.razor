@@ -21,6 +21,15 @@
         <p class="ph-dash-hint">Use the spreadsheet’s filter and sort controls to find contacts. Records are loaded in small pages.</p>
         <StandardGridTemplateTools Module="Directory" Headers="@DirectoryHeaders" GridWorkbook="@directoryWorkbook" WorkbookImported="OnWorkbookChanged" />
         <p class="ph-autosave-status" role="status">@autoSave.Status</p><div class="ph-radzen-sheet"><RadzenSpreadsheet Workbook="@directoryWorkbook" WorkbookChanged="@OnWorkbookChanged" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="People and address book spreadsheet" ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowDataValidation="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div>
+        @if (people.Count > 0)
+        {
+            <details class="ph-config-section"><summary>Record version history (@people.Count loaded people)</summary>
+                @foreach (var person in people)
+                {
+                    <div class="ph-config-actions" @key="person.Id"><strong>@person.Name</strong><CanonicalVersionHistory Module="Directory" EntityFolder="People" EntityId="@person.Id" OnRestored="() => RefreshDirectoryPersonAsync(person.Id)" /></div>
+                }
+            </details>
+        }
         @if (peopleHasMore) { <button type="button" class="ph-config-secondary" disabled="@loadingMorePeople" @onclick="LoadMorePeopleAsync">@(loadingMorePeople ? "Loading…" : "Load more people")</button> }
     </section></RadzenTabsItem><RadzenTabsItem Text="Import"><SpreadsheetImportStudio Module="Directory" ReturnTaskId="@OcrTaskId" SaveWorkbook="SaveTaskCenterDirectoryAsync" /></RadzenTabsItem><RadzenTabsItem Text="Photo gallery"><section class="ph-config-section"><div class="ph-config-section-title"><span class="ph-config-icon">PHOTO</span><div><h2>Photo gallery</h2><p>Photos are stored in your selected data source and can be tagged to a directory person.</p></div></div>
         <div class="ph-photo-upload"><label>Person<select @bind="photoPersonId"><option value="">No person selected</option>@foreach (var person in people){<option value="@person.Id">@person.Name</option>}</select></label><label>Caption<input @bind="photoLabel" maxlength="120" /></label><label class="ph-finance-upload">Add photo (JPEG, PNG, WebP; up to 15 MB)<InputFile OnChange="UploadPhotoAsync" accept="image/jpeg,image/png,image/webp" /></label></div>
@@ -72,6 +81,21 @@
         }
         catch { ready = false; readinessMessage = "Could not load the directory. Check your Data Source access and try again."; }
         finally { loading = false; }
+    }
+    private async Task RefreshDirectoryPersonAsync(string id)
+    {
+        try
+        {
+            var restored = await DirectoryHome.LocateAsync(id);
+            if (restored is null) throw new InvalidOperationException("The restored directory record could not be read.");
+            var index = people.FindIndex(person => person.Id == id);
+            if (index >= 0) people[index] = restored;
+            var page = await DirectoryCatalog.ReadPageAsync(0, Math.Max(PeoplePageSize, people.Count));
+            if (page.Versions.TryGetValue(id, out var version)) canonicalVersions[id] = version;
+            BuildDirectoryWorkbook();
+            message = "The selected version is now current.";
+        }
+        catch { message = "The version was restored, but the directory view could not refresh. Reload the page to see the current record."; }
     }
     private async Task OnDirectoryTabChanged(int index)
     {
