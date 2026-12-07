@@ -11,7 +11,6 @@
 <main class="ph-career-workspace">
     <header class="ph-finance-hero"><span class="oes-eyebrow">CAREER · DOCUMENTS</span><h1>Career and document workspace</h1><p>View your saved career and identity records, preview documents, and prepare a resume.</p></header>
     <div class="ph-career-main-tabs" role="tablist"><button class="@(view=="overview"?"selected":"")" @onclick='()=>view="overview"'>Overall career</button><button class="@(view=="resume"?"selected":"")" @onclick="OpenResumeAsync">Resume generator</button><a class="ph-career-report-link" href="/exception-reports">Exception reports</a></div>
-    @if (!string.IsNullOrWhiteSpace(message)) { <p role="status" class="ph-action-feedback">@message</p> }
     @if (view is "overview" or "resume")
     {
         @if (view == "overview")
@@ -110,7 +109,6 @@
 
     private async Task NotifyAsync(string text, string level = "info")
     {
-        message = text;
         try { await JS.InvokeVoidAsync("professionalHub.toast.show", text, level); }
         catch (Exception ex) { Logger.LogDebug(ex, "The global notification host was unavailable."); }
     }
