@@ -271,6 +271,17 @@
         <section class="ph-config-section" role="tabpanel">
             <div class="ph-config-section-title"><span class="ph-config-icon">3A</span><div><h2>My selected Data Source <HelpTip><p>Choose a local Data Source or Google Drive in Data Source Settings. The selected source is restored for your profile where supported; Google Drive may require a separate authorization.</p></HelpTip></h2><p>Your personal settings and records use the source you selected.</p></div></div>
             <div class="ph-config-notice">@folderMessage</div>
+            <div class="ph-config-section-title"><span class="ph-config-icon">3B</span><div><h2>Google Drive reconnect action</h2><p>Choose what happens when you select Reconnect in the message at the top of the application.</p></div></div>
+            <div class="ph-config-grid">
+                <div class="ph-config-field">
+                    <label for="drive-reconnect-action">When I click Reconnect</label>
+                    <select id="drive-reconnect-action" value="@driveReconnectAction" @onchange="SaveDriveReconnectActionAsync">
+                        <option value="dialog">Open Google authorization dialog directly</option>
+                        <option value="settings">Open Data Source Settings</option>
+                    </select>
+                    <small>This preference is saved in this browser. Google may ask you to approve access again.</small>
+                </div>
+            </div>
             <div class="ph-config-security-note"><strong>About your Data Source</strong> Choose a private location that you can access again from this browser or device. A synced location can make its contents available on your other devices according to that service’s settings.</div>
             <div class="ph-config-storage-status">
                 <div><strong>My search roles and locations</strong><span>@searchOptionsStorageStatus</span></div>
@@ -410,6 +421,7 @@
     private string? backupFileText;
     private string? backupFileName;
     private bool folderReady;
+    private string driveReconnectAction = "dialog";
     private bool initializing = true;
     private bool agentConnectionEnabled = true;
     private bool agentKeySaved;
@@ -444,6 +456,14 @@
 
     private void OpenJobMatch() => Navigation.NavigateTo("/?mode=job-match");
     private void OpenStorageSettings() => Navigation.NavigateTo("/storage-settings");
+
+    private async Task SaveDriveReconnectActionAsync(ChangeEventArgs args)
+    {
+        driveReconnectAction = args.Value?.ToString() == "settings" ? "settings" : "dialog";
+        try { await JS.InvokeVoidAsync("localStorage.setItem", "professionalHub.driveReconnectAction", driveReconnectAction); }
+        catch { ShowFeedback("Could not save this browser preference.", isError: true); }
+    }
+
 
     private void BeginAction(string message)
     {
@@ -509,6 +529,12 @@
         {
             if (new Uri(Navigation.Uri).Query.Contains("section=templates", StringComparison.OrdinalIgnoreCase)) tab = ConfigTab.Templates;
             try { taskHistoryRetentionDays = await JS.InvokeAsync<int>("professionalHub.tasks.retentionDays"); reminderHistoryRetentionDays = await JS.InvokeAsync<int>("professionalHub.reminderHistory.retentionDays"); reminderCueThresholdDays=await JS.InvokeAsync<int>("professionalHub.reminderHistory.cueDays"); reminderCueGapDays=await JS.InvokeAsync<int>("professionalHub.reminderHistory.cueGapDays"); } catch { }
+            try
+            {
+                driveReconnectAction = await JS.InvokeAsync<string?>("localStorage.getItem", "professionalHub.driveReconnectAction") ?? "dialog";
+                if (driveReconnectAction is not ("dialog" or "settings")) driveReconnectAction = "dialog";
+            }
+            catch { driveReconnectAction = "dialog"; }
             await ReloadAsync();
             await RefreshFolderAsync();
             await LoadCredentialsAsync();
