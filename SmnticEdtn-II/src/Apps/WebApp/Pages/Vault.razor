@@ -60,6 +60,7 @@
                             </div>
                         }
                         <div class="ph-stock-actions"><button type="button" @onclick="()=>PrepareProof(r)">+ Attach proof</button><button type="button" class="ph-config-remove" @onclick="()=>DeleteRecordAsync(r)">Delete</button></div>
+                        <CanonicalVersionHistory Module="Vault" EntityFolder="Entries" EntityId="@r.Id" OnRestored="() => RefreshVaultRecordAsync(r.Id)" />
                         @if(proofTargetId==r.Id)
                         {
                             <div class="ph-vault-proof-upload"><label>Proof label<input @bind="proofLabel" /></label><label class="ph-finance-upload">Choose file<InputFile OnChange="e=>UploadProofAsync(r,e)" accept=".jpg,.jpeg,.png,.webp,.txt,.md,.csv,.pdf,.doc,.docx,image/*,text/plain,text/csv,application/pdf" /></label><small>Images, TXT, MD, CSV, PDF, DOC, DOCX · 15 MB maximum</small><button type="button" @onclick="()=>proofTargetId=null">Cancel</button></div>
@@ -321,6 +322,23 @@
         await AppendAuditAsync(r.Id,"Deleted","Record",r.Name,"");
         await ScanMilestonesAsync();await PublishMilestonesAsync();
         message="Record and proof files deleted.";
+    }
+    private async Task RefreshVaultRecordAsync(string id)
+    {
+        try
+        {
+            var page = await VaultCatalog.ReadPageAsync(0, Math.Max(VaultPageSize, records.Count));
+            var restored = page.Items.FirstOrDefault(item => item.Id == id);
+            if (restored is null) return;
+            var index = records.FindIndex(item => item.Id == id);
+            if (index >= 0) records[index] = restored;
+            else records.Add(restored);
+            persistedRecordSnapshots[id] = System.Text.Json.JsonSerializer.Serialize(restored);
+            if (page.Versions.TryGetValue(id, out var version)) canonicalRecordVersions[id] = version;
+            BuildVaultWorkbook();
+            message = "The selected version is now current.";
+        }
+        catch { message = "The version was restored, but the vault view could not refresh. Reload the page to see the current record."; }
     }
     private void PrepareProof(VaultRecord r){proofTargetId=r.Id;proofLabel="";}
     private async Task UploadProofAsync(VaultRecord r,InputFileChangeEventArgs e)
