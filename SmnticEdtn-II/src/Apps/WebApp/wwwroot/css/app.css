@@ -4470,3 +4470,15 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
     .site-header .ph-nav-shell>nav{justify-content:flex-end!important}
     .site-header .ph-nav-categories{justify-content:flex-end!important;flex-wrap:wrap!important}
 }
+
+
+/* Keep connectivity status after Sign out at the far-right, top edge of the header. */
+.site-header>.ph-nav-auth>.ph-connectivity-switch{
+    order:10;
+    align-self:flex-start!important;
+    margin-left:auto!important;
+    margin-top:0!important;
+}
+.site-header>.ph-nav-auth{
+    align-items:center;
+}
