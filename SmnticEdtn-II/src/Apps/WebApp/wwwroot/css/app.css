@@ -4224,3 +4224,72 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
 @media (max-width: 480px) {
     .ph-nav-explore-menu { grid-template-columns: 1fr; }
 }
+
+
+/* Home screen: make the five product areas the clearest next step. */
+.ph-dash-screen-help,
+.ph-dash-advanced {
+    max-width: 100%;
+    margin: 0 0 1.15rem;
+    padding: .8rem 1rem;
+    border: 1px solid #dce8ec;
+    border-radius: 12px;
+    background: #f8fbfc;
+    color: #334155;
+}
+.ph-dash-screen-help summary,
+.ph-dash-advanced summary {
+    color: #145c61;
+    font-weight: 750;
+    cursor: pointer;
+}
+.ph-dash-screen-help p { margin: .65rem 0 .15rem; line-height: 1.55; color: #526477; }
+.ph-dash-areas {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .85rem;
+    margin: 0 0 1.5rem;
+}
+.ph-dash-area {
+    display: grid;
+    grid-template-columns: 2.3rem minmax(0,1fr) 1.25rem;
+    align-items: center;
+    gap: .8rem;
+    min-width: 0;
+    padding: 1.05rem 1.1rem;
+    border: 1px solid #dce8ec;
+    border-radius: 15px;
+    background: linear-gradient(145deg,#fff,#f8fcfb);
+    color: #183b4b;
+    text-decoration: none;
+    box-shadow: 0 3px 12px rgba(19,57,69,.045);
+    transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.ph-dash-area:hover {
+    border-color: #72b8ad;
+    box-shadow: 0 8px 20px rgba(19,57,69,.09);
+    transform: translateY(-2px);
+    color: #0f766e;
+    text-decoration: none;
+}
+.ph-dash-area-number {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 10px;
+    background: #e5f4f0;
+    color: #0f766e;
+    font-size: .78rem;
+    font-weight: 850;
+}
+.ph-dash-area strong { display:block; font-size: 1rem; line-height:1.3; }
+.ph-dash-area small { display:block; margin-top:.25rem; color:#64748b; font-size:.82rem; line-height:1.45; }
+.ph-dash-area > b { color:#0f766e; font-size:1.25rem; }
+.ph-dash-advanced { margin-top:1.25rem; }
+.ph-dash-advanced[open] { background:#fff; }
+.ph-dash-advanced > .ph-config-section { margin-top:.9rem; }
+@media(max-width:700px) {
+    .ph-dash-areas { grid-template-columns:1fr; gap:.65rem; }
+    .ph-dash-area { padding:.9rem; }
+}
