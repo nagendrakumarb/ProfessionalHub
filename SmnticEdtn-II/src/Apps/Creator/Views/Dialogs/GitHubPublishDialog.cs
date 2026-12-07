@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using OpenExamSuite.Creator.Services;
+using OpenExamSuite.Creator.Views;
 
 namespace OpenExamSuite.Creator.Views.Dialogs;
 
