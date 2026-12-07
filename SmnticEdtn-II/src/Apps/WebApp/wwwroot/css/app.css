@@ -4128,3 +4128,45 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
         align-items: flex-start;
     }
 }
+
+
+/* Exception Reports — guided, calm report builder */
+.ph-exception-premium{max-width:1180px;margin-inline:auto;padding:clamp(20px,3vw,34px)!important;border:1px solid #dce7ee!important;border-radius:22px!important;background:linear-gradient(145deg,#fff 0%,#f8fbfd 100%)!important;box-shadow:0 16px 44px rgba(25,55,75,.07)!important}
+.ph-exception-section-heading{display:flex;justify-content:space-between;gap:18px;margin-bottom:24px}
+.ph-exception-section-heading h2{margin:5px 0 7px;color:#142d42;font-size:clamp(1.35rem,2vw,1.8rem);letter-spacing:-.025em}
+.ph-exception-section-heading p,.ph-exception-step-card p{margin:0;color:#64798a;line-height:1.55;font-size:.9rem}
+.ph-exception-step{display:inline-flex;color:#087f82;font-size:.68rem;font-weight:850;letter-spacing:.13em}
+.ph-exception-workflow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.ph-exception-step-card{display:grid;grid-template-columns:42px minmax(0,1fr);gap:8px 13px;align-content:start;padding:21px;border:1px solid #e0eaf0;border-radius:17px;background:#fff;box-shadow:0 5px 18px rgba(30,60,80,.035)}
+.ph-exception-step-number{grid-row:span 2;display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#d9f5f1,#e7edff);color:#087c80;font-weight:900;font-size:1rem}
+.ph-exception-step-card h3{margin:1px 0 4px;color:#18364c;font-size:1rem}
+.ph-exception-step-card>label,.ph-exception-step-card .ph-exception-condition,.ph-exception-step-card>details{grid-column:2}
+.ph-exception-premium label{display:grid;gap:6px;color:#435b6c;font-size:.78rem;font-weight:750}
+.ph-exception-premium input:not([type=checkbox]),.ph-exception-premium select{width:100%;min-width:0;min-height:43px;padding:9px 11px;border:1px solid #d5e1e9;border-radius:10px;background:#fbfdff;color:#19384d;font:inherit;font-size:.86rem;outline:none}
+.ph-exception-premium input:focus,.ph-exception-premium select:focus{border-color:#0b9995;box-shadow:0 0 0 3px rgba(11,153,149,.12)}
+.ph-exception-condition{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ph-exception-advanced,.ph-exception-saved{border:1px solid #e1eaf0;border-radius:12px;background:#f8fbfd}
+.ph-exception-advanced summary,.ph-exception-saved summary{padding:12px 14px;color:#31566c;font-size:.8rem;font-weight:800;cursor:pointer;list-style-position:inside}
+.ph-exception-advanced[open],.ph-exception-saved[open]{padding-bottom:13px}
+.ph-exception-advanced>label{margin:0 14px}
+.ph-exception-runbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:20px 0 14px;padding:16px;border:1px solid #dce9ed;border-radius:15px;background:linear-gradient(100deg,#f1fbfa,#f6f8ff)}
+.ph-exception-runbar .ph-config-primary{min-width:170px;min-height:46px;border-radius:11px;font-weight:850;box-shadow:0 6px 16px rgba(8,125,125,.17)}
+.ph-exception-runbar .ph-config-secondary{min-height:42px;border-radius:10px}
+.ph-exception-saved-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:4px 14px 0}
+.ph-exception-saved-grid button{align-self:end;min-height:42px}
+.ph-exception-filter-details{margin:18px 0}
+.ph-exception-filter-details .ph-exception-builder{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:0 14px}
+.ph-exception-result-heading{display:flex;align-items:center;justify-content:space-between;margin:24px 0 12px}
+.ph-exception-result-heading h3{margin:0;color:#17364b;font-size:1.2rem}
+.ph-exception-result-heading p{margin:4px 0 0;color:#6b8090;font-size:.82rem}
+.ph-exception-groups{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.ph-exception-groups>span{padding:7px 11px;border:1px solid #dce8ee;border-radius:999px;background:#f5fafc;color:#38586c;font-size:.74rem;font-weight:750}
+.ph-exception-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.ph-exception-premium .ph-exception-row{display:grid;gap:8px;margin:0;padding:17px;border:1px solid #e0e9ef;border-radius:14px;background:#fff;box-shadow:0 5px 15px rgba(24,54,74,.04)}
+.ph-exception-row-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.ph-exception-row-heading strong{color:#19394e;font-size:.9rem;overflow-wrap:anywhere}
+.ph-exception-premium .ph-exception-row>small{color:#74899a;font-size:.7rem;font-weight:750}
+.ph-exception-premium .ph-exception-row p{margin:0;color:#526a7a;font-size:.83rem;line-height:1.55;overflow-wrap:anywhere}
+.ph-exception-no-results{margin-top:15px;padding:22px;border:1px dashed #bfd5df;border-radius:14px;background:#f8fcfd;text-align:center}
+.ph-exception-no-results strong{color:#1c4b60}.ph-exception-no-results p{margin:5px 0 0;color:#698091;font-size:.83rem}
+@media(max-width:760px){.ph-exception-workflow,.ph-exception-results{grid-template-columns:1fr}.ph-exception-filter-details .ph-exception-builder,.ph-exception-saved-grid{grid-template-columns:1fr}.ph-exception-step-card{padding:16px}.ph-exception-step-card>label,.ph-exception-step-card .ph-exception-condition,.ph-exception-step-card>details{grid-column:1/-1}.ph-exception-step-number{grid-row:auto}.ph-exception-premium{padding:17px!important}}
