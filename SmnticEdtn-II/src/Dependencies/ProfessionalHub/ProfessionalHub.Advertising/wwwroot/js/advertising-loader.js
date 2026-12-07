@@ -1,26 +1,59 @@
 (function (window, document) {
     "use strict";
-    const CONFIG_URL = new URL("_content/ProfessionalHub.Advertising/advertising-config.json", document.baseURI).toString();
-    const OVERRIDE_KEY = "professionalhub.advertising.override.v1";
-    const state = { config: null, ready: null, providerScript: null, active: false };
 
-    function readOverride() {
-        try { const raw = localStorage.getItem(OVERRIDE_KEY); return raw ? JSON.parse(raw) : null; }
-        catch { return null; }
-    }
-    function effectiveConfig() {
-        const base = state.config || {}, override = readOverride();
-        return override && typeof override === "object"
-            ? { ...base, ...override, ads: { ...(base.ads || {}), ...(override.ads || {}) } } : base;
-    }
-    function validPublisherId(value) { return /^ca-pub-\d{16}$/.test(String(value || "")); }
+    // Published site settings are accepted only when signed by the Creator Owner key.
+    // No visitor-controlled localStorage overrides are read or written.
+    const CONFIG_URL = "_content/ProfessionalHub.Advertising/advertising-config.signed.json";
+    const KEY_URL = "_content/ProfessionalHub.Advertising/owner-public-key.pem";
+    const state = { config: null, verified: false, ready: null, providerScript: null };
 
+    function decodeBase64(value) {
+        const binary = atob(value);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return bytes;
+    }
+    function pemBytes(pem) {
+        const clean = String(pem || "").replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\\s/g, "");
+        return decodeBase64(clean);
+    }
+    async function verifyPublishedConfiguration() {
+        if (!window.crypto || !crypto.subtle) throw new Error("Secure signature verification is unavailable.");
+        const [configResponse, keyResponse] = await Promise.all([
+            fetch(new URL(CONFIG_URL, document.baseURI), { cache: "no-store" }),
+            fetch(new URL(KEY_URL, document.baseURI), { cache: "no-store" })
+        ]);
+        if (!configResponse.ok || !keyResponse.ok) throw new Error("Signed advertising settings or public key are missing.");
+        const envelope = await configResponse.json();
+        const pem = await keyResponse.text();
+        if (envelope.format !== "OpenExamSuite.SignedConfiguration" ||
+            envelope.version !== 1 || envelope.algorithm !== "RSA-PSS-SHA256" ||
+            !envelope.payload || !envelope.signature) throw new Error("Signed advertising settings have an unsupported format.");
+        const key = await crypto.subtle.importKey("spki", pemBytes(pem),
+            { name: "RSA-PSS", hash: "SHA-256" }, false, ["verify"]);
+        const payload = decodeBase64(envelope.payload);
+        const valid = await crypto.subtle.verify({ name: "RSA-PSS", saltLength: 32 },
+            key, decodeBase64(envelope.signature), payload);
+        if (!valid) throw new Error("Advertising settings signature is invalid.");
+        const config = JSON.parse(new TextDecoder().decode(payload));
+        if (config.provider !== "GoogleAdSense" ||
+            typeof config.enabled !== "boolean" || typeof config.siteApproved !== "boolean")
+            throw new Error("Advertising settings are invalid.");
+        return config;
+    }
+    function validPublisherId(value) { return /^ca-pub-\\d{16}$/.test(String(value || "")); }
+    function clearPlacements() {
+        document.querySelectorAll("[data-ph-ad-slot]").forEach(element => {
+            element.replaceChildren();
+            element.hidden = true;
+            delete element.dataset.phMountedSlot;
+        });
+    }
     function setVerificationMeta(publisherId) {
         let meta = document.querySelector('meta[name="google-adsense-account"]');
         if (!meta) {
             meta = document.createElement("meta");
             meta.name = "google-adsense-account";
-            meta.dataset.phAds = "true";
             document.head.appendChild(meta);
         }
         meta.content = publisherId;
@@ -38,140 +71,70 @@
             document.head.appendChild(script);
         });
     }
-    async function ensureProvider(mode) {
-        await state.ready;
-        const config = effectiveConfig();
-        if (String(config.provider || "").toLowerCase() !== "googleadsense")
-            throw new Error("The selected advertising provider has no installed adapter.");
-        if (!validPublisherId(config.publisherId))
-            throw new Error("Add your Google AdSense publisher ID to advertising-config.json.");
-        if (mode === "verification") {
-            if (!config.verificationMode) throw new Error("Verification mode is disabled in advertising-config.json.");
-            setVerificationMeta(config.publisherId);
-            await loadGoogleScript(config.publisherId);
-            return true;
-        }
-        if (!config.enabled || !config.siteApproved) return false;
-        await loadGoogleScript(config.publisherId);
-        return true;
-    }
     async function mount(element, slotName) {
-        await state.ready;
-        const config = effectiveConfig();
-        if (!config.enabled || !config.siteApproved || !state.active) {
+        const config = state.config;
+        if (!state.verified || !config || !config.enabled || !config.siteApproved) {
             element.hidden = true; element.replaceChildren(); return false;
         }
-        const slotId = config.ads && config.ads[slotName];
-        if (!slotId) { element.hidden = true; element.replaceChildren(); return false; }
-        await ensureProvider("ads");
-        if (element.dataset.phMountedSlot === String(slotId)) return true;
+        const slot = config.ads && config.ads[slotName];
+        if (!slot || !validPublisherId(config.publisherId)) {
+            element.hidden = true; element.replaceChildren(); return false;
+        }
+        await loadGoogleScript(config.publisherId);
+        if (element.dataset.phMountedSlot === String(slot)) return true;
         element.replaceChildren();
         const ad = document.createElement("ins");
         ad.className = "adsbygoogle";
         ad.style.display = "block";
         ad.dataset.adClient = config.publisherId;
-        ad.dataset.adSlot = String(slotId);
+        ad.dataset.adSlot = String(slot);
         ad.dataset.adFormat = "auto";
         ad.dataset.fullWidthResponsive = "true";
         element.appendChild(ad);
-        element.dataset.phMountedSlot = String(slotId);
+        element.dataset.phMountedSlot = String(slot);
         element.hidden = false;
         try { (window.adsbygoogle = window.adsbygoogle || []).push({}); return true; }
-        catch (error) {
-            element.replaceChildren(); element.hidden = true; delete element.dataset.phMountedSlot; throw error;
-        }
+        catch (error) { element.replaceChildren(); element.hidden = true; delete element.dataset.phMountedSlot; throw error; }
     }
     async function refresh() {
         await state.ready;
+        if (!state.verified || !state.config || !state.config.enabled || !state.config.siteApproved) {
+            clearPlacements(); return false;
+        }
         await Promise.all(Array.from(document.querySelectorAll("[data-ph-ad-slot]"))
             .map(element => mount(element, element.dataset.phAdSlot)));
-    }
-    async function enable() {
-        await state.ready;
-        const config = effectiveConfig();
-        if (!config.siteApproved) throw new Error("Keep ads off until the provider marks the site Ready.");
-        if (!validPublisherId(config.publisherId)) throw new Error("Add the publisher ID before enabling advertising.");
-        localStorage.setItem(OVERRIDE_KEY, JSON.stringify({ enabled: true }));
-        state.active = true;
-        await ensureProvider("ads"); await refresh(); return true;
-    }
-    function disable() {
-        state.active = false;
-        try { localStorage.setItem(OVERRIDE_KEY, JSON.stringify({ enabled: false })); } catch { }
-        document.querySelectorAll("[data-ph-ad-slot]").forEach(element => {
-            element.replaceChildren(); element.hidden = true; delete element.dataset.phMountedSlot;
-        });
         return true;
     }
-    async function getConfiguration() {
-        await state.ready;
-        const config = effectiveConfig();
-        return {
-            provider: config.provider || "GoogleAdSense",
-            publisherId: config.publisherId || "",
-            siteApproved: !!config.siteApproved,
-            verificationMode: !!config.verificationMode,
-            enabled: !!(state.active && config.enabled && config.siteApproved),
-            ads: { dashboard: "", learning: "", practice: "", ...(config.ads || {}) }
-        };
-    }
-    async function saveConfiguration(settings) {
-        await state.ready;
-        const current = effectiveConfig();
-        const next = {
-            ...current,
-            ...settings,
-            ads: { ...(current.ads || {}), ...((settings && settings.ads) || {}) }
-        };
-        if (!next.siteApproved) {
-            next.enabled = false;
-            state.active = false;
+    async function reloadPublishedConfiguration() {
+        try {
+            state.config = await verifyPublishedConfiguration();
+            state.verified = true;
+            if (state.config.verificationMode && validPublisherId(state.config.publisherId))
+                setVerificationMeta(state.config.publisherId);
+            if (state.config.enabled && state.config.siteApproved && validPublisherId(state.config.publisherId))
+                await loadGoogleScript(state.config.publisherId);
+            else clearPlacements();
+        } catch (error) {
+            state.config = null;
+            state.verified = false;
+            clearPlacements();
+            console.warn("[ProfessionalHub advertising] Disabled:", error.message);
         }
-        const existing = readOverride() || {};
-        localStorage.setItem(OVERRIDE_KEY, JSON.stringify({
-            ...existing,
-            publisherId: String(next.publisherId || "").trim(),
-            siteApproved: !!next.siteApproved,
-            verificationMode: !!next.verificationMode,
-            enabled: !!next.enabled,
-            ads: next.ads
-        }));
-        await refresh();
-        return getConfiguration();
-    }
-    async function enableVerification() { return ensureProvider("verification"); }
-    function resetToPublishedConfiguration() {
-        try { localStorage.removeItem(OVERRIDE_KEY); } catch { }
-        state.active = !!(state.config && state.config.enabled && state.config.siteApproved);
         return refresh();
     }
-    state.ready = fetch(CONFIG_URL, { cache: "no-store" })
-        .then(response => { if (!response.ok) throw new Error("Advertising configuration could not be read."); return response.json(); })
-        .then(config => {
-            state.config = config || {};
-            const override = readOverride();
-            state.active = !!((override && typeof override.enabled === "boolean")
-                ? override.enabled : (state.config.enabled && state.config.siteApproved));
-            return state.config;
-        })
-        .catch(error => {
-            state.config = { enabled: false, provider: "GoogleAdSense", siteApproved: false };
-            state.active = false;
-            console.warn("[ProfessionalHub advertising] Disabled:", error.message);
-            return state.config;
-        });
+    state.ready = reloadPublishedConfiguration();
 
     window.professionalHubAdvertising = Object.freeze({
-        ready: () => state.ready, enable, disable, refresh, getConfiguration, saveConfiguration, enableVerification, resetToPublishedConfiguration,
+        ready: () => state.ready,
+        refresh,
+        reloadPublishedConfiguration,
+        disable: () => { clearPlacements(); return true; },
         status: async () => {
-            await state.ready; const config = effectiveConfig();
-            return { enabled: !!(state.active && config.enabled && config.siteApproved),
-                provider: config.provider || null, siteApproved: !!config.siteApproved,
-                verificationMode: !!config.verificationMode, publisherConfigured: validPublisherId(config.publisherId) };
+            await state.ready;
+            const c = state.config || {};
+            return { verified: state.verified, enabled: !!(state.verified && c.enabled && c.siteApproved),
+                provider: c.provider || null, siteApproved: !!c.siteApproved,
+                verificationMode: !!c.verificationMode, publisherConfigured: validPublisherId(c.publisherId) };
         }
-    });
-    state.ready.then(() => {
-        const config = effectiveConfig();
-        if (config.verificationMode && validPublisherId(config.publisherId)) setVerificationMeta(config.publisherId);
     });
 })(window, document);
