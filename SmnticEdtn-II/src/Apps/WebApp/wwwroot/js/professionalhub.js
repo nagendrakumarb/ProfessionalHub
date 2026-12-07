@@ -1033,59 +1033,32 @@ Object.assign(window.professionalHub || {}, {
         }
     },
     theme: {
-        apply: function (value, accent) {
-            const themes = new Set(["light", "dark", "high-contrast", "dracula", "nord", "monokai", "one-dark", "solarized-light", "solarized-dark", "github-light", "github-dark", "tokyo-night", "catppuccin-mocha", "catppuccin-latte", "gruvbox-dark", "gruvbox-light", "rose-pine", "abyss", "quiet-light", "cobalt2"]);
-            const accents = { teal: "#147d72", blue: "#2878d0", violet: "#7957c8", purple: "#9b59b6", cyan: "#0891b2", green: "#17834b", lime: "#65a30d", yellow: "#ca8a04", orange: "#ea580c", red: "#dc2626", pink: "#db2777", rose: "#e11d48" };
+        apply: function (value, accent, foreground, background, applyFullBackground) {
+            const themes = new Set(["light","dark","high-contrast","dracula","nord","monokai","one-dark","solarized-light","solarized-dark","github-light","github-dark","tokyo-night","catppuccin-mocha","catppuccin-latte","gruvbox-dark","gruvbox-light","rose-pine","abyss","quiet-light","cobalt2"]);
+            const accents = { teal:"#147d72", blue:"#2878d0", violet:"#7957c8", purple:"#9b59b6", cyan:"#0891b2", green:"#17834b", lime:"#65a30d", yellow:"#ca8a04", orange:"#ea580c", red:"#dc2626", pink:"#db2777", rose:"#e11d48" };
             const root = document.documentElement;
-            const selectedAccent = accents[accent] || accents.teal;
-            const toRgb = color => {
-                const value = String(color || "").trim();
-                const hexMatch = value.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
-                if (hexMatch) {
-                    const h = hexMatch[1].length === 3 ? hexMatch[1].split("").map(ch => ch + ch).join("") : hexMatch[1];
-                    return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
-                }
-                const rgbMatch = value.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
-                return rgbMatch ? [Number(rgbMatch[1]), Number(rgbMatch[2]), Number(rgbMatch[3])] : [255, 255, 255];
-            };
-            const luminanceOf = color => {
-                const channels = toRgb(color).map(v => {
-                    const n = v / 255;
-                    return n <= .04045 ? n / 12.92 : Math.pow((n + .055) / 1.055, 2.4);
-                });
-                return .2126 * channels[0] + .7152 * channels[1] + .0722 * channels[2];
-            };
-            const contrastRatio = (a, b) => {
-                const values = [luminanceOf(a), luminanceOf(b)].sort((x, y) => y - x);
-                return (values[0] + .05) / (values[1] + .05);
-            };
-            const bestReadable = (background, preferred, minimum = 4.5) => {
-                if (contrastRatio(preferred, background) >= minimum) return preferred;
-                return contrastRatio("#ffffff", background) >= contrastRatio("#111111", background) ? "#ffffff" : "#111111";
-            };
-            const accentForeground = bestReadable(selectedAccent, "#ffffff");
             root.dataset.theme = themes.has(value) ? value : "light";
             const palette = getComputedStyle(root);
             const surface = palette.getPropertyValue("--ph-surface").trim() || "#ffffff";
+            const page = palette.getPropertyValue("--ph-page").trim() || "#f5f8fc";
             const text = palette.getPropertyValue("--ph-text").trim() || "#172b4d";
             const muted = palette.getPropertyValue("--ph-muted").trim() || "#64748b";
             const border = palette.getPropertyValue("--ph-border").trim() || "#d7e0ea";
-            const readableText = bestReadable(surface, text, 4.5);
-            const readableMuted = bestReadable(surface, muted, 3);
+            const selectedAccent = accents[accent] || accents.teal;
+            const validColor = color => /^#[0-9a-f]{6}$/i.test(color || "");
             root.style.setProperty("--ph-user-accent", selectedAccent);
-            root.style.setProperty("--ph-surface", surface);
-            root.style.setProperty("--ph-panel", surface);
-            root.style.setProperty("--ph-text", readableText);
-            root.style.setProperty("--ph-muted", readableMuted);
-            root.style.setProperty("--ph-border", border);
-            root.style.setProperty("--ph-button", selectedAccent);
             root.style.setProperty("--ph-link", selectedAccent);
-            root.style.setProperty("--ph-danger", "#b42318");
-            root.style.setProperty("--ph-danger-text", "#ffffff");
-            root.style.setProperty("--ph-accent-foreground", accentForeground);
-            root.style.setProperty("--ph-button-text", accentForeground);
             root.style.setProperty("--ph-focus", selectedAccent);
-            root.style.colorScheme = luminanceOf(surface) >= .5 ? "light" : "dark";
+            root.style.setProperty("--ph-surface", validColor(background) ? background : surface);
+            root.style.setProperty("--ph-panel", validColor(background) ? background : surface);
+            root.style.setProperty("--ph-text", validColor(foreground) ? foreground : text);
+            root.style.setProperty("--ph-muted", muted);
+            root.style.setProperty("--ph-border", border);
+            root.style.setProperty("--ph-user-foreground", validColor(foreground) ? foreground : text);
+            root.style.setProperty("--ph-user-background", validColor(background) ? background : surface);
+            root.dataset.userFullBackground = applyFullBackground ? "true" : "false";
+            root.style.setProperty("--ph-page-user", applyFullBackground && validColor(background) ? background : page);
+            root.style.colorScheme = /light/.test(value) && !/dark/.test(value) ? "light" : "dark";
             return true;
         }
     }
