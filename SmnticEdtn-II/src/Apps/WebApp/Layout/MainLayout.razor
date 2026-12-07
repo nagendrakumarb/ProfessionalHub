@@ -20,10 +20,13 @@
 <RadzenContextMenu />
 <div id="ph-toast-host" class="ph-toast-host" aria-live="polite" aria-relevant="additions" aria-atomic="false"></div>
 
-<nav class="ph-screen-navigation" aria-label="Screen navigation">
-    <button type="button" class="ph-screen-back" @onclick="GoBack">← Back</button>
-    <a class="ph-screen-home" href="/dashboard">⌂ Dashboard</a>
-</nav>
+@if (!IsDashboardPage)
+{
+    <nav class="ph-screen-navigation" aria-label="Screen navigation">
+        <button type="button" class="ph-screen-back" @onclick="GoBack">← Back</button>
+        <a class="ph-screen-home" href="/dashboard">⌂ Dashboard</a>
+    </nav>
+}
 
 @if (BreadcrumbItems.Count > 0)
 {
@@ -78,6 +81,15 @@
     private string driveReconnectAction = "dialog";
     private string lastNavigationUri = "";
     private string CurrentReturnUrl => new Uri(Navigation.Uri).PathAndQuery;
+    private bool IsDashboardPage
+    {
+        get
+        {
+            var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
+            return string.IsNullOrEmpty(path)
+                || path.Equals("dashboard", StringComparison.OrdinalIgnoreCase);
+        }
+    }
 
     private List<(string Label, string Href)> BreadcrumbItems
     {
