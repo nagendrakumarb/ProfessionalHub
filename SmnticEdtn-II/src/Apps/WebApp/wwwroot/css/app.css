@@ -4381,148 +4381,25 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
 }
 
 
-/* Header layout: brand stays on the left; navigation and account controls
-   form one right-aligned group. The menu must not drift below the logo on
-   normal desktop widths. */
+/* Stable header layout: the brand, Home link, category menus and account
+   controls have separate grid areas at every viewport size. */
 .site-header{
     display:grid!important;
-    grid-template-columns:minmax(245px,280px) minmax(0,1fr) auto!important;
-    grid-template-rows:auto!important;
+    grid-template-columns:minmax(285px,320px) minmax(0,1fr) auto!important;
+    grid-template-areas:"brand navigation account";
     align-items:center!important;
-    column-gap:clamp(14px,1.5vw,24px)!important;
+    column-gap:clamp(18px,2vw,28px)!important;
     row-gap:0!important;
-    flex-wrap:nowrap!important;
     min-height:0!important;
-    padding:6px clamp(16px,2.2vw,34px)!important;
+    padding:7px clamp(16px,2.2vw,34px)!important;
 }
 .site-header>.brand{
-    grid-column:1;grid-row:1;
-    width:100%;max-width:100%;min-width:0;
-    flex:none!important;margin:0!important;
-}
-.ph-brand{gap:.45rem!important}
-.ph-brand-lockup{width:100%!important;max-width:100%;gap:.18rem!important}
-.ph-rocker-wordmark{width:100%;height:auto;aspect-ratio:515/108}
-.ph-brand-tagline{font-size:10.5px;line-height:1.12;letter-spacing:.015em;padding:0 .15rem}
-.site-header>.ph-nav-shell{
-    grid-column:2;grid-row:1;
-    display:flex;justify-content:flex-end;align-items:center;
-    width:100%;min-width:0;flex:none!important;order:initial!important;
-}
-.site-header .ph-nav-shell>nav{
-    display:flex!important;flex:0 1 auto!important;
-    flex-wrap:nowrap!important;align-items:center!important;
-    justify-content:flex-end!important;gap:clamp(8px,1vw,16px)!important;
-    width:100%;min-width:0;
-}
-.site-header .ph-nav-categories{
-    display:flex;flex:0 1 auto;align-items:center;
-    justify-content:flex-end!important;flex-wrap:nowrap!important;
-    gap:clamp(8px,1vw,16px)!important;min-width:0;
-}
-.site-header .ph-nav-category-btn{font-size:12.5px;padding:7px 0}
-.site-header>.ph-nav-auth{
-    grid-column:3;grid-row:1;
-    display:flex;align-items:center;justify-content:flex-end;
-    flex:none!important;order:initial!important;
-    gap:10px;margin:0!important;padding-left:14px;
-    white-space:nowrap;
-}
-
-/* Compact two-row arrangement only when all three groups cannot fit.
-   Account controls remain at the right; the menu is also right aligned. */
-@media(max-width:1180px){
-    .site-header{
-        grid-template-columns:minmax(220px,1fr) auto!important;
-        grid-template-rows:auto auto!important;
-        column-gap:12px!important;row-gap:3px!important;
-    }
-    .site-header>.brand{grid-column:1;grid-row:1;width:min(280px,100%)}
-    .site-header>.ph-nav-auth{grid-column:2;grid-row:1;padding-left:0}
-    .site-header>.ph-nav-shell{
-        grid-column:1/-1;grid-row:2;
-        justify-content:flex-end;width:100%;
-    }
-    .site-header .ph-nav-shell>nav{justify-content:flex-end!important}
-    .site-header .ph-nav-categories{justify-content:flex-end!important}
-}
-@media(max-width:760px){
-    .site-header{
-        grid-template-columns:minmax(0,1fr) auto!important;
-        padding:.5rem .85rem!important;
-    }
-    .site-header>.brand{width:min(270px,100%)}
-    .ph-brand-tagline{font-size:10px}
-    .site-header>.ph-nav-auth{gap:.45rem;font-size:.72rem}
-    .ph-nav-auth .ph-nav-user{max-width:100px}
-    .site-header>.ph-nav-shell{overflow:visible;min-width:0}
-    .site-header .ph-nav-shell>nav{
-        justify-content:flex-end!important;overflow-x:auto!important;
-        overflow-y:visible!important;white-space:nowrap!important;
-    }
-    .site-header .ph-nav-categories{flex:0 0 auto;gap:12px!important}
-}
-@media(max-width:480px){
-    .site-header{grid-template-columns:1fr!important;grid-template-rows:auto auto auto!important}
-    .site-header>.brand{grid-column:1;grid-row:1;width:min(270px,100%)}
-    .site-header>.ph-nav-auth{grid-column:1;grid-row:2;justify-content:flex-end;width:100%}
-    .site-header>.ph-nav-shell{grid-column:1;grid-row:3;justify-content:flex-end}
-    .site-header .ph-nav-shell>nav{justify-content:flex-end!important}
-    .site-header .ph-nav-categories{justify-content:flex-end!important;flex-wrap:wrap!important}
-}
-
-
-/* Keep connectivity status after Sign out at the far-right, top edge of the header. */
-.site-header>.ph-nav-auth>.ph-connectivity-switch{
-    order:10;
-    align-self:flex-start!important;
-    margin-left:auto!important;
-    margin-top:0!important;
-}
-.site-header>.ph-nav-auth{
-    align-items:center;
-}
-
-
-/* Keep the Home link and the first category (Career) visually separated. */
-.site-header .ph-nav-shell>nav{
-    column-gap:clamp(18px,1.6vw,26px)!important;
-}
-.site-header .ph-nav-shell>nav>a:first-child{
-    display:inline-flex!important;
-    flex:0 0 auto!important;
-    position:relative;
-    margin-right:clamp(8px,1vw,14px)!important;
-}
-.site-header .ph-nav-categories{
-    flex:0 0 auto!important;
-    position:relative;
-    margin-left:4px;
-}
-@media(max-width:1180px){
-    .site-header .ph-nav-shell>nav{
-        column-gap:22px!important;
-    }
-    .site-header .ph-nav-shell>nav>a:first-child{
-        margin-right:10px!important;
-    }
-}
-
-
-/* Reserve a real logo column so the Home link can never sit over the brand. */
-.site-header{
-    grid-template-columns:minmax(285px,320px) minmax(360px,1fr) auto!important;
-    column-gap:clamp(20px,2vw,30px)!important;
-}
-.site-header>.brand,
-.site-header>.ph-nav-shell,
-.site-header>.ph-nav-auth{
-    box-sizing:border-box;
-    min-width:0;
-}
-.site-header>.brand{
+    grid-area:brand;
+    display:flex;
     width:100%!important;
     max-width:320px!important;
+    min-width:0!important;
+    margin:0!important;
     overflow:visible;
 }
 .site-header>.brand .ph-brand-lockup{
@@ -4531,31 +4408,115 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
     width:100%!important;
     min-width:0;
 }
+.ph-brand{gap:.45rem!important}
+.ph-brand-lockup{max-width:100%;gap:.18rem!important}
+.ph-rocker-wordmark{display:block;width:100%;height:auto;aspect-ratio:515/108}
+.ph-brand-tagline{font-size:10.5px;line-height:1.12;letter-spacing:.015em;padding:0 .15rem}
 .site-header>.ph-nav-shell{
-    padding-left:8px;
+    grid-area:navigation;
+    display:flex;
+    justify-content:flex-end;
+    align-items:center;
+    width:100%;
+    min-width:0;
+    padding:0!important;
 }
-@media(max-width:1280px){
+.site-header .ph-nav-shell>nav{
+    display:flex!important;
+    flex:0 1 auto!important;
+    flex-wrap:nowrap!important;
+    align-items:center!important;
+    justify-content:flex-end!important;
+    gap:clamp(18px,1.6vw,26px)!important;
+    width:100%;
+    min-width:0;
+}
+.site-header .ph-nav-shell>nav>a:first-child{
+    display:inline-flex!important;
+    flex:0 0 auto!important;
+    margin:0 clamp(8px,1vw,14px) 0 0!important;
+    white-space:nowrap;
+}
+.site-header .ph-nav-categories{
+    display:flex;
+    flex:0 0 auto!important;
+    align-items:center;
+    justify-content:flex-end!important;
+    flex-wrap:nowrap!important;
+    gap:clamp(8px,1vw,16px)!important;
+    min-width:0;
+    margin:0;
+}
+.site-header .ph-nav-category-btn{font-size:12.5px;padding:7px 0}
+.site-header>.ph-nav-auth{
+    grid-area:account;
+    display:flex;
+    align-items:center;
+    justify-content:flex-end;
+    gap:10px;
+    min-width:0;
+    margin:0!important;
+    padding:0!important;
+    white-space:nowrap;
+}
+.site-header>.ph-nav-auth>.ph-connectivity-switch{
+    order:10;
+    align-self:flex-start!important;
+    margin:0 0 0 auto!important;
+}
+
+/* At widths where all three groups would become cramped, keep the logo and
+   account controls on row one and place the complete navigation on row two.
+   Home remains inside the navigation row, never inside or over the logo. */
+@media(max-width:1450px){
     .site-header{
         grid-template-columns:minmax(0,1fr) auto!important;
+        grid-template-areas:"brand account" "navigation navigation";
+        column-gap:14px!important;
+        row-gap:4px!important;
     }
-    .site-header>.brand{
-        grid-column:1!important;
-        grid-row:1!important;
-        width:min(320px,100%)!important;
+    .site-header>.brand{width:min(320px,100%)!important}
+    .site-header>.ph-nav-shell{justify-content:flex-end}
+    .site-header .ph-nav-shell>nav{justify-content:flex-end!important}
+    .site-header .ph-nav-categories{justify-content:flex-end!important}
+}
+@media(max-width:760px){
+    .site-header{padding:.5rem .85rem!important;column-gap:8px!important;row-gap:5px!important}
+    .site-header>.brand{width:min(270px,100%)!important}
+    .ph-brand-tagline{font-size:10px}
+    .site-header>.ph-nav-auth{gap:.45rem;font-size:.72rem}
+    .ph-nav-auth .ph-nav-user{max-width:100px;overflow:hidden;text-overflow:ellipsis}
+    .site-header>.ph-nav-shell{overflow:visible;min-width:0}
+    .site-header .ph-nav-shell>nav{
+        justify-content:flex-end!important;
+        overflow-x:auto!important;
+        overflow-y:visible!important;
+        white-space:nowrap!important;
     }
-    .site-header>.ph-nav-auth{
-        grid-column:2!important;
-        grid-row:1!important;
+    .site-header .ph-nav-categories{flex:0 0 auto;gap:12px!important}
+}
+@media(max-width:480px){
+    .site-header{
+        grid-template-columns:minmax(0,1fr)!important;
+        grid-template-areas:"brand" "account" "navigation";
+        row-gap:6px!important;
     }
-    .site-header>.ph-nav-shell{
-        grid-column:1/-1!important;
-        grid-row:2!important;
-        padding-left:0;
+    .site-header>.brand{width:min(270px,100%)!important}
+    .site-header>.ph-nav-auth{justify-content:flex-end;width:100%}
+    .site-header>.ph-nav-shell{justify-content:flex-end;width:100%}
+    .site-header .ph-nav-shell>nav{justify-content:flex-end!important}
+    .site-header .ph-nav-categories{
+        display:grid;
+        grid-template-columns:repeat(2,minmax(0,1fr));
+        justify-content:flex-end!important;
+        flex-wrap:wrap!important;
+        width:100%;
+        gap:2px 12px!important;
     }
+    .site-header .ph-nav-category-btn{padding:8px 0}
 }
 
-
-/* Section headings inside the Reports & Settings dropdown. */
+/* Consistent headings and separators for menus containing multiple modules. */
 .ph-nav-grouped-menu{
     min-width:250px;
     padding:10px!important;
@@ -4565,13 +4526,11 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
     display:flex;
     flex-direction:column;
     gap:2px;
+    min-width:0;
     padding:0 0 7px;
     border-bottom:1px solid var(--ph-border,#d9e2ec);
 }
-.ph-nav-menu-group:last-child{
-    padding-bottom:0;
-    border-bottom:0;
-}
+.ph-nav-menu-group:last-child{padding-bottom:0;border-bottom:0}
 .ph-nav-menu-heading{
     margin:2px 8px 4px;
     padding:0 0 5px;
@@ -4582,6 +4541,4 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
     letter-spacing:.09em;
     text-transform:uppercase;
 }
-.ph-nav-grouped-menu .ph-nav-menu-group>a{
-    padding:8px 10px;
-}
+.ph-nav-grouped-menu .ph-nav-menu-group>a{padding:8px 10px}
