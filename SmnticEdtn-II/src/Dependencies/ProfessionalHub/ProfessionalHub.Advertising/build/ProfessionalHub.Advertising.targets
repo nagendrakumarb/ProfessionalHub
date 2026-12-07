@@ -1,0 +1,12 @@
+<Project>
+  <!-- Static-only plug-in: contributes files to the host's published wwwroot.
+       No ProjectReference, DLL, package, or runtime assembly is produced. -->
+  <ItemGroup>
+    <Content Include="$(MSBuildThisFileDirectory)..\wwwroot\**\*">
+      <Link>wwwroot\_content\ProfessionalHub.Advertising\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <TargetPath>wwwroot\_content\ProfessionalHub.Advertising\%(RecursiveDir)%(Filename)%(Extension)</TargetPath>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+</Project>

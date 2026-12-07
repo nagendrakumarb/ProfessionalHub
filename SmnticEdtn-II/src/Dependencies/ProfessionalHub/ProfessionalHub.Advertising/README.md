@@ -1,39 +1,49 @@
 # ProfessionalHub.Advertising
 
-Standalone Razor Class Library for optional browser-side advertising. Configuration, JavaScript, reusable components, styles, and provider-specific code live in this project, not in WebApp.
+A static-only advertising plug-in for ProfessionalHub. It contains no .NET project, DLL, assembly, NuGet package, backend, or database.
 
-## Host integration
+## Plug in
 
-Reference this project from the Blazor WebAssembly host and include its static asset:
-```html
-<script src="_content/ProfessionalHub.Advertising/js/advertising-loader.js"></script>
-```
-Import `ProfessionalHub.Advertising.Components` where a placement is used. Library assets are served from `_content/ProfessionalHub.Advertising/`.
+1. Import `build/ProfessionalHub.Advertising.targets` from the host `.csproj`.
+2. Add this one script reference to the host `wwwroot/index.html`:
+   ```html
+   <script src="_content/ProfessionalHub.Advertising/js/advertising-loader.js"></script>
+   ```
+3. Add a placement only where appropriate:
+   ```html
+   <div class="ph-ad-slot" data-ph-ad-slot="learning" aria-label="Advertisement" hidden></div>
+   ```
+
+The MSBuild import copies the library's static files into the published host web root under `_content/ProfessionalHub.Advertising/`. The source files remain in this separate library folder. No assembly is referenced or loaded.
+
+## Unplug
+
+Remove the single `<Import ...ProfessionalHub.Advertising.targets />` from the host project and the script tag from `index.html`. Remove any optional `data-ph-ad-slot` placement elements. The host has no compile-time or runtime dependency on this plug-in.
+
+## Runtime ON/OFF
+
+The adapter is OFF by default in `wwwroot/advertising-config.json`. After provider approval and configuration:
+- `await professionalHubAdvertising.enable()`
+- `professionalHubAdvertising.disable()`
+- `await professionalHubAdvertising.status()`
+- `await professionalHubAdvertising.refresh()`
+- `await professionalHubAdvertising.enableVerification()`
+- `await professionalHubAdvertising.resetToPublishedConfiguration()`
+
+OFF hides and clears adapter-managed placements immediately. A third-party script already executed by the browser cannot be guaranteed to unload or cancel in-flight requests. The published configuration's `enabled: false` is the site-wide default OFF switch.
 
 ## Configuration
 
-Edit this project's `wwwroot/advertising-config.json`:
-- `enabled`: master ad switch; false by default.
+Edit `wwwroot/advertising-config.json`:
+- `enabled`: master ad-serving switch; false by default.
 - `provider`: currently `GoogleAdSense`.
-- `siteApproved`: set true only after the provider reports Ready.
-- `verificationMode`: site verification without ad placements.
-- `publisherId`: public publisher ID, for example `ca-pub-XXXXXXXXXXXXXXXX`.
-- `ads`: ad-unit IDs keyed by placement name.
+- `siteApproved`: set true only after the provider marks the site Ready.
+- `verificationMode`: provider site verification without ad placements.
+- `publisherId`: public publisher ID only; never put secrets here.
+- `ads`: optional ad-unit IDs keyed by placement name. Empty IDs keep placements hidden.
 
-Do not put private keys, passwords, OAuth secrets, or service credentials in public configuration.
+Google AdSense is the first implemented provider. Other providers require their own adapter implementation and verification path in this folder before being considered supported. Provider approval itself is performed in the provider's account.
 
-## Placement
+## .NET 11 note
 
-Add only to suitable public content pages:
-```razor
-<AdvertisingSlot Slot="learning" />
-```
-An empty slot ID keeps the placement hidden.
-
-## Runtime plug / unplug
-
-`professionalHubAdvertising` exposes `enable()`, `disable()`, `status()`, `refresh()`, `enableVerification()`, and `resetToPublishedConfiguration()`. OFF immediately hides/removes library-managed placements. A third-party script already executed cannot be guaranteed to unload or cancel in-flight requests. Publish `enabled: false` for site-wide OFF.
-
-## Provider boundary and safety
-
-Google AdSense is the first provider implementation. Other providers must be implemented and tested inside this library before they are considered supported. The adapter fails closed, is disabled by default, and must not be placed on private, sensitive, or task-critical screens. Provider review and approval happen in the provider's own account.
+The .NET 11 `#:include` directive applies to file-based apps. It is not a way to include source files in this traditional Blazor `.csproj` application. This plug-in instead uses an MSBuild `.targets` import to include static files at build/publish time, without adding an assembly reference.

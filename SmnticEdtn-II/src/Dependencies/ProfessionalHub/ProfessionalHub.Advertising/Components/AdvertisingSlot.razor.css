@@ -1,9 +1,0 @@
-.ph-ad-slot {
-    display: block;
-    width: 100%;
-    min-width: 0;
-    margin-block: .75rem;
-    overflow: clip;
-}
-.ph-ad-slot[hidden] { display: none !important; }
-.ph-ad-slot ins.adsbygoogle { display: block; max-width: 100%; }

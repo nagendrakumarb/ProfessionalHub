@@ -57,7 +57,6 @@
 	</Target>
 
 	<ItemGroup>
-		<ProjectReference Include="..\\..\\Dependencies\\ProfessionalHub\\ProfessionalHub.Advertising\\ProfessionalHub.Advertising.csproj" />
 		<ProjectReference Include="..\..\Dependencies\OmniFlow\MAF.Agents\OmniFlow.MAF.Agents.csproj" />
 		<ProjectReference Include="..\..\Dependencies\OmniFlow\MAF.Agents.Razor\OmniFlow.MAF.Agents.Razor.csproj" />
 		<ProjectReference Include="..\..\Dependencies\ProfessionalHub\ProfessionalHub.Core\ProfessionalHub.Core.csproj" />
@@ -76,4 +75,5 @@
 		<Exec WorkingDirectory="$(MSBuildProjectDirectory)/../.."
 			  Command="dotnet run --project Dependencies/ProfessionalHub/JobCatalogBuilder/JobCatalogBuilder.csproj -c $(Configuration) --no-launch-profile" />
 	</Target>
+	<Import Project="..\..\Dependencies\ProfessionalHub\ProfessionalHub.Advertising\build\ProfessionalHub.Advertising.targets" Condition="Exists('..\..\Dependencies\ProfessionalHub\ProfessionalHub.Advertising\build\ProfessionalHub.Advertising.targets')" />
 </Project>
