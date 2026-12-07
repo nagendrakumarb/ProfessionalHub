@@ -66,8 +66,30 @@
                 </div>
                 <div class="ph-nav-category @(activeMenu == "reports" ? "open" : "")">
                     <button type="button" class="ph-nav-category-btn" aria-expanded="@(activeMenu == "reports")" @onclick='() => ToggleMenu("reports")'>Reports &amp; Settings</button>
-                    @if (activeMenu == "reports") { <div class="ph-nav-backdrop" @onclick="CloseMenus"></div><div class="ph-nav-category-menu ph-nav-category-menu-end" @onclick="CloseMenus">
-                        <NavLink href="/insights">Insights &amp; reports</NavLink><NavLink href="/settings">Settings</NavLink><NavLink href="/storage-settings">Data Sources</NavLink><NavLink href="/configuration">Configuration</NavLink><a href="/resume-guide.html">Resume Guide</a><a href="/support.html">Help &amp; Support</a><a href="/about.html">About ProfessionalHub</a><a href="/privacy.html">Privacy Policy</a><a href="/cookie-policy.html">Cookie Policy</a><a href="/disclaimer.html">Disclaimer</a><a href="/terms.html">Terms &amp; Conditions</a>
+                    @if (activeMenu == "reports") { <div class="ph-nav-backdrop" @onclick="CloseMenus"></div><div class="ph-nav-category-menu ph-nav-category-menu-end ph-nav-grouped-menu" @onclick="CloseMenus">
+                        <div class="ph-nav-menu-group">
+                            <h3 class="ph-nav-menu-heading">Reports</h3>
+                            <NavLink href="/insights">Insights &amp; reports</NavLink>
+                        </div>
+                        <div class="ph-nav-menu-group">
+                            <h3 class="ph-nav-menu-heading">Settings</h3>
+                            <NavLink href="/settings">General settings</NavLink>
+                            <NavLink href="/storage-settings">Data Sources</NavLink>
+                            <NavLink href="/configuration">Configuration</NavLink>
+                        </div>
+                        <div class="ph-nav-menu-group">
+                            <h3 class="ph-nav-menu-heading">Professional Hub</h3>
+                            <a href="/resume-guide.html">Resume Guide</a>
+                            <a href="/support.html">Help &amp; Support</a>
+                            <a href="/about.html">About ProfessionalHub</a>
+                        </div>
+                        <div class="ph-nav-menu-group">
+                            <h3 class="ph-nav-menu-heading">Legal &amp; Policies</h3>
+                            <a href="/privacy.html">Privacy Policy</a>
+                            <a href="/cookie-policy.html">Cookie Policy</a>
+                            <a href="/disclaimer.html">Disclaimer</a>
+                            <a href="/terms.html">Terms &amp; Conditions</a>
+                        </div>
                     </div> }
                 </div>
             </div>
