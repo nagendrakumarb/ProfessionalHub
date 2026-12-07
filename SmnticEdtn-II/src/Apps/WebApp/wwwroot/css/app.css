@@ -4623,3 +4623,36 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
 @media(max-width:480px){
     .site-header .ph-nav-category-btn{font-size:14px!important}
 }
+
+
+/* Prevent the Career menu and brand lockup from competing for the same space.
+   At intermediate desktop widths, let navigation wrap inside its own grid area
+   and slightly reduce the brand column; the existing narrow-screen layout still
+   takes over below 1180px. */
+@media (min-width:1181px) and (max-width:1450px){
+    .site-header{
+        grid-template-columns:minmax(220px,260px) minmax(0,1fr) auto!important;
+        column-gap:clamp(12px,1.2vw,18px)!important;
+    }
+    .site-header>.brand{
+        max-width:260px!important;
+    }
+    .site-header .ph-nav-shell>nav{
+        flex-wrap:wrap!important;
+        justify-content:flex-start!important;
+        column-gap:clamp(10px,1vw,15px)!important;
+        row-gap:2px!important;
+    }
+    .site-header .ph-nav-categories{
+        flex-wrap:wrap!important;
+        justify-content:flex-start!important;
+        column-gap:clamp(9px,.9vw,13px)!important;
+        row-gap:0!important;
+    }
+    .site-header>.ph-nav-auth{
+        gap:7px!important;
+    }
+    .ph-nav-auth .ph-nav-user{
+        max-width:150px!important;
+    }
+}
