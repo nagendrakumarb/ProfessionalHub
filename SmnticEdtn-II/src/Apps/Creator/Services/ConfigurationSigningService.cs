@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Security.Cryptography.ProtectedData;
 using System.Text.Json;
 
 namespace OpenExamSuite.Creator.Services;
