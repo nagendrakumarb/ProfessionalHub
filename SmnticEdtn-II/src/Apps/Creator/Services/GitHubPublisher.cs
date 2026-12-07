@@ -202,6 +202,13 @@ public sealed class GitHubPublisher
             var signed = signer.SignConfigurationBytes(payload);
             var webRoot = settings.Path.Trim().Trim('/');
             if (webRoot.EndsWith("/exams", StringComparison.OrdinalIgnoreCase)) webRoot = webRoot[..^"/exams".Length];
+            if (System.Text.RegularExpressions.Regex.IsMatch(publisherId, @"^ca-pub-\d{16}$"))
+            {
+                var adsTxt = Encoding.UTF8.GetBytes($"google.com, {publisherId.Replace("ca-pub-", "pub-", StringComparison.Ordinal)}, DIRECT, f08c47fec0942fa0\\n");
+                var adsTxtResult = await PutFileAsync(settings, $"{webRoot}/ads.txt", adsTxt,
+                    "Publish AdSense ads.txt authorization", cancellationToken);
+                if (!adsTxtResult.Success) return adsTxtResult;
+            }
             var folder = $"{webRoot}/_content/ProfessionalHub.Advertising";
             var publicKey = Encoding.UTF8.GetBytes(signer.ExportPublicKeyPem());
             var keyResult = await PutFileAsync(settings, $"{folder}/owner-public-key.pem", publicKey,
