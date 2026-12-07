@@ -37,6 +37,8 @@ jobs:
           node --check src/Apps/WebApp/wwwroot/js/google-drive-storage.js
       - name: Build Creator desktop application
         run: dotnet build src/Apps/Creator/Creator.csproj -c Release
+      - name: Build Professional Hub web application
+        run: dotnet build src/Apps/WebApp/ProfessionalHub.csproj -c Release
       - name: Build and run all test projects
         shell: bash
         run: |
