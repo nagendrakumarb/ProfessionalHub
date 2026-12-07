@@ -132,6 +132,13 @@
             savedDocumentKeys = await DocumentCatalog.ListKeysAsync();
             foreach (var template in documents) await DocumentCatalog.EnsureAsync(template);
             savedDocumentKeys = await DocumentCatalog.ListKeysAsync();
+            foreach (var key in savedDocumentKeys)
+            {
+                var saved = await DocumentHome.LocateAsync(key);
+                if (saved is null) continue;
+                var index = documents.FindIndex(item => item.Key == key);
+                if (index >= 0) documents[index] = saved;
+            }
             var storedOrder=await JS.InvokeAsync<Dictionary<string,string[]>>("professionalHub.career.getGroupDocumentOrder");
             foreach(var entry in storedOrder??new()) groupDocumentOrder[entry.Key]=entry.Value.Where(key=>documents.Any(d=>d.Key==key&&CategoryGroup(d.Category)==entry.Key)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
@@ -266,7 +273,7 @@
     private async Task DeleteSelectedFileAsync()
     {
         if (Selected is not { } doc || activeLease is null || string.IsNullOrWhiteSpace(doc.OriginalFileName)) return;
-        var confirmed = await JS.InvokeAsync<bool>("confirm", "Delete the uploaded file from the configured Career folder? The extracted text will be retained.");
+        var confirmed = await JS.InvokeAsync<bool>("confirm", "Create a new version without the attachment? Previous versions and their original files will be retained.");
         if (!confirmed) return;
         try
         {
