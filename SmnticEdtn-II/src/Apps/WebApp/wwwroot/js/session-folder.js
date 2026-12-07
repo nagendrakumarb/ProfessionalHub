@@ -490,6 +490,16 @@ window.professionalHub.sessionFolder = {
         versions.sort((a, b) => a.number - b.number);
         return { currentVersion, versions };
     },
+    async readCanonicalVersion(relativePath, versionNumber) {
+        const number = Number(versionNumber);
+        if (!Number.isInteger(number) || number < 1)
+            throw new Error("Choose a valid version number.");
+        const history = await this.canonicalHistoryDirectory(relativePath, false);
+        if (!history) throw new Error("No saved version history exists for this record.");
+        const handle = await history.getFileHandle(`V${number}.yaml`);
+        const file = await handle.getFile();
+        return file.text();
+    },
     async restoreCanonicalVersion(relativePath, versionNumber, expectedCurrentVersion) {
         const number = Number(versionNumber);
         if (!Number.isInteger(number) || number < 1)
