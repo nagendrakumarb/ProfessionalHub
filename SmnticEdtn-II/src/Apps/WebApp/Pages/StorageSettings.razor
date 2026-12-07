@@ -259,12 +259,6 @@
             folderStatus = await YamlStore.StatusAsync();
             if (folderStatus.Mapped && folderStatus.PermissionGranted)
                 await LoadMappedFolderStateAsync();
-            try
-            {
-                var savedMode = await JS.InvokeAsync<string?>("localStorage.getItem", "professionalHub.driveReconnectNavigationMode");
-                if (savedMode is "focus" or "page") reconnectNavigationMode = savedMode;
-            }
-            catch { reconnectNavigationMode = "focus"; }
             if (GoogleDriveConfigured)
             {
                 try { await JS.InvokeVoidAsync("professionalHub.googleDrive.prepare"); }
@@ -273,15 +267,6 @@
             if (!folderStatus.Supported) SetMessage("No data source option is available in this browser.", true);
         }
         finally { busy = false; }
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender && FocusDrive && reconnectNavigationMode == "focus")
-        {
-            try { await JS.InvokeVoidAsync("professionalHub.sessionFolder.focusGoogleDriveButton"); }
-            catch (Exception ex) { Logger.LogDebug(ex, "Could not focus the Google Drive reconnect button."); }
-        }
     }
 
     private async Task LoadMappedFolderStateAsync()
