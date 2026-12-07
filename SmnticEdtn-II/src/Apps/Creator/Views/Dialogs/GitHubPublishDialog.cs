@@ -100,7 +100,6 @@ public sealed class GitHubPublishDialog : Window
         signInFields.Children.Add(_showJobMatchImprovements);
         signInFields.Children.Add(new TextBlock { Text = "These site-wide options default to off. Save your changes, then publish website settings to update the deployed WebApp.", Opacity = 0.75, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         var signInActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
-        signInActions.Children.Add(save);
         signInActions.Children.Add(publishSignIn);
         signInFields.Children.Add(signInActions);
         tabs.Items.Add(new TabItem { Header = "Website & sign-in", Content = TabScroll(signInSection) });
@@ -121,9 +120,13 @@ public sealed class GitHubPublishDialog : Window
         snapshotFields.Children.Add(_clearCatalog);
         tabs.Items.Add(new TabItem { Header = "Shared data", Content = TabScroll(snapshotSection) });
 
-        var signingSection = CreateSection("Owner key", "Create and protect the owner key, then export the public verification key for the website.");
-        signingSection.Child = new ConfigurationSigningView();
-        tabs.Items.Add(new TabItem { Header = "Configuration signing", Content = TabScroll(signingSection) });
+        var ownerKeySection = CreateSection("Owner key", "Create and protect the owner key, then export the public verification key for the website.");
+        ownerKeySection.Child = new ConfigurationSigningView(showKeyTools: true);
+        tabs.Items.Add(new TabItem { Header = "Owner key", Content = TabScroll(ownerKeySection) });
+
+        var signConfigSection = CreateSection("Sign configuration", "Create a signed copy of the website configuration using the protected owner key.");
+        signConfigSection.Child = new ConfigurationSigningView(showKeyTools: false);
+        tabs.Items.Add(new TabItem { Header = "Sign configuration", Content = TabScroll(signConfigSection) });
 
         var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 8, 14, 12) };
         var close = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 90 };
