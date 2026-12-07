@@ -525,6 +525,18 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Keep the legacy route as a compatible entry point, but show the
+        // Configuration tab inside the unified Settings workspace.
+        // Nested rendering from /settings is unaffected.
+        var currentPath = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/');
+        if (string.Equals(currentPath, "configuration", StringComparison.OrdinalIgnoreCase))
+        {
+            var query = new Uri(Navigation.Uri).Query;
+            var section = query.Contains("section=templates", StringComparison.OrdinalIgnoreCase) ? "&section=templates" : "";
+            Navigation.NavigateTo($"/settings?tab=configuration{section}", replace: true);
+            return;
+        }
+
         try
         {
             if (new Uri(Navigation.Uri).Query.Contains("section=templates", StringComparison.OrdinalIgnoreCase)) tab = ConfigTab.Templates;
