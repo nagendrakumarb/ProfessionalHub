@@ -3809,9 +3809,31 @@ html[data-theme="high-contrast"] .rz-popup {
 
 
 
-/* Final positioning guard: Google Drive renewal and all shared operations use the true viewport centre. */
-body .ph-progress-mask{position:fixed!important;inset:0!important;top:0!important;right:0!important;bottom:0!important;left:0!important;display:grid!important;place-items:center!important;align-items:initial!important;justify-content:initial!important;padding:20px!important;pointer-events:all!important}
-body .ph-progress-dialog{margin:auto!important;justify-self:center!important;align-self:center!important;display:flex!important;flex-direction:column!important;align-items:center!important;text-align:center!important;width:min(92vw,360px)!important;max-width:calc(100vw - 40px)!important}
+/* Keep the shared progress overlay centred in both axes, independent of
+   parent layout alignment and earlier legacy progress-dialog declarations. */
+body .ph-progress-mask{
+    position:fixed!important;inset:0!important;
+    display:grid!important;
+    place-items:center!important;
+    justify-items:center!important;
+    align-items:center!important;
+    align-content:center!important;
+    justify-content:center!important;
+    padding:20px!important;
+    pointer-events:all!important;
+}
+body .ph-progress-dialog{
+    position:relative!important;
+    margin:0 auto!important;
+    justify-self:center!important;
+    align-self:center!important;
+    display:flex!important;
+    flex-direction:column!important;
+    align-items:center!important;
+    text-align:center!important;
+    width:min(92vw,360px)!important;
+    max-width:calc(100vw - 40px)!important;
+}
 
 
 /* Progress illustration sizing: keep the animated chair artwork prominent
