@@ -20,6 +20,11 @@
 <RadzenContextMenu />
 <div id="ph-toast-host" class="ph-toast-host" aria-live="polite" aria-relevant="additions" aria-atomic="false"></div>
 
+<nav class="ph-screen-navigation" aria-label="Screen navigation">
+    <button type="button" class="ph-screen-back" @onclick="GoBack">← Back</button>
+    <a class="ph-screen-home" href="/dashboard">⌂ Dashboard</a>
+</nav>
+
 <div class="page-shell">
     @if (driveAuthorizationNeeded && !Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("storage-settings", StringComparison.OrdinalIgnoreCase))
     {
@@ -57,7 +62,7 @@
     private bool reconnectingDrive;
     private string driveReconnectAction = "dialog";
     private string lastNavigationUri = "";
-    private string CurrentReturnUrl => new Uri(Navigation.Uri).PathAndQuery;
+    private string CurrentReturnUrl => new Uri(Navigation.Uri).PathAndQuery;\n\n    private async Task GoBack()\n    {\n        try { await JS.InvokeVoidAsync("professionalHub.navigation.backOrDashboard"); }\n        catch { Navigation.NavigateTo("/dashboard"); }\n    }
 
     protected override Task OnInitializedAsync()
     {
