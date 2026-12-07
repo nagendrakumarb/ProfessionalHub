@@ -105,17 +105,19 @@
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
     {
-        if (moreOpen)
+        if (activeMenu is not null)
         {
-            moreOpen = false;
+            activeMenu = null;
             _ = InvokeAsync(StateHasChanged);
         }
     }
 
-    private Task CloseMore()
+    private void ToggleMenu(string menu) => activeMenu = activeMenu == menu ? null : menu;
+
+    private Task CloseMenus()
     {
-        if (!moreOpen) return Task.CompletedTask;
-        moreOpen = false;
+        if (activeMenu is null) return Task.CompletedTask;
+        activeMenu = null;
         return InvokeAsync(StateHasChanged);
     }
 
