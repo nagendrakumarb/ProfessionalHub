@@ -30,12 +30,6 @@ public partial class MainWindow : Window
         };
     }
 
-    private async void OpenConfigurationSigning_Click(object? sender, RoutedEventArgs e)
-    {
-        var dialog = new ConfigurationSigningWindow();
-        await dialog.ShowDialog(this);
-    }
-
     private void DismissToast_Click(object? sender, RoutedEventArgs e)
     {
         if ((sender as Button)?.DataContext is ToastItem toast && DataContext is MainWindowViewModel viewModel)
