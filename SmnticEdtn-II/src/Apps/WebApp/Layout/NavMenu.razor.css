@@ -254,3 +254,31 @@
         filter: hue-rotate(220deg) saturate(.92) brightness(1.08);
     }
 }
+
+
+/* Contrast panel behind the pastel animated tagline so its colours remain visible. */
+.ph-brand-tagline {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    margin-top: .22rem;
+    padding: .42rem .7rem;
+    border: 1px solid rgba(190, 225, 235, .72);
+    border-radius: 10px;
+    background: linear-gradient(135deg, #183b4b 0%, #244b5a 48%, #31445d 100%);
+    box-shadow:
+        0 3px 10px rgba(16, 42, 58, .18),
+        inset 0 1px 0 rgba(255, 255, 255, .16);
+    text-shadow: 0 1px 1px rgba(0, 0, 0, .12);
+}
+
+.ph-brand-tagline .ph-tagline-word {
+    filter: saturate(.98) brightness(1.16);
+}
+
+@media (max-width: 560px) {
+    .ph-brand-tagline {
+        padding: .34rem .45rem;
+        border-radius: 8px;
+    }
+}
