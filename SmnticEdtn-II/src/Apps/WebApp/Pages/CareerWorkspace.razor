@@ -87,11 +87,13 @@
 @code {
     private List<CareerDocument> documents=CareerDocumentCatalog.EmptyData().ToList(); private HashSet<string> savedDocumentKeys=new(StringComparer.OrdinalIgnoreCase); private CheckoutLease<string,CareerDocument>? activeLease; private Guid activeLeaseRegistration;
     private string view="overview", selectedKey="overview", editText="", resumeText="", message="", resumeTemplate="Executive / Classic", profileName="", profileEmail="";
-    private string documentSearch="", selectedCategory="All", documentFolderPath="", draggedKey="", draggedGroup="";\n    private readonly Dictionary<string,List<string>> groupDocumentOrder=new(StringComparer.OrdinalIgnoreCase);
+    private string documentSearch="", selectedCategory="All", documentFolderPath="", draggedKey="", draggedGroup="";
+    private readonly Dictionary<string,List<string>> groupDocumentOrder=new(StringComparer.OrdinalIgnoreCase);
     private static readonly string[] CareerGroups=["All","Career","Academic","Identity","Insurance & policies"];
     private IEnumerable<CareerDocument> FilteredDocuments=>documents.Where(d=>(selectedCategory=="All"||CategoryGroup(d.Category)==selectedCategory)&&(string.IsNullOrWhiteSpace(documentSearch)||d.Title.Contains(documentSearch,StringComparison.OrdinalIgnoreCase)||d.Category.Contains(documentSearch,StringComparison.OrdinalIgnoreCase)));
     private static string DocumentGlyph(string category)=>category switch { "Resume"=>"CV","Experience Document" or "Offer Letter" or "Appointment Letter" or "Appraisal Letter" or "Relieving Letter"=>"EXP","Bonafide Certificate" or "Transfer Certificate (TC)" or "Marks / Memorandum Certificate" or "Convocation Certificate" or "Semester-wise Marksheet Certificate" or "Conduct Certificate"=>"EDU","Awards & Achievements" or "Certification Achievements"=>"★",_=>"DOC"};
-    private void ClearDocumentFilters(){documentSearch="";selectedCategory="All";}\n    private List<CareerDocument> OrderedGroup(string group,IEnumerable<CareerDocument> source)
+    private void ClearDocumentFilters(){documentSearch="";selectedCategory="All";}
+    private List<CareerDocument> OrderedGroup(string group,IEnumerable<CareerDocument> source)
     {
         var items=source.ToList();var order=groupDocumentOrder.GetValueOrDefault(group)??[];
         if(order.Count==0)return items;
@@ -127,7 +129,9 @@
     {
         try
         {
-            savedDocumentKeys = await DocumentCatalog.ListKeysAsync();\n            var storedOrder=await JS.InvokeAsync<Dictionary<string,string[]>>("professionalHub.career.getGroupDocumentOrder");\n            foreach(var entry in storedOrder??new()) groupDocumentOrder[entry.Key]=entry.Value.Where(key=>documents.Any(d=>d.Key==key&&CategoryGroup(d.Category)==entry.Key)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            savedDocumentKeys = await DocumentCatalog.ListKeysAsync();
+            var storedOrder=await JS.InvokeAsync<Dictionary<string,string[]>>("professionalHub.career.getGroupDocumentOrder");
+            foreach(var entry in storedOrder??new()) groupDocumentOrder[entry.Key]=entry.Value.Where(key=>documents.Any(d=>d.Key==key&&CategoryGroup(d.Category)==entry.Key)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
         catch (Exception ex)
         {
@@ -283,9 +287,11 @@
                 else quoted=!quoted;
             }
             else if(ch==',' && !quoted){row.Add(cell.ToString());cell.Clear();}
-            else if((ch=='\r'||ch=='\n')&&!quoted)
+            else if((ch=='\r'||ch=='
+')&&!quoted)
             {
-                if(ch=='\r'&&i+1<text.Length&&text[i+1]=='\n')i++;
+                if(ch=='\r'&&i+1<text.Length&&text[i+1]=='
+')i++;
                 row.Add(cell.ToString());cell.Clear();
                 if(row.Any(x=>!string.IsNullOrWhiteSpace(x)))rows.Add(row);
                 row=[];
@@ -318,9 +324,30 @@
     }
     private string DataUrl(CareerDocument doc)=>$"data:{doc.MimeType};base64,{doc.FileContentBase64}";
     private async Task PrintSelected(){if(Selected is not{ } doc)return;await JS.InvokeVoidAsync("professionalHub.career.print",doc.Title,doc.Text,doc.FileContentBase64 is not null && (doc.MimeType=="application/pdf"||doc.MimeType?.StartsWith("image/",StringComparison.OrdinalIgnoreCase)==true)?DataUrl(doc):null);}
-    private void LoadProfileFromResume(){var text=documents.FirstOrDefault(x=>x.Category=="Resume")?.Text;if(string.IsNullOrWhiteSpace(text))return;var lines=text.Split('\n',StringSplitOptions.TrimEntries);if(lines.Length>0&&!string.IsNullOrWhiteSpace(lines[0]))profileName=lines[0];if(lines.Length>1&&lines[1].Contains('@'))profileEmail=lines[1];var summary=text.IndexOf("Professional Summary",StringComparison.OrdinalIgnoreCase);if(summary>=0){var start=text.IndexOf('\n',summary);var end=text.IndexOf("\n\n",start<0?summary:start,StringComparison.Ordinal);if(start>=0)profileSummary=text[(start+1)..(end<0?text.Length:end)].Trim();}}
-    private void GenerateResume(){var sections=new List<string>{$"{profileName}\n{profileEmail}",$"PROFESSIONAL PROFILE\n{profileSummary}"};if(includeEducation)sections.Add("EDUCATION & MARKS\n"+string.Join("\n",documents.Where(x=>x.Category is "Marks / Memorandum Certificate" or "Semester-wise Marksheet Certificate" or "Convocation Certificate").Select(x=>$"{x.Title}: {x.Text}")));if(includeExperience)sections.Add("EXPERIENCE\n"+string.Join("\n",documents.Where(x=>x.Category is "Experience Document" or "Appraisal Letter" or "Appointment Letter").Select(x=>$"{x.Title}: {x.Text}")));if(includeAwards)sections.Add("AWARDS & CERTIFICATIONS\n"+string.Join("\n",documents.Where(x=>x.Category is "Awards & Achievements" or "Certification Achievements").Select(x=>$"{x.Title}: {x.Text}")));if(includePhoto){var photo=documents.FirstOrDefault(x=>x.Category=="Photograph");sections.Add("PHOTOGRAPH\n"+(photo?.OriginalFileName??"Add a photograph in the document viewer."));}resumeText=string.Join("\n\n",sections);}
-    private string ResumeHtml(){var image=includePhoto&&Photo?.FileContentBase64 is string b?$"<img class=\"profile-photo\" alt=\"Profile\" src=\"data:{System.Net.WebUtility.HtmlEncode(Photo.MimeType)};base64,{b}\">":"";var css=ResumeTemplateClass switch{"modern"=>"header{background:#123e58;color:white;padding:24px}.columns{display:grid;grid-template-columns:32% 1fr;gap:22px}.resume{border-left:8px solid #16a394}","technical"=>"body{font:10pt Arial}.resume{padding:20px}.header{border-bottom:2px solid #0e7490}",_=>"body{font:11pt Georgia}.header{text-align:center;border-bottom:2px solid #173f5f}.resume{padding:34px 42px}"};var sections=resumeText.Split("\n\n",StringSplitOptions.RemoveEmptyEntries);var body=ResumeTemplateClass=="modern"?$"<div class=\"columns\"><pre>{System.Net.WebUtility.HtmlEncode(string.Join("\n\n",sections.Take(2)))}</pre><pre>{System.Net.WebUtility.HtmlEncode(string.Join("\n\n",sections.Skip(2)))}</pre></div>":$"<pre>{System.Net.WebUtility.HtmlEncode(resumeText)}</pre>";return $"<!doctype html><meta charset=\"utf-8\"><title>{System.Net.WebUtility.HtmlEncode(profileName)} resume</title><style>@page{{margin:15mm}}body{{color:#152c3d;line-height:1.5}}.resume{{max-width:850px;margin:auto}}{css}.profile-photo{{width:105px;height:105px;object-fit:cover;border-radius:50%}}pre{{font:inherit;white-space:pre-wrap}}@media print{{body{{margin:0}}}}</style><main class=\"resume {ResumeTemplateClass}\"><header class=\"header\">{image}<h1>{System.Net.WebUtility.HtmlEncode(profileName)}</h1><p>{System.Net.WebUtility.HtmlEncode(profileEmail)}</p></header>{body}</main>";}
+    private void LoadProfileFromResume(){var text=documents.FirstOrDefault(x=>x.Category=="Resume")?.Text;if(string.IsNullOrWhiteSpace(text))return;var lines=text.Split('
+',StringSplitOptions.TrimEntries);if(lines.Length>0&&!string.IsNullOrWhiteSpace(lines[0]))profileName=lines[0];if(lines.Length>1&&lines[1].Contains('@'))profileEmail=lines[1];var summary=text.IndexOf("Professional Summary",StringComparison.OrdinalIgnoreCase);if(summary>=0){var start=text.IndexOf('
+',summary);var end=text.IndexOf("
+
+",start<0?summary:start,StringComparison.Ordinal);if(start>=0)profileSummary=text[(start+1)..(end<0?text.Length:end)].Trim();}}
+    private void GenerateResume(){var sections=new List<string>{$"{profileName}
+{profileEmail}",$"PROFESSIONAL PROFILE
+{profileSummary}"};if(includeEducation)sections.Add("EDUCATION & MARKS
+"+string.Join("
+",documents.Where(x=>x.Category is "Marks / Memorandum Certificate" or "Semester-wise Marksheet Certificate" or "Convocation Certificate").Select(x=>$"{x.Title}: {x.Text}")));if(includeExperience)sections.Add("EXPERIENCE
+"+string.Join("
+",documents.Where(x=>x.Category is "Experience Document" or "Appraisal Letter" or "Appointment Letter").Select(x=>$"{x.Title}: {x.Text}")));if(includeAwards)sections.Add("AWARDS & CERTIFICATIONS
+"+string.Join("
+",documents.Where(x=>x.Category is "Awards & Achievements" or "Certification Achievements").Select(x=>$"{x.Title}: {x.Text}")));if(includePhoto){var photo=documents.FirstOrDefault(x=>x.Category=="Photograph");sections.Add("PHOTOGRAPH
+"+(photo?.OriginalFileName??"Add a photograph in the document viewer."));}resumeText=string.Join("
+
+",sections);}
+    private string ResumeHtml(){var image=includePhoto&&Photo?.FileContentBase64 is string b?$"<img class=\"profile-photo\" alt=\"Profile\" src=\"data:{System.Net.WebUtility.HtmlEncode(Photo.MimeType)};base64,{b}\">":"";var css=ResumeTemplateClass switch{"modern"=>"header{background:#123e58;color:white;padding:24px}.columns{display:grid;grid-template-columns:32% 1fr;gap:22px}.resume{border-left:8px solid #16a394}","technical"=>"body{font:10pt Arial}.resume{padding:20px}.header{border-bottom:2px solid #0e7490}",_=>"body{font:11pt Georgia}.header{text-align:center;border-bottom:2px solid #173f5f}.resume{padding:34px 42px}"};var sections=resumeText.Split("
+
+",StringSplitOptions.RemoveEmptyEntries);var body=ResumeTemplateClass=="modern"?$"<div class=\"columns\"><pre>{System.Net.WebUtility.HtmlEncode(string.Join("
+
+",sections.Take(2)))}</pre><pre>{System.Net.WebUtility.HtmlEncode(string.Join("
+
+",sections.Skip(2)))}</pre></div>":$"<pre>{System.Net.WebUtility.HtmlEncode(resumeText)}</pre>";return $"<!doctype html><meta charset=\"utf-8\"><title>{System.Net.WebUtility.HtmlEncode(profileName)} resume</title><style>@page{{margin:15mm}}body{{color:#152c3d;line-height:1.5}}.resume{{max-width:850px;margin:auto}}{css}.profile-photo{{width:105px;height:105px;object-fit:cover;border-radius:50%}}pre{{font:inherit;white-space:pre-wrap}}@media print{{body{{margin:0}}}}</style><main class=\"resume {ResumeTemplateClass}\"><header class=\"header\">{image}<h1>{System.Net.WebUtility.HtmlEncode(profileName)}</h1><p>{System.Net.WebUtility.HtmlEncode(profileEmail)}</p></header>{body}</main>";}
     private async Task PrintResume()=>await JS.InvokeVoidAsync("professionalHub.career.printHtml",$"Resume · {resumeTemplate}",ResumeHtml());
     private async Task SaveResume(){CheckoutLease<string,CareerDocument>? lease=null;Guid registration=Guid.Empty;try{var existing=documents.First(x=>x.Category=="Resume");await DocumentCatalog.EnsureAsync(existing);lease=await DocumentHome.CheckoutAsync(existing.Key,GetType().Name);var owned=lease;registration=TrackLease(()=>DocumentHome.ReleaseWithoutChangesAsync(owned));var result=await DocumentHome.ReturnAsync(lease,existing with{Text=resumeText});ForgetLease(registration);registration=Guid.Empty;lease=null;if(result.ConflictDetected){await NotifyAsync("The resume changed in another tab. Reopen the record and review the latest version before saving.", "warning");return;}if(!result.Success)throw new IOException("The selected data source could not save the resume.");var index=documents.FindIndex(x=>x.Key==existing.Key);documents[index]=existing with{Text=resumeText,LastModifiedUtc=DateTimeOffset.UtcNow};savedDocumentKeys.Add(existing.Key);await NotifyAsync("Resume record saved.", "success");}catch(Exception ex){Logger.LogError(ex, "Could not save resume record."); await NotifyAsync("Could not save the resume. Check the selected data source and try again.", "error");}finally{if(registration!=Guid.Empty)ForgetLease(registration);if(lease is not null)try{await DocumentHome.ReleaseWithoutChangesAsync(lease);}catch{}}}
 }
