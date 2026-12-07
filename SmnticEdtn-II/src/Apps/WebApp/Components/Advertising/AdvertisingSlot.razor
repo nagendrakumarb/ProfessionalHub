@@ -1,0 +1,32 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div @ref="_host" class="ph-ad-slot" data-ph-ad-slot="@Slot" aria-label="Advertisement" hidden></div>
+
+@code {
+    /// <summary>
+    /// Logical slot name configured in wwwroot/advertising-config.json.
+    /// Example: dashboard, learning, or practice.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string Slot { get; set; } = string.Empty;
+
+    private ElementReference _host;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || string.IsNullOrWhiteSpace(Slot))
+            return;
+
+        try
+        {
+            await JS.InvokeVoidAsync("professionalHubAdvertising.refresh");
+        }
+        catch (JSException)
+        {
+            // Advertising is optional. A provider failure must never break the host page.
+        }
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
