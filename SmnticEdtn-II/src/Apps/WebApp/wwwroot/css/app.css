@@ -3882,3 +3882,31 @@ html[data-theme] :is(
   .oes-button.oes-secondary, .oes-button.oes-outline,
   .oes-button.oes-quiet, .btn-outline-primary, .btn-outline-secondary
 ) * { color: inherit !important; }
+
+
+/* Independent appearance controls: theme presets never recolor buttons. */
+html[data-theme] { --ph-user-foreground:var(--ph-text); --ph-user-background:var(--ph-surface); }
+html[data-theme] body, html[data-theme] #app, html[data-theme] .page-shell,
+html[data-theme] main, html[data-theme] .workspace { color:var(--ph-user-foreground)!important; }
+html[data-theme] :is(.ph-storage-card,.ph-config-section,.ph-panel,.panel,.ph-dash,
+.ph-feedback-panel,.ph-task-card,.ph-task-row,.ph-import-grid-panel,.ph-import-review,
+.ph-import-review-card,.ph-finance-record-card,.ph-dashboard-card,.ph-job-card,
+.ph-exam-card,.ph-chart-card,.ph-insight-card,.ph-radzen-sheet,.rz-card,.rz-dialog,
+.rz-popup,.rz-tabview-panel,.rz-tabview-nav) {
+ background-color:var(--ph-user-background)!important;
+ color:var(--ph-user-foreground)!important;
+}
+html[data-theme] :is(input:not([type=checkbox]):not([type=radio]),textarea,select,
+.rz-inputtext,.rz-dropdown,.rz-textarea) {
+ color:var(--ph-user-foreground)!important;
+ background-color:var(--ph-user-background)!important;
+}
+html[data-theme][data-user-full-background="true"] body,
+html[data-theme][data-user-full-background="true"] #app,
+html[data-theme][data-user-full-background="true"] .page-shell,
+html[data-theme][data-user-full-background="true"] .page-shell > main {
+ background:var(--ph-page-user)!important;
+}
+/* Accent is reserved for links, focus and selection; preserve each button's own component styling. */
+html[data-theme] :is(button,a,[role=button]) { --ph-button:initial; --ph-button-text:initial; }
+html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid var(--ph-border); }
