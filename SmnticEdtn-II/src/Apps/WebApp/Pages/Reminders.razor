@@ -37,6 +37,7 @@
                     else { <button type="button" class="ph-sticky-calendar" title="Schedule this note" aria-label="Schedule this note" @onclick="() => OpenScheduleAsync(note)">▦</button> }
                     <small>@(note.IsFinanceBalanceReminder ? "Auto-updated from the open finance balance" : note.IsScheduled ? "Scheduled · browser must be open for live alerts" : "Saved automatically")</small>
                 </div>
+                <CanonicalVersionHistory Module="Reminders" EntityFolder="Sticky" EntityId="@note.Id" OnRestored="() => RefreshReminderAsync(note.Id)" />
             </article>
         }
         @if (notes.Count == 0) { <button type="button" class="ph-sticky-empty" @onclick="AddNote"><span>＋</span><strong>Create your first reminder</strong><small>Pick a color and start writing</small></button> }
@@ -196,6 +197,29 @@
         if (note is not null) await OpenDateLinkAsync(note, stamp);
         await InvokeAsync(StateHasChanged);
     }
+    private async Task RefreshReminderAsync(string reminderId)
+    {
+        try
+        {
+            var restored = await ReminderHome.LocateAsync(reminderId);
+            var index = notes.FindIndex(x => x.Id == reminderId);
+            if (index < 0) return;
+            notes[index] = restored;
+            persistedSnapshots[reminderId] = System.Text.Json.JsonSerializer.Serialize(restored);
+            activeEdits.Remove(reminderId);
+            var page = await ReminderCatalog.ReadPageAsync(0, ReminderPageSize);
+            foreach (var pair in page.Versions) canonicalVersions[pair.Key] = pair.Value;
+            await ConfigureAsync();
+            message = "Reminder restored. The current version and schedule have been refreshed.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not refresh restored reminder {ReminderId}.", reminderId);
+            message = "The reminder was restored, but the screen could not refresh. Reload this page to see the saved version.";
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
     private async Task AddNote()
     {
         var note = new StickyReminderSchedule { Title = "", Color = Colors[Random.Shared.Next(Colors.Length)].Id };
