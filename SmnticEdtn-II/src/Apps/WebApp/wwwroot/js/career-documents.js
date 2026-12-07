@@ -1,5 +1,18 @@
 window.professionalHub = window.professionalHub || {};
 window.professionalHub.career = {
+  getGroupDocumentOrder() {
+    try { return JSON.parse(localStorage.getItem("professionalhub.career.group-order.v1") || "{}"); }
+    catch { return {}; }
+  },
+  saveGroupDocumentOrder(group, keys) {
+    const allowedGroups = ["Career", "Academic", "Identity", "Insurance & policies"];
+    if (!allowedGroups.includes(group)) return;
+    const clean = [...new Set((Array.isArray(keys) ? keys : []).filter(key => typeof key === "string" && /^career\/\d{2}$/.test(key)))];
+    const all = this.getGroupDocumentOrder();
+    all[group] = clean;
+    localStorage.setItem("professionalhub.career.group-order.v1", JSON.stringify(all));
+  },
+
 
   async saveToConfiguredFolder(category, fileName, mimeType, base64) {
     const storage = window.professionalHub?.sessionFolder;
