@@ -6,20 +6,18 @@ window.professionalHub.career = {
     if (!storage?.handle || !(await storage.hasPermission(false)))
       throw new Error("Reconnect your configured data source in Settings before saving this file.");
     const groups = {
-      "Resume": ["Career", "Resume"], "Photograph": ["Career", "Identity"],
-      "Bonafide Certificate": ["Career", "Academic", "Bonafide Certificate"],
-      "Transfer Certificate (TC)": ["Career", "Academic", "Transfer Certificate"],
-      "Marks / Memorandum Certificate": ["Career", "Academic", "Marks and Memorandums"],
-      "Semester-wise Marksheet Certificate": ["Career", "Academic", "Semester Marksheets"],
-      "Convocation Certificate": ["Career", "Academic", "Convocation"],
-      "Conduct Certificate": ["Career", "Academic", "Conduct"],
-      "Experience Document": ["Career", "Experience", "Experience Documents"],
-      "Offer Letter": ["Career", "Experience", "Offer Letters"],
-      "Appointment Letter": ["Career", "Experience", "Appointment Letters"],
-      "Appraisal Letter": ["Career", "Experience", "Appraisal Letters"],
-      "Relieving Letter": ["Career", "Experience", "Relieving Letters"],
-      "Awards & Achievements": ["Career", "Achievements", "Awards"],
-      "Certification Achievements": ["Career", "Achievements", "Certifications"]
+      "Resume":["Career","Resume"],"Photograph":["Career","Identity","Photograph"],
+      "Bonafide Certificate":["Career","Academic","Bonafide Certificate"],"Transfer Certificate (TC)":["Career","Academic","Transfer Certificate"],
+      "Marks / Memorandum Certificate":["Career","Academic","Marks and Memorandums"],"Convocation Certificate":["Career","Academic","Convocation"],
+      "Semester-wise Marksheet Certificate":["Career","Academic","Semester Marksheets"],"Conduct Certificate":["Career","Academic","Conduct"],
+      "Experience Document":["Career","Experience","Experience Documents"],"Offer Letter":["Career","Experience","Offer Letters"],
+      "Appointment Letter":["Career","Experience","Appointment Letters"],"Appraisal Letter":["Career","Experience","Appraisal Letters"],
+      "Relieving Letter":["Career","Experience","Relieving Letters"],"Awards & Achievements":["Career","Achievements","Awards"],
+      "Certification Achievements":["Career","Achievements","Certifications"],"Aadhaar Card":["Career","Identity","Aadhaar"],
+      "PAN":["Career","Identity","PAN"],"Driving Licence":["Career","Identity","Driving Licence"],"RC Book":["Career","Identity","Vehicle Registration"],
+      "Gas Connection":["Career","Identity","Gas Connection"],"PRAN Account":["Career","Identity","PRAN Account"],
+      "General Insurance":["Career","Insurance","General Insurance"],"Car Insurance":["Career","Insurance","Car Insurance"],
+      "Bike Insurance":["Career","Insurance","Bike Insurance"]
     };
     const segments = groups[category] || ["Career", "Other Records"];
     let directory = await storage.requireRoot(false);
@@ -41,20 +39,18 @@ window.professionalHub.career = {
     if (!storage?.handle || !(await storage.hasPermission(false)))
       throw new Error("Reconnect your configured data source in Settings before deleting this file.");
     const groups = {
-      "Resume": ["Career", "Resume"], "Photograph": ["Career", "Identity"],
-      "Bonafide Certificate": ["Career", "Academic", "Bonafide Certificate"],
-      "Transfer Certificate (TC)": ["Career", "Academic", "Transfer Certificate"],
-      "Marks / Memorandum Certificate": ["Career", "Academic", "Marks and Memorandums"],
-      "Semester-wise Marksheet Certificate": ["Career", "Academic", "Semester Marksheets"],
-      "Convocation Certificate": ["Career", "Academic", "Convocation"],
-      "Conduct Certificate": ["Career", "Academic", "Conduct"],
-      "Experience Document": ["Career", "Experience", "Experience Documents"],
-      "Offer Letter": ["Career", "Experience", "Offer Letters"],
-      "Appointment Letter": ["Career", "Experience", "Appointment Letters"],
-      "Appraisal Letter": ["Career", "Experience", "Appraisal Letters"],
-      "Relieving Letter": ["Career", "Experience", "Relieving Letters"],
-      "Awards & Achievements": ["Career", "Achievements", "Awards"],
-      "Certification Achievements": ["Career", "Achievements", "Certifications"]
+      "Resume":["Career","Resume"],"Photograph":["Career","Identity","Photograph"],
+      "Bonafide Certificate":["Career","Academic","Bonafide Certificate"],"Transfer Certificate (TC)":["Career","Academic","Transfer Certificate"],
+      "Marks / Memorandum Certificate":["Career","Academic","Marks and Memorandums"],"Convocation Certificate":["Career","Academic","Convocation"],
+      "Semester-wise Marksheet Certificate":["Career","Academic","Semester Marksheets"],"Conduct Certificate":["Career","Academic","Conduct"],
+      "Experience Document":["Career","Experience","Experience Documents"],"Offer Letter":["Career","Experience","Offer Letters"],
+      "Appointment Letter":["Career","Experience","Appointment Letters"],"Appraisal Letter":["Career","Experience","Appraisal Letters"],
+      "Relieving Letter":["Career","Experience","Relieving Letters"],"Awards & Achievements":["Career","Achievements","Awards"],
+      "Certification Achievements":["Career","Achievements","Certifications"],"Aadhaar Card":["Career","Identity","Aadhaar"],
+      "PAN":["Career","Identity","PAN"],"Driving Licence":["Career","Identity","Driving Licence"],"RC Book":["Career","Identity","Vehicle Registration"],
+      "Gas Connection":["Career","Identity","Gas Connection"],"PRAN Account":["Career","Identity","PRAN Account"],
+      "General Insurance":["Career","Insurance","General Insurance"],"Car Insurance":["Career","Insurance","Car Insurance"],
+      "Bike Insurance":["Career","Insurance","Bike Insurance"]
     };
     const segments = groups[category] || ["Career", "Other Records"];
     let directory = await storage.requireRoot(false);
