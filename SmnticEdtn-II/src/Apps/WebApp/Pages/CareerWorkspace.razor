@@ -116,7 +116,7 @@
                 ImportFileValidator.ValidateDocument(bytes,f.Name);
                 mime=ext switch{".pdf"=>"application/pdf",".doc"=>"application/msword",".docx"=>"application/vnd.openxmlformats-officedocument.wordprocessingml.document",".xls"=>"application/vnd.ms-excel",".xlsx"=>"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",_=>throw new InvalidDataException("Choose PDF, DOC/DOCX, XLS/XLSX, CSV, JPG, PNG, WebP, BMP, or GIF.")};
             }
-            var text=ext==".csv"?new System.Text.UTF8Encoding(false,true).GetString(bytes):await ExtractDocumentText(bytes,f.Name,mime);var base64=Convert.ToBase64String(bytes);var folderPath=await JS.InvokeAsync<string>("professionalHub.career.saveToConfiguredFolder",doc.Category,f.Name,mime,base64);var uploaded=doc with{OriginalFileName=f.Name,FileContentBase64=base64,MimeType=mime,Text=text};
+            var text=ext==".csv"?new System.Text.UTF8Encoding(false,true).GetString(bytes):await ExtractDocumentText(bytes,f.Name,mime);var base64=Convert.ToBase64String(bytes);var folderPath=await JS.InvokeAsync<string>("professionalHub.career.saveToConfiguredFolder",doc.Category,f.Name,mime,base64);if(!string.IsNullOrWhiteSpace(doc.OriginalFileName)&&!string.Equals(doc.OriginalFileName,f.Name,StringComparison.OrdinalIgnoreCase))await JS.InvokeVoidAsync("professionalHub.career.deleteFromConfiguredFolder",doc.Category,doc.OriginalFileName);var uploaded=doc with{OriginalFileName=f.Name,FileContentBase64=base64,MimeType=mime,Text=text};
             documentPreviewHtml=await BuildDocumentPreviewAsync(uploaded);editText=text;documentFolderPath=folderPath;await ReturnSelectedAsync(uploaded);
         }
         catch(Exception ex){message=$"Could not read or preview this document: {ex.Message}";}
