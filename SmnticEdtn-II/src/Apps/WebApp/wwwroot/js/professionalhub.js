@@ -7,6 +7,16 @@ document.addEventListener("dragstart", event => {
 });
 
 Object.assign(window.professionalHub || {}, {
+    navigation: {
+        backOrDashboard() {
+            const hasSameSiteHistory = window.history.length > 1
+                && document.referrer
+                && new URL(document.referrer).origin === window.location.origin;
+            if (hasSameSiteHistory) window.history.back();
+            else window.location.assign("/dashboard");
+        }
+    },
+
     viewerPaging: {
         pageSizeKey: "viewerInitialPageSize",
         observers: new Map(),
