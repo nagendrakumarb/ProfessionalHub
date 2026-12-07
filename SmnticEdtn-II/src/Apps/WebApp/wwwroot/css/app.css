@@ -4323,3 +4323,9 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
 .ph-screen-navigation button:hover,.ph-screen-navigation a:hover{border-color:#0f766e;color:#0f766e;background:var(--ph-hover,#f1f8f7)}
 .ph-screen-navigation .ph-screen-home{background:#e8f5f2;border-color:#c8e7df;color:#0d665e}
 @media(max-width:600px){.ph-screen-navigation{width:calc(100% - 1.25rem);margin-top:.45rem}.ph-screen-navigation button,.ph-screen-navigation a{min-height:38px}}
+
+
+/* Professional Hub brand tagline emphasis */
+.ph-lockup-marketline{animation:ph-marketline-glow 2.8s ease-in-out infinite alternate;}
+@keyframes ph-marketline-glow{from{filter:drop-shadow(0 0 1px rgba(109,40,217,.22));opacity:.88}to{filter:drop-shadow(0 0 4px rgba(8,127,140,.62)) drop-shadow(0 0 7px rgba(217,119,6,.28));opacity:1}}
+@media(prefers-reduced-motion:reduce){.ph-lockup-marketline{animation:none!important;filter:none!important;opacity:1}}
