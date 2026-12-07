@@ -82,16 +82,7 @@
         @FeatureToggle("Appearance and theme")
         @FeatureToggle("Site activity")
         <div class="ph-theme-picker">
-            <label class="ph-storage-theme">Color theme
-                <select @bind="selectedTheme" @bind:after="PreviewThemeAsync" disabled="@ThemeControlDisabled">
-                    @foreach (var theme in ThemeOptions) { <option value="@theme.Id">@theme.Name</option> }
-                </select>
-            </label>
-            <label class="ph-storage-theme">Accent color
-                <select @bind="selectedAccent" @bind:after="PreviewThemeAsync" disabled="@ThemeControlDisabled">
-                    @foreach (var accent in AccentOptions) { <option value="@accent.Id">@accent.Name</option> }
-                </select>
-            </label>
+            <div class="ph-appearance-base"><strong>Professional Light</strong><small>Clean, neutral application styling. Choose the exact foreground and background colours below.</small></div>
             <label class="ph-storage-theme">Foreground color
                 <select @bind="selectedForeground" @bind:after="PreviewThemeAsync" disabled="@ThemeControlDisabled">
                     @foreach (var color in ColorOptions) { <option value="@color.Id">@color.Name</option> }
@@ -107,9 +98,9 @@
                 <span class="ph-theme-switch-track" aria-hidden="true"><span></span></span>
                 <span class="ph-theme-switch-copy"><strong>Apply selected background to full application</strong><small>When off, the selected background affects workspace panels and controls only. When on, it also affects the page canvas.</small></span>
             </label>
-            <div class="ph-theme-preview" aria-live="polite"><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Surface"></span><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Page"></span><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Accent"></span><span><strong>@CurrentTheme.Name</strong><small>Theme, foreground, background and accent are independent. Preview applies now; select Apply settings to save.</small></span></div>
+            <div class="ph-theme-preview" aria-live="polite"><span class="ph-theme-preview-swatch" style="background:#f5f8fc"></span><span class="ph-theme-preview-swatch" style="background:#ffffff"></span><span><strong>Professional Light</strong><small>Foreground and background preview immediately. Select Apply settings to save your choices.</small></span></div>
         </div>
-        <small class="ph-storage-theme-help">Choose from @ThemeOptions.Length editor-inspired color themes and @AccentOptions.Length accent colors. Your selection is saved to your account when Appearance and theme is enabled and you select Apply settings.</small>
+        <small class="ph-storage-theme-help">Choose from an expanded set of standard and premium colours for both foreground and background. Your selections are saved when you select Apply settings.</small>
     </section>
     <section class="ph-storage-card">
         <div class="ph-storage-section-head"><div><h2>Personal finance records</h2><p>Income, cash entries, household expenses, and imported bank or payment records. These records are stored locally and are never sent to a job provider.</p></div></div>
@@ -208,14 +199,37 @@
     private UserStorageConfiguration configuration = UserStorageConfiguration.Defaults();
     private SessionFolderStatus folderStatus = new();
     private string[] activeFeatures = [];
-    private string selectedTheme = "light";
-    private string selectedAccent = "teal";
-    private bool applyBackgroundToFullApplication = false;
+        private bool applyBackgroundToFullApplication = false;
     private string selectedForeground = "theme";
     private string selectedBackground = "theme";
     private sealed record ColorChoice(string Id, string Name, string Value);
-    private static readonly ColorChoice[] ColorOptions = [ new("theme", "Use theme default", ""), new("white", "White", "#ffffff"), new("soft-white", "Soft white", "#f5f7fa"), new("light-gray", "Light gray", "#e9edf2"), new("slate", "Slate", "#64748b"), new("charcoal", "Charcoal", "#30343b"), new("near-black", "Near black", "#17191d"), new("black", "Black", "#000000"), new("navy", "Navy", "#14243a"), new("cream", "Cream", "#fff7e6") ];
-    private ThemeChoice CurrentTheme => ThemeOptions.FirstOrDefault(theme => theme.Id == selectedTheme) ?? ThemeOptions[0];
+    private static readonly ColorChoice[] ColorOptions =
+    [
+        new("theme", "Use Professional Light default", ""),
+        new("pure-white", "Pure White", "#ffffff"), new("snow", "Snow", "#fffafa"),
+        new("ivory", "Ivory", "#fffff0"), new("pearl", "Pearl", "#f8f6f0"),
+        new("cloud", "Cloud", "#f4f7fb"), new("mist", "Mist", "#e8eef2"),
+        new("silver", "Silver", "#dfe3e8"), new("stone", "Stone", "#d6d0c4"),
+        new("sand", "Sand", "#e8d9c5"), new("champagne", "Champagne", "#f1e1c6"),
+        new("cream", "Cream", "#fff1d6"), new("butter", "Butter", "#fff0a8"),
+        new("sage", "Sage", "#a3b18a"), new("soft-sage", "Soft Sage", "#dce8d5"),
+        new("mint", "Mint", "#b7e4c7"), new("emerald", "Emerald", "#2a9d68"),
+        new("forest", "Forest Green", "#1f5135"), new("deep-forest", "Deep Forest", "#123524"),
+        new("olive", "Olive", "#68733f"), new("teal", "Teal", "#147d72"),
+        new("deep-teal", "Deep Teal", "#075b58"), new("aqua", "Aqua", "#7dd3c7"),
+        new("ice-blue", "Ice Blue", "#dceef8"), new("sky", "Sky Blue", "#6cb6e8"),
+        new("ocean", "Ocean Blue", "#176b87"), new("steel-blue", "Steel Blue", "#557a95"),
+        new("navy", "Navy", "#203653"), new("midnight", "Midnight Blue", "#142033"),
+        new("lavender", "Lavender", "#d9c8f0"), new("soft-violet", "Soft Violet", "#b8a1e3"),
+        new("plum", "Plum", "#68406b"), new("berry", "Berry", "#8e3b63"),
+        new("rose", "Rose", "#d98c9a"), new("blush", "Blush", "#f4cdd4"),
+        new("burgundy", "Burgundy", "#702f3d"), new("terracotta", "Terracotta", "#c66b4e"),
+        new("copper", "Copper", "#ad6a45"), new("apricot", "Apricot", "#f4b183"),
+        new("amber", "Amber", "#d99a22"), new("mustard", "Mustard", "#c49a24"),
+        new("graphite", "Graphite", "#424a53"), new("slate", "Slate", "#64748b"),
+        new("charcoal", "Charcoal", "#30343b"), new("ink", "Ink", "#20252b"),
+        new("near-black", "Near Black", "#17191d"), new("pure-black", "Pure Black", "#000000")
+    ];
     private string? message;
     private bool hasError;
     private bool busy = true;
@@ -257,8 +271,6 @@
         await RefreshActiveFilesAsync();
         if (isConnectingDrive) ReportDataLoadProgress("user-preferences.yaml", 3, 4);
         var preferences = await YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml");
-        if (preferences is not null && preferences.TryGetValue("theme", out var savedTheme) && ThemeOptions.Any(theme => theme.Id == savedTheme)) selectedTheme = savedTheme;
-        if (preferences is not null && preferences.TryGetValue("accent", out var savedAccent) && AccentOptions.Any(accent => accent.Id == savedAccent)) selectedAccent = savedAccent;
         if (preferences is not null && preferences.TryGetValue("foreground", out var savedForeground) && ColorOptions.Any(color => color.Id == savedForeground)) selectedForeground = savedForeground;
         if (preferences is not null && preferences.TryGetValue("background", out var savedBackgroundColor) && ColorOptions.Any(color => color.Id == savedBackgroundColor)) selectedBackground = savedBackgroundColor;
         if (preferences is not null && preferences.TryGetValue("applyBackgroundToFullApplication", out var savedFullBackground) && bool.TryParse(savedFullBackground, out var parsedFullBackground)) applyBackgroundToFullApplication = parsedFullBackground;
@@ -282,7 +294,7 @@
         ["Provider configuration"] = "Keeps credentials and settings for optional job-search providers. Protect access to your selected data source.",
         ["AI assistant connection"] = "Keeps your selected model connection in your Data Source so the assistant can restore it after refresh.",
         ["Applied jobs and tailored resumes"] = "Keeps jobs you save, their application status, and any tailored resume associated with them.",
-        ["Appearance and theme"] = $"Keeps your selected theme, accent, foreground and background colors across the WebApp. Choose from {ThemeOptions.Length} themes and {AccentOptions.Length} accents.",
+        ["Appearance and theme"] = $"Keeps your selected foreground and background colours across the WebApp. Choose from {ColorOptions.Length} standard and premium colour choices.",
         ["Site activity"] = "Keeps page-visit counts for this profile on this device. This is not analytics sent to the site.",
         ["Income and expenditure"] = "Keeps monthly income and expenses, contributors and assignments, and receipt items.",
         ["Doctor visits and medical reports"] = "Keeps your care-visit notes, lab measurements, units, reference ranges, and comments.",
@@ -392,11 +404,11 @@
         finally { busy = false; }
     }
 
-    private async Task ApplyThemePreviewAsync(string? themeOverride = null)
+    private async Task ApplyThemePreviewAsync()
     {
         var foreground = ColorOptions.FirstOrDefault(color => color.Id == selectedForeground)?.Value ?? "";
         var background = ColorOptions.FirstOrDefault(color => color.Id == selectedBackground)?.Value ?? "";
-        await JS.InvokeVoidAsync("professionalHub.theme.apply", themeOverride ?? selectedTheme, selectedAccent, foreground, background, applyBackgroundToFullApplication);
+        await JS.InvokeVoidAsync("professionalHub.theme.apply", "light", "teal", foreground, background, applyBackgroundToFullApplication);
     }
 
     private async Task PreviewThemeAsync()
@@ -480,9 +492,7 @@
             if (configuration.Features.GetValueOrDefault("Appearance and theme"))
             {
                 var preferences = await YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml") ?? new(StringComparer.OrdinalIgnoreCase);
-                preferences["theme"] = selectedTheme;
-                preferences["accent"] = selectedAccent;
-                preferences["foreground"] = selectedForeground;
+                                preferences["foreground"] = selectedForeground;
                 preferences["background"] = selectedBackground;
                 preferences["applyBackgroundToFullApplication"] = applyBackgroundToFullApplication.ToString();
                 await YamlStore.WriteAsync("user-preferences.yaml", preferences, skipFeatureCheck: true);
@@ -510,7 +520,7 @@
                 if(!returned.Success)throw new CanonicalConflictException("current");
             }
             await RefreshActiveFilesAsync();
-            try { await ApplyThemePreviewAsync(configuration.Features.GetValueOrDefault("Appearance and theme") ? selectedTheme : "light"); }
+            try { await ApplyThemePreviewAsync("light"); }
             catch (Exception ex) { Logger.LogWarning(ex, "Settings were saved, but the theme preview could not be refreshed."); }
             SetMessage($"Settings applied for {selected.Length} enabled data items. Your existing data was preserved.");
         }
