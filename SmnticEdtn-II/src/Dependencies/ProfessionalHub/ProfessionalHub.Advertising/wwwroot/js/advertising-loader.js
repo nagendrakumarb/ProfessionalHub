@@ -123,6 +123,8 @@
         return refresh();
     }
     state.ready = reloadPublishedConfiguration();
+    // Re-read the published switch periodically so an OFF publication reaches open tabs.
+    window.setInterval(() => { reloadPublishedConfiguration(); }, 60000);
 
     window.professionalHubAdvertising = Object.freeze({
         ready: () => state.ready,
