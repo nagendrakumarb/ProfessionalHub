@@ -1,0 +1,89 @@
+@using System.Text.Json
+@inject IJSRuntime JS
+
+<div class="ph-canonical-history">
+    <button type="button" class="ph-config-secondary" @onclick="ToggleAsync" aria-expanded="@expanded" disabled="@busy">@(expanded ? "Hide version history" : "Version history")</button>
+    @if (expanded)
+    {
+        <section class="ph-canonical-history-panel" aria-label="Record version history">
+            @if (!string.IsNullOrWhiteSpace(error)) { <p class="ph-action-feedback" role="alert">@error</p> }
+            @if (loading) { <p role="status">Loading saved versions…</p> }
+            else if (versions.Count == 0) { <p>No earlier version has been saved. The current record is the first version.</p> }
+            else
+            {
+                <ol>
+                    @foreach (var version in versions.OrderByDescending(x => x.Number))
+                    {
+                        <li @key="version.Number">
+                            <span><strong>V@version.Number</strong> · @(version.IsCurrent ? "Current" : version.ModifiedUtc?.ToLocalTime().ToString("dd MMM yyyy, HH:mm") ?? "Saved version")</span>
+                            @if (!version.IsCurrent)
+                            {
+                                <button type="button" class="ph-config-secondary" disabled="@busy" @onclick="() => RestoreAsync(version.Number)">Restore</button>
+                            }
+                        </li>
+                    }
+                </ol>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Module { get; set; } = "";
+    [Parameter, EditorRequired] public string EntityFolder { get; set; } = "";
+    [Parameter, EditorRequired] public string EntityId { get; set; } = "";
+    [Parameter] public EventCallback OnRestored { get; set; }
+
+    private sealed record VersionItem(int Number, DateTime? ModifiedUtc, bool IsCurrent);
+    private readonly List<VersionItem> versions = [];
+    private bool expanded, loading, busy;
+    private string error = "";
+
+    private string CanonicalPath => $"{Module}/{EntityFolder}/{Uri.EscapeDataString(EntityId)}.yaml";
+
+    private async Task ToggleAsync()
+    {
+        expanded = !expanded;
+        if (expanded) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = "";
+        try
+        {
+            using var result = await JS.InvokeAsync<JsonDocument>("professionalHub.sessionFolder.listCanonicalVersions", CanonicalPath);
+            versions.Clear();
+            foreach (var item in result.RootElement.GetProperty("versions").EnumerateArray())
+            {
+                DateTime? modified = null;
+                if (item.TryGetProperty("modifiedUtc", out var date) && date.ValueKind == JsonValueKind.String && DateTime.TryParse(date.GetString(), out var parsed)) modified = parsed;
+                versions.Add(new VersionItem(item.GetProperty("number").GetInt32(), modified, item.GetProperty("isCurrent").GetBoolean()));
+            }
+        }
+        catch (Exception ex) { error = ex.Message; }
+        finally { loading = false; }
+    }
+
+    private async Task RestoreAsync(int versionNumber)
+    {
+        if (busy) return;
+        busy = true;
+        error = "";
+        try
+        {
+            var current = await JS.InvokeAsync<JsonElement?>("professionalHub.sessionFolder.readCanonicalYaml", CanonicalPath);
+            var token = current?.TryGetProperty("versionToken", out var value) == true ? value.GetString() : null;
+            if (string.IsNullOrWhiteSpace(token)) throw new InvalidOperationException("The current record is no longer available. Reload before restoring.");
+            if (!await JS.InvokeAsync<bool>("confirm", $"Restore V{versionNumber}? The current version will first be preserved in history.")) return;
+            var saved = await JS.InvokeAsync<JsonElement>("professionalHub.sessionFolder.restoreCanonicalVersion", CanonicalPath, versionNumber, token);
+            if (!saved.TryGetProperty("success", out var success) || !success.GetBoolean())
+                throw new InvalidOperationException("The record changed in another tab. Reload the latest record before restoring.");
+            await LoadAsync();
+            await OnRestored.InvokeAsync();
+        }
+        catch (Exception ex) { error = ex.Message; }
+        finally { busy = false; }
+    }
+}
