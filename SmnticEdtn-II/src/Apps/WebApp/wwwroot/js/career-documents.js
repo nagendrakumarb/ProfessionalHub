@@ -34,8 +34,10 @@ window.professionalHub.career = {
   },
   async careerRecordDirectory(category, key, create = false) {
     const storage = window.professionalHub?.sessionFolder;
-    if (!storage?.handle || !(await storage.hasPermission(false)))
-      throw new Error("Reconnect the configured data source before saving or viewing document versions.");
+    if (!storage?.handle)
+      throw new Error("No data source is active. Open Settings → Data & Features and check the Google Drive connection.");
+    // requireRoot performs the authoritative permission check. Do not replace its
+    // provider-specific Google Drive expiry/authorization message with a generic one.
     let directory = await storage.requireRoot(false);
     for (const segment of [...this.versionSegments(category), storage.safeFileName(key.replaceAll("/", "-"))])
       directory = await storage.childDirectory(directory, segment, true);
