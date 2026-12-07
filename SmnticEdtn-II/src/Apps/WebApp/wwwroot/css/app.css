@@ -4482,3 +4482,28 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
 .site-header>.ph-nav-auth{
     align-items:center;
 }
+
+
+/* Keep the Home link and the first category (Career) visually separated. */
+.site-header .ph-nav-shell>nav{
+    column-gap:clamp(18px,1.6vw,26px)!important;
+}
+.site-header .ph-nav-shell>nav>a:first-child{
+    display:inline-flex!important;
+    flex:0 0 auto!important;
+    position:relative;
+    margin-right:clamp(8px,1vw,14px)!important;
+}
+.site-header .ph-nav-categories{
+    flex:0 0 auto!important;
+    position:relative;
+    margin-left:4px;
+}
+@media(max-width:1180px){
+    .site-header .ph-nav-shell>nav{
+        column-gap:22px!important;
+    }
+    .site-header .ph-nav-shell>nav>a:first-child{
+        margin-right:10px!important;
+    }
+}
