@@ -67,6 +67,7 @@
                         <div><strong>@member.Name</strong><small>@member.Relationship · @items.Count(x => x.FamilyMemberId == member.Id) records this month</small></div>
                         <button type="button" class="ph-config-secondary" @onclick="() => AssignSelectedMedicalAsync(member.Id)" disabled="@(busy || selectedRecordIds.Count == 0)">Assign selected</button>
                         <details class="ph-member-actions"><summary aria-label="More actions for @member.Name">More</summary><button type="button" @onclick="() => ArchiveFamilyMemberAsync(member)">Archive member</button></details>
+                        <CanonicalVersionHistory Module="Health" EntityFolder="FamilyMembers" EntityId="@member.Id" OnRestored="() => RefreshFamilyMemberAsync(member.Id)" />
                     </article>
                 }
                 <article class="ph-medical-member-card unassigned" @ondragover:preventDefault @ondrop:preventDefault @ondrop="AssignDraggedUnassignedAsync"><strong>@CurrentUserLabel</strong><small>Unassigned records belong to the signed-in user. Select records below, then assign them to this card.</small><button type="button" class="ph-config-secondary" @onclick="AssignSelectedUnassignedAsync" disabled="@(busy || selectedRecordIds.Count == 0)">Assign to @CurrentUserLabel</button></article>
@@ -193,6 +194,30 @@
         }
         catch { SetMessage("Could not load the Personal Health Journal. Check your Data Source connection and retry.", true); }
         finally { loading = false; }
+    }
+
+    private async Task RefreshFamilyMemberAsync(string memberId)
+    {
+        try
+        {
+            var page = await MedicalFamilyCatalog.ReadPageAsync(0, Math.Max(100, familyMemberOffset));
+            familyMembers = page.Items.ToList();
+            familyMemberOffset = familyMembers.Count;
+            familyMemberHasMore = page.HasMore;
+            var restored = familyMembers.FirstOrDefault(x => x.Id == memberId);
+            if (restored is null)
+            {
+                SetMessage("The family member version was restored. Refresh the journal to reload the member list.");
+                return;
+            }
+            await SyncDirectoryAsync(familyMembers.Where(x => !x.IsArchived).Select(x => (x.Name, x.Relationship)));
+            SetMessage("Family member restored and the journal refreshed.");
+        }
+        catch (Exception ex)
+        {
+            SetMessage($"The family member was restored, but the screen could not refresh: {ex.Message}", true);
+        }
+        await InvokeAsync(StateHasChanged);
     }
 
     private async Task AddFamilyMemberAsync()
