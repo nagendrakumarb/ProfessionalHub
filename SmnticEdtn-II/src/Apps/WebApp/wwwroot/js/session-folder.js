@@ -431,6 +431,78 @@ window.professionalHub.sessionFolder = {
         await this.writeCanonicalMonthIndex(fileName,months);
     },
 
+    isVersionedCanonicalPath(parts) {
+        if (!Array.isArray(parts) || parts.length !== 3) return false;
+        const fileName = Object.entries(this.canonicalCollections).find(([, entry]) =>
+            entry[0] === parts[0] && entry[1] === parts[1]);
+        return !!fileName && parts[2].toLowerCase().endsWith(".yaml");
+    },
+    async canonicalHistoryDirectory(relativePath, create = false) {
+        const parts = this.canonicalPath(relativePath);
+        if (!this.isVersionedCanonicalPath(parts)) return null;
+        let directory = await this.userDataDirectory(create);
+        if (!directory) return null;
+        for (const segment of parts.slice(0, -1)) {
+            directory = await this.childDirectory(directory, segment, create);
+            if (!directory) return null;
+        }
+        const historyRoot = await this.childDirectory(directory, ".history", create);
+        if (!historyRoot) return null;
+        return this.childDirectory(historyRoot, parts[2].slice(0, -5), create);
+    },
+    async archiveCanonicalCurrentVersion(relativePath, current) {
+        if (!current?.yaml) return;
+        const history = await this.canonicalHistoryDirectory(relativePath, true);
+        if (!history) throw new Error("Could not create the canonical version history folder.");
+        let highest = 0;
+        for await (const [name, handle] of history.entries()) {
+            const match = /^V([1-9][0-9]*)\\.yaml$/i.exec(name);
+            if (!match || handle.kind !== "file") continue;
+            const number = Number(match[1]);
+            highest = Math.max(highest, number);
+            const file = await handle.getFile();
+            if (await file.text() === current.yaml) return;
+        }
+        const archiveName = `V${highest + 1}.yaml`;
+        const handle = await history.getFileHandle(archiveName, { create: true });
+        const writable = await handle.createWritable();
+        await writable.write(current.yaml.endsWith("\\n") ? current.yaml : `${current.yaml}\\n`);
+        await writable.close();
+    },
+    async listCanonicalVersions(relativePath) {
+        const parts = this.canonicalPath(relativePath);
+        if (!this.isVersionedCanonicalPath(parts))
+            throw new Error("Version history is available only for registered canonical feature collections.");
+        const current = await this.readCanonicalYaml(relativePath);
+        const history = await this.canonicalHistoryDirectory(relativePath, false);
+        const versions = [];
+        let highest = 0;
+        if (history) {
+            for await (const [name, handle] of history.entries()) {
+                const match = /^V([1-9][0-9]*)\\.yaml$/i.exec(name);
+                if (!match || handle.kind !== "file") continue;
+                const number = Number(match[1]);
+                const file = await handle.getFile();
+                highest = Math.max(highest, number);
+                versions.push({ number, modifiedUtc: new Date(file.lastModified).toISOString(), isCurrent: false });
+            }
+        }
+        const currentVersion = current ? highest + 1 : null;
+        if (current) versions.push({ number: currentVersion, modifiedUtc: null, isCurrent: true });
+        versions.sort((a, b) => a.number - b.number);
+        return { currentVersion, versions };
+    },
+    async restoreCanonicalVersion(relativePath, versionNumber, expectedCurrentVersion) {
+        const number = Number(versionNumber);
+        if (!Number.isInteger(number) || number < 1)
+            throw new Error("Choose a valid version number.");
+        const history = await this.canonicalHistoryDirectory(relativePath, false);
+        if (!history) throw new Error("No saved version history exists for this record.");
+        const handle = await history.getFileHandle(`V${number}.yaml`);
+        const file = await handle.getFile();
+        const yaml = await file.text();
+        return this.writeCanonicalYaml(relativePath, yaml, expectedCurrentVersion);
+    },
     async writeCanonicalYamlRaw(relativePath, yaml, expectedVersion = null) {
         const parts=this.canonicalPath(relativePath);
         if (!this.canonicalStorageReady())
@@ -446,6 +518,10 @@ window.professionalHub.sessionFolder = {
             try { handle=await directory.getFileHandle(parts.at(-1)); current=await this.readCanonicalYaml(relativePath); }
             catch(error) { if(error?.name!=="NotFoundError")throw error; }
             if((expectedVersion===null&&current)||(expectedVersion!==null&&(!current||current.versionToken!==expectedVersion)))return {success:false,conflictDetected:true,newVersionToken:current?.versionToken||null};
+            // Preserve the exact previous YAML before replacing the current record.
+            // The active canonical path remains the single source opened by normal pages.
+            if (current && this.isVersionedCanonicalPath(parts))
+                await this.archiveCanonicalCurrentVersion(relativePath, current);
             if(!handle)handle=await directory.getFileHandle(parts.at(-1),{create:true});
             const writable=this.provider==="google-drive"?await handle.createWritable({expectedVersion}):await handle.createWritable();
             await writable.write(yaml.endsWith("\n")?yaml:`${yaml}\n`); await writable.close();
