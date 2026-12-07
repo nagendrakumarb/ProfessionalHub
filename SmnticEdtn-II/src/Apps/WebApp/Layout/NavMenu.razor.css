@@ -145,3 +145,72 @@
         transform: none;
     }
 }
+
+
+/* Continuously changing multi-colour gradients on the tagline text only. */
+.ph-brand-tagline .ph-tagline-word {
+    background-image: linear-gradient(
+        105deg,
+        #ff3d77 0%,
+        #ff9f1c 14%,
+        #f9ed32 28%,
+        #36d399 42%,
+        #22d3ee 56%,
+        #638bff 70%,
+        #b56bff 84%,
+        #ff5ec4 100%
+    );
+    background-size: 280% 280%;
+    background-position: 0% 50%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+    animation-name: ph-tagline-word-showcase, ph-tagline-gradient-colours;
+    animation-duration: 36s, 5.3s;
+    animation-timing-function: cubic-bezier(.2,.75,.25,1), linear;
+    animation-iteration-count: infinite, infinite;
+    animation-delay: calc(var(--word-order) * .20s), calc(var(--word-order) * -0.73s);
+    filter: saturate(1.35);
+}
+
+.ph-brand-tagline .ph-tagline-word:nth-of-type(2n) {
+    animation-duration: 36s, 6.7s;
+}
+.ph-brand-tagline .ph-tagline-word:nth-of-type(3n) {
+    animation-duration: 36s, 4.1s;
+}
+.ph-brand-tagline .ph-tagline-word:nth-of-type(4n) {
+    animation-duration: 36s, 7.9s;
+}
+
+@keyframes ph-tagline-gradient-colours {
+    0% {
+        background-position: 0% 50%;
+        filter: hue-rotate(0deg) saturate(1.35);
+    }
+    25% {
+        background-position: 100% 0%;
+        filter: hue-rotate(95deg) saturate(1.65);
+    }
+    50% {
+        background-position: 100% 100%;
+        filter: hue-rotate(190deg) saturate(1.45);
+    }
+    75% {
+        background-position: 0% 100%;
+        filter: hue-rotate(275deg) saturate(1.7);
+    }
+    100% {
+        background-position: 0% 50%;
+        filter: hue-rotate(360deg) saturate(1.35);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ph-brand-tagline .ph-tagline-word {
+        animation: none;
+        background-position: 50% 50%;
+        filter: none;
+    }
+}
