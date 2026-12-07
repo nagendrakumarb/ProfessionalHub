@@ -79,3 +79,23 @@
     outline: 3px solid color-mix(in srgb, var(--ph-accent, #087f79) 48%, transparent);
     outline-offset: 4px;
 }
+
+/* Make the complete data-source guidance easier to notice, not just its heading. */
+.ph-storage-provider-option h2{
+    font-weight:800;
+    font-style:italic;
+    letter-spacing:-.015em;
+    color:#173b57;
+}
+.ph-storage-provider-option p{
+    font-weight:650;
+    font-style:italic;
+    line-height:1.65;
+    color:#36536d;
+}
+.ph-storage-provider-option .ph-storage-provider-icon{
+    font-weight:800;
+}
+@media(max-width:700px){
+    .ph-storage-provider-option p{font-size:.96rem}
+}
