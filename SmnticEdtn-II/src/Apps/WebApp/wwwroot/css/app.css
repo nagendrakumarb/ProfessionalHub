@@ -4553,3 +4553,35 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
         padding-left:0;
     }
 }
+
+
+/* Section headings inside the Reports & Settings dropdown. */
+.ph-nav-grouped-menu{
+    min-width:250px;
+    padding:10px!important;
+    gap:8px;
+}
+.ph-nav-menu-group{
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+    padding:0 0 7px;
+    border-bottom:1px solid var(--ph-border,#d9e2ec);
+}
+.ph-nav-menu-group:last-child{
+    padding-bottom:0;
+    border-bottom:0;
+}
+.ph-nav-menu-heading{
+    margin:2px 8px 4px;
+    padding:0 0 5px;
+    color:var(--ph-muted,#64748b);
+    font-size:10px;
+    font-weight:800;
+    line-height:1.3;
+    letter-spacing:.09em;
+    text-transform:uppercase;
+}
+.ph-nav-grouped-menu .ph-nav-menu-group>a{
+    padding:8px 10px;
+}
