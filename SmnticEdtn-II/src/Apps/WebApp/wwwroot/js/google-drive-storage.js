@@ -194,32 +194,17 @@ window.professionalHub.googleDrive = (() => {
 
         async renewAccessSilently() {
             if (this.accessToken && Date.now() < this.expiresAt - 60000) return true;
-            if (!this.clientId || !this.signedInSubject) return false;
-            if (this.renewalTask) return this.renewalTask;
-            this.renewalTask = (async () => {
-                try {
-                    // Reuse the already-authorized Google account without showing
-                    // the consent/account picker. Google may still require a user
-                    // gesture in some browser or account states.
-                    const token = await this.requestToken(
-                        this.clientId,
-                        "",
-                        this.signedInEmail || this.signedInSubject
-                    );
-                    await this.applyToken(token, this.signedInSubject, this.signedInEmail);
-                    return true;
-                } catch (error) {
-                    this.accessToken = null;
-                    this.expiresAt = 0;
-                    this.accountSubject = null;
-                    this.clearSessionToken();
-                    this.lastAuthorizationError = error?.message || "Google Drive needs authorization.";
-                    return false;
-                } finally {
-                    this.renewalTask = null;
-                }
-            })();
-            return this.renewalTask;
+
+            // Google Identity Services' browser token model requires a user
+            // gesture for each new access token, including after an earlier
+            // consent. A background request from startup cannot reliably renew
+            // an expired token on a static GitHub Pages app.
+            this.accessToken = null;
+            this.expiresAt = 0;
+            this.accountSubject = null;
+            this.clearSessionToken();
+            this.lastAuthorizationError = "Google Drive needs a user-initiated reconnect.";
+            return false;
         },
 
         async restore(clientId, signedInSubject, folderId, signedInEmail = "") {
