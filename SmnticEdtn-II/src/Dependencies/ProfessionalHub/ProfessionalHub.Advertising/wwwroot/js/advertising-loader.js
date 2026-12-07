@@ -14,7 +14,7 @@
         return bytes;
     }
     function pemBytes(pem) {
-        const clean = String(pem || "").replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\\s/g, "");
+        const clean = String(pem || "").replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\s/g, "");
         return decodeBase64(clean);
     }
     async function verifyPublishedConfiguration() {
@@ -41,7 +41,7 @@
             throw new Error("Advertising settings are invalid.");
         return config;
     }
-    function validPublisherId(value) { return /^ca-pub-\\d{16}$/.test(String(value || "")); }
+    function validPublisherId(value) { return /^ca-pub-\d{16}$/.test(String(value || "")); }
     function clearPlacements() {
         document.querySelectorAll("[data-ph-ad-slot]").forEach(element => {
             element.replaceChildren();
