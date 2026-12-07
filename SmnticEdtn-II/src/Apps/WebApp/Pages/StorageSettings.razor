@@ -92,12 +92,22 @@
                     @foreach (var accent in AccentOptions) { <option value="@accent.Id">@accent.Name</option> }
                 </select>
             </label>
-            <label class="ph-theme-workbench-switch">
-                <input type="checkbox" @bind="applyThemeToPageBackground" @bind:after="PreviewThemeAsync" disabled="@ThemeControlDisabled" />
-                <span class="ph-theme-switch-track" aria-hidden="true"><span></span></span>
-                <span class="ph-theme-switch-copy"><strong>Apply theme to the full application background</strong><small>Extend the selected editor theme to the page canvas, navigation, workspace panels and spreadsheet surfaces.</small></span>
+            <label class="ph-storage-theme">Foreground color
+                <select @bind="selectedForeground" @bind:after="PreviewThemeAsync" disabled="@ThemeControlDisabled">
+                    @foreach (var color in ColorOptions) { <option value="@color.Id">@color.Name</option> }
+                </select>
             </label>
-            <div class="ph-theme-preview" aria-live="polite"><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Surface"></span><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Page"></span><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Accent"></span><span><strong>@CurrentTheme.Name</strong><small>Preview applies now; select Apply settings to save it to your account.</small></span></div>
+            <label class="ph-storage-theme">Background color
+                <select @bind="selectedBackground" @bind:after="PreviewThemeAsync" disabled="@ThemeControlDisabled">
+                    @foreach (var color in ColorOptions) { <option value="@color.Id">@color.Name</option> }
+                </select>
+            </label>
+            <label class="ph-theme-workbench-switch">
+                <input type="checkbox" @bind="applyBackgroundToFullApplication" @bind:after="PreviewThemeAsync" disabled="@ThemeControlDisabled" />
+                <span class="ph-theme-switch-track" aria-hidden="true"><span></span></span>
+                <span class="ph-theme-switch-copy"><strong>Apply selected background to full application</strong><small>When off, the selected background affects workspace panels and controls only. When on, it also affects the page canvas.</small></span>
+            </label>
+            <div class="ph-theme-preview" aria-live="polite"><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Surface"></span><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Page"></span><span class="ph-theme-preview-swatch" style="background:@CurrentTheme.Accent"></span><span><strong>@CurrentTheme.Name</strong><small>Theme, foreground, background and accent are independent. Preview applies now; select Apply settings to save.</small></span></div>
         </div>
         <small class="ph-storage-theme-help">Choose from @ThemeOptions.Length editor-inspired color themes and @AccentOptions.Length accent colors. Your selection is saved to your account when Appearance and theme is enabled and you select Apply settings.</small>
     </section>
@@ -200,7 +210,11 @@
     private string[] activeFeatures = [];
     private string selectedTheme = "light";
     private string selectedAccent = "teal";
-    private bool applyThemeToPageBackground = true;
+    private bool applyBackgroundToFullApplication = false;
+    private string selectedForeground = "theme";
+    private string selectedBackground = "theme";
+    private sealed record ColorChoice(string Id, string Name, string Value);
+    private static readonly ColorChoice[] ColorOptions = [ new("theme", "Use theme default", ""), new("white", "White", "#ffffff"), new("soft-white", "Soft white", "#f5f7fa"), new("light-gray", "Light gray", "#e9edf2"), new("slate", "Slate", "#64748b"), new("charcoal", "Charcoal", "#30343b"), new("near-black", "Near black", "#17191d"), new("black", "Black", "#000000"), new("navy", "Navy", "#14243a"), new("cream", "Cream", "#fff7e6") ];
     private ThemeChoice CurrentTheme => ThemeOptions.FirstOrDefault(theme => theme.Id == selectedTheme) ?? ThemeOptions[0];
     private string? message;
     private bool hasError;
@@ -245,9 +259,11 @@
         var preferences = await YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml");
         if (preferences is not null && preferences.TryGetValue("theme", out var savedTheme) && ThemeOptions.Any(theme => theme.Id == savedTheme)) selectedTheme = savedTheme;
         if (preferences is not null && preferences.TryGetValue("accent", out var savedAccent) && AccentOptions.Any(accent => accent.Id == savedAccent)) selectedAccent = savedAccent;
-        if (preferences is not null && preferences.TryGetValue("applyThemeToPageBackground", out var savedBackground)) applyThemeToPageBackground = !bool.TryParse(savedBackground, out var parsedBackground) || parsedBackground;
+        if (preferences is not null && preferences.TryGetValue("foreground", out var savedForeground) && ColorOptions.Any(color => color.Id == savedForeground)) selectedForeground = savedForeground;
+        if (preferences is not null && preferences.TryGetValue("background", out var savedBackgroundColor) && ColorOptions.Any(color => color.Id == savedBackgroundColor)) selectedBackground = savedBackgroundColor;
+        if (preferences is not null && preferences.TryGetValue("applyBackgroundToFullApplication", out var savedFullBackground) && bool.TryParse(savedFullBackground, out var parsedFullBackground)) applyBackgroundToFullApplication = parsedFullBackground;
         if (isConnectingDrive) ReportDataLoadProgress("applying your saved appearance", 4, 4);
-        await JS.InvokeVoidAsync("professionalHub.theme.apply", selectedTheme, selectedAccent, applyThemeToPageBackground);
+        await ApplyThemePreviewAsync();
     }
 
     private void ReportDataLoadProgress(string item, int completed, int total)
@@ -266,7 +282,7 @@
         ["Provider configuration"] = "Keeps credentials and settings for optional job-search providers. Protect access to your selected data source.",
         ["AI assistant connection"] = "Keeps your selected model connection in your Data Source so the assistant can restore it after refresh.",
         ["Applied jobs and tailored resumes"] = "Keeps jobs you save, their application status, and any tailored resume associated with them.",
-        ["Appearance and theme"] = $"Keeps your selected theme and accent color across the WebApp. Choose from {ThemeOptions.Length} themes and {AccentOptions.Length} accents.",
+        ["Appearance and theme"] = $"Keeps your selected theme, accent, foreground and background colors across the WebApp. Choose from {ThemeOptions.Length} themes and {AccentOptions.Length} accents.",
         ["Site activity"] = "Keeps page-visit counts for this profile on this device. This is not analytics sent to the site.",
         ["Income and expenditure"] = "Keeps monthly income and expenses, contributors and assignments, and receipt items.",
         ["Doctor visits and medical reports"] = "Keeps your care-visit notes, lab measurements, units, reference ranges, and comments.",
@@ -376,9 +392,16 @@
         finally { busy = false; }
     }
 
+    private async Task ApplyThemePreviewAsync(string? themeOverride = null)
+    {
+        var foreground = ColorOptions.FirstOrDefault(color => color.Id == selectedForeground)?.Value ?? "";
+        var background = ColorOptions.FirstOrDefault(color => color.Id == selectedBackground)?.Value ?? "";
+        await JS.InvokeVoidAsync("professionalHub.theme.apply", themeOverride ?? selectedTheme, selectedAccent, foreground, background, applyBackgroundToFullApplication);
+    }
+
     private async Task PreviewThemeAsync()
     {
-        try { await JS.InvokeVoidAsync("professionalHub.theme.apply", selectedTheme, selectedAccent, applyThemeToPageBackground); }
+        try { await ApplyThemePreviewAsync(); }
         catch (Exception) { SetMessage("Could not preview this theme. Refresh the page and try again.", true); }
     }
 
@@ -459,7 +482,9 @@
                 var preferences = await YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml") ?? new(StringComparer.OrdinalIgnoreCase);
                 preferences["theme"] = selectedTheme;
                 preferences["accent"] = selectedAccent;
-                preferences["applyThemeToPageBackground"] = applyThemeToPageBackground.ToString();
+                preferences["foreground"] = selectedForeground;
+                preferences["background"] = selectedBackground;
+                preferences["applyBackgroundToFullApplication"] = applyBackgroundToFullApplication.ToString();
                 await YamlStore.WriteAsync("user-preferences.yaml", preferences, skipFeatureCheck: true);
             }
             configuration.LastAppliedUtc = DateTimeOffset.UtcNow.ToString("O");
@@ -485,7 +510,7 @@
                 if(!returned.Success)throw new CanonicalConflictException("current");
             }
             await RefreshActiveFilesAsync();
-            try { await JS.InvokeVoidAsync("professionalHub.theme.apply", configuration.Features.GetValueOrDefault("Appearance and theme") ? selectedTheme : "light", selectedAccent, applyThemeToPageBackground); }
+            try { await ApplyThemePreviewAsync(configuration.Features.GetValueOrDefault("Appearance and theme") ? selectedTheme : "light"); }
             catch (Exception ex) { Logger.LogWarning(ex, "Settings were saved, but the theme preview could not be refreshed."); }
             SetMessage($"Settings applied for {selected.Length} enabled data items. Your existing data was preserved.");
         }
