@@ -151,12 +151,12 @@
             await YamlStore.ConnectGoogleDriveAsync(clientId, subject, email, true);
             driveAuthorizationNeeded = false;
             await ApplySavedThemeAsync();
-            Toasts.Show("Google Drive reconnected. Your data source is ready.", "success");
+            await JS.InvokeVoidAsync("professionalHub.toast.show", "Google Drive reconnected. Your data source is ready.", "success");
         }
         catch (Exception ex)
         {
             driveAuthorizationNeeded = true;
-            Toasts.Show("Google Drive could not reconnect. Allow the authorization window and try again.", "error");
+            await JS.InvokeVoidAsync("professionalHub.toast.show", "Google Drive could not reconnect. Allow the authorization window and try again.", "error");
         }
         finally
         {
