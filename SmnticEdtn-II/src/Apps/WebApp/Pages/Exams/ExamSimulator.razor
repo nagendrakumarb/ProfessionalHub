@@ -29,6 +29,7 @@
     @if (screen == Screen.Library)
     {
         <main class="oes-main">
+            <div class="ph-ad-slot" data-ph-ad-slot="learning" aria-label="Advertisement" hidden></div>
             <nav class="oes-tabs" role="tablist" aria-label="Examination workspace">
                 <button type="button" role="tab" class="oes-tab @(libraryTab == "profile" ? "active" : "")" aria-selected="@(libraryTab == "profile")" @onclick='() => libraryTab = "profile"'>1. Candidate profile</button>
                 <button type="button" role="tab" class="oes-tab @(libraryTab == "exams" ? "active" : "")" aria-selected="@(libraryTab == "exams")" @onclick='() => libraryTab = "exams"'>2. Exam library <span class="oes-tab-count">@exams.Count @(exams.Count == 1 ? "exam" : "exams")</span></button>
@@ -197,6 +198,7 @@
     else if (screen == Screen.Attempt)
     {
         <main class="oes-attempt-shell">
+            <div class="ph-ad-slot" data-ph-ad-slot="practice" aria-label="Advertisement" hidden></div>
             <div class="oes-attempt-header"><div><div class="oes-eyebrow">@(practiceMode ? "PRACTICE SESSION" : "EXAM IN PROGRESS")</div><h1>@currentCard?.Exam.Properties.Title</h1><small>@candidateName</small></div><div class="oes-attempt-metrics"><div><small>PROGRESS</small><strong>@AnsweredCount / @_questions.Count</strong></div>@if (EffectiveTimeLimit > 0) { <div class="oes-timer @(TimeRemaining.TotalMinutes < 5 ? "warning" : "")"><small>TIME REMAINING</small><strong>@TimeRemaining.ToString(@"hh\:mm\:ss")</strong></div> }@if (practiceMode) { <button class="oes-button oes-secondary" @onclick="PauseAttempt">@(paused ? "Resume" : "Pause")</button> }<button class="oes-button @(practiceMode ? "oes-secondary" : "oes-danger")" @onclick="OpenReview">@(practiceMode ? "Finish practice" : "End exam")</button></div></div>
             @if (paused)
             {
