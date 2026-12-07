@@ -5,6 +5,7 @@
 @inject ICareerDocumentCatalog DocumentCatalog
 @inject MultiFormatIngestionRouter FileIngestion
 @inject IJSRuntime JS
+@inject ILogger<CareerWorkspace> Logger
 
 <PageTitle>Career and document workspace | Professional Hub</PageTitle>
 <main class="ph-career-workspace">
@@ -94,11 +95,88 @@
     private CareerDocument? Photo=>documents.FirstOrDefault(x=>x.Category=="Photograph");
     private string ResumeTemplateClass=>resumeTemplate switch{"Modern Two-Column"=>"modern","Technical / Compact"=>"technical",_=>"executive"};
     private static bool HasSavedContent(CareerDocument document)=>!string.IsNullOrWhiteSpace(document.Text)||!string.IsNullOrWhiteSpace(document.FileContentBase64);
-    protected override async Task OnInitializedAsync(){try{savedDocumentKeys=await DocumentCatalog.ListKeysAsync();}catch{message="Your document list could not be loaded. Check the selected data source and try again.";}}
-    private static string CategoryGroup(string c)=>c switch {"Resume" or "Experience Document" or "Offer Letter" or "Appointment Letter" or "Appraisal Letter" or "Relieving Letter" or "Awards & Achievements" or "Certification Achievements"=>"Career", "Bonafide Certificate" or "Transfer Certificate (TC)" or "Marks / Memorandum Certificate" or "Convocation Certificate" or "Semester-wise Marksheet Certificate" or "Conduct Certificate"=>"Academic", "Photograph" or "Aadhaar Card" or "PAN" or "Driving Licence" or "RC Book" or "Gas Connection" or "PRAN Account"=>"Identity", _=>"Insurance & policies"};
-    private async Task Select(string key){if(activeLease is not null){await DocumentHome.ReleaseWithoutChangesAsync(activeLease);ForgetLease(activeLeaseRegistration);activeLease=null;}selectedKey=key;var selected=documents.First(x=>x.Key==key);await DocumentCatalog.EnsureAsync(selected);var record=await DocumentHome.CheckoutAsync(key,GetType().Name);activeLease=record;activeLeaseRegistration=TrackLease(()=>DocumentHome.ReleaseWithoutChangesAsync(record));var index=documents.FindIndex(x=>x.Key==key);if(index>=0)documents[index]=record.WorkingCopy;editText=record.WorkingCopy.Text;documentPreviewHtml="";if(!string.IsNullOrWhiteSpace(record.WorkingCopy.FileContentBase64))try{documentPreviewHtml=await BuildDocumentPreviewAsync(record.WorkingCopy);}catch(Exception ex){documentPreviewHtml=$"<p>{System.Net.WebUtility.HtmlEncode($"Preview unavailable: {ex.Message}")}</p>";message=$"Could not render the document preview: {ex.Message}";}}
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            savedDocumentKeys = await DocumentCatalog.ListKeysAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Career document keys could not be loaded from the selected data source.");
+            await NotifyAsync("Your document list could not be loaded. Check Data Sources and reconnect the selected location if needed.", "error");
+        }
+    }
 
-    private async Task OpenResumeAsync(){try{view="resume";var all=CareerDocumentCatalog.EmptyData();var needed=all.Where(x=>x.Category is "Resume" or "Photograph" or "Marks / Memorandum Certificate" or "Semester-wise Marksheet Certificate" or "Experience Document" or "Appraisal Letter" or "Awards & Achievements" or "Certification Achievements");foreach(var template in needed){if(!savedDocumentKeys.Contains(template.Key))continue;var record=await DocumentHome.LocateAsync(template.Key);if(record is null)continue;var index=documents.FindIndex(x=>x.Key==template.Key);if(index>=0)documents[index]=record;}LoadProfileFromResume();GenerateResume();}catch(Exception ex){message=$"Could not load career records for the resume: {ex.Message}";}}
+    private async Task NotifyAsync(string text, string level = "info")
+    {
+        message = text;
+        try { await JS.InvokeVoidAsync("professionalHub.toast.show", text, level); }
+        catch (Exception ex) { Logger.LogDebug(ex, "The global notification host was unavailable."); }
+    }
+    private static string CategoryGroup(string c)=>c switch {"Resume" or "Experience Document" or "Offer Letter" or "Appointment Letter" or "Appraisal Letter" or "Relieving Letter" or "Awards & Achievements" or "Certification Achievements"=>"Career", "Bonafide Certificate" or "Transfer Certificate (TC)" or "Marks / Memorandum Certificate" or "Convocation Certificate" or "Semester-wise Marksheet Certificate" or "Conduct Certificate"=>"Academic", "Photograph" or "Aadhaar Card" or "PAN" or "Driving Licence" or "RC Book" or "Gas Connection" or "PRAN Account"=>"Identity", _=>"Insurance & policies"};
+    private async Task Select(string key)
+    {
+        try
+        {
+            if (activeLease is not null)
+            {
+                await DocumentHome.ReleaseWithoutChangesAsync(activeLease);
+                ForgetLease(activeLeaseRegistration);
+                activeLease = null;
+            }
+            selectedKey = key;
+            var selected = documents.First(x => x.Key == key);
+            await DocumentCatalog.EnsureAsync(selected);
+            var record = await DocumentHome.CheckoutAsync(key, GetType().Name);
+            activeLease = record;
+            activeLeaseRegistration = TrackLease(() => DocumentHome.ReleaseWithoutChangesAsync(record));
+            var index = documents.FindIndex(x => x.Key == key);
+            if (index >= 0) documents[index] = record.WorkingCopy;
+            editText = record.WorkingCopy.Text;
+            documentPreviewHtml = "";
+            if (!string.IsNullOrWhiteSpace(record.WorkingCopy.FileContentBase64))
+            {
+                try { documentPreviewHtml = await BuildDocumentPreviewAsync(record.WorkingCopy); }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "Could not render career document preview for {DocumentKey}.", key);
+                    documentPreviewHtml = "<p>Preview unavailable. You can still download the original file.</p>";
+                    await NotifyAsync("The document opened, but its preview could not be created. You can still download the original file.", "warning");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not open career document {DocumentKey}.", key);
+            await NotifyAsync("This document could not be opened. Check the selected data source and try again.", "error");
+        }
+    }
+
+    private async Task OpenResumeAsync()
+    {
+        try
+        {
+            view = "resume";
+            var all = CareerDocumentCatalog.EmptyData();
+            var needed = all.Where(x => x.Category is "Resume" or "Photograph" or "Marks / Memorandum Certificate" or "Semester-wise Marksheet Certificate" or "Experience Document" or "Appraisal Letter" or "Awards & Achievements" or "Certification Achievements");
+            foreach (var template in needed)
+            {
+                if (!savedDocumentKeys.Contains(template.Key)) continue;
+                var record = await DocumentHome.LocateAsync(template.Key);
+                if (record is null) continue;
+                var index = documents.FindIndex(x => x.Key == template.Key);
+                if (index >= 0) documents[index] = record;
+            }
+            LoadProfileFromResume();
+            GenerateResume();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not load career records for the resume generator.");
+            await NotifyAsync("The resume generator could not load your career records. Check the selected data source and try again.", "error");
+        }
+    }
     private void SetEditText(string value)=>editText=value; private void SetResumeText(string value)=>resumeText=value;
     private async Task SaveSelectedText(){if(Selected is not{ } doc||activeLease is null)return;await ReturnSelectedAsync(doc with{Text=editText});}
     private async Task ReturnSelectedAsync(CareerDocument updated){if(activeLease is null)return;var returning=activeLease;var registration=activeLeaseRegistration;var key=returning.Key;try{var result=await DocumentHome.ReturnAsync(returning,updated with{Key=key});ForgetLease(registration);activeLease=null;if(result.ConflictDetected){message="This record changed in another tab. Close and reopen it to review the latest version before saving.";return;}if(!result.Success)throw new IOException("The selected data source could not save this record.");var i=documents.FindIndex(x=>x.Key==key);if(i>=0)documents[i]=updated with{Key=key};savedDocumentKeys.Add(key);message="Career record saved to the selected data source.";var nextLease=await DocumentHome.CheckoutAsync(key,GetType().Name);activeLease=nextLease;activeLeaseRegistration=TrackLease(()=>DocumentHome.ReleaseWithoutChangesAsync(nextLease));}catch(Exception ex){try{await DocumentHome.ReleaseWithoutChangesAsync(returning);}catch{}ForgetLease(registration);activeLease=null;message=$"Could not save this career record: {ex.Message}";}}
