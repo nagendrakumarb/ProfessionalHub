@@ -3989,3 +3989,142 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
   .ph-rocker-wordmark{width:min(270px,68vw)}
   .ph-brand-tagline{font-size:11.5px;letter-spacing:.025em}
 }
+
+
+/* Premium help controls: keep contextual help beside its label/control without
+   allowing the small trigger to collapse into checkboxes or action buttons. */
+.ph-help-anchor,
+.ph-page-help-anchor {
+    display: inline-flex !important;
+    position: relative;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    vertical-align: middle;
+    margin: 0 0 0 .45rem !important;
+    line-height: 1;
+}
+.ph-help-tip,
+.ph-page-help-button {
+    display: inline-grid !important;
+    place-items: center;
+    box-sizing: border-box;
+    width: 1.65rem !important;
+    min-width: 1.65rem;
+    height: 1.65rem !important;
+    min-height: 1.65rem;
+    padding: 0 !important;
+    border: 1px solid color-mix(in srgb, var(--ph-accent, #16877e) 30%, var(--ph-border, #d9e2ec)) !important;
+    border-radius: 50% !important;
+    background: color-mix(in srgb, var(--ph-accent, #16877e) 7%, var(--ph-surface, #fff)) !important;
+    color: var(--ph-accent, #087f79) !important;
+    font-family: inherit;
+    font-size: .82rem !important;
+    font-weight: 800 !important;
+    line-height: 1 !important;
+    box-shadow: 0 1px 3px rgba(24, 45, 65, .08);
+    cursor: pointer;
+    transition: background .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.ph-help-tip:hover,
+.ph-page-help-button:hover,
+.ph-help-tip[aria-expanded="true"],
+.ph-page-help-button[aria-expanded="true"] {
+    background: var(--ph-accent, #16877e) !important;
+    border-color: var(--ph-accent, #16877e) !important;
+    color: var(--ph-accent-contrast, #fff) !important;
+    box-shadow: 0 3px 9px color-mix(in srgb, var(--ph-accent, #16877e) 22%, transparent);
+    transform: translateY(-1px);
+}
+.ph-help-tip:focus-visible,
+.ph-page-help-button:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--ph-accent, #16877e) 30%, transparent) !important;
+    outline-offset: 2px;
+}
+/* Label/help pairs share one baseline and wrap cleanly on narrow screens. */
+.ph-config-label-row,
+.ph-config-inline-toggle,
+.ph-config-toggle-row,
+.ph-config-actions,
+.ph-config-section-title {
+    min-width: 0;
+}
+.ph-config-label-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    column-gap: .35rem;
+    row-gap: .25rem;
+}
+.ph-config-label-row > label {
+    min-width: 0;
+    margin: 0;
+}
+.ph-config-label-row > .ph-help-anchor {
+    margin-left: .15rem !important;
+}
+.ph-config-inline-toggle {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .45rem;
+    min-height: 1.9rem;
+}
+.ph-config-inline-toggle input[type="checkbox"],
+.ph-config-toggle-row input[type="checkbox"] {
+    flex: 0 0 auto;
+    margin: 0 .15rem 0 0;
+}
+.ph-config-inline-toggle + .ph-help-anchor {
+    margin-left: .5rem !important;
+    vertical-align: middle;
+}
+.ph-config-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .55rem .7rem;
+}
+.ph-config-actions > .ph-help-anchor {
+    margin-left: .05rem !important;
+}
+.ph-config-section-title h2,
+.ph-config-section-title h1,
+.ph-config-section-title strong {
+    line-height: 1.35;
+}
+.ph-config-section-title h2 > .ph-help-anchor,
+.ph-config-section-title h1 > .ph-help-anchor {
+    margin-left: .35rem !important;
+}
+.ph-help-popover,
+.ph-page-help-popover {
+    z-index: 4000;
+    border: 1px solid color-mix(in srgb, var(--ph-accent, #16877e) 18%, var(--ph-border, #d9e2ec));
+    border-radius: 14px;
+    background: var(--ph-surface, #fff);
+    color: var(--ph-text, #172b4d);
+    box-shadow: 0 16px 42px rgba(15, 35, 52, .18);
+    backdrop-filter: blur(18px) saturate(1.2);
+}
+.ph-help-popover-content,
+.ph-help-page-content {
+    color: var(--ph-text, #172b4d);
+}
+.ph-help-popover-content p,
+.ph-help-page-content span,
+.ph-help-page-content li,
+.ph-help-page-content dd {
+    color: var(--ph-muted, #64748b);
+}
+@media (max-width: 640px) {
+    .ph-help-popover,
+    .ph-page-help-popover {
+        width: min(360px, calc(100vw - 28px));
+        max-height: min(62vh, 420px);
+    }
+    .ph-config-label-row,
+    .ph-config-inline-toggle {
+        align-items: flex-start;
+    }
+}
