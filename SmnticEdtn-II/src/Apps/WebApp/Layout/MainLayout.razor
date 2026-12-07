@@ -1,6 +1,7 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 @inject NavigationManager Navigation
+@inject IConfiguration Configuration
 @inject AuthenticationStateProvider AuthState
 @inject LocalActivityStore LocalActivity
 @inject SessionYamlStore YamlStore
@@ -25,7 +26,14 @@
         <aside class="ph-drive-reconnect" role="status" aria-live="polite">
             <span class="ph-drive-reconnect-icon" aria-hidden="true">↗</span>
             <span class="ph-drive-reconnect-copy"><strong>Google Drive is ready when you are</strong><small>Reconnect once to continue using your saved data.</small></span>
-            <a class="ph-drive-reconnect-action" href="@($"/storage-settings?returnUrl={Uri.EscapeDataString(CurrentReturnUrl)}&focusDrive=true")">Reconnect <span aria-hidden="true">→</span></a>
+            @if (driveReconnectAction == "dialog")
+            {
+                <button type="button" class="ph-drive-reconnect-action" @onclick="ReconnectGoogleDriveDirectAsync" disabled="@reconnectingDrive">@(reconnectingDrive ? "Connecting…" : "Reconnect") <span aria-hidden="true">→</span></button>
+            }
+            else
+            {
+                <a class="ph-drive-reconnect-action" href="@($"/storage-settings?returnUrl={Uri.EscapeDataString(CurrentReturnUrl)}")">Reconnect <span aria-hidden="true">→</span></a>
+            }
         </aside>
     }
     @Body
@@ -46,6 +54,8 @@
 @code {
     private DotNetObjectReference<MainLayout>? schedulerRef;
     private bool driveAuthorizationNeeded;
+    private bool reconnectingDrive;
+    private string driveReconnectAction = "dialog";
     private string lastNavigationUri = "";
     private string CurrentReturnUrl => new Uri(Navigation.Uri).PathAndQuery;
 
@@ -75,6 +85,12 @@
         // Give the active route's first data request priority. The reminder
         // reconciler previously competed with page initialization by reading four
         // additional YAML collections immediately after first paint.
+        try
+        {
+            driveReconnectAction = await JS.InvokeAsync<string?>("localStorage.getItem", "professionalHub.driveReconnectAction") ?? "dialog";
+            if (driveReconnectAction is not ("dialog" or "settings")) driveReconnectAction = "dialog";
+        }
+        catch { driveReconnectAction = "dialog"; }
         await ApplySavedThemeAsync();
         await RefreshDriveAuthorizationStatusAsync();
         await InvokeAsync(StateHasChanged);
@@ -115,6 +131,38 @@
             driveAuthorizationNeeded = status.Mapped && status.Provider == "google-drive" && !status.PermissionGranted;
         }
         catch { driveAuthorizationNeeded = false; }
+    }
+
+    private async Task ReconnectGoogleDriveDirectAsync()
+    {
+        if (reconnectingDrive) return;
+        reconnectingDrive = true;
+        StateHasChanged();
+        try
+        {
+            var principal = (await AuthState.GetAuthenticationStateAsync()).User;
+            var subject = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                ?? principal.FindFirst("sub")?.Value;
+            var email = principal.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
+                ?? principal.FindFirst("email")?.Value;
+            var clientId = Configuration["Authentication:Google:ClientId"];
+            if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(clientId))
+                throw new InvalidOperationException("Google Drive sign-in configuration is unavailable.");
+            await YamlStore.ConnectGoogleDriveAsync(clientId, subject, email, true);
+            driveAuthorizationNeeded = false;
+            await ApplySavedThemeAsync();
+            Toasts.Show("Google Drive reconnected. Your data source is ready.", "success");
+        }
+        catch (Exception ex)
+        {
+            driveAuthorizationNeeded = true;
+            Toasts.Show("Google Drive could not reconnect. Allow the authorization window and try again.", "error");
+        }
+        finally
+        {
+            reconnectingDrive = false;
+            await InvokeAsync(StateHasChanged);
+        }
     }
 
     [JSInvokable]
