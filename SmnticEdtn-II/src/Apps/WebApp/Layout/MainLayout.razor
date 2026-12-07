@@ -92,7 +92,6 @@
             if (driveReconnectAction is not ("dialog" or "settings")) driveReconnectAction = "dialog";
         }
         catch { driveReconnectAction = "dialog"; }
-        await ApplySavedThemeAsync();
         await RefreshDriveAuthorizationStatusAsync();
         await InvokeAsync(StateHasChanged);
 
@@ -151,7 +150,6 @@
                 throw new InvalidOperationException("Google Drive sign-in configuration is unavailable.");
             await YamlStore.ConnectGoogleDriveAsync(clientId, subject, email, true);
             driveAuthorizationNeeded = false;
-            await ApplySavedThemeAsync();
             await JS.InvokeVoidAsync("professionalHub.toast.show", "Google Drive reconnected. Your data source is ready.", "success");
         }
         catch (Exception ex)
@@ -182,32 +180,6 @@
 
     [JSInvokable]
     public Task ReconcileScheduledExamsAsync() => ScheduleReconciler.ReconcileAsync();
-
-    private async Task ApplySavedThemeAsync()
-    {
-        try
-        {
-            var principal = (await AuthState.GetAuthenticationStateAsync()).User;
-            if (principal.Identity?.IsAuthenticated != true)
-            {
-                await JS.InvokeVoidAsync("professionalHub.theme.apply", "light", "teal");
-                return;
-            }
-            var status = await YamlStore.StatusAsync();
-            if (!status.Mapped || !status.PermissionGranted)
-            {
-                await JS.InvokeVoidAsync("professionalHub.theme.apply", "light", "teal");
-                return;
-            }
-            var preferences = await YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml");
-            var applyPageBackground = preferences is null || !preferences.TryGetValue("applyThemeToPageBackground", out var backgroundSetting) || !bool.TryParse(backgroundSetting, out var backgroundEnabled) || backgroundEnabled;
-            if (preferences is not null && preferences.TryGetValue("theme", out var theme))
-                await JS.InvokeVoidAsync("professionalHub.theme.apply", theme, preferences.GetValueOrDefault("accent", "teal"), applyPageBackground);
-            else await JS.InvokeVoidAsync("professionalHub.theme.apply", "light", "teal", applyPageBackground);
-        }
-        catch { }
-    }
-
 
     private async Task ApplyReminderSchedulesAsync()
     {
