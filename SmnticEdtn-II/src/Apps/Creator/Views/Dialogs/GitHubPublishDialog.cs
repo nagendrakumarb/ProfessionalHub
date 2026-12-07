@@ -118,7 +118,12 @@ public sealed class GitHubPublishDialog : Window
         var signInActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         signInActions.Children.Add(publishSignIn);
         signInFields.Children.Add(signInActions);
-        tabs.Items.Add(new TabItem { Header = "Website & sign-in", Content = TabScroll(signInSection) });
+        var webSettingsTabs = new TabControl
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
+        webSettingsTabs.Items.Add(new TabItem { Header = "Website & sign-in", Content = TabScroll(signInSection) });
 
         var advertisingSection = CreateSection("Advertising", "Control website-wide Google AdSense from Creator. The Owner key signs each published setting. OFF is the default and remains OFF if verification fails.");
         var advertisingFields = (Panel)advertisingSection.Child!;
@@ -131,7 +136,12 @@ public sealed class GitHubPublishDialog : Window
         AddField(advertisingFields, "Practice ad unit ID", _adsPractice, "Optional ad unit ID for practice pages.");
         advertisingFields.Children.Add(new TextBlock { Text = "Save settings, then publish signed advertising settings. The private Owner key stays on this Windows account; only the public verification key and signed configuration are published. Google approval must be completed separately in AdSense. For visitors in the EEA, UK or Switzerland, configure a Google-certified consent management platform (CMP) before enabling ads; this adapter does not provide the CMP itself.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.8 });
         advertisingFields.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { publishAdvertising } });
-        tabs.Items.Add(new TabItem { Header = "Advertising", Content = TabScroll(advertisingSection) });
+        webSettingsTabs.Items.Add(new TabItem { Header = "Advertising", Content = TabScroll(advertisingSection) });
+        tabs.Items.Add(new TabItem
+        {
+            Header = "Web Settings",
+            Content = webSettingsTabs
+        });
 
         var examsSection = CreateSection("Published exams", "Manage exams currently published for candidates. Removed exams do not delete candidates' saved results.");
         var examFields = (Panel)examsSection.Child!;
