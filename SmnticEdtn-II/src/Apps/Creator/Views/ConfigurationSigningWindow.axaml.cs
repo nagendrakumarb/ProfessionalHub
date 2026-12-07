@@ -25,14 +25,8 @@ public partial class ConfigurationSigningWindow : Window
     {
         if (_signer.HasKey)
         {
-            var confirm = await new Window
-            {
-                Title = "Confirm key rotation", Width = 420, Height = 170,
-                Content = new StackPanel { Margin = new Avalonia.Thickness(18), Spacing = 12,
-                    Children = { new TextBlock { Text = "Rotating the key invalidates configurations signed with the previous key. Continue?" },
-                        new Button { Content = "Continue", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right } } }
-            }.ShowDialog<bool>(this);
-            if (!confirm) return;
+            StatusText.Text = "An owner key already exists. Key rotation is intentionally disabled here to prevent invalidating the deployed public key.";
+            return;
         }
         try { _signer.CreateOrRotateKey(); RefreshKeyStatus(); StatusText.Text = "Private key created and protected for this Windows account."; }
         catch (Exception ex) { StatusText.Text = ex.Message; }
