@@ -221,3 +221,45 @@
   .ph-career-workspace .ph-career-main-tabs>*{flex:1 1 auto}
   .ph-career-workspace .ph-career-main-tabs button{width:100%}
 }
+
+
+/* High-visibility selected-state indicators for Career & Documents tabs. */
+.ph-career-workspace .ph-career-main-tabs button.selected{
+  position:relative;
+  color:#fff!important;
+  background:linear-gradient(135deg,#087f8c 0%,#176fba 52%,#6556c8 100%)!important;
+  border:1px solid #176fba!important;
+  box-shadow:0 5px 15px rgba(23,111,186,.28),inset 0 1px 0 rgba(255,255,255,.28)!important;
+  font-weight:800;
+}
+.ph-career-workspace .ph-career-main-tabs button.selected::before{
+  content:"✓";
+  display:inline-grid;place-items:center;
+  width:1.15rem;height:1.15rem;flex:0 0 1.15rem;
+  border-radius:50%;background:rgba(255,255,255,.22);
+  color:#fff;font-size:.72rem;font-weight:900;
+}
+.ph-career-workspace .ph-career-filter button.selected{
+  position:relative;
+  color:#fff!important;
+  background:linear-gradient(135deg,#087f8c,#176fba 58%,#6556c8)!important;
+  border:1px solid #176fba!important;
+  box-shadow:0 4px 12px rgba(23,111,186,.25),inset 0 1px 0 rgba(255,255,255,.24)!important;
+  font-weight:800;
+}
+.ph-career-workspace .ph-career-filter button.selected::before{
+  content:"✓";display:inline-block;margin-right:.38rem;font-weight:900;
+}
+.ph-career-workspace .ph-career-document-tile.active{
+  position:relative;
+  border:2px solid #2186b8!important;
+  background:linear-gradient(125deg,rgba(8,127,140,.12),rgba(23,111,186,.09),rgba(101,86,200,.10))!important;
+  box-shadow:0 0 0 3px rgba(23,111,186,.13),0 8px 20px rgba(23,82,130,.12)!important;
+}
+.ph-career-workspace .ph-career-document-tile.active::after{
+  content:"SELECTED";
+  position:absolute;top:.45rem;right:.55rem;
+  padding:.18rem .42rem;border-radius:999px;
+  color:#fff;background:linear-gradient(90deg,#087f8c,#176fba,#6556c8);
+  font-size:.58rem;font-weight:850;letter-spacing:.07em;
+}
