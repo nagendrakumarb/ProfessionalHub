@@ -4546,3 +4546,38 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
     font-size:12px;
     line-height:1.25;
 }
+
+/* Refined navigation typography: readable, calm and consistent with the app UI. */
+.site-header .ph-nav-shell>nav>a:first-child,
+.site-header .ph-nav-category-btn{
+    font-family:Inter,"Segoe UI",system-ui,sans-serif!important;
+    font-size:13.5px!important;
+    font-weight:600!important;
+    letter-spacing:.005em;
+    line-height:1.35;
+}
+.site-header .ph-nav-category-btn{gap:6px}
+.site-header .ph-nav-category-btn::after{font-size:9px}
+.ph-nav-category-menu a,
+.ph-nav-grouped-menu .ph-nav-menu-group>a{
+    font-family:Inter,"Segoe UI",system-ui,sans-serif!important;
+    font-size:13px!important;
+    font-weight:500!important;
+    letter-spacing:0;
+    line-height:1.4!important;
+}
+.ph-nav-grouped-menu .ph-nav-menu-heading{
+    font-family:Inter,"Segoe UI",system-ui,sans-serif!important;
+    color:var(--ph-text-muted,#64748b)!important;
+    font-size:11px!important;
+    font-weight:700!important;
+    letter-spacing:.025em!important;
+    line-height:1.35!important;
+    text-transform:none!important;
+}
+.ph-nav-category-menu a.active,
+.ph-nav-grouped-menu .ph-nav-menu-group>a.active{font-weight:650!important}
+@media(max-width:900px){
+    .site-header .ph-nav-category-btn{font-size:12.5px!important}
+}
+
