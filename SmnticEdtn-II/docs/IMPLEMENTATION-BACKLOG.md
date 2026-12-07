@@ -88,3 +88,28 @@ These scenarios are recorded as manual acceptance tests. Mark them PASS only aft
 - Source review confirms dedicated scoped canonical shelf homes, bounded list pages, version-checked checkout/return, disposal release, and indexed monthly finance/medical reads are present in the reviewed feature paths.
 - Not claimed complete: real-browser end-to-end checks against Local Folder and Google Drive permissions, file version conflicts, concurrent tabs, and provider latency. These require browser sessions and user-authorized storage providers; source-level CI does not prove them.
 - No data conversion or old-record copying was added by this work. 
+
+
+## Additional product requirements — prioritized
+
+### P1 — Google AdSense monetization
+
+This requirement is now explicitly tracked. It was not present in the previous prioritized backlog.
+
+- Prepare the static GitHub Pages site for Google AdSense approval and integration.
+- Add the publisher/client identifier and approved ad-slot configuration only after the site owner supplies the actual AdSense details.
+- Add responsive ad placements that do not cover navigation, forms, spreadsheet controls, dialogs, or help.
+- Keep ads out of sign-in, account, sensitive personal-data, finance, health, and private-record workflows.
+- Add and validate the required `ads.txt` publisher declaration when AdSense provides the publisher ID.
+- Provide the required privacy/cookie disclosures and consent behavior for the regions where they apply; do not assume consent is unnecessary.
+- Verify page performance, layout stability, mobile behavior, and AdSense policy compliance before enabling live ads.
+- Never put secrets or private account information in the static client bundle.
+- Do not enable live ad requests or claim AdSense approval until the account, site ownership, publisher ID, and ad units are configured and verified.
+
+### P1 — Canonical record version history rollout
+
+- The version-history storage foundation is in place for registered canonical collections.
+- A reusable view/restore control is connected to Personal Vault, Household Stock, and Directory people.
+- Continue connecting it to every applicable canonical record screen, including Quick Capture, Finance, Health, Career, Reminders, Exams, Task Center, and Imports.
+- Verify restore conflict handling, refresh of the active view, version sequence, and retained history for all 24 registered collections.
+- Run browser tests with both Local Folder and Google Drive; CI syntax/build checks alone do not prove provider behavior.
