@@ -1033,7 +1033,7 @@ Object.assign(window.professionalHub || {}, {
         }
     },
     theme: {
-        apply: function (value, accent, applyToPageBackground = true) {
+        apply: function (value, accent) {
             const themes = new Set(["light", "dark", "high-contrast", "dracula", "nord", "monokai", "one-dark", "solarized-light", "solarized-dark", "github-light", "github-dark", "tokyo-night", "catppuccin-mocha", "catppuccin-latte", "gruvbox-dark", "gruvbox-light", "rose-pine", "abyss", "quiet-light", "cobalt2"]);
             const accents = { teal: "#147d72", blue: "#2878d0", violet: "#7957c8", purple: "#9b59b6", cyan: "#0891b2", green: "#17834b", lime: "#65a30d", yellow: "#ca8a04", orange: "#ea580c", red: "#dc2626", pink: "#db2777", rose: "#e11d48" };
             const root = document.documentElement;
@@ -1066,7 +1066,6 @@ Object.assign(window.professionalHub || {}, {
             const accentForeground = bestReadable(selectedAccent, "#ffffff");
             root.dataset.theme = themes.has(value) ? value : "light";
             const palette = getComputedStyle(root);
-            const page = palette.getPropertyValue("--ph-page").trim() || "#f5f8fc";
             const surface = palette.getPropertyValue("--ph-surface").trim() || "#ffffff";
             const text = palette.getPropertyValue("--ph-text").trim() || "#172b4d";
             const muted = palette.getPropertyValue("--ph-muted").trim() || "#64748b";
