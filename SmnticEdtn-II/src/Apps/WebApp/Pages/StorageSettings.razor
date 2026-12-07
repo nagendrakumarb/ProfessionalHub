@@ -33,18 +33,30 @@
             }
         </div>
     </section>
-    <section class="ph-storage-provider-grid" aria-label="Choose a data source">
-        <article class="ph-storage-card ph-storage-provider-option">
-            <span class="ph-storage-provider-icon" aria-hidden="true">⌂</span><h2>Local data source</h2>
-            <p>Keep your data on this device or in a location already synchronized by your operating system. Your browser will ask you to choose the location.</p>
-            <button type="button" class="ph-storage-secondary" @onclick="MapFolderAsync" disabled="@(busy || !folderStatus.LocalFolderSupported || (folderStatus.Mapped && folderStatus.Provider == "local" && folderStatus.PermissionGranted))">@(folderStatus.Provider == "local" && !folderStatus.PermissionGranted ? "Reconnect this device" : "Use this device")</button>
-        </article>
-        <article class="ph-storage-card ph-storage-provider-option">
-            <span class="ph-storage-provider-icon" aria-hidden="true">G</span><h2>Google Drive</h2>
-            <p>Keep your data in a dedicated Professional Hub area in your Drive. The folder mapping is remembered for this browser profile. If Google access expires or you reopen the app, select Reconnect to continue.</p>
-            <button id="ph-google-drive-connect" type="button" class="ph-storage-primary" @onclick="ConnectDriveAsync" disabled="@(busy || !GoogleDriveConfigured)">@(folderStatus.Provider == "google-drive" ? (folderStatus.PermissionGranted ? "Renew Google Drive access" : "Reconnect Google Drive") : "Connect Google Drive")</button>
-        </article>
-    </section>
+    @if (!folderStatus.Mapped || !folderStatus.PermissionGranted)
+    {
+        <section class="ph-storage-provider-grid" aria-label="Choose a data source">
+            <article class="ph-storage-card ph-storage-provider-option">
+                <span class="ph-storage-provider-icon" aria-hidden="true">⌂</span><h2>Local data source</h2>
+                <p>Keep your data on this device or in a location already synchronized by your operating system. Your browser will ask you to choose the location.</p>
+                <button type="button" class="ph-storage-secondary" @onclick="MapFolderAsync" disabled="@(busy || !folderStatus.LocalFolderSupported || (folderStatus.Mapped && folderStatus.Provider == "local" && folderStatus.PermissionGranted))">@(folderStatus.Provider == "local" && !folderStatus.PermissionGranted ? "Reconnect this device" : "Use this device")</button>
+            </article>
+            <article class="ph-storage-card ph-storage-provider-option">
+                <span class="ph-storage-provider-icon" aria-hidden="true">G</span><h2>Google Drive</h2>
+                <p>Connect Google Drive once. Professional Hub will reuse a still-valid connection in this browser tab. If Google access expires, select Reconnect to authorize it again.</p>
+                <button id="ph-google-drive-connect" type="button" class="ph-storage-primary" @onclick="ConnectDriveAsync" disabled="@(busy || !GoogleDriveConfigured)">@(folderStatus.Provider == "google-drive" ? "Reconnect Google Drive" : "Connect Google Drive")</button>
+            </article>
+        </section>
+    }
+    else
+    {
+        <section class="ph-storage-card ph-storage-connected" role="status">
+            <div>
+                <h2>Data source connected and ready</h2>
+                <p>Your selected data source is active. You do not need to connect it again while this browser session's permission remains valid.</p>
+            </div>
+        </section>
+    }
 
     <p class="ph-storage-note">Your Google Drive data is not encrypted by Professional Hub. Anyone with access to that area of your Drive may be able to read it. Google sign-in does not automatically grant Drive access; Google will show a separate permission request. Local data source availability depends on your browser.</p>
     <p class="ph-storage-note">Local and Google Drive data sources are separate. Switching sources does not move or synchronize your existing data. Your files stay in the source where they were saved; use backup and restore when you want to move supported settings. The browser remembers the selected connection and login. For Google Drive, a short-lived access token is kept in this tab session until it expires so page refreshes can reuse the connection.</p>
