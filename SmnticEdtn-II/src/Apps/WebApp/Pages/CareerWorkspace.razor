@@ -90,7 +90,7 @@
     private string documentSearch="", selectedCategory="All", documentFolderPath="", draggedKey="", draggedGroup=""; private List<int> documentVersions=[]; private int currentDocumentVersion;
     private readonly Dictionary<string,List<string>> groupDocumentOrder=new(StringComparer.OrdinalIgnoreCase);
     private static readonly string[] CareerGroups=["All","Career","Academic","Identity","Insurance & policies"];
-    private IEnumerable<CareerDocument> FilteredDocuments=>documents.Where(d=>(selectedCategory=="All"||CategoryGroup(d.Category)==selectedCategory)&&(string.IsNullOrWhiteSpace(documentSearch)||d.Title.Contains(documentSearch,StringComparison.OrdinalIgnoreCase)||d.Category.Contains(documentSearch,StringComparison.OrdinalIgnoreCase)));
+    private IEnumerable<CareerDocument> FilteredDocuments=>documents.Where(d=>(selectedCategory=="All"||CategoryGroup(d.Category)==selectedCategory)&&(string.IsNullOrWhiteSpace(documentSearch)||d.Title.Contains(documentSearch,StringComparison.OrdinalIgnoreCase)||d.Category.Contains(documentSearch,StringComparison.OrdinalIgnoreCase)||d.Text.Contains(documentSearch,StringComparison.OrdinalIgnoreCase)));
     private static string DocumentGlyph(string category)=>category switch { "Resume"=>"CV","Experience Document" or "Offer Letter" or "Appointment Letter" or "Appraisal Letter" or "Relieving Letter"=>"EXP","Bonafide Certificate" or "Transfer Certificate (TC)" or "Marks / Memorandum Certificate" or "Convocation Certificate" or "Semester-wise Marksheet Certificate" or "Conduct Certificate"=>"EDU","Awards & Achievements" or "Certification Achievements"=>"★",_=>"DOC"};
     private void ClearDocumentFilters(){documentSearch="";selectedCategory="All";}
     private List<CareerDocument> OrderedGroup(string group,IEnumerable<CareerDocument> source)
@@ -129,6 +129,8 @@
     {
         try
         {
+            savedDocumentKeys = await DocumentCatalog.ListKeysAsync();
+            foreach (var template in documents) await DocumentCatalog.EnsureAsync(template);
             savedDocumentKeys = await DocumentCatalog.ListKeysAsync();
             var storedOrder=await JS.InvokeAsync<Dictionary<string,string[]>>("professionalHub.career.getGroupDocumentOrder");
             foreach(var entry in storedOrder??new()) groupDocumentOrder[entry.Key]=entry.Value.Where(key=>documents.Any(d=>d.Key==key&&CategoryGroup(d.Category)==entry.Key)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -379,6 +381,27 @@
 
 ",sections.Skip(2)))}</pre></div>":$"<pre>{System.Net.WebUtility.HtmlEncode(resumeText)}</pre>";return $"<!doctype html><meta charset=\"utf-8\"><title>{System.Net.WebUtility.HtmlEncode(profileName)} resume</title><style>@page{{margin:15mm}}body{{color:#152c3d;line-height:1.5}}.resume{{max-width:850px;margin:auto}}{css}.profile-photo{{width:105px;height:105px;object-fit:cover;border-radius:50%}}pre{{font:inherit;white-space:pre-wrap}}@media print{{body{{margin:0}}}}</style><main class=\"resume {ResumeTemplateClass}\"><header class=\"header\">{image}<h1>{System.Net.WebUtility.HtmlEncode(profileName)}</h1><p>{System.Net.WebUtility.HtmlEncode(profileEmail)}</p></header>{body}</main>";}
     private async Task PrintResume()=>await JS.InvokeVoidAsync("professionalHub.career.printHtml",$"Resume · {resumeTemplate}",ResumeHtml());
-    private async Task SaveResume(){CheckoutLease<string,CareerDocument>? lease=null;Guid registration=Guid.Empty;try{var existing=documents.First(x=>x.Category=="Resume");await DocumentCatalog.EnsureAsync(existing);lease=await DocumentHome.CheckoutAsync(existing.Key,GetType().Name);var owned=lease;registration=TrackLease(()=>DocumentHome.ReleaseWithoutChangesAsync(owned));var result=await DocumentHome.ReturnAsync(lease,existing with{Text=resumeText});ForgetLease(registration);registration=Guid.Empty;lease=null;if(result.ConflictDetected){await NotifyAsync("The resume changed in another tab. Reopen the record and review the latest version before saving.", "warning");return;}if(!result.Success)throw new IOException("The selected data source could not save the resume.");var index=documents.FindIndex(x=>x.Key==existing.Key);documents[index]=existing with{Text=resumeText,LastModifiedUtc=DateTimeOffset.UtcNow};savedDocumentKeys.Add(existing.Key);await NotifyAsync("Resume record saved.", "success");}catch(Exception ex){Logger.LogError(ex, "Could not save resume record."); await NotifyAsync("Could not save the resume. Check the selected data source and try again.", "error");}finally{if(registration!=Guid.Empty)ForgetLease(registration);if(lease is not null)try{await DocumentHome.ReleaseWithoutChangesAsync(lease);}catch{}}}
+    private async Task SaveResume()
+    {
+        CheckoutLease<string,CareerDocument>? lease=null; Guid registration=Guid.Empty;
+        try
+        {
+            var existing=documents.First(x=>x.Category=="Resume");
+            await DocumentCatalog.EnsureAsync(existing);
+            lease=await DocumentHome.CheckoutAsync(existing.Key,GetType().Name);
+            var owned=lease; registration=TrackLease(()=>DocumentHome.ReleaseWithoutChangesAsync(owned));
+            var updated=existing with { Text=resumeText, LastModifiedUtc=DateTimeOffset.UtcNow };
+            var prepared=await JS.InvokeAsync<object>("professionalHub.career.prepareVersion",updated.Category,updated.Key,updated);
+            var result=await DocumentHome.ReturnAsync(lease,updated);
+            ForgetLease(registration); registration=Guid.Empty; lease=null;
+            if(result.ConflictDetected){await NotifyAsync("The resume changed in another tab. Reopen it before saving.","warning");return;}
+            if(!result.Success)throw new IOException("The selected data source could not save the resume.");
+            var version=await JS.InvokeAsync<int>("professionalHub.career.commitVersion",prepared);
+            var index=documents.FindIndex(x=>x.Key==existing.Key); documents[index]=updated;
+            savedDocumentKeys.Add(existing.Key); await NotifyAsync("Resume saved as version V"+version+".","success");
+        }
+        catch(Exception ex){Logger.LogError(ex,"Could not save resume record.");await NotifyAsync("Could not save the resume: "+ex.Message,"error");}
+        finally{if(registration!=Guid.Empty)ForgetLease(registration);if(lease is not null)try{await DocumentHome.ReleaseWithoutChangesAsync(lease);}catch{}}
+    }
 }
 
