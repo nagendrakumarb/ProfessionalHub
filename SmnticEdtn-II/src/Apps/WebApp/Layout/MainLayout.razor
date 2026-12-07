@@ -25,6 +25,21 @@
     <a class="ph-screen-home" href="/dashboard">⌂ Dashboard</a>
 </nav>
 
+@if (BreadcrumbItems.Count > 0)
+{
+    <nav class="ph-breadcrumbs" aria-label="Breadcrumb">
+        @for (var i = 0; i < BreadcrumbItems.Count; i++)
+        {
+            var item = BreadcrumbItems[i];
+            <a class="ph-breadcrumb-item" href="@item.Href" aria-current="@(i == BreadcrumbItems.Count - 1 ? "page" : null)">@item.Label</a>
+            @if (i < BreadcrumbItems.Count - 1)
+            {
+                <span class="ph-breadcrumb-separator" aria-hidden="true">›</span>
+            }
+        }
+    </nav>
+}
+
 <div class="page-shell">
     @if (driveAuthorizationNeeded && !Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("storage-settings", StringComparison.OrdinalIgnoreCase))
     {
@@ -63,6 +78,26 @@
     private string driveReconnectAction = "dialog";
     private string lastNavigationUri = "";
     private string CurrentReturnUrl => new Uri(Navigation.Uri).PathAndQuery;
+
+    private List<(string Label, string Href)> BreadcrumbItems
+    {
+        get
+        {
+            var relativePath = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
+            if (string.IsNullOrWhiteSpace(relativePath)) return new();
+            var segments = relativePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var items = new List<(string Label, string Href)> { ("Dashboard", "/dashboard") };
+            var path = "";
+            foreach (var segment in segments)
+            {
+                path += "/" + segment;
+                var label = Uri.UnescapeDataString(segment).Replace('-', ' ').Replace('_', ' ');
+                label = System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(label);
+                items.Add((label, path));
+            }
+            return items;
+        }
+    }
 
     private async Task GoBack()
     {
