@@ -75,6 +75,7 @@
     {
         if (!firstRender) return;
         try { await JS.InvokeVoidAsync("professionalHub.footerMotion.attach"); } catch { }
+        try { await JS.InvokeVoidAsync("professionalHub.googleDrive.prepare"); } catch { }
         _ = InitializeBackgroundServicesAsync();
     }
 
