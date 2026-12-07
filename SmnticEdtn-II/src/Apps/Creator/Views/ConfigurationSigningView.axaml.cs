@@ -8,9 +8,11 @@ public partial class ConfigurationSigningView : UserControl
 {
     private readonly ConfigurationSigningService _signer = new();
 
-    public ConfigurationSigningView()
+    public ConfigurationSigningView(bool showKeyTools = true)
     {
         InitializeComponent();
+        OwnerPanel.IsVisible = showKeyTools;
+        SigningPanel.IsVisible = !showKeyTools;
         RefreshKeyStatus();
     }
 
