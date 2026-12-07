@@ -46,7 +46,8 @@
 @code {
     private DotNetObjectReference<MainLayout>? schedulerRef;
     private bool driveAuthorizationNeeded;
-    private string lastNavigationUri = "";\n    private string CurrentReturnUrl => new Uri(Navigation.Uri).PathAndQuery;
+    private string lastNavigationUri = "";
+    private string CurrentReturnUrl => new Uri(Navigation.Uri).PathAndQuery;
 
     protected override Task OnInitializedAsync()
     {
