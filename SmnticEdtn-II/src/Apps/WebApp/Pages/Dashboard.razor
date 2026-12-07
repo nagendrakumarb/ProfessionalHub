@@ -58,25 +58,12 @@
         <article><small>Completed in latest records</small><strong>@(appliedJobsAvailable ? completedCount.ToString() : "—")</strong></article>
     </section>
 
-    <details class="ph-dash-advanced">
-        <summary>Advanced: local browser activity and backup</summary>
-        <p class="ph-dash-hint">These counts describe activity stored in this browser only. They are not public visitor statistics and are not needed for everyday use.</p>
-            <section class="ph-config-section">
-                <div class="ph-config-section-title"><span class="ph-config-icon">04</span><div><h2>Local site activity</h2><p>This browser/device only. It is not a site-wide visitor or user count.</p></div></div>
-                <div class="ph-dash-cards" aria-label="Local activity summary">
-                    <article><small>Page visits on this device</small><strong>@activity.TotalVisits</strong></article>
-                    <article><small>Visits while signed in</small><strong>@activity.SignedInVisits</strong></article>
-                    <article><small>Local signed-in profiles seen</small><strong>@activity.LocalSignedInProfiles</strong></article>
-                    <article><small>Your visits on this device</small><strong>@activity.CurrentUserVisits</strong></article>
-                </div>
-                <p class="ph-dash-hint">Only hashed local profile keys and visit counts are stored. Nothing is sent to a server.</p>
-                <div class="ph-config-actions">
-                    <button type="button" class="ph-config-secondary" @onclick="ExportActivityAsync">Download activity backup</button>
-                    <InputFile OnChange="ImportActivityAsync" />
-                    <button type="button" class="ph-config-remove" @onclick="ClearActivityAsync">Clear local activity</button>
-                </div>
-            </section>
-    </details>
+    <section class="ph-config-section ph-your-activity">
+        <div class="ph-config-section-title"><span class="ph-config-icon">04</span><div><h2>Your Activity</h2></div></div>
+        <div class="ph-dash-cards" aria-label="Your activity">
+            <article><small>Your visits</small><strong>@activity.CurrentUserVisits</strong></article>
+        </div>
+    </section>
     @if (!appliedJobsAvailable && string.IsNullOrWhiteSpace(storageNote))
     {
         @if (folderMapped)
