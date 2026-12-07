@@ -16,11 +16,46 @@
         @if (view == "overview")
         {
             <section class="ph-career-overview"><h2>Overall career overview</h2><p>@savedDocumentKeys.Count saved records across your career and identity workspace. File contents load when you open a viewer.</p><div class="ph-career-summary">@foreach(var group in CareerDocumentCatalog.Categories.GroupBy(CategoryGroup)){<article><strong>@group.Key</strong><span>@group.Count() document types</span></article>}</div></section>
-            <section class="ph-career-section"><h2>Document viewers</h2><p>Select a document type to load its saved record or add a file.</p><div class="ph-career-switcher" role="tablist" aria-label="Career and identity document viewers"><button class="@(selectedKey=="overview"?"selected":"")" @onclick='()=>selectedKey="overview"'>Overview</button>@foreach(var group in documents.GroupBy(x=>CategoryGroup(x.Category))){<details class="ph-career-category"><summary>@group.Key <span>@group.Count()</span></summary><div>@foreach(var doc in group){<button class="@(selectedKey==doc.Key?"selected":"")" @onclick="()=>Select(doc.Key)">@doc.Title @if(savedDocumentKeys.Contains(doc.Key)){<span aria-label="Saved"> · saved</span>}</button>}</div></details>}</div>
-            @if (selectedKey == "overview") { <div class="ph-career-card"><h3>All career and identity records</h3><p>Choose any viewer button above. Viewer types are ready for your saved records and uploaded files.</p><ul>@foreach(var doc in documents){<li><button type="button" @onclick="()=>Select(doc.Key)">@doc.Title</button> · @doc.Category</li>}</ul></div> }
-            else if (Selected is { } current)
+            <section class="ph-career-section ph-career-library">
+                <div class="ph-career-library-heading">
+                    <div><span class="oes-eyebrow">YOUR DOCUMENT LIBRARY</span><h2>Career &amp; identity records</h2><p>Find a record by name or category. Open a document only when you need to view or update it.</p></div>
+                    <div class="ph-career-library-count"><strong>@documents.Count</strong><span>document types</span></div>
+                </div>
+                <div class="ph-career-library-tools">
+                    <label class="ph-career-search"><span>Search records</span><input type="search" @bind="documentSearch" @bind:event="oninput" placeholder="Search resume, certificate, experience…" aria-label="Search career and identity records" /></label>
+                    <div class="ph-career-filter" role="group" aria-label="Filter document categories">
+                        @foreach(var category in CareerGroups){<button type="button" class="@(selectedCategory==category?"selected":"")" @onclick="()=>selectedCategory=category">@category</button>}
+                    </div>
+                </div>
+                @if (!FilteredDocuments.Any())
+                {
+                    <div class="ph-career-empty"><strong>No matching records</strong><p>Try another search term or select a different category.</p><button type="button" @onclick="ClearDocumentFilters">Clear filters</button></div>
+                }
+                else
+                {
+                    @foreach(var group in FilteredDocuments.GroupBy(x=>CategoryGroup(x.Category)))
+                    {
+                        <div class="ph-career-library-group"><div class="ph-career-library-group-title"><h3>@group.Key</h3><span>@group.Count() types</span></div>
+                            <div class="ph-career-document-grid">
+                                @foreach(var doc in group)
+                                {
+                                    var isSaved=savedDocumentKeys.Contains(doc.Key);
+                                    <button type="button" class="ph-career-document-tile @(selectedKey==doc.Key?"active":"")" @onclick="()=>Select(doc.Key)" aria-label="Open @doc.Title">
+                                        <span class="ph-career-document-icon">@DocumentGlyph(doc.Category)</span>
+                                        <span class="ph-career-document-copy"><strong>@doc.Title</strong><small>@doc.Category</small></span>
+                                        <span class="ph-career-document-status @(isSaved?"saved":"")">@(isSaved?"Saved":"Ready")</span>
+                                        <span class="ph-career-document-open">Open <span aria-hidden="true">→</span></span>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    }
+                }
+            </section>
+            @if (Selected is { } current)
             {
-                <article class="ph-career-card"><div class="ph-career-card-head"><div><span>@current.Category</span><h3>@current.Title</h3></div><div class="ph-career-actions"><button type="button" @onclick="DownloadSelected">Download</button><button type="button" @onclick="PrintSelected">Print</button></div></div>
+                <article class="ph-career-card ph-career-selected-record">
+                    <div class="ph-career-card-head"><div><span class="oes-eyebrow">@CategoryGroup(current.Category) · DOCUMENT DETAILS</span><h3>@current.Title</h3></div><div class="ph-career-actions"><button type="button" @onclick="DownloadSelected">Download</button><button type="button" @onclick="PrintSelected">Print</button><button type="button" @onclick='()=>selectedKey="overview"'>Close viewer</button></div></div>
                     @if (!string.IsNullOrWhiteSpace(current.FileContentBase64))
                     {
                         var extension = Path.GetExtension(current.OriginalFileName ?? "").ToLowerInvariant();
@@ -29,17 +64,13 @@
                         else if (extension is ".doc" or ".docx") { <section class="ph-career-file-viewer ph-career-word-viewer" aria-label="Word document viewer"><header><strong>Word document · @current.OriginalFileName</strong><span>Browser preview</span></header>@((MarkupString)documentPreviewHtml)</section> }
                         else if (extension is ".xls" or ".xlsx") { <section class="ph-career-file-viewer ph-career-excel-viewer" aria-label="Excel workbook viewer"><header><strong>Excel workbook · @current.OriginalFileName</strong><span>First 500 rows · up to 50 columns</span></header>@((MarkupString)documentPreviewHtml)</section> }
                         else if (extension == ".csv") { <section class="ph-career-file-viewer ph-career-csv-viewer" aria-label="CSV data viewer"><header><strong>CSV data · @current.OriginalFileName</strong><span>First 500 rows · up to 30 columns</span></header>@((MarkupString)documentPreviewHtml)</section> }
-                        else { <p>Uploaded file: <strong>@current.OriginalFileName</strong>. Download the original file or open Edit extracted record text if you need to change its searchable content.</p> }
+                        else { <p>Uploaded file: <strong>@current.OriginalFileName</strong>. Download the original file or edit the extracted record text below.</p> }
                     }
-                    <details class="ph-career-edit-details">
-                        <summary>Edit extracted record text</summary>
-                        <p>Open this only when you need to correct the searchable text or structured record. The original uploaded file remains available for download.</p>
-                        <MultiTabMonacoEditor Value="@editText" ValueChanged="SetEditText" />
-                    </details>
+                    else { <div class="ph-career-no-file"><strong>No file uploaded yet</strong><p>Add a document below to keep the original file with this record.</p></div> }
+                    <details class="ph-career-edit-details"><summary>Edit extracted record text</summary><p>Use this only when you need to correct the searchable text or structured record. Your original uploaded file remains available.</p><MultiTabMonacoEditor Value="@editText" ValueChanged="SetEditText" /></details>
                     <div class="ph-career-actions"><label class="ph-finance-upload">Upload PDF, image, Word, Excel, or CSV<InputFile OnChange="UploadSelected" accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.gif,.doc,.docx,.xls,.xlsx,.csv,text/csv,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/*" /></label><button class="ph-config-primary" type="button" @onclick="SaveSelectedText">Save record</button></div>
                 </article>
             }
-            </section>
         }
         else
         {
@@ -51,6 +82,11 @@
 @code {
     private List<CareerDocument> documents=CareerDocumentCatalog.EmptyData().ToList(); private HashSet<string> savedDocumentKeys=new(StringComparer.OrdinalIgnoreCase); private CheckoutLease<string,CareerDocument>? activeLease; private Guid activeLeaseRegistration;
     private string view="overview", selectedKey="overview", editText="", resumeText="", message="", resumeTemplate="Executive / Classic", profileName="", profileEmail="";
+    private string documentSearch="", selectedCategory="All";
+    private static readonly string[] CareerGroups=["All","Career","Academic","Identity","Insurance & policies"];
+    private IEnumerable<CareerDocument> FilteredDocuments=>documents.Where(d=>(selectedCategory=="All"||CategoryGroup(d.Category)==selectedCategory)&&(string.IsNullOrWhiteSpace(documentSearch)||d.Title.Contains(documentSearch,StringComparison.OrdinalIgnoreCase)||d.Category.Contains(documentSearch,StringComparison.OrdinalIgnoreCase)));
+    private static string DocumentGlyph(string category)=>category switch { "Resume"=>"CV","Experience Document" or "Offer Letter" or "Appointment Letter" or "Appraisal Letter" or "Relieving Letter"=>"EXP","Bonafide Certificate" or "Transfer Certificate (TC)" or "Marks / Memorandum Certificate" or "Convocation Certificate" or "Semester-wise Marksheet Certificate" or "Conduct Certificate"=>"EDU","Awards & Achievements" or "Certification Achievements"=>"★",_=>"DOC"};
+    private void ClearDocumentFilters(){documentSearch="";selectedCategory="All";}
     private bool includeEducation=true, includeExperience=true, includeAwards=true, includePhoto=false;
     private string profileSummary="", documentPreviewHtml="";
     private CareerDocument? Selected=>documents.FirstOrDefault(x=>x.Key==selectedKey);
