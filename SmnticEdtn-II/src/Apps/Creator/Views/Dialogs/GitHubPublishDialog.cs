@@ -36,7 +36,7 @@ public sealed class GitHubPublishDialog : Window
     {
         _store = store; _publisher = publisher; _file = file;
         Title = string.IsNullOrWhiteSpace(file) ? "Website & sign-in settings" : "Publish exam to GitHub";
-        Width = 560; MaxHeight = 900; SizeToContent = SizeToContent.Height; CanResize = false;
+        Width = 900; Height = 760; MinWidth = 760; MinHeight = 620; CanResize = true;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         var settings = store.Load();
@@ -60,7 +60,9 @@ public sealed class GitHubPublishDialog : Window
         _removePublished.Click += async (_, _) => await RemovePublishedAsync();
         Opened += async (_, _) => { if (Read().IsComplete) await RefreshPublishedAsync(saveFirst: false); };
 
-        var panel = new StackPanel { Margin = new Thickness(20), Spacing = 12 };
+        var panel = new StackPanel { Margin = new Thickness(18), Spacing = 12 };
+        var tabs = new TabControl { MinHeight = 500 };
+        panel.Children.Add(tabs);
         if (!string.IsNullOrWhiteSpace(file))
             panel.Children.Add(new TextBlock { Text = $"File: {Path.GetFileName(file)}", FontWeight = Avalonia.Media.FontWeight.SemiBold });
         panel.Children.Add(new TextBlock
@@ -89,7 +91,7 @@ public sealed class GitHubPublishDialog : Window
         AddField(repositoryFields, "Branch", _branch, "The branch used by the deployed WebApp. Usually main; the deployment workflow must watch this branch.");
         AddField(repositoryFields, "Repository folder served as /exams (default: src/Apps/WebApp/wwwroot/exams)", _path, "Repository-relative folder where the website serves exam files. Keep the default for this project unless the WebApp hosting layout changed.");
         AddField(repositoryFields, "Fine-grained token (Contents: read & write for this repository)", _token, "Create a fine-grained GitHub token limited to this repository and grant Contents read/write. The token is stored encrypted for your Windows account.");
-        panel.Children.Add(repositorySection);
+        tabs.Items.Add(new TabItem { Header = "GitHub", Content = repositorySection });
 
         var signInSection = CreateSection("Website Google sign-in", "Enter the public Google web client ID. Do not enter a client secret.");
         var signInFields = (Panel)signInSection.Child!;
@@ -99,7 +101,7 @@ public sealed class GitHubPublishDialog : Window
         signInFields.Children.Add(_showCorrectionOptions);
         signInFields.Children.Add(_showJobMatchImprovements);
         signInFields.Children.Add(new TextBlock { Text = "These site-wide options default to off. Select what candidates see, save, then publish sign-in setup to deploy the shared settings.", Opacity = 0.75, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
-        panel.Children.Add(signInSection);
+        tabs.Items.Add(new TabItem { Header = "Website & sign-in", Content = signInSection });
 
         var examsSection = CreateSection("Published exams", "Administrator-only. Candidates can only take exams; duplicating and removing happens here and reaches the website after deployment.");
         var examFields = (Panel)examsSection.Child!;
@@ -109,13 +111,17 @@ public sealed class GitHubPublishDialog : Window
             Orientation = Orientation.Horizontal, Spacing = 8,
             Children = { _refreshPublished, _duplicatePublished, _removePublished }
         });
-        panel.Children.Add(examsSection);
+        tabs.Items.Add(new TabItem { Header = "Published exams", Content = examsSection });
 
         var snapshotSection = CreateSection("Shared job snapshot", "Remove the optional packaged job snapshot for all website visitors. Live job sources remain available.");
         var snapshotFields = (Panel)snapshotSection.Child!;
         _clearCatalog.HorizontalAlignment = HorizontalAlignment.Left;
         snapshotFields.Children.Add(_clearCatalog);
-        panel.Children.Add(snapshotSection);
+        tabs.Items.Add(new TabItem { Header = "Shared data", Content = snapshotSection });
+
+        var signingSection = CreateSection("Configuration signing", "Create and protect the owner key, export the public verification key, and sign the website appsettings.json file.");
+        signingSection.Child = new ConfigurationSigningView();
+        tabs.Items.Add(new TabItem { Header = "Configuration signing", Content = signingSection });
         // Keep related actions in two deliberate, right-aligned rows. A free
         // wrapping panel can leave the final Close button stranded on the left.
         panel.Children.Add(new StackPanel
