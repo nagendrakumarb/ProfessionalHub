@@ -4293,3 +4293,25 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
     .ph-dash-areas { grid-template-columns:1fr; gap:.65rem; }
     .ph-dash-area { padding:.9rem; }
 }
+
+
+/* Direct five-area navigation: each product area is visible without opening a single Explore menu. */
+.ph-nav-categories{display:flex;align-items:center;justify-content:flex-end;gap:clamp(8px,1.15vw,18px);flex-wrap:wrap}
+.ph-nav-category{position:relative;flex:0 0 auto}
+.ph-nav-category-btn{display:inline-flex;align-items:center;gap:5px;padding:9px 2px;border:0;background:transparent;color:inherit;font:inherit;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer}
+.ph-nav-category-btn::after{content:"▾";font-size:10px;opacity:.72}
+.ph-nav-category.open>.ph-nav-category-btn,.ph-nav-category-btn:hover{color:#0f766e}
+.ph-nav-category.open>.ph-nav-category-btn::after{content:"▴"}
+.ph-nav-category-menu{position:absolute;top:calc(100% + 7px);left:0;z-index:210;display:flex;flex-direction:column;min-width:220px;max-width:min(320px,calc(100vw - 2rem));max-height:min(70vh,560px);overflow:auto;padding:7px;background:var(--ph-surface,#fff);color:var(--ph-text,#243746);border:1px solid var(--ph-border,#d9e2ec);border-radius:12px;box-shadow:0 12px 32px rgba(15,23,42,.18)}
+.ph-nav-category-menu-end{left:auto;right:0}
+.ph-nav-category-menu a{display:block;padding:10px 12px;border-radius:7px;font-size:13px;line-height:1.35;white-space:normal}
+.ph-nav-category-menu a:hover{background:var(--ph-hover,#edf5f4);text-decoration:none}
+.ph-nav-category-menu a.active{background:#e6f5f2;color:#0f766e;font-weight:750}
+.ph-nav-category .ph-nav-backdrop{z-index:150}
+@media(max-width:900px){.ph-nav-categories{gap:7px}.ph-nav-category-btn{font-size:12px}}
+@media(max-width:760px){
+ .ph-nav-categories{justify-content:flex-start;gap:5px 14px}
+ .ph-nav-category-menu,.ph-nav-category-menu-end{position:fixed;top:auto;left:1rem;right:1rem;bottom:auto;width:auto;max-width:none;max-height:min(65vh,520px);margin-top:0}
+ .ph-nav-category-menu-end{left:1rem;right:1rem}
+}
+@media(max-width:480px){.ph-nav-categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:2px 12px}.ph-nav-category-btn{padding:8px 0}.ph-nav-category-menu,.ph-nav-category-menu-end{left:.65rem;right:.65rem}}
