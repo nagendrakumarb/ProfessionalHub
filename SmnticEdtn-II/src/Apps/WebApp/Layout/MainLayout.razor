@@ -19,15 +19,15 @@
 <RadzenContextMenu />
 <div id="ph-toast-host" class="ph-toast-host" aria-live="polite" aria-relevant="additions" aria-atomic="false"></div>
 
-@if (driveAuthorizationNeeded && !Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("storage-settings", StringComparison.OrdinalIgnoreCase))
-{
-    <aside class="ph-drive-auth-banner" role="status" aria-live="polite">
-        <span><strong>Google Drive access needs to be renewed.</strong> Select Reconnect to continue loading and saving your data.</span>
-        <a class="ph-drive-auth-action" href="/storage-settings">Reconnect Google Drive</a>
-    </aside>
-}
-
 <div class="page-shell">
+    @if (driveAuthorizationNeeded && !Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("storage-settings", StringComparison.OrdinalIgnoreCase))
+    {
+        <aside class="ph-drive-reconnect" role="status" aria-live="polite">
+            <span class="ph-drive-reconnect-icon" aria-hidden="true">↗</span>
+            <span class="ph-drive-reconnect-copy"><strong>Google Drive is ready when you are</strong><small>Reconnect once to continue using your saved data.</small></span>
+            <a class="ph-drive-reconnect-action" href="@($"/storage-settings?returnUrl={Uri.EscapeDataString(CurrentReturnUrl)}")">Reconnect <span aria-hidden="true">→</span></a>
+        </aside>
+    }
     @Body
 </div>
 
@@ -46,7 +46,7 @@
 @code {
     private DotNetObjectReference<MainLayout>? schedulerRef;
     private bool driveAuthorizationNeeded;
-    private string lastNavigationUri = "";
+    private string lastNavigationUri = "";\n    private string CurrentReturnUrl => new Uri(Navigation.Uri).PathAndQuery;
 
     protected override Task OnInitializedAsync()
     {
