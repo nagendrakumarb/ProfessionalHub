@@ -103,6 +103,42 @@
         });
         return true;
     }
+    async function getConfiguration() {
+        await state.ready;
+        const config = effectiveConfig();
+        return {
+            provider: config.provider || "GoogleAdSense",
+            publisherId: config.publisherId || "",
+            siteApproved: !!config.siteApproved,
+            verificationMode: !!config.verificationMode,
+            enabled: !!(state.active && config.enabled && config.siteApproved),
+            ads: { dashboard: "", learning: "", practice: "", ...(config.ads || {}) }
+        };
+    }
+    async function saveConfiguration(settings) {
+        await state.ready;
+        const current = effectiveConfig();
+        const next = {
+            ...current,
+            ...settings,
+            ads: { ...(current.ads || {}), ...((settings && settings.ads) || {}) }
+        };
+        if (!next.siteApproved) {
+            next.enabled = false;
+            state.active = false;
+        }
+        const existing = readOverride() || {};
+        localStorage.setItem(OVERRIDE_KEY, JSON.stringify({
+            ...existing,
+            publisherId: String(next.publisherId || "").trim(),
+            siteApproved: !!next.siteApproved,
+            verificationMode: !!next.verificationMode,
+            enabled: !!next.enabled,
+            ads: next.ads
+        }));
+        await refresh();
+        return getConfiguration();
+    }
     async function enableVerification() { return ensureProvider("verification"); }
     function resetToPublishedConfiguration() {
         try { localStorage.removeItem(OVERRIDE_KEY); } catch { }
@@ -126,7 +162,7 @@
         });
 
     window.professionalHubAdvertising = Object.freeze({
-        ready: () => state.ready, enable, disable, refresh, enableVerification, resetToPublishedConfiguration,
+        ready: () => state.ready, enable, disable, refresh, getConfiguration, saveConfiguration, enableVerification, resetToPublishedConfiguration,
         status: async () => {
             await state.ready; const config = effectiveConfig();
             return { enabled: !!(state.active && config.enabled && config.siteApproved),
