@@ -22,7 +22,7 @@ public partial class ConfigurationSigningView : UserControl
         CreateKeyButton.IsEnabled = !_signer.HasKey;
     }
 
-    private async void CreateKey_Click(object? sender, RoutedEventArgs e)
+    private void CreateKey_Click(object? sender, RoutedEventArgs e)
     {
         try
         {
