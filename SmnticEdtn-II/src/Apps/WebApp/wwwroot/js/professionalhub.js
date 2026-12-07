@@ -22,15 +22,21 @@ Object.assign(window.professionalHub || {}, {
         _palette: 0,
         setGuide: function (guide) { this._guide = guide || null; if (this._observer) this._scan(document); },
         initializeFieldIcons: function () {
-            if (this._observer) { this._scan(document); return; }
-            this._scan(document);
-            this._observer = new MutationObserver(() => {
-                if (this._scanFrame) return;
-                this._scanFrame = requestAnimationFrame(() => { this._scanFrame = 0; this._scan(document); });
-            });
-            this._observer.observe(document.body, { childList: true, subtree: true });
-            window.addEventListener('resize', () => this._positionIcons(), { passive: true });
-            window.addEventListener('scroll', () => this._positionIcons(), { passive: true, capture: true });
+            // Field-by-field auto-generated question marks made dense forms noisy
+            // and duplicated the screen-level and explicitly authored help.
+            // Keep help intentional: retain HelpAssistantTooltip and HelpTip,
+            // but never add a question-mark button to every input/select/textarea.
+            if (this._observer) {
+                this._observer.disconnect();
+                this._observer = null;
+            }
+            if (this._scanFrame) {
+                cancelAnimationFrame(this._scanFrame);
+                this._scanFrame = 0;
+            }
+            for (const control of this._controls.values()) control.icon?.remove();
+            this._controls.clear();
+            document.querySelectorAll('.ph-context-help-button').forEach(icon => icon.remove());
         },
         _scan: function (root) {
             const selector = 'input:not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]),select,textarea,.ph-radzen-sheet';
