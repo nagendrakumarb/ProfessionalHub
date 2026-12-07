@@ -47,10 +47,15 @@ public sealed class ConfigurationSigningService
         File.Copy(PublicKeyPath, destinationPath, true);
     }
 
-    public void SignConfiguration(string inputPath, string outputPath)
+    public string ExportPublicKeyPem()
     {
         EnsureKey();
-        var payload = File.ReadAllBytes(inputPath);
+        return File.ReadAllText(PublicKeyPath);
+    }
+
+    public byte[] SignConfigurationBytes(byte[] payload)
+    {
+        EnsureKey();
         using var rsa = LoadPrivateKey();
         var signature = rsa.SignData(payload, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
         var envelope = new
@@ -61,8 +66,14 @@ public sealed class ConfigurationSigningService
             payload = Convert.ToBase64String(payload),
             signature = Convert.ToBase64String(signature)
         };
-        var json = JsonSerializer.Serialize(envelope, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(outputPath, json);
+        return JsonSerializer.SerializeToUtf8Bytes(envelope, new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    public void SignConfiguration(string inputPath, string outputPath)
+    {
+        EnsureKey();
+        var payload = File.ReadAllBytes(inputPath);
+        File.WriteAllBytes(outputPath, SignConfigurationBytes(payload));
     }
 
     private RSA LoadPrivateKey()
