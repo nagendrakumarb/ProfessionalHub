@@ -276,3 +276,55 @@
 .ph-career-card-order button{min-height:1.8rem!important;width:1.9rem;padding:.15rem!important}
 .ph-career-sortable-tile .ph-career-document-open{grid-column:2/4;grid-row:3;justify-self:start}
 .ph-career-library-group-title span{font-size:.76rem;color:var(--ph-muted,#60798a)}
+
+
+/* Keep career and identity folders in a compact horizontal card grid. */
+.ph-career-workspace .ph-career-library-group{
+  margin:1.25rem 0 1.6rem;
+  padding:1rem;
+  border:1px solid var(--ph-border,#dbe5ec);
+  border-radius:1rem;
+  background:var(--ph-panel,#f7fafb);
+}
+.ph-career-workspace .ph-career-library-group-title{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:.35rem .8rem;
+  margin:0 0 .85rem;
+}
+.ph-career-workspace .ph-career-library-group-title h3{
+  margin:0;
+  font-size:1rem;
+  font-weight:750;
+}
+.ph-career-workspace .ph-career-document-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:.75rem;
+  align-items:stretch;
+}
+.ph-career-workspace .ph-career-sortable-tile{
+  min-width:0;
+  min-height:8.25rem;
+  height:100%;
+  align-content:start;
+}
+.ph-career-workspace .ph-career-sortable-tile .ph-career-document-open{
+  margin-top:.2rem;
+}
+@media(min-width:1450px){
+  .ph-career-workspace .ph-career-document-grid{
+    grid-template-columns:repeat(4,minmax(0,1fr));
+  }
+}
+@media(max-width:1050px){
+  .ph-career-workspace .ph-career-document-grid{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+}
+@media(max-width:640px){
+  .ph-career-workspace .ph-career-library-group{padding:.75rem}
+  .ph-career-workspace .ph-career-document-grid{grid-template-columns:1fr}
+}
