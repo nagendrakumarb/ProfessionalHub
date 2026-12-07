@@ -41,3 +41,41 @@
     .ph-theme-picker > .ph-theme-workbench-switch,
     .ph-theme-picker > .ph-theme-preview { grid-column: 1; }
 }
+
+/* Google Drive reconnect preference and arrival focus. */
+.ph-drive-reconnect-preference {
+    display: grid;
+    gap: .4rem;
+    margin-top: .85rem;
+    max-width: 34rem;
+}
+.ph-drive-reconnect-preference label {
+    color: var(--ph-text, #294253);
+    font-size: .86rem;
+    font-weight: 700;
+}
+.ph-drive-reconnect-preference select {
+    width: 100%;
+    min-height: 2.7rem;
+    padding: .55rem .75rem;
+    border: 1px solid var(--ph-border, #d9e2ec);
+    border-radius: .7rem;
+    color: var(--ph-text, #294253);
+    background: var(--ph-surface, #fff);
+}
+.ph-drive-reconnect-preference small {
+    color: var(--ph-muted, #718391);
+    line-height: 1.45;
+}
+#ph-google-drive-settings {
+    scroll-margin-top: 2rem;
+    transition: box-shadow .25s ease, border-color .25s ease;
+}
+#ph-google-drive-settings.ph-drive-reconnect-target {
+    border-color: var(--ph-accent, #087f79);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--ph-accent, #087f79) 22%, transparent), 0 18px 42px rgba(15,35,52,.13);
+}
+#ph-google-drive-connect:focus {
+    outline: 3px solid color-mix(in srgb, var(--ph-accent, #087f79) 48%, transparent);
+    outline-offset: 4px;
+}
