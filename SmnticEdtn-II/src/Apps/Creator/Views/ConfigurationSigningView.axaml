@@ -1,0 +1,30 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="OpenExamSuite.Creator.Views.ConfigurationSigningView">
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="18" RowSpacing="12">
+    <TextBlock Text="Owner configuration signing" FontSize="20" FontWeight="SemiBold"/>
+    <Border Grid.Row="1" Padding="12" CornerRadius="8" Background="{DynamicResource SystemControlBackgroundAltHighBrush}">
+      <StackPanel Spacing="6">
+        <TextBlock Text="Private key protection" FontWeight="SemiBold"/>
+        <TextBlock Text="Your private signing key stays on this Windows account and is protected with Windows DPAPI. It is never included in the website or uploaded to GitHub." TextWrapping="Wrap"/>
+        <TextBlock x:Name="KeyStatus"/>
+        <TextBlock x:Name="KeyPath" FontSize="11" Opacity="0.75" TextWrapping="Wrap"/>
+      </StackPanel>
+    </Border>
+    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+      <Button x:Name="CreateKeyButton" Content="Create owner key" Click="CreateKey_Click"/>
+      <Button Content="Export public key" Click="ExportPublicKey_Click"/>
+    </StackPanel>
+    <TextBlock Grid.Row="3" Text="Choose the readable appsettings.json, then create a signed copy. Configuration values remain readable to website visitors; the signature proves that the file was created by your private key." TextWrapping="Wrap"/>
+    <Grid Grid.Row="4" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="8" ColumnSpacing="8">
+      <TextBox x:Name="InputPath" Watermark="Path to appsettings.json"/>
+      <Button Grid.Column="1" Content="Browse…" Click="BrowseInput_Click"/>
+      <TextBox Grid.Row="1" x:Name="OutputPath" Watermark="Path for appsettings.signed.json"/>
+      <Button Grid.Row="1" Grid.Column="1" Content="Save as…" Click="BrowseOutput_Click"/>
+    </Grid>
+    <StackPanel Grid.Row="5" Spacing="8">
+      <TextBlock x:Name="StatusText" TextWrapping="Wrap"/>
+      <Button Content="Sign configuration" HorizontalAlignment="Right" Click="Sign_Click"/>
+    </StackPanel>
+  </Grid>
+</UserControl>
