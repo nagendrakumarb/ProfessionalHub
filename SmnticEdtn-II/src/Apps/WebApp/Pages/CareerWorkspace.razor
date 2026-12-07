@@ -191,7 +191,9 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Could not open career document {DocumentKey}.", key);
-            await NotifyAsync("This document could not be opened. Check the selected data source and try again.", "error");
+            var detail = string.IsNullOrWhiteSpace(ex.Message) ? "The selected data source did not complete the folder operation." : ex.Message;
+            if (detail.Length > 240) detail = detail[..240] + "…";
+            await NotifyAsync($"Could not open this folder: {detail}", "error");
         }
     }
 
