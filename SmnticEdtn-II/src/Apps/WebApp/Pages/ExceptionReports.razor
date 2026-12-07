@@ -14,46 +14,45 @@
 <main class="ph-personal-page ph-exception-hub">
     <header class="ph-finance-hero"><span class="oes-eyebrow">APPLICATION OPERATIONS</span><h1>Exception reports</h1><p>Review real file processing tasks that failed or were interrupted. New rows appear when application operations report an issue.</p></header>
     <section class="ph-exception-toolbar"><label>Show<select @bind="statusFilter"><option value="">All statuses</option><option>Failed</option><option>Interrupted</option></select></label><button class="ph-config-secondary" @onclick="Refresh">Refresh</button><a class="ph-config-secondary" href="/task-center">Open Task Center</a></section>
-    <section class="ph-config-section ph-exception-rule-builder" aria-labelledby="exception-rule-heading">
-        <h2 id="exception-rule-heading">Run a report on your saved records</h2>
-        <p>Rules run against records in your selected Data Source. No example or generated records are included.</p>
-        <div class="ph-exception-builder">
-            <label>Saved rule<select value="@selectedRuleId" @onchange="ApplySavedRule"><option value="">Choose a saved rule</option>@foreach(var rule in savedRules){<option value="@rule.Id">@rule.Name</option>}</select></label>
-            <label>Rule name<input @bind="ruleName" placeholder="e.g. Low household stock" /></label>
-            <button class="ph-config-secondary" type="button" @onclick="SaveRuleAsync" disabled="@string.IsNullOrWhiteSpace(ruleName)">Save rule</button>
-            <label>Alert minimum severity<select @bind="alertMinimumSeverity"><option>Info</option><option>Warning</option><option>Error</option><option>Critical</option></select></label>
-            <button class="ph-config-secondary" type="button" @onclick="SaveAlertRuleAsync" disabled="@string.IsNullOrWhiteSpace(ruleName)">Save alert</button>
-            <label>Records<select @bind="dataSet"><option value="Operations">Application operations</option><option value="Stock">Household stock</option><option value="Finance">Income &amp; expenditure</option><option value="Medical">Medical records</option><option value="Resume">Resume analyses</option></select></label>
-            <label>Exception family<select @bind="family"><option value="Threshold">Greater / lesser / threshold</option><option value="Stock / Availability / Activity">Stock / availability / activity</option><option value="Comparison">Comparison to reference</option><option value="Ranking">Top / bottom ranking</option><option value="Task / Processing">Task / processing failures</option></select></label>
-            <label>Metric<input @bind="metric" placeholder="Amount, Quantity, Score, or test name" /></label>
-            <label>Operator<select @bind="comparisonOperator"><option>&gt;</option><option>&gt;=</option><option>&lt;</option><option>&lt;=</option><option>=</option><option value="rise">rise</option><option value="fall">fall</option></select></label>
-            <label>Threshold<input type="number" step="any" @bind="threshold" /></label>
-            <label>Lookback periods<input type="number" min="1" max="120" @bind="lookback" /></label>
-            @if (family == "Comparison") { <label>Reference<select @bind="comparisonMode"><option>Reference</option><option>Average</option><option>Median</option><option>Best</option><option>Worst</option></select></label> }
-            @if (family == "Ranking") { <label>Ranking<select @bind="rankingMode"><option>Top</option><option>Bottom</option></select></label><label>Count<input type="number" min="1" max="100" @bind="topBottomCount" /></label> }
-            <button class="ph-config-primary" type="button" disabled="@runningReport" @onclick="RunReportAsync">@(runningReport ? "Running…" : "Run report")</button>
+    <section class="ph-config-section ph-exception-rule-builder ph-exception-premium" aria-labelledby="exception-rule-heading">
+        <div class="ph-exception-section-heading"><div><span class="ph-exception-step">REPORT BUILDER</span><h2 id="exception-rule-heading">Find records that need attention</h2><p>Choose where to look and what to check. We only analyse records already saved in your selected Data Source.</p></div></div>
+        <div class="ph-exception-workflow">
+            <div class="ph-exception-step-card"><span class="ph-exception-step-number">1</span><div><h3>Choose your records</h3><p>Which part of Professional Hub should we check?</p></div>
+                <label>Data source<select @bind="dataSet"><option value="Stock">Household stock</option><option value="Finance">Income &amp; expenditure</option><option value="Medical">Medical records</option><option value="Resume">Resume analyses</option><option value="Operations">Application operations</option></select></label>
+            </div>
+            <div class="ph-exception-step-card"><span class="ph-exception-step-number">2</span><div><h3>Choose what to find</h3><p>Select the kind of issue or pattern you want to identify.</p></div>
+                <label>Check for<select @bind="family"><option value="Threshold">Values above or below a limit</option><option value="Stock / Availability / Activity">Low stock, availability or activity</option><option value="Comparison">Changes compared with a reference</option><option value="Ranking">Highest or lowest values</option><option value="Task / Processing">Failed or interrupted operations</option></select></label>
+                @if(dataSet!="Operations"){<label>Value to check<input @bind="metric" placeholder="For example: Quantity, Amount or Score" /></label>}
+                @if(family!="Task / Processing" && dataSet!="Operations")
+                {
+                    <div class="ph-exception-condition"><label>Condition<select @bind="comparisonOperator"><option value=">">Greater than</option><option value=">=">At least</option><option value="<">Less than</option><option value="<=">At most</option><option value="=">Equal to</option><option value="rise">Increasing</option><option value="fall">Decreasing</option></select></label>
+                    @if(comparisonOperator is not ("rise" or "fall")){<label>Limit<input type="number" step="any" @bind="threshold" /></label>}</div>
+                }
+                @if(family=="Comparison"){<label>Compare against<select @bind="comparisonMode"><option>Reference</option><option>Average</option><option>Median</option><option>Best</option><option>Worst</option></select></label>}
+                @if(family=="Ranking"){<div class="ph-exception-condition"><label>Show<select @bind="rankingMode"><option>Top</option><option>Bottom</option></select></label><label>Number of records<input type="number" min="1" max="100" @bind="topBottomCount" /></label></div>}
+                <details class="ph-exception-advanced"><summary>More options</summary><label>Periods to look back<input type="number" min="1" max="120" @bind="lookback" /></label></details>
+            </div>
+        </div>
+        <div class="ph-exception-runbar"><button class="ph-config-primary" type="button" disabled="@runningReport" @onclick="RunReportAsync">@(runningReport ? "Checking records…" : "Run report")</button>
             @if(reportRecords.Count>0){<button type="button" class="ph-config-secondary" @onclick='()=>ExportReport("csv")'>Download CSV</button><button type="button" class="ph-config-secondary" @onclick='()=>ExportReport("json")'>Download JSON</button><button type="button" class="ph-config-secondary" @onclick="PrintReport">Print report</button>}
         </div>
+        <details class="ph-exception-saved"><summary>Saved reports and alert settings (@savedRules.Count reports · @alertRules.Count alerts)</summary>
+            <div class="ph-exception-saved-grid"><label>Open a saved report<select value="@selectedRuleId" @onchange="ApplySavedRule"><option value="">Choose a saved report</option>@foreach(var rule in savedRules){<option value="@rule.Id">@rule.Name</option>}</select></label><label>Save current report as<input @bind="ruleName" placeholder="e.g. Low household stock" /></label><button class="ph-config-secondary" type="button" @onclick="SaveRuleAsync" disabled="@string.IsNullOrWhiteSpace(ruleName)">Save report</button><label>Alert when severity reaches<select @bind="alertMinimumSeverity"><option>Info</option><option>Warning</option><option>Error</option><option>Critical</option></select></label><button class="ph-config-secondary" type="button" @onclick="SaveAlertRuleAsync" disabled="@string.IsNullOrWhiteSpace(ruleName)">Save alert rule</button></div>
+        </details>
         @if (!string.IsNullOrWhiteSpace(reportError)) { <p role="alert" class="ph-finance-import-status error">@reportError</p> }
         @if(reportRan)
         {
-            <div class="ph-exception-builder ph-exception-report-filters">
+            <details class="ph-exception-advanced ph-exception-filter-details"><summary>Refine results</summary><div class="ph-exception-builder ph-exception-report-filters">
                 <label>Severity<select @bind="reportSeverity"><option value="">All severities</option><option>Info</option><option>Warning</option><option>Error</option><option>Critical</option></select></label>
-                @if(dataSet=="Operations"){<label>Exception family<select @bind="reportFamilyFilter"><option value="">All families</option><option>Ingestion</option><option>Parsing</option><option>Validation</option><option>Lease lifecycle</option><option>Storage</option><option>Provider</option><option>Conflict</option><option>Persistence</option><option>Task / Processing</option></select></label>}
-                <label>Entity contains<input @bind="reportEntityFilter" placeholder="Filter by entity or record" /></label>
-                <label>Group by<select @bind="reportGroupBy"><option>Family</option><option>Severity</option><option>Code</option><option>All</option></select></label>
-                <label>Sort by<select @bind="reportSortBy"><option>Severity</option><option>Entity</option><option>Code</option><option>Family</option></select></label>
-                <label class="ph-reminder-check"><input type="checkbox" @bind="reportDescending" /> Descending</label>
-                <button type="button" class="ph-config-secondary" @onclick="ApplyReportView">Apply report filters</button>
-            </div>
+                @if(dataSet=="Operations"){<label>Issue type<select @bind="reportFamilyFilter"><option value="">All types</option><option>Ingestion</option><option>Parsing</option><option>Validation</option><option>Lease lifecycle</option><option>Storage</option><option>Provider</option><option>Conflict</option><option>Persistence</option><option>Task / Processing</option></select></label>}
+                <label>Record contains<input @bind="reportEntityFilter" placeholder="Name or record" /></label><label>Group results by<select @bind="reportGroupBy"><option>Family</option><option>Severity</option><option>Code</option><option>All</option></select></label><label>Sort results by<select @bind="reportSortBy"><option>Severity</option><option>Entity</option><option>Code</option><option>Family</option></select></label><label class="ph-reminder-check"><input type="checkbox" @bind="reportDescending" /> Descending</label><button type="button" class="ph-config-secondary" @onclick="ApplyReportView">Update results</button>
+            </div></details>
             @if(reportSummary is not null)
             {
-                <p>@reportSummary.Items.Count result(s) after filters · @observationsRead source record(s) evaluated</p>
-                <div class="ph-exception-groups">
-                    @foreach(var group in reportSummary.Groups){<span>@group.Key: @group.Value</span>}
-                    @foreach(var severity in reportSummary.SeverityCounts){<span>@severity.Key: @severity.Value</span>}
-                </div>
-                <div class="ph-exception-results">@foreach(var row in reportSummary.Items){<article class="ph-exception-row"><strong>@row.Code · @row.EntityKey</strong><span class="ph-exception-severity @row.Severity.ToString().ToLowerInvariant()">@row.Severity</span><p>@row.Message</p></article>}</div>
+                <div class="ph-exception-result-heading"><div><h3>Report results</h3><p>@reportSummary.Items.Count result(s) · @observationsRead saved record(s) checked</p></div></div>
+                <div class="ph-exception-groups">@foreach(var group in reportSummary.Groups){<span>@group.Key: @group.Value</span>}@foreach(var severity in reportSummary.SeverityCounts){<span>@severity.Key: @severity.Value</span>}</div>
+                @if(reportSummary.Items.Count==0){<div class="ph-exception-no-results"><strong>No matching records found</strong><p>Try a different condition or choose another data source.</p></div>}
+                <div class="ph-exception-results">@foreach(var row in reportSummary.Items){<article class="ph-exception-row"><div class="ph-exception-row-heading"><strong>@row.EntityKey</strong><span class="ph-exception-severity @row.Severity.ToString().ToLowerInvariant()">@row.Severity</span></div><small>@row.Code · @row.Family</small><p>@row.Message</p></article>}</div>
             }
         }
     </section>
