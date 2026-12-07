@@ -15,7 +15,7 @@ public sealed class GitHubPublishSettings
     public string Repo { get; set; } = "";
     public string Branch { get; set; } = "main";
     /// <summary>Repository-relative folder that the WebApp serves as /exams.</summary>
-    public string Path { get; set; } = "src/Apps/WebApp/wwwroot/exams";
+    public string Path { get; set; } = "SmnticEdtn-II/src/Apps/WebApp/wwwroot/exams";
     public string Token { get; set; } = "";
     public string GoogleClientId { get; set; } = "";
     public bool ShowCorrectionOptionsPanel { get; set; }
