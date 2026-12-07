@@ -38,7 +38,7 @@ window.professionalHub.career = {
       throw new Error("Reconnect the configured data source before saving or viewing document versions.");
     let directory = await storage.requireRoot(false);
     for (const segment of [...this.versionSegments(category), storage.safeFileName(key.replaceAll("/", "-"))])
-      directory = await storage.childDirectory(directory, segment, create);
+      directory = await storage.childDirectory(directory, segment, true);
     return directory;
   },
   async prepareVersion(category, key, record) {
@@ -70,8 +70,10 @@ window.professionalHub.career = {
     return token.version;
   },
   async listVersions(category, key) {
-    const directory = await this.careerRecordDirectory(category, key, false);
-    const pointer = window.professionalHub.yaml.parse(await (await (await directory.getFileHandle("current.yaml")).getFile()).text());
+    const directory = await this.careerRecordDirectory(category, key, true);
+    let pointer;
+    try { pointer = window.professionalHub.yaml.parse(await (await (await directory.getFileHandle("current.yaml")).getFile()).text()); }
+    catch (error) { if (error?.name === "NotFoundError") return []; throw error; }
     const result = [];
     for (let version = Number(pointer.currentVersion || 0); version >= 1; version--) {
       try {
