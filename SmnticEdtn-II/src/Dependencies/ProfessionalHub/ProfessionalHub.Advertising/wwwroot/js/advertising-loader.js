@@ -120,7 +120,10 @@
             clearPlacements();
             console.warn("[ProfessionalHub advertising] Disabled:", error.message);
         }
-        return refresh();
+        if (state.verified && state.config && state.config.enabled && state.config.siteApproved)
+            await Promise.all(Array.from(document.querySelectorAll("[data-ph-ad-slot]"))
+                .map(element => mount(element, element.dataset.phAdSlot)));
+        return true;
     }
     state.ready = reloadPublishedConfiguration();
     // Re-read the published switch periodically so an OFF publication reaches open tabs.
