@@ -19,12 +19,13 @@ public sealed class CanonicalLeaseLifecycleTests
 
         var lease = await home.CheckoutAsync("original");
         var changed = lease.WorkingCopy with { Key = "different" };
+        var retry = lease.WorkingCopy;
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => home.ReturnAsync(lease, changed).AsTask());
 
         Assert.True(lease.IsReleased);
         Assert.Equal(0, storage.WriteCount);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => home.ReturnAsync(lease, lease.WorkingCopy).AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => home.ReturnAsync(lease, retry).AsTask());
     }
 
     [Fact]
@@ -39,12 +40,13 @@ public sealed class CanonicalLeaseLifecycleTests
         storage.Seed("Career/Documents/original.yaml", new CareerDocument("original", "Resume", "Resume", "before"));
 
         var lease = await home.CheckoutAsync("original");
+        var updated = lease.WorkingCopy with { Text = "after" };
         storage.ThrowOnWrite = true;
 
-        await Assert.ThrowsAsync<IOException>(() => home.ReturnAsync(lease, lease.WorkingCopy with { Text = "after" }).AsTask());
+        await Assert.ThrowsAsync<IOException>(() => home.ReturnAsync(lease, updated).AsTask());
 
         Assert.True(lease.IsReleased);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => home.ReturnAsync(lease, new CareerDocument("original", "Resume", "Resume", "retry")).AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => home.ReturnAsync(lease, updated).AsTask());
     }
 
     private sealed class JsonCanonicalSerializer : ICanonicalYamlSerializer
