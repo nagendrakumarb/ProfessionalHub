@@ -574,13 +574,23 @@ window.professionalHub.sessionFolder = {
             try { handle=await directory.getFileHandle(parts.at(-1)); current=await this.readCanonicalYaml(relativePath); }
             catch(error) { if(error?.name!=="NotFoundError")throw error; }
             if((expectedVersion===null&&current)||(expectedVersion!==null&&(!current||current.versionToken!==expectedVersion)))return {success:false,conflictDetected:true,newVersionToken:current?.versionToken||null};
-            // Preserve the exact previous YAML before replacing the current record.
-            // The active canonical path remains the single source opened by normal pages.
-            if (current && this.isVersionedCanonicalPath(parts))
-                await this.archiveCanonicalCurrentVersion(relativePath, current);
             if(!handle)handle=await directory.getFileHandle(parts.at(-1),{create:true});
+            // Acquire the provider's write transaction before archiving. In Drive,
+            // createWritable performs the expected-version check at close/upload;
+            // preparing the write first prevents a rejected stale write from
+            // creating a misleading extra history entry.
             const writable=this.provider==="google-drive"?await handle.createWritable({expectedVersion}):await handle.createWritable();
-            await writable.write(yaml.endsWith("\n")?yaml:`${yaml}\n`); await writable.close();
+            try {
+                // Preserve the exact previous YAML immediately before replacement.
+                // The active canonical path remains the single source opened by normal pages.
+                if (current && this.isVersionedCanonicalPath(parts))
+                    await this.archiveCanonicalCurrentVersion(relativePath, current);
+                await writable.write(yaml.endsWith("\n")?yaml:`${yaml}\n`);
+                await writable.close();
+            } catch (error) {
+                try { await writable.abort?.(); } catch { }
+                throw error;
+            }
             this.invalidateCanonicalMetadata(relativePath);
             this.lastSavedUtc=new Date().toISOString();const saved=await this.readCanonicalYaml(relativePath);
             const result={success:true,conflictDetected:false,newVersionToken:saved?.versionToken||this.lastSavedUtc};
