@@ -47,6 +47,17 @@ public sealed class CanonicalLeaseLifecycleTests
 
         Assert.True(lease.IsReleased);
         await Assert.ThrowsAsync<InvalidOperationException>(() => home.ReturnAsync(lease, updated).AsTask());
+
+        // A failed provider attempt must not strand the record. Re-checkout obtains
+        // a fresh lease/version and allows the user to retry after the provider recovers.
+        storage.ThrowOnWrite = false;
+        var retryLease = await home.CheckoutAsync("original");
+        var retryResult = await home.ReturnAsync(retryLease, retryLease.WorkingCopy with { Text = "after retry" });
+
+        Assert.True(retryResult.Success);
+        Assert.True(retryLease.IsReleased);
+        Assert.Equal("after retry", (await home.LocateAsync("original"))!.Text);
+        Assert.Equal(1, storage.WriteCount);
     }
 
     [Fact]
