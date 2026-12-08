@@ -33,7 +33,8 @@ public sealed class CanonicalCollectionStore(
     ICanonicalStorageProvider storage,
     ICanonicalYamlSerializer serializer)
 {
-    private readonly ConcurrentDictionary<Guid, IDisposable> activeLeases = new();
+    private sealed record ActiveLease(IDisposable Lease, string Module, string EntityFolder);
+    private readonly ConcurrentDictionary<Guid, ActiveLease> activeLeases = new();
 
     /// <summary>Resolves one entity by its deterministic canonical path; unrelated records are never enumerated.</summary>
     public async Task<T?> LocateAsync<T>(string module, string entityFolder, string id, CancellationToken cancellationToken = default)
@@ -53,7 +54,7 @@ public sealed class CanonicalCollectionStore(
         var lease = new CheckoutLease<string, T>(
             Guid.NewGuid(), id, entry.Item, entry.VersionToken ?? string.Empty,
             leaseId => activeLeases.TryRemove(leaseId, out _), borrowerComponent);
-        activeLeases[lease.LeaseId] = lease;
+        activeLeases[lease.LeaseId] = new ActiveLease(lease, module, entityFolder);
         return lease;
     }
 
@@ -63,13 +64,26 @@ public sealed class CanonicalCollectionStore(
         Func<T, string> idSelector, CancellationToken cancellationToken = default)
         where T : class
     {
-        if (lease.IsReleased || !activeLeases.TryRemove(lease.LeaseId, out _))
+        if (lease.IsReleased
+            || !activeLeases.TryGetValue(lease.LeaseId, out var registration)
+            || !ReferenceEquals(registration.Lease, lease))
+            throw new InvalidOperationException("The canonical checkout lease is no longer active.");
+
+        // A checkout is bound to the collection from which it was opened.
+        // Reject a cross-collection return without consuming the lease, so the
+        // caller can still return it to the correct collection.
+        if (!string.Equals(registration.Module, module, StringComparison.Ordinal)
+            || !string.Equals(registration.EntityFolder, entityFolder, StringComparison.Ordinal))
+            throw new InvalidOperationException("A canonical checkout must be returned to the collection from which it was opened.");
+
+        if (!activeLeases.TryRemove(lease.LeaseId, out _))
             throw new InvalidOperationException("The canonical checkout lease is no longer active.");
 
         try
         {
             if (!string.Equals(idSelector(updated), lease.EntityId, StringComparison.Ordinal))
                 throw new InvalidOperationException("A canonical entity cannot change its identity while checked out.");
+            ValidateOwnership(updated, module, entityFolder, lease.EntityId);
             var result = await storage.WriteAsync(
                 BuildPath(module, entityFolder, lease.EntityId),
                 serializer.Serialize(CreateDocument(module, entityFolder, lease.EntityId, updated)),
