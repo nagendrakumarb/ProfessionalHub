@@ -11,6 +11,16 @@
         <p>Start with what you want to manage. Choose a purpose to see the right workspace and its available actions.</p>
     </header>
 
+    @if (LastOpened is { } recent)
+    {
+        <section class="ph-config-section ph-purpose-detail" aria-label="Continue your last workspace">
+            <div class="ph-purpose-detail-heading">
+                <div><span class="ph-purpose-kicker">PICK UP WHERE YOU LEFT OFF</span><h2>@recent.Title</h2><p>Continue in @recent.Workspace.</p></div>
+                <button type="button" class="ph-config-primary" @onclick="() => OpenPurposeAsync(recent)">Continue <span aria-hidden="true">→</span></button>
+            </div>
+        </section>
+    }
+
     <section class="ph-config-section ph-purpose-picker" aria-labelledby="purpose-heading">
         <div class="ph-config-section-title">
             <span class="ph-config-icon">01</span>
@@ -48,7 +58,7 @@
                     }
                 </ul>
                 <div class="ph-config-actions">
-                    <button type="button" class="ph-config-primary" @onclick="() => Navigation.NavigateTo(item.Href)">Open @item.Workspace <span aria-hidden="true">→</span></button>
+                    <button type="button" class="ph-config-primary" @onclick="() => OpenPurposeAsync(item)">Open @item.Workspace <span aria-hidden="true">→</span></button>
                     <a class="ph-config-secondary" href="/storage-settings">Data Source Settings</a>
                 </div>
             </article>
@@ -60,7 +70,9 @@
 
 @code {
     private const string PreferenceKey = "professionalHub.personalWorkspace.purpose";
+    private const string LastOpenedKey = "professionalHub.personalWorkspace.lastOpened";
     private string selectedPurpose = "people";
+    private Purpose? LastOpened { get; set; }
     private Purpose? Selected => Purposes.FirstOrDefault(item => item.Id == selectedPurpose);
 
     private static readonly Purpose[] Purposes =
@@ -80,12 +92,21 @@
         {
             var saved = await JS.InvokeAsync<string?>("localStorage.getItem", PreferenceKey);
             if (!string.IsNullOrWhiteSpace(saved) && Purposes.Any(item => item.Id == saved))
-            {
                 selectedPurpose = saved;
-                StateHasChanged();
-            }
+            var lastOpened = await JS.InvokeAsync<string?>("localStorage.getItem", LastOpenedKey);
+            LastOpened = Purposes.FirstOrDefault(item => item.Id == lastOpened);
+            StateHasChanged();
         }
         catch (JSException) { }
+    }
+
+    private async Task OpenPurposeAsync(Purpose purpose)
+    {
+        if (!Purposes.Any(item => item.Id == purpose.Id)) return;
+        LastOpened = purpose;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", LastOpenedKey, purpose.Id); }
+        catch (JSException) { }
+        Navigation.NavigateTo(purpose.Href);
     }
 
     private async Task SelectPurposeAsync(string purposeId)
