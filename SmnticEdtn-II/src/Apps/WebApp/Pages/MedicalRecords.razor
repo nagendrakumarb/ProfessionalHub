@@ -634,7 +634,9 @@
             if (ext == ".csv")
             {
                 using var reader = new StreamReader(new MemoryStream(bytes), System.Text.Encoding.UTF8, true);
-                var imported = PersonalRecordsService.ParseMedicalCsv(await reader.ReadToEndAsync(), year, month);
+                var csvText = await reader.ReadToEndAsync();
+                if (!await ValidateMedicalDocumentPurposeAsync(csvText)) return;
+                var imported = PersonalRecordsService.ParseMedicalCsv(csvText, year, month);
                 if (useExcelTemplateForImports) { spreadsheetRows=imported;BuildMedicalWorkbook();selectedMode=Mode.Single;MedicalTabIndex=2;medicalAutoSave.Queue(SaveMedicalGridAsync);message=$"Loaded and auto-saving {imported.Count} row(s) in the Spreadsheet entry template."; }
                 else { spreadsheetRows = imported.Count > 0 ? imported : [new MedicalRecord()]; BuildMedicalWorkbook(); selectedMode = Mode.Single; SetMessage($"Loaded {imported.Count} row(s) into the spreadsheet."); }
                 return;
@@ -642,6 +644,7 @@
             if (ext == ".xlsx")
             {
                 var imported = PersonalRecordsService.ParseMedicalExcel(new MemoryStream(bytes), year, month);
+                if (imported.Count > 0 && !await ValidateMedicalDocumentPurposeAsync(string.Join(" ", imported.Select(x => $"{x.RecordType} {x.DoctorOrFacility} {x.TestName} {x.ClinicalCategory} {x.ReferenceRange} {x.Notes}")))) return;
                 if(useExcelTemplateForImports){spreadsheetRows=imported;BuildMedicalWorkbook();selectedMode=Mode.Single;MedicalTabIndex=2;medicalAutoSave.Queue(SaveMedicalGridAsync);message=$"Loaded and auto-saving {imported.Count} row(s) in the Spreadsheet entry template.";return;}
                 parsedRecords = imported; BuildParsedWorkbook(); showParsed = true; selectedMode = Mode.Bulk;
                 SetMessage(imported.Count == 0 ? "No medical rows were recognized in this workbook." : $"Loaded {imported.Count} medical row(s). Review and assign family members before saving.", imported.Count == 0); return;
@@ -662,12 +665,34 @@
                 if (ext == ".rtf") text = System.Text.RegularExpressions.Regex.Replace(text, @"\\[a-zA-Z]+-?\d* ?|[{}]", " ").Replace("\\'", "");
             }
             if (string.IsNullOrWhiteSpace(text)) throw new InvalidDataException("No readable text was found. For scanned documents, verify the image quality and try again.");
+            if (!await ValidateMedicalDocumentPurposeAsync(text)) return;
             if(useExcelTemplateForImports){MapMedicalTextToTemplate(text,file.Name);return;}
             rawImportText = text; selectedMode = Mode.Bulk; showParsed = false;
             ParseRawAsync();
         }
         catch { SetMessage("Could not read this file. Check that it is a supported file and try again.", true); }
         finally { busy = false; }
+    }
+
+    private async Task<bool> ValidateMedicalDocumentPurposeAsync(string extractedText)
+    {
+        var assessment = DocumentPurposeValidator.Assess("Medical Records", extractedText);
+        if (assessment.Decision == DocumentPurposeDecision.Reject)
+        {
+            SetMessage(assessment.Message, true);
+            return false;
+        }
+        if (assessment.Decision == DocumentPurposeDecision.Review)
+        {
+            var proceed = await JS.InvokeAsync<bool>("confirm",
+                $"{assessment.Message}\\n\\nCheck the patient, provider and medical details. Continue importing this as a medical record?");
+            if (!proceed)
+            {
+                SetMessage("Import cancelled. Your original file has not been changed.", false);
+                return false;
+            }
+        }
+        return true;
     }
 
     private async Task<string> RecognizeMedicalAsync(byte[] bytes, string extension, string fileName, string taskTitle)
