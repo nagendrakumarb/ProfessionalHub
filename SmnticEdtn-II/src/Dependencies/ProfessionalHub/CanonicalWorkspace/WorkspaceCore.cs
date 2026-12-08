@@ -291,7 +291,29 @@ public sealed class InMemoryCanonicalHome<TKey,TItem> : ICanonicalHome<TKey,TIte
     public ValueTask<TItem?> LocateAsync(TKey key,CancellationToken ct=default)=>ValueTask.FromResult(entries.TryGetValue(key,out var e)?copy(e.Value):default);
     public ValueTask<CheckoutLease<TKey,TItem>> CheckoutAsync(TKey key, CancellationToken ct = default) => CheckoutAsync(key,"unspecified",ct);
     public ValueTask<CheckoutLease<TKey,TItem>> CheckoutAsync(TKey key,string borrowerComponent,CancellationToken ct = default) { if (!entries.TryGetValue(key,out var e)) throw new KeyNotFoundException(); var l = new CheckoutLease<TKey,TItem>(Guid.NewGuid(),key,copy(e.Value),e.Version,borrower:borrowerComponent); leases[l.LeaseId] = l; return ValueTask.FromResult(l); }
-    public ValueTask<ReturnResult> ReturnAsync(CheckoutLease<TKey,TItem> lease,TItem updated,CancellationToken ct = default) { if (!leases.TryRemove(lease.LeaseId,out _)) throw new InvalidOperationException("Lease is not active."); if (!entries.TryGetValue(lease.Key,out var e) || e.Version != lease.Version) { lease.Dispose(); return ValueTask.FromResult(new ReturnResult(false,true,e?.Version)); } var version=Guid.NewGuid().ToString("N");entries[lease.Key] = new(copy(updated),version); lease.Dispose(); return ValueTask.FromResult(new ReturnResult(true,false,version)); }
+    public ValueTask<ReturnResult> ReturnAsync(CheckoutLease<TKey,TItem> lease,TItem updated,CancellationToken ct = default)
+    {
+        if (!leases.TryRemove(lease.LeaseId, out _))
+            throw new InvalidOperationException("Lease is not active.");
+        try
+        {
+            if (!EqualityComparer<TKey>.Default.Equals(keyForItem(updated), lease.Key))
+                throw new InvalidOperationException("A returned canonical entity cannot change its key.");
+
+            if (!entries.TryGetValue(lease.Key, out var current) || current.Version != lease.Version)
+                return ValueTask.FromResult(new ReturnResult(false, true, current?.Version));
+
+            var version = Guid.NewGuid().ToString("N");
+            entries[lease.Key] = new(copy(updated), version);
+            return ValueTask.FromResult(new ReturnResult(true, false, version));
+        }
+        finally
+        {
+            // Match the persistent provider: failed validation or copying must not
+            // leave an editable lease alive after a return attempt.
+            lease.Dispose();
+        }
+    }
     public ValueTask ReleaseWithoutChangesAsync(CheckoutLease<TKey,TItem> lease) { lease.Dispose(); leases.TryRemove(lease.LeaseId,out _); return ValueTask.CompletedTask; }
 }
 public sealed class CanonicalConflictException(object? key) : Exception($"Canonical record '{key}' changed after checkout.");
