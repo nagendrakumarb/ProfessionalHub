@@ -99,8 +99,21 @@ public sealed class CanonicalCollectionStore(
 
     public ValueTask ReleaseWithoutChangesAsync<T>(CheckoutLease<string, T> lease)
     {
+        ArgumentNullException.ThrowIfNull(lease);
+        if (lease.IsReleased)
+            return ValueTask.CompletedTask;
+
+        if (!activeLeases.TryGetValue(lease.LeaseId, out var registration)
+            || !ReferenceEquals(registration.Lease, lease))
+            throw new InvalidOperationException("The canonical checkout lease does not belong to this store or is no longer active.");
+
+        // Remove only this exact registration. A foreign lease must never be
+        // disposed here because its callback owns another store's state.
+        var key = new KeyValuePair<Guid, ActiveLease>(lease.LeaseId, registration);
+        if (!((ICollection<KeyValuePair<Guid, ActiveLease>>)activeLeases).Remove(key))
+            throw new InvalidOperationException("The canonical checkout lease is no longer active.");
+
         lease.Dispose();
-        activeLeases.TryRemove(lease.LeaseId, out _);
         return ValueTask.CompletedTask;
     }
 

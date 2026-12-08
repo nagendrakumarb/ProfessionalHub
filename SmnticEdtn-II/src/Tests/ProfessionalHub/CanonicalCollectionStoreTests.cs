@@ -36,6 +36,33 @@ public sealed class CanonicalCollectionStoreTests
     }
 
     [Fact]
+    public async Task ReleaseWithoutChangesRejectsLeaseOwnedByAnotherStore()
+    {
+        var storage = new CollectionStorage();
+        storage.Seed("Finance/Transactions/tx-1.yaml", new CanonicalCollectionDocument<TestEntity>
+        {
+            Canonical = new CanonicalCollectionMetadata { ModuleName = "Finance", EntityFolder = "Transactions", EntityId = "tx-1" },
+            Record = new TestEntity("tx-1", "Finance", "Transactions", "before")
+        });
+        var sessionStore = new SessionYamlStore(new EnabledFeatureRuntime());
+        var serializer = new JsonSerializerAdapter();
+        var ownerStore = new CanonicalCollectionStore(sessionStore, storage, serializer);
+        var otherStore = new CanonicalCollectionStore(sessionStore, storage, serializer);
+        var lease = await ownerStore.CheckoutAsync<TestEntity>("Finance", "Transactions", "tx-1", "test");
+
+        Assert.Throws<InvalidOperationException>(() => otherStore.ReleaseWithoutChangesAsync(lease));
+
+        Assert.False(lease.IsReleased);
+        Assert.Equal(1, ownerStore.ActiveLeaseCount);
+        Assert.Equal(0, otherStore.ActiveLeaseCount);
+
+        await ownerStore.ReleaseWithoutChangesAsync(lease);
+
+        Assert.True(lease.IsReleased);
+        Assert.Equal(0, ownerStore.ActiveLeaseCount);
+    }
+
+    [Fact]
     public async Task ReturnRejectsRecordOwnedByAnotherShelfAndReleasesLease()
     {
         var storage = new CollectionStorage();
