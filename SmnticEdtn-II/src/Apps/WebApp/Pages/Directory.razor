@@ -14,7 +14,8 @@
 <PageTitle>People, addresses & photos | Professional Hub</PageTitle>
 <main class="ph-personal-page ph-directory-page">
     <GlobalProgressDialog Visible="@loading" Message="Loading your people and photos…" Label="Directory" />
-    <header class="ph-finance-hero"><span class="oes-eyebrow">PERSONAL WORKSPACE</span><h1>People &amp; address book</h1><p>A shared directory for family, contributors, partners and friends. People can be linked to vault records, health records and household finances.</p></header>
+    <header class="ph-finance-hero"><span class="oes-eyebrow">PERSONAL WORKSPACE</span><h1>People &amp; address book</h1><p>A shared directory for family, contributors, partners and friends. People can be linked to vault records, health records and household finances.</p>
+        <a class="ph-config-secondary" href="/workspace">← All personal workspaces</a></header>
     @if (!string.IsNullOrWhiteSpace(message)) { <p class="ph-action-feedback" role="status">@message</p> }
     @if(!loading && !ready){<section class="ph-config-section"><p>@readinessMessage <a href="/storage-settings">Data Source Settings</a>.</p></section>}else if(!loading){
     <RadzenTabs class="ph-workspace-tabs" @bind-SelectedIndex="DirectoryTabIndex" Change="OnDirectoryTabChanged"><Tabs><RadzenTabsItem Text="People & addresses"><section class="ph-config-section"><div class="ph-config-section-title"><span class="ph-config-icon">PEOPLE</span><div><h2>People &amp; addresses (@PeopleCountLabel)</h2><p>Add or edit records directly in the spreadsheet. Use the blank rows below existing records for new people.</p></div></div>

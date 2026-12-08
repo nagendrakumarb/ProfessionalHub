@@ -16,7 +16,7 @@
 
 <PageTitle>Household stock | Professional Hub</PageTitle>
 <main class="ph-personal-page ph-stock-page">
-    <header class="ph-finance-hero"><span class="oes-eyebrow">PERSONAL WORKSPACE · PH-31</span><h1>Household stock</h1><p>Track supplies and medicines, set low-stock levels, and review alerts when you open the app. Browser-only reminders cannot run while the app is closed.</p></header>
+    <header class="ph-finance-hero"><span class="oes-eyebrow">PERSONAL WORKSPACE · PH-31</span><h1>Household stock</h1><p>Track supplies and medicines, set low-stock levels, and review alerts when you open the app. Browser-only reminders cannot run while the app is closed.</p><a class="ph-config-secondary" href="/workspace">← All personal workspaces</a></header>
     <GlobalProgressDialog Visible="@loading" Message="Loading inventory…" Label="Household stock" />
 
     @if (!string.IsNullOrWhiteSpace(message)) { <p class="ph-action-feedback @(error ? "error" : "success")" role="status">@message</p> }

@@ -22,6 +22,7 @@
         <span class="oes-eyebrow">PRIVATE · YOUR DATA SOURCE</span>
         <h1>Income &amp; expenditure</h1>
         <p>Bring household money into one clear view. Organize contributions, sort bill items, and reconcile what the receipt says with what the items add up to.</p>
+        <a class="ph-config-secondary" href="/workspace">← All personal workspaces</a>
     </header>
     <GlobalProgressDialog Visible="@(busy || loading)" Message="@(loading ? "Loading your financial workspace…" : progressMessage)" Label="Income and expenditure" />
     @if (!loading && !ready)
