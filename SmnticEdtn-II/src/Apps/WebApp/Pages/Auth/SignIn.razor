@@ -66,9 +66,9 @@
         busy = true;
         error = null;
         try { await Auth.SignInAsync(provider, SafeReturnUrl(ReturnUrl)); }
-        catch (Exception ex)
+        catch
         {
-            error = ex.Message;
+            error = "Google sign-in could not be completed. Check your connection and try again.";
             busy = false;
         }
     }
