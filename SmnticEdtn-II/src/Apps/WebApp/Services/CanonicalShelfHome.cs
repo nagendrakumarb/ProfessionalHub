@@ -47,7 +47,7 @@ public sealed class CanonicalShelfHome<T>(
 
     public async ValueTask<ReturnResult> ReturnAsync(CheckoutLease<string, T> lease, T updated, CancellationToken ct = default)
     {
-        if (lease.IsReleased || !leases.ContainsKey(lease.LeaseId))
+        if (lease.IsReleased || !leases.TryRemove(lease.LeaseId, out _))
             throw new InvalidOperationException("The canonical checkout lease is no longer active.");
 
         try

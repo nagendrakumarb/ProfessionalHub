@@ -50,6 +50,28 @@ public sealed class CanonicalLeaseLifecycleTests
     }
 
     [Fact]
+    public async Task PersistentHomeAllowsOnlyOneReturnAttemptPerLease()
+    {
+        var storage = new TestStorage();
+        var home = new CanonicalYamlHome<string, CareerDocument>(
+            storage,
+            new JsonCanonicalSerializer(),
+            id => CanonicalRecordPath.Build("Career", "Documents", id),
+            item => item.Key);
+        storage.Seed("Career/Documents/original.yaml", new CareerDocument("original", "Resume", "Resume", "before"));
+
+        var lease = await home.CheckoutAsync("original");
+        var updated = lease.WorkingCopy with { Text = "after" };
+        var first = home.ReturnAsync(lease, updated).AsTask();
+        var second = home.ReturnAsync(lease, updated).AsTask();
+
+        Assert.True((await first).Success);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => second);
+        Assert.True(lease.IsReleased);
+        Assert.Equal(1, storage.WriteCount);
+    }
+
+    [Fact]
     public async Task InMemoryHomeRejectsEntityIdChangesAndReleasesLease()
     {
         var home = new InMemoryCanonicalHome<string, CareerDocument>(keyForItem: item => item.Key);

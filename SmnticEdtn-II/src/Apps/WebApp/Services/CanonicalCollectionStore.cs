@@ -63,7 +63,7 @@ public sealed class CanonicalCollectionStore(
         Func<T, string> idSelector, CancellationToken cancellationToken = default)
         where T : class
     {
-        if (lease.IsReleased || !activeLeases.ContainsKey(lease.LeaseId))
+        if (lease.IsReleased || !activeLeases.TryRemove(lease.LeaseId, out _))
             throw new InvalidOperationException("The canonical checkout lease is no longer active.");
 
         try

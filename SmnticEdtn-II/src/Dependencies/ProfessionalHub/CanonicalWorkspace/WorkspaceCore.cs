@@ -264,7 +264,7 @@ public sealed class CanonicalYamlHome<TKey,TItem>(ICanonicalStorageProvider stor
     }
     public async ValueTask<ReturnResult> ReturnAsync(CheckoutLease<TKey,TItem> lease,TItem updated,CancellationToken ct=default)
     {
-        if(!leases.ContainsKey(lease.LeaseId))throw new InvalidOperationException("Lease is not active.");
+        if(!leases.TryRemove(lease.LeaseId,out _))throw new InvalidOperationException("Lease is not active.");
         try
         {
             if(!EqualityComparer<TKey>.Default.Equals(keyForItem(updated),lease.Key))
