@@ -98,7 +98,7 @@
             }
             actualAmount = current.ActualAmount; resultStatus = current.ResultStatus;
         }
-        catch (Exception ex) { error = $"Payment records could not be loaded: {ex.Message}"; }
+        catch { error = "Payment records could not be loaded. Check your Data Source access and try again."; }
         finally { loading = false; }
     }
 
@@ -167,7 +167,7 @@
             feedback = resultStatus == "Succeeded" ? "Transaction recorded and added to the finance ledger using the actual amount." : "Failed attempt recorded. The finance ledger was not changed.";
             if (!reminderUpdated) feedback += " The balance was saved, but its Reminder could not be refreshed; reopen Income & expenditure and save the entry.";
         }
-        catch (Exception ex) { current.ResultStatus = "Pending"; feedback = $"Could not submit the transaction details. The attempt remains pending: {ex.Message}"; }
+        catch { current.ResultStatus = "Pending"; feedback = "Could not submit the transaction details. The attempt remains pending. Check the payment details and try again."; }
         finally { saving = false; }
     }
 
