@@ -265,12 +265,21 @@ public sealed class CanonicalYamlHome<TKey,TItem>(ICanonicalStorageProvider stor
     public async ValueTask<ReturnResult> ReturnAsync(CheckoutLease<TKey,TItem> lease,TItem updated,CancellationToken ct=default)
     {
         if(!leases.ContainsKey(lease.LeaseId))throw new InvalidOperationException("Lease is not active.");
-        if(!EqualityComparer<TKey>.Default.Equals(keyForItem(updated),lease.Key))throw new InvalidOperationException("A returned canonical entity cannot change its key.");
-        var result=await storage.WriteAsync(pathForKey(lease.Key),serializer.Serialize(updated),lease.Version,ct);
-        if(result.ConflictDetected){lease.Dispose();return new ReturnResult(false,true,result.NewVersionToken);}
-        if(!result.Success){lease.Dispose();return new ReturnResult(false,false,result.NewVersionToken);}
-        lease.Dispose();
-        return new ReturnResult(true,false,result.NewVersionToken);
+        try
+        {
+            if(!EqualityComparer<TKey>.Default.Equals(keyForItem(updated),lease.Key))
+                throw new InvalidOperationException("A returned canonical entity cannot change its key.");
+
+            var result=await storage.WriteAsync(pathForKey(lease.Key),serializer.Serialize(updated),lease.Version,ct);
+            return new ReturnResult(result.Success,result.ConflictDetected,result.NewVersionToken);
+        }
+        finally
+        {
+            // A return attempt ends the checkout even when validation, provider I/O,
+            // or cancellation fails. The caller must obtain a fresh version before retrying.
+            lease.Dispose();
+            leases.TryRemove(lease.LeaseId,out _);
+        }
     }
     public ValueTask ReleaseWithoutChangesAsync(CheckoutLease<TKey,TItem> lease){lease.Dispose();leases.TryRemove(lease.LeaseId,out _);return ValueTask.CompletedTask;}
 }
