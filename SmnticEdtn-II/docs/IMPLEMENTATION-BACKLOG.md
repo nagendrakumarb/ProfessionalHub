@@ -168,3 +168,35 @@ This requirement is now explicitly tracked. It was not present in the previous p
 - Scheduled examination history committed as `88408c1645bc3feb827d6874d5d4499cbfca7418`; restoring a schedule refreshes the current user's schedule list.
 
 - Initial shared document-purpose validation committed across `DocumentPurposeValidator`, `SpreadsheetImportStudio`, direct Finance uploads, and direct Medical Records uploads; automated regression coverage added. Build and browser verification are pending.
+## Time-boxed completion control — 2026-12-08
+
+**Scope is frozen for the completion sprint.** The 22-item master roadmap remains the sole backlog. Do not add enhancement requests, duplicate checklist entries, or speculative work while this sprint is active. New findings are classified as (a) release blocker for an existing requirement, (b) required external acceptance, or (c) post-release enhancement. Only (a) is added to the active sprint.
+
+### Current execution state
+
+| Workstream | Source status | Verification / acceptance still required |
+|---|---|---|
+| Canonical YAML authority and storage boundary | Implemented | Local Folder and Google Drive real-browser UAT, permission renewal, account isolation, concurrent tabs |
+| Canonical version history | Integrated across audited record owners | Focused browser restore/conflict tests for both providers |
+| CRUD and ownership | Guards and versioned deletes implemented | Focused tests, cross-module reference checks, partial-save recovery, concurrent provider tests |
+| Upload-purpose validation | Shared validator integrated in reviewed upload/import paths | Classifier fixtures and browser regression |
+| Unified purpose-based workspace | Not started | Full implementation and specialist-flow parity |
+| Navigation and five-step contextual help | Partial; screen back/dashboard and breadcrumbs exist | Audit every screen and complete contextual help |
+| Career Workspace | Existing implementation | End-to-end document edit, preview, save, history and validation |
+| Spreadsheet import/templates | Existing shared import studio | Template download/upload and destination-specific regression |
+| OCR and bill processing | Existing workflow | Browser execution, task completion/result consistency, image edge cases |
+| Task Center | Existing page and progress integration | Retry/review/recovery and real background-task regression |
+| Exception reports | Existing report builder and operations view | Verify end-to-end source data and recovery links |
+| Theme and notifications | Theme variables and toast host exist; shared surface rules extended in commit 5835b8fb | CI plus visual browser checks across screens; verify bottom-centre toast in every module |
+| AdSense | Readiness/configuration work remains | Publisher ID, site ownership, approval and policy review are external dependencies |
+| Creator and publishing | Existing Creator/publishing features | Signing, settings and published-site verification |
+| Release validation | CI previously passed at 2e6f7a18; latest CSS commit awaits workflow | Latest branch-head CI, browser/storage regression, GitHub Pages publish check |
+
+### Completion rules
+
+- A source change is not marked verified until its relevant automated checks pass.
+- A provider/browser acceptance item is not marked complete until tested with that provider in a real browser.
+- External account approvals are marked Blocked — external, not silently counted as completed.
+- Keep deployment static on GitHub Pages. Do not introduce a required hosted .NET API.
+- Work only on completion/professionalhub-final; main is out of scope and must not be read, changed, merged, or deployed by this sprint.
+- Deliver only changed/new files for local replacement and testing.
