@@ -264,7 +264,8 @@ public sealed class CanonicalYamlHome<TKey,TItem>(ICanonicalStorageProvider stor
     }
     public async ValueTask<ReturnResult> ReturnAsync(CheckoutLease<TKey,TItem> lease,TItem updated,CancellationToken ct=default)
     {
-        if(!leases.TryRemove(lease.LeaseId,out _))throw new InvalidOperationException("Lease is not active.");
+        if(!((ICollection<KeyValuePair<Guid,CheckoutLease<TKey,TItem>>>)leases).Remove(new(lease.LeaseId,lease)))
+            throw new InvalidOperationException("Lease is not active or is owned by another canonical home.");
         try
         {
             if(!EqualityComparer<TKey>.Default.Equals(keyForItem(updated),lease.Key))
@@ -281,7 +282,13 @@ public sealed class CanonicalYamlHome<TKey,TItem>(ICanonicalStorageProvider stor
             leases.TryRemove(lease.LeaseId,out _);
         }
     }
-    public ValueTask ReleaseWithoutChangesAsync(CheckoutLease<TKey,TItem> lease){lease.Dispose();leases.TryRemove(lease.LeaseId,out _);return ValueTask.CompletedTask;}
+    public ValueTask ReleaseWithoutChangesAsync(CheckoutLease<TKey,TItem> lease)
+    {
+        if(!((ICollection<KeyValuePair<Guid,CheckoutLease<TKey,TItem>>>)leases).Remove(new(lease.LeaseId,lease)))
+            throw new InvalidOperationException("Lease is not active or is owned by another canonical home.");
+        lease.Dispose();
+        return ValueTask.CompletedTask;
+    }
 }
 public sealed class InMemoryCanonicalHome<TKey,TItem> : ICanonicalHome<TKey,TItem> where TKey : notnull
 {
@@ -297,8 +304,8 @@ public sealed class InMemoryCanonicalHome<TKey,TItem> : ICanonicalHome<TKey,TIte
     public ValueTask<CheckoutLease<TKey,TItem>> CheckoutAsync(TKey key,string borrowerComponent,CancellationToken ct = default) { if (!entries.TryGetValue(key,out var e)) throw new KeyNotFoundException(); var l = new CheckoutLease<TKey,TItem>(Guid.NewGuid(),key,copy(e.Value),e.Version,borrower:borrowerComponent); leases[l.LeaseId] = l; return ValueTask.FromResult(l); }
     public ValueTask<ReturnResult> ReturnAsync(CheckoutLease<TKey,TItem> lease,TItem updated,CancellationToken ct = default)
     {
-        if (!leases.TryRemove(lease.LeaseId, out _))
-            throw new InvalidOperationException("Lease is not active.");
+        if (!((ICollection<KeyValuePair<Guid,CheckoutLease<TKey,TItem>>>)leases).Remove(new(lease.LeaseId,lease)))
+            throw new InvalidOperationException("Lease is not active or is owned by another canonical home.");
         try
         {
             if (keyForItem is not null && !EqualityComparer<TKey>.Default.Equals(keyForItem(updated), lease.Key))
@@ -318,7 +325,13 @@ public sealed class InMemoryCanonicalHome<TKey,TItem> : ICanonicalHome<TKey,TIte
             lease.Dispose();
         }
     }
-    public ValueTask ReleaseWithoutChangesAsync(CheckoutLease<TKey,TItem> lease) { lease.Dispose(); leases.TryRemove(lease.LeaseId,out _); return ValueTask.CompletedTask; }
+    public ValueTask ReleaseWithoutChangesAsync(CheckoutLease<TKey,TItem> lease)
+    {
+        if(!((ICollection<KeyValuePair<Guid,CheckoutLease<TKey,TItem>>>)leases).Remove(new(lease.LeaseId,lease)))
+            throw new InvalidOperationException("Lease is not active or is owned by another canonical home.");
+        lease.Dispose();
+        return ValueTask.CompletedTask;
+    }
 }
 public sealed class CanonicalConflictException(object? key) : Exception($"Canonical record '{key}' changed after checkout.");
 

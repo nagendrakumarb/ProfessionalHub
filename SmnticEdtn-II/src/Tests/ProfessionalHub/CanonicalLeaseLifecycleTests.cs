@@ -29,6 +29,43 @@ public sealed class CanonicalLeaseLifecycleTests
     }
 
     [Fact]
+    public async Task PersistentHomeRejectsLeaseReleaseFromAnotherHome()
+    {
+        var storage = new TestStorage();
+        var serializer = new JsonCanonicalSerializer();
+        var owner = new CanonicalYamlHome<string, CareerDocument>(storage, serializer,
+            id => CanonicalRecordPath.Build("Career", "Documents", id), item => item.Key);
+        var other = new CanonicalYamlHome<string, CareerDocument>(storage, serializer,
+            id => CanonicalRecordPath.Build("Career", "Documents", id), item => item.Key);
+        storage.Seed("Career/Documents/original.yaml", new CareerDocument("original", "Resume", "Resume", "before"));
+
+        var lease = await owner.CheckoutAsync("original");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => other.ReleaseWithoutChangesAsync(lease).AsTask());
+
+        Assert.False(lease.IsReleased);
+        Assert.Equal("before", (await owner.LocateAsync("original"))!.Text);
+        await owner.ReleaseWithoutChangesAsync(lease);
+        Assert.True(lease.IsReleased);
+    }
+
+    [Fact]
+    public async Task InMemoryHomeRejectsLeaseReleaseFromAnotherHome()
+    {
+        var owner = new InMemoryCanonicalHome<string, CareerDocument>(keyForItem: item => item.Key);
+        var other = new InMemoryCanonicalHome<string, CareerDocument>(keyForItem: item => item.Key);
+        owner.Seed("original", new CareerDocument("original", "Resume", "Resume", "before"));
+        other.Seed("original", new CareerDocument("original", "Resume", "Resume", "other"));
+
+        var lease = await owner.CheckoutAsync("original");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => other.ReleaseWithoutChangesAsync(lease).AsTask());
+
+        Assert.False(lease.IsReleased);
+        Assert.Equal("before", (await owner.LocateAsync("original"))!.Text);
+        await owner.ReleaseWithoutChangesAsync(lease);
+        Assert.True(lease.IsReleased);
+    }
+
+    [Fact]
     public async Task ProviderFailureDuringReturnReleasesLeaseForSafeRecheckout()
     {
         var storage = new TestStorage();
