@@ -120,16 +120,14 @@ This requirement is now explicitly tracked. It was not present in the previous p
 
 ### P1 — Application-wide upload and import content validation
 
-- Add one shared document-identification and content-validation capability for every screen that accepts documents or structured imports.
-- Each destination declares accepted document purposes and required evidence; shared validation checks extracted content, not just file extension or MIME type.
-- Detect clearly mismatched documents before they are saved or treated as valid (for example, a retail shopping receipt submitted as a medical bill).
-- Preserve legitimate cross-purpose documents (for example, a hospital invoice can be a medical bill and a household expense when the selected expense category allows it).
-- Use confidence-based outcomes: accept when the content clearly matches, stop with a plain-language explanation when clearly mismatched, and request user review when uncertain.
-- Validate document heading/issuer, line items or services, dates, invoice references, totals, and destination-specific fields where available.
-- Apply the shared capability to Medical, Finance, Career/Personal documents, Stock/Purchase, and all other applicable upload/import workflows; avoid separate one-off fixes per screen.
-- Keep OCR extraction and document classification separate: a readable document is not automatically a valid document for the selected purpose.
-- Add positive, negative, ambiguous, low-quality, and cross-purpose regression fixtures. Never silently discard a file or extracted data.
-- Keep the GitHub Pages frontend static and browser-side; do not introduce a mandatory hosted .NET service.
+- Shared content-based purpose assessment is now implemented in `DocumentPurposeValidator`, separate from file signature validation and OCR readability checks.
+- The shared `SpreadsheetImportStudio` applies the assessment to document uploads, image OCR text, pasted text, and saved-mapper imports. Clearly mismatched content is stopped; uncertain content requires an explicit user confirmation; general-purpose Vault and Quick Capture destinations continue to accept varied content.
+- Direct Finance uploads and direct Medical Records uploads now use the same assessment before loading extracted text or structured rows.
+- Initial regression tests cover a DMart retail receipt rejected for Medical Records, a clinical report accepted for Medical Records, a medical invoice accepted as a household expense, a clinical report without payment details rejected for household accounts, and ambiguous content sent for review.
+- The first rules distinguish Medical Records, Prescription medicines, Finance, Stock, and Directory destinations. Finance intentionally accepts medical invoices when bill/payment evidence is present.
+- Remaining: extend validation to Career/Personal attachments, Vault proof uploads where appropriate, all structured import paths and any other direct upload controls; strengthen classification beyond keyword signals using issuer, item/service lines, date, invoice reference, totals and destination-specific fields; add low-quality and cross-purpose fixtures; run builds and browser regression tests.
+- Never silently discard a file or extracted data. Rejected content remains available for the user to choose another destination or retry.
+- Keep the GitHub Pages frontend static and browser-side; no mandatory hosted .NET service is introduced.
 
 ### P1 — Unified purpose-based workspace
 
@@ -153,3 +151,5 @@ This requirement is now explicitly tracked. It was not present in the previous p
 
 - Health prescription history committed as `98cf834637a72be16a7e378d6e57710849c26d71`; restoring a prescription reloads the selected canonical record and rebuilds the medicine workbook.
 - Scheduled examination history committed as `88408c1645bc3feb827d6874d5d4499cbfca7418`; restoring a schedule refreshes the current user's schedule list.
+
+- Initial shared document-purpose validation committed across `DocumentPurposeValidator`, `SpreadsheetImportStudio`, direct Finance uploads, and direct Medical Records uploads; automated regression coverage added. Build and browser verification are pending.
