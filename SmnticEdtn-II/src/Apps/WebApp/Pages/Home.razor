@@ -81,8 +81,8 @@
         else
         {
             <details class="job-api-search">
-                <summary>Search maintained job APIs</summary>
-                <p>Search the automatically managed catalog. Free public feeds are used first, then configured providers are rotated according to their available quota.</p>
+                <summary>Search additional job sources</summary>
+                <p>Search the maintained job listings. Free public sources are checked first, followed by your enabled job sources.</p>
                 <div class="job-search-grid">
                     <div class="multi-filter">
                         <span class="filter-label">Job titles and keywords</span>
@@ -185,7 +185,7 @@
                 </div>
                 <div class="faceted-results">
                     <aside class="facet-panel">
-                        <h3>Filter fetched jobs <small>Local · no API credits</small></h3>
+                        <h3>Filter fetched jobs <small>On this device · no provider credits used</small></h3>
                         <FacetGroup Title="Work mode" Options="@FacetOptions(WorkMode)" Selected="@workModeFilters" Changed="@ToggleWorkMode" />
                         <FacetGroup Title="Experience" Options="@FacetOptions(ExperienceBand)" Selected="@experienceFilters" Changed="@ToggleExperience" />
                         <FacetGroup Title="Role category" Options="@FacetOptions(RoleCategory)" Selected="@roleFilters" Changed="@ToggleRole" />
