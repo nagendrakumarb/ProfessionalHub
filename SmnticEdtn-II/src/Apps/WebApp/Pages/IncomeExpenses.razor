@@ -686,7 +686,7 @@
         if (assessment.Decision == DocumentPurposeDecision.Review)
         {
             var proceed = await JS.InvokeAsync<bool>("confirm",
-                $"{assessment.Message}\\n\\nReview the content carefully. Continue importing it as a household expense?");
+                $"{assessment.Message}\n\nReview the content carefully. Continue importing it as a household expense?");
             if (!proceed)
             {
                 SetMessage("Import cancelled. Your original file has not been changed.", false);
