@@ -136,3 +136,10 @@ This requirement is now explicitly tracked. It was not present in the previous p
 - Warn before switching when the current entry has unsaved changes.
 - Reuse shared search, paging, import/export, history, and notifications where appropriate; retain specialist workflows where needed.
 - Replace confusing duplicate-looking navigation entries only after the unified workspace covers their existing functionality.
+
+## Verification record — 2026-12-08
+
+- Added same-origin BroadcastChannel notifications for canonical record changes. Tabs using paged collection views now invalidate their Local Folder metadata cache and Google Drive page-token cache when another tab writes or deletes a record in the same collection.
+- Broadcast messages contain only the changed canonical path; record contents and account data are not broadcast. The channel is optional and storage continues to work when the browser does not support it.
+- Google Drive canonical collection pages now sort by filename, matching the stable filename ordering used by Local Folder paging. Updating an existing record no longer moves it between pages solely because its modified timestamp changed.
+- Source-level implementation is committed; GitHub Actions verification is pending for the latest commit. Real-browser checks with two tabs and both storage providers remain required before marking cross-tab provider behavior fully accepted.
