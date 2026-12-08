@@ -26,7 +26,8 @@ public static class DocumentPurposeValidator
         "medicine", "pharmacy", "laboratory", "lab report", "blood test",
         "urine", "culture", "creatinine", "hba1c", "radiology", "discharge summary",
         "consultation", "medical", "dosage", "mg", "test", "clinical", "record type",
-        "reference range", "doctor", "facility", "prescribed", "patient name"
+        "reference range", "referencerange", "doctor", "facility", "doctororfacility",
+        "recordtype", "clinicalcategory", "testname", "prescribed", "patient name"
     ];
 
     private static readonly string[] RetailTerms =
@@ -129,7 +130,15 @@ public static class DocumentPurposeValidator
         => new(DocumentPurposeDecision.Reject, confidence, type, message, evidence);
 
     private static List<string> FindSignals(string text, IEnumerable<string> terms)
-        => terms.Where(term => text.Contains(Normalize(term), StringComparison.Ordinal)).ToList();
+    {
+        var padded = $" {text} ";
+        return terms.Where(term =>
+        {
+            var normalized = Normalize(term);
+            return padded.Contains($" {normalized} ", StringComparison.Ordinal)
+                || padded.Contains($" {normalized.Replace(" ", string.Empty)} ", StringComparison.Ordinal);
+        }).ToList();
+    }
 
     private static string Normalize(string value)
     {
