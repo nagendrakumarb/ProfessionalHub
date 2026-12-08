@@ -78,7 +78,7 @@
         {
             bridge = DotNetObjectReference.Create(this);
             try { await JS.InvokeVoidAsync("professionalHub.tasks.attach", bridge); }
-            catch (Exception ex) { errorMessage = $"Live task updates are unavailable: {ex.Message}"; }
+            catch { errorMessage = "Live task updates are unavailable. You can still refresh the task list manually."; }
             _ = InitializeTasksAsync();
         }
 
@@ -97,7 +97,7 @@
             loading = false;
             await LoadPageAsync(0, true);
         }
-        catch (Exception ex) { loading = false; errorMessage = $"Task Center could not load the task list: {ex.Message}"; }
+        catch { loading = false; errorMessage = "Task Center could not load your tasks. Refresh the page and try again."; }
         await InvokeAsync(StateHasChanged);
     }
 
@@ -126,7 +126,7 @@
             if (page.items is not null) tasks.AddRange(page.items);
             total = page.total; hasMore = page.hasMore;
         }
-        catch (Exception ex) { errorMessage = $"Could not refresh tasks: {ex.Message}"; }
+        catch { errorMessage = "Could not refresh your tasks. Try again."; }
         finally
         {
             loading = false;
@@ -138,14 +138,14 @@
     {
         if (!int.TryParse(args.Value?.ToString(), out var value)) return;
         try { pageSize = await JS.InvokeAsync<int>("professionalHub.tasks.setPageSize", value); await LoadPageAsync(0, true); }
-        catch (Exception ex) { errorMessage = ex.Message; }
+        catch { errorMessage = "Could not change the number of tasks shown. Try again."; }
     }
 
     private async Task ClearHistoryAsync()
     {
         if (loading) return;
         try { loading = true; await JS.InvokeVoidAsync("professionalHub.tasks.clearHistory"); }
-        catch (Exception ex) { errorMessage = $"Could not clear task history: {ex.Message}"; }
+        catch { errorMessage = "Could not clear task history. Try again."; }
         finally { loading = false; }
         await LoadPageAsync(0, true);
     }
