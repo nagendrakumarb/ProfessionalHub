@@ -49,6 +49,23 @@ public sealed class CanonicalLeaseLifecycleTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => home.ReturnAsync(lease, updated).AsTask());
     }
 
+    [Fact]
+    public async Task InMemoryHomeRejectsEntityIdChangesAndReleasesLease()
+    {
+        var home = new InMemoryCanonicalHome<string, CareerDocument>();
+        home.Seed("original", new CareerDocument("original", "Resume", "Resume", "before"));
+
+        var lease = await home.CheckoutAsync("original");
+        var changed = lease.WorkingCopy with { Key = "different" };
+        var retry = lease.WorkingCopy;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => home.ReturnAsync(lease, changed).AsTask());
+
+        Assert.True(lease.IsReleased);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => home.ReturnAsync(lease, retry).AsTask());
+        Assert.Equal("before", (await home.LocateAsync("original"))!.Text);
+    }
+
     private sealed class JsonCanonicalSerializer : ICanonicalYamlSerializer
     {
         public string Serialize<T>(T value) => JsonSerializer.Serialize(value);
