@@ -110,9 +110,12 @@ This requirement is now explicitly tracked. It was not present in the previous p
 
 - The version-history storage foundation is in place for registered canonical collections.
 - A reusable view/restore control is connected to Personal Vault, Household Stock, and Directory people.
-- The reusable view/restore control is also connected to household Finance transactions; restoring a version refreshes the visible month.
-- Continue connecting it to every applicable canonical record screen, including Quick Capture, Finance, Health, Career, Reminders, Exams, Task Center, and Imports.
-- Verify restore conflict handling, refresh of the active view, version sequence, and retained history for all 24 registered collections.
+- The reusable view/restore control is also connected to household Finance transactions and Finance payment settlements; restoring a transaction refreshes its month, and restoring a settlement refreshes Payment history and the active payment form.
+- Existing integrations include Personal Vault, Household Stock, Directory people, Sticky Reminders, Finance transactions, and Finance payment settlements. Career Workspace has its own document-version panel and should be verified separately.
+- Continue the screen-by-screen audit for Quick Capture, Health, Exams, and other user-editable canonical records; connect the shared control only where a user can meaningfully review and restore a record.
+- Task Center history is intentionally excluded: its entries are short-lived browser-local processing status records that update frequently, not canonical user-authored records. Creating a saved version for every progress update would produce noisy history without meaningful restore value.
+- Scheduler currently renders Task Center history rather than the canonical scheduled-exam collection. Scheduled exams are stored under Exams/Scheduled and require a separate owning screen audit before adding version controls.
+- Verify restore conflict handling, refresh of the active view, version sequence, and retained history for every applicable canonical record type.
 - Run browser tests with both Local Folder and Google Drive; CI syntax/build checks alone do not prove provider behavior.
 
 
@@ -144,3 +147,5 @@ This requirement is now explicitly tracked. It was not present in the previous p
 - Broadcast messages contain only the changed canonical path; record contents and account data are not broadcast. The channel is optional and storage continues to work when the browser does not support it.
 - Google Drive canonical collection pages now sort by filename, matching the stable filename ordering used by Local Folder paging. Updating an existing record no longer moves it between pages solely because its modified timestamp changed.
 - Source-level implementation is committed; GitHub Actions verification is pending for the latest commit. Real-browser checks with two tabs and both storage providers remain required before marking cross-tab provider behavior fully accepted.
+
+- Payment settlement history integration committed as `977d30272e667b1788bf19ebe6334759e1dd38f0`; restoring a settlement reloads the list and synchronizes the active payment form when applicable.
