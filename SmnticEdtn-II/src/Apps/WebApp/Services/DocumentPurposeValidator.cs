@@ -49,6 +49,15 @@ public static class DocumentPurposeValidator
         "quantity", "qty", "unit price", "purchase order", "opening balance"
     ];
 
+    private static readonly string[] CareerTerms =
+    [
+        "resume", "curriculum vitae", "employment", "employer", "designation",
+        "job title", "work experience", "responsibilities", "achievements",
+        "skills", "education", "qualification", "university", "college",
+        "certificate", "marksheet", "degree", "offer letter", "appointment",
+        "salary slip", "relieving letter", "appraisal", "certification", "training"
+    ];
+
     private static readonly string[] ContactTerms =
     [
         "phone", "mobile", "email", "e-mail", "contact", "address",
