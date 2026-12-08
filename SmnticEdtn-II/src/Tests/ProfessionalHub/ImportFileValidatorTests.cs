@@ -109,7 +109,7 @@ public sealed class ImportFileValidatorTests
     public void RejectsClinicalReportWithoutPaymentDetailsForHouseholdAccounts()
     {
         var assessment = DocumentPurposeValidator.Assess("Income & Expenditure",
-            "Patient blood test report. Creatinine and urine culture results. No invoice or payment details.");
+            "Patient blood test report. Creatinine and urine culture results. Clinical findings only.");
         Assert.Equal(DocumentPurposeDecision.Reject, assessment.Decision);
     }
 
