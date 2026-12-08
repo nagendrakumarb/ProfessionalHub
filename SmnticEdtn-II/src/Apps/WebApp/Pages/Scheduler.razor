@@ -53,7 +53,7 @@
     protected override async Task OnInitializedAsync()
     {
         try { retentionDays = await JS.InvokeAsync<int>("professionalHub.tasks.retentionDays"); pageSize = loadedTaskCount = await JS.InvokeAsync<int>("professionalHub.viewerPaging.pageSize"); await ReloadPageAsync(); }
-        catch (Exception ex) { error = $"Could not load task history: {ex.Message}"; }
+        catch { error = "Could not load task history. Refresh the page and try again."; }
         cancellation = new CancellationTokenSource();
         _ = PollAsync(cancellation.Token);
     }
