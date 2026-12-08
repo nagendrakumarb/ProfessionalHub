@@ -58,6 +58,20 @@
             <MultiTabMonacoEditor Value="@pastedText" ValueChanged="OnPastedTextChanged" />
             <p class="ph-task-import-reminder">Select Submit to check the information and add it to the spreadsheet. The text area will be cleared after submission, and the imported information will appear in the draft below.</p>
         }
+        @if (purposeAssessment is { Decision: DocumentPurposeDecision.Review })
+        {
+            <fieldset class="ph-import-tolerance ph-purpose-review">
+                <legend>Check this document</legend>
+                <p><strong>@purposeAssessment.DocumentType</strong> · @purposeAssessment.Confidence.ToString("P0") confidence</p>
+                <p>@purposeAssessment.Message</p>
+                @if (purposeAssessment.Evidence.Count > 0) { <small>Clues found: @string.Join(", ", purposeAssessment.Evidence)</small> }
+                <label><input type="checkbox" @bind="purposeReviewConfirmed" /> I checked the content and want to continue with this destination.</label>
+            </fieldset>
+        }
+        @if (purposeAssessment is { Decision: DocumentPurposeDecision.Accept } acceptedPurpose)
+        {
+            <p class="ph-task-import-helper" role="status">@acceptedPurpose.Message</p>
+        }
         <fieldset class="ph-import-tolerance"><legend>Text matching tolerance</legend><label><input type="radio" name="tolerance-@radioName" value="strict" checked="@(inputTolerance == "strict")" @onchange='() => inputTolerance = "strict"' /> Strict <small>Keep exact columns and send uncertain rows to review.</small></label><label><input type="radio" name="tolerance-@radioName" value="medium" checked="@(inputTolerance == "medium")" @onchange='() => inputTolerance = "medium"' /> Medium <small>Repair spacing and separator columns; use clear header matches, while keeping incomplete values for review.</small></label></fieldset>
         <button type="button" class="ph-config-primary ph-task-submit" @onclick="SubmitToTaskCenterAsync" disabled="@(!CanSubmit || isSubmitting || isOcrProcessing)">@(isSubmitting ? "Task Center is processing…" : isOcrProcessing ? "Extracting image text…" : "Submit to Task Center")</button>
     }
@@ -166,7 +180,8 @@
     private string selectedMapperId = "";
     private string selectedTemplateId = "";
     private string inputMode = "file", inputTolerance = "medium", pastedText = "", statusMessage = "", handoffMessage = "", submittedTaskId = "", reviewTaskId = "", restoredTaskId = "", ocrTaskId = "", textImageFileName = "";
-    private bool isError, showWorkbook, isSubmitting, isOcrProcessing, taskFinished, taskFailed, fileTextReady;
+    private bool isError, showWorkbook, isSubmitting, isOcrProcessing, taskFinished, taskFailed, fileTextReady, purposeReviewConfirmed;
+    private DocumentPurposeAssessment? purposeAssessment;
     private List<SpreadsheetFieldMapping> activeMappings = [];
     private List<ImportReviewItem> reviewItems = [];
     private List<string[]> sourceRows = [];
@@ -339,6 +354,7 @@
     {
         inputMode = mode;
         _selectedFileBytes = null; _selectedFileName = ""; fileTextReady = false; pastedText = ""; textImageFileName = "";
+        purposeAssessment = null; purposeReviewConfirmed = false;
         submittedTaskId = handoffMessage = statusMessage = "";
         isError = taskFinished = taskFailed = false;
         // Keep the last matched template, result grid and review queue while the user
@@ -376,6 +392,9 @@
             pastedText = extracted.Text;
             if (string.IsNullOrWhiteSpace(pastedText) && extracted.Rows.Count > 0) pastedText = string.Join(Environment.NewLine,extracted.Rows.Select(row=>string.Join('\t',row)));
             fileTextReady = !string.IsNullOrWhiteSpace(pastedText);
+            UpdatePurposeAssessment(pastedText);
+            if (purposeAssessment?.Decision == DocumentPurposeDecision.Reject)
+                throw new InvalidDataException(purposeAssessment.Message);
             statusMessage = fileTextReady ? "Your file is ready. Review or edit the text before importing." : "The file was read but contained no text to map.";
             isError = false;
             StateHasChanged();
@@ -428,6 +447,9 @@
                 throw new InvalidDataException("OCR did not find readable text in this image. Try a sharper, well-lit image.");
 
             pastedText = string.IsNullOrWhiteSpace(pastedText) ? text : $"{pastedText.TrimEnd()}{Environment.NewLine}{Environment.NewLine}{text}";
+            UpdatePurposeAssessment(pastedText);
+            if (purposeAssessment?.Decision == DocumentPurposeDecision.Reject)
+                throw new InvalidDataException(purposeAssessment.Message);
             textImageFileName = file.Name;
             statusMessage = $"Text was extracted from '{file.Name}' and added to the free-text area. Review or edit it below, then submit it through Task Center.";
             isError = false;
@@ -478,12 +500,30 @@
     private async Task OnPastedTextChanged(string value)
     {
         pastedText = value;
+        UpdatePurposeAssessment(pastedText);
         await OnTextChangedAsync();
+    }
+
+    private void UpdatePurposeAssessment(string text)
+    {
+        purposeAssessment = DocumentPurposeValidator.Assess(Module, text);
+        purposeReviewConfirmed = false;
     }
 
     private async Task SubmitToTaskCenterAsync()
     {
         if (!CanSubmit || isSubmitting || isOcrProcessing) return;
+        UpdatePurposeAssessment(pastedText);
+        if (purposeAssessment?.Decision == DocumentPurposeDecision.Reject)
+        {
+            Fail(purposeAssessment.Message);
+            return;
+        }
+        if (purposeAssessment?.Decision == DocumentPurposeDecision.Review && !purposeReviewConfirmed)
+        {
+            Fail("Please check the document purpose and confirm before continuing.");
+            return;
+        }
         isSubmitting = true; isError = false; taskFinished = taskFailed = false; statusMessage = ""; submittedTaskId = "";
         var fileName = inputMode == "file" ? _selectedFileName
             : !string.IsNullOrWhiteSpace(textImageFileName) ? textImageFileName : "Pasted text";
@@ -577,6 +617,10 @@
         {
             var rows = await ReadUploadedRowsAsync(_selectedFileBytes!, _selectedFileName, $"preview-{Guid.NewGuid():N}");
             if (rows.Count < 2) throw new InvalidDataException("The file needs a header row and at least one data row.");
+            UpdatePurposeAssessment(string.Join(Environment.NewLine, rows.Select(row => string.Join(" ", row))));
+            if (purposeAssessment?.Decision == DocumentPurposeDecision.Reject) throw new InvalidDataException(purposeAssessment.Message);
+            if (purposeAssessment?.Decision == DocumentPurposeDecision.Review && !purposeReviewConfirmed)
+                throw new InvalidDataException("Check the document purpose and confirm it before mapping this file.");
             var mapper = moduleMappers.FirstOrDefault(x => x.Id == selectedMapperId) ?? throw new InvalidDataException("Choose a saved mapper for this module.");
             var matchedCount = mapper.Mappings.Count(x => rows[0].Any(h => SpreadsheetTemplateMatcher.Normalize(h) == SpreadsheetTemplateMatcher.Normalize(x.SourceField)));
             if (matchedCount / (double)Math.Max(1, mapper.Mappings.Count) < .6) throw new InvalidDataException("No saved mapper matches this file's headers.");
