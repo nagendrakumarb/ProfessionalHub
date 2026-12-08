@@ -144,22 +144,35 @@
     private async Task ClearHistoryAsync()
     {
         if (loading) return;
-        try { loading = true; await JS.InvokeVoidAsync("professionalHub.tasks.clearHistory"); }
+        if (!await JS.InvokeAsync<bool>("confirm", "Clear completed and failed task history? Running tasks will be kept."))
+            return;
+
+        try
+        {
+            loading = true;
+            await JS.InvokeVoidAsync("professionalHub.tasks.clearHistory");
+        }
         catch { errorMessage = "Could not clear task history. Try again."; }
         finally { loading = false; }
         await LoadPageAsync(0, true);
     }
 
-    private void ShowResult(TaskItem task)
+    private async Task ShowResult(TaskItem task)
     {
         var destination = task.destination switch
         {
             "medical-records" => "/medical-records",
             "stock" => "/stock",
             "income-expenses" => "/income-expenses",
-            _ => "/income-expenses"
+            _ => null
         };
-        Navigation.NavigateTo($"{destination}?ocrTask={Uri.EscapeDataString(task.id)}");
+        if (destination is null)
+        {
+            errorMessage = "This task has an unsupported destination. Its result is still saved; open the matching feature and review it there.";
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+        Navigation.NavigateTo(destination + "?ocrTask=" + Uri.EscapeDataString(task.id));
     }
 
     private static string ProgressWidth(int value) => $"{Math.Clamp(value, 0, 100)}%";
