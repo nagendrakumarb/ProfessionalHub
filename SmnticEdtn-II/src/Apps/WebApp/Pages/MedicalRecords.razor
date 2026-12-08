@@ -215,7 +215,7 @@
         }
         catch (Exception ex)
         {
-            SetMessage($"The family member was restored, but the screen could not refresh: {ex.Message}", true);
+            SetMessage("The family member was restored, but the screen could not refresh. Reload the page to see the saved version.", true);
         }
         await InvokeAsync(StateHasChanged);
     }
@@ -637,7 +637,7 @@
             rawImportText = text; selectedMode = Mode.Bulk; showParsed = false;
             ParseRawAsync();
         }
-        catch (Exception ex) { SetMessage($"Could not read this file: {ex.Message}", true); }
+        catch { SetMessage("Could not read this file. Check that it is a supported file and try again.", true); }
         finally { busy = false; }
     }
 
