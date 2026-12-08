@@ -232,11 +232,13 @@
         var returning=activeLease;var registration=activeLeaseRegistration;var key=returning.Key;
         try
         {
-            var prepared=await JS.InvokeAsync<object>("professionalHub.career.prepareVersion",updated.Category,key,updated);
             var result=await DocumentHome.ReturnAsync(returning,updated with { Key=key });
             ForgetLease(registration);activeLease=null;
             if(result.ConflictDetected){await NotifyAsync("This record changed in another tab. Reopen it before saving.","warning");return;}
             if(!result.Success)throw new IOException("The selected data source could not save this record.");
+            // Create the history snapshot only after the canonical write succeeds.
+            // A version folder must never be left behind for a conflicted or rejected save.
+            var prepared=await JS.InvokeAsync<object>("professionalHub.career.prepareVersion",updated.Category,key,updated);
             currentDocumentVersion=await JS.InvokeAsync<int>("professionalHub.career.commitVersion",prepared);
             documentVersions=await JS.InvokeAsync<List<int>>("professionalHub.career.listVersions",updated.Category,key);
             var i=documents.FindIndex(x=>x.Key==key);if(i>=0)documents[i]=updated with { Key=key };
