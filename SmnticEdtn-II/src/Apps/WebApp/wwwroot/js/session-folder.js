@@ -612,6 +612,11 @@ window.professionalHub.sessionFolder = {
             deletedYaml=current.yaml;
             if(!this.canonicalStorageReady())
                 throw new Error("Connect your Local Folder or Google Drive in Data Source Settings before deleting canonical YAML files.");
+            // A delete is also a destructive record change. Preserve its final
+            // contents in the same version history before removing the live file.
+            // If archiving fails, stop the delete rather than lose the last copy.
+            if(this.isVersionedCanonicalPath(this.canonicalPath(relativePath)))
+                await this.archiveCanonicalCurrentVersion(relativePath, current);
             const parts=this.canonicalPath(relativePath);let directory=await this.userDataDirectory(false);for(const segment of parts.slice(0,-1))directory=await this.childDirectory(directory,segment,false);if(directory)await directory.removeEntry(parts.at(-1));
             this.invalidateCanonicalMetadata(relativePath);
             this.canonicalCollectionVersions.delete(relativePath);
