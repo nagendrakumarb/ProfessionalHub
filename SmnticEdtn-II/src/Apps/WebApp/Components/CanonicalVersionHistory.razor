@@ -87,6 +87,8 @@
         if (busy) return;
         busy = true;
         error = "";
+        previewVersion = null;
+        previewFields.Clear();
         try
         {
             var savedText = await JS.InvokeAsync<string>("professionalHub.sessionFolder.readCanonicalVersion", CanonicalPath, versionNumber);
@@ -144,7 +146,7 @@
             if ((char.IsUpper(ch) || ch == '_' || ch == '-') && result.Length > 0 && result[^1] != ' ') result.Append(' ');
             if (ch != '_' && ch != '-') result.Append(ch);
         }
-        return result.ToString().Trim();
+        return System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(result.ToString().Trim());
     }
 
     private async Task RestoreAsync(int versionNumber)
