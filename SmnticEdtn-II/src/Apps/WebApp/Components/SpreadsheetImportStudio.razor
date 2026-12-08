@@ -620,7 +620,6 @@
         {
             var rows = await ReadUploadedRowsAsync(_selectedFileBytes!, _selectedFileName, $"preview-{Guid.NewGuid():N}");
             if (rows.Count < 2) throw new InvalidDataException("The file needs a header row and at least one data row.");
-            UpdatePurposeAssessment(string.Join(Environment.NewLine, rows.Select(row => string.Join(" ", row))));
             if (purposeAssessment?.Decision == DocumentPurposeDecision.Reject) throw new InvalidDataException(purposeAssessment.Message);
             if (purposeAssessment?.Decision == DocumentPurposeDecision.Review && !purposeReviewConfirmed)
                 throw new InvalidDataException("Check the document purpose and confirm it before mapping this file.");
