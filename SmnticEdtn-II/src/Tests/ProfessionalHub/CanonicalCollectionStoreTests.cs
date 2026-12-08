@@ -54,7 +54,7 @@ public sealed class CanonicalCollectionStoreTests
         Assert.True(lease.IsReleased);
         Assert.Equal(0, store.ActiveLeaseCount);
         Assert.Equal(0, storage.WriteCount);
-        Assert.Equal("before", storage.ReadRecord<TestEntity>("Finance/Transactions/tx-1.yaml").Record.Value);
+        Assert.Equal("before", storage.ReadDocument<TestEntity>("Finance/Transactions/tx-1.yaml").Record.Value);
     }
 
     private sealed record TestEntity(string Id, string ModuleName, string EntityFolder, string Value) : ICanonicalEntity<string>
