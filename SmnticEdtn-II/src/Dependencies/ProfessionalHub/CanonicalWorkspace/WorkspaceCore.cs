@@ -285,8 +285,12 @@ public sealed class CanonicalYamlHome<TKey,TItem>(ICanonicalStorageProvider stor
 }
 public sealed class InMemoryCanonicalHome<TKey,TItem> : ICanonicalHome<TKey,TItem> where TKey : notnull
 {
-    private sealed record Entry(TItem Value, string Version); private readonly ConcurrentDictionary<TKey,Entry> entries = new(); private readonly ConcurrentDictionary<Guid,CheckoutLease<TKey,TItem>> leases = new(); private readonly Func<TItem,TItem> copy;
-    public InMemoryCanonicalHome(Func<TItem,TItem>? copy = null) => this.copy=copy??(value=>System.Text.Json.JsonSerializer.Deserialize<TItem>(System.Text.Json.JsonSerializer.Serialize(value))!);
+    private sealed record Entry(TItem Value, string Version); private readonly ConcurrentDictionary<TKey,Entry> entries = new(); private readonly ConcurrentDictionary<Guid,CheckoutLease<TKey,TItem>> leases = new(); private readonly Func<TItem,TItem> copy; private readonly Func<TItem,TKey>? keyForItem;
+    public InMemoryCanonicalHome(Func<TItem,TItem>? copy = null, Func<TItem,TKey>? keyForItem = null)
+    {
+        this.copy=copy??(value=>System.Text.Json.JsonSerializer.Deserialize<TItem>(System.Text.Json.JsonSerializer.Serialize(value))!);
+        this.keyForItem=keyForItem;
+    }
     public void Seed(TKey key, TItem value) => entries[key] = new(copy(value), Guid.NewGuid().ToString("N"));
     public ValueTask<TItem?> LocateAsync(TKey key,CancellationToken ct=default)=>ValueTask.FromResult(entries.TryGetValue(key,out var e)?copy(e.Value):default);
     public ValueTask<CheckoutLease<TKey,TItem>> CheckoutAsync(TKey key, CancellationToken ct = default) => CheckoutAsync(key,"unspecified",ct);
@@ -297,7 +301,7 @@ public sealed class InMemoryCanonicalHome<TKey,TItem> : ICanonicalHome<TKey,TIte
             throw new InvalidOperationException("Lease is not active.");
         try
         {
-            if (!EqualityComparer<TKey>.Default.Equals(keyForItem(updated), lease.Key))
+            if (keyForItem is not null && !EqualityComparer<TKey>.Default.Equals(keyForItem(updated), lease.Key))
                 throw new InvalidOperationException("A returned canonical entity cannot change its key.");
 
             if (!entries.TryGetValue(lease.Key, out var current) || current.Version != lease.Version)
