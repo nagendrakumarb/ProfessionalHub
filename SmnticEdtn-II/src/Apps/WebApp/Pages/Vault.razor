@@ -16,6 +16,7 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<VaultAuditEntry> VaultAuditCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,VaultAuditEntry> VaultAuditCreateHome
 @inject IJSRuntime JS
+@inject MultiFormatIngestionRouter FileIngestion
 @inject AuthenticationStateProvider AuthState
 @inject ILogger<Vault> Logger
 
@@ -344,7 +345,40 @@
     private async Task UploadProofAsync(VaultRecord r,InputFileChangeEventArgs e)
     {
         var f=e.File;if(f.Size>15*1024*1024||!SupportedFile(f.Name)){message="Choose an image, TXT, MD, CSV, PDF, DOC or DOCX file up to 15 MB.";return;}if(r.ProtectDetails&&!unlocked){message="Unlock the vault before attaching a credential proof.";return;}
-        try{using var stream=f.OpenReadStream(15*1024*1024);using var ms=new MemoryStream();await stream.CopyToAsync(ms);var p=new VaultProof{Label=string.IsNullOrWhiteSpace(proofLabel)?f.Name:proofLabel.Trim(),FileName=f.Name,ContentType=string.IsNullOrWhiteSpace(f.ContentType)?MimeFor(f.Name):f.ContentType,Size=f.Size};await JS.InvokeVoidAsync("professionalHub.vaultFiles.put",ProofOwner(r.Id),p.Id,new{fileName=p.FileName,contentType=p.ContentType,size=p.Size,label=p.Label},Convert.ToBase64String(ms.ToArray()),r.ProtectDetails);r.Proofs.Add(p);r.UpdatedUtc=DateTimeOffset.UtcNow;await SaveRecordsAsync();await AppendAuditAsync(r.Id,"Proof attached",p.Label,"",p.FileName);proofTargetId="";message="Proof attached to your selected data source.";}catch{message="Could not store the proof. Check the selected data source and available space.";}
+        try
+        {
+            using var stream=f.OpenReadStream(15*1024*1024);using var ms=new MemoryStream();await stream.CopyToAsync(ms);var bytes=ms.ToArray();
+            var ext=Path.GetExtension(f.Name).ToLowerInvariant();
+            var imageExt=ImportFileValidator.DetectImageExtension(bytes);
+            if(imageExt is not null)ImportFileValidator.ValidateImage(bytes,f.Name);
+            else if(ext is ".pdf" or ".doc" or ".docx")ImportFileValidator.ValidateDocument(bytes,f.Name);
+            else if(ext is ".csv" or ".txt" or ".md") { }
+            else throw new InvalidDataException("The selected proof file format is not supported.");
+            if(r.Category.Contains("Health",StringComparison.OrdinalIgnoreCase)||r.Category.Contains("Medical",StringComparison.OrdinalIgnoreCase)||r.Category.Contains("Financial",StringComparison.OrdinalIgnoreCase))
+            {
+                string extracted="";
+                if(imageExt is not null)
+                    extracted=await JS.InvokeAsync<string>("professionalHub.ocr.recognizeBytes",bytes,imageExt,null,$"{r.Name} proof",f.Name,new{kind="Vault proof review"});
+                else if(ext is ".txt"||ext is ".md"||ext is ".csv")
+                    extracted=new System.Text.UTF8Encoding(false,true).GetString(bytes);
+                else
+                {
+                    var result=await FileIngestion.ExtractAsync(f.Name,bytes,new FileIngestionContext("","",r.Name));
+                    extracted=!string.IsNullOrWhiteSpace(result.Text)?result.Text:string.Join(Environment.NewLine,result.Rows.Select(row=>string.Join('\t',row)));
+                }
+                var assessment=DocumentPurposeValidator.Assess(r.Category,extracted);
+                if(assessment.Decision==DocumentPurposeDecision.Reject){message=assessment.Message;return;}
+                if(assessment.Decision==DocumentPurposeDecision.Review)
+                {
+                    var confirmed=await JS.InvokeAsync<bool>("confirm",$"{assessment.Message}\\n\\nDocument type: {assessment.DocumentType}\\n\\nAttach it to {r.Name} anyway?");
+                    if(!confirmed)return;
+                }
+            }
+            var p=new VaultProof{Label=string.IsNullOrWhiteSpace(proofLabel)?f.Name:proofLabel.Trim(),FileName=f.Name,ContentType=string.IsNullOrWhiteSpace(f.ContentType)?MimeFor(f.Name):f.ContentType,Size=f.Size};
+            await JS.InvokeVoidAsync("professionalHub.vaultFiles.put",ProofOwner(r.Id),p.Id,new{fileName=p.FileName,contentType=p.ContentType,size=p.Size,label=p.Label},Convert.ToBase64String(bytes),r.ProtectDetails);
+            r.Proofs.Add(p);r.UpdatedUtc=DateTimeOffset.UtcNow;await SaveRecordsAsync();await AppendAuditAsync(r.Id,"Proof attached",p.Label,"",p.FileName);proofTargetId="";message="Proof attached to your selected data source.";
+        }
+        catch{message="Could not store the proof. Check the file and selected data source, then try again.";}
     }
     private async Task OpenProofAsync(VaultRecord r,VaultProof p){try{var url=await JS.InvokeAsync<string>("professionalHub.vaultFiles.url",ProofOwner(r.Id),p.Id);await JS.InvokeVoidAsync("professionalHub.files.openUrl",url,p.FileName);}catch{message="Could not open the proof. Unlock the vault if it is encrypted.";}}
     private async Task DownloadProofAsync(VaultRecord r,VaultProof p){try{var url=await JS.InvokeAsync<string>("professionalHub.vaultFiles.url",ProofOwner(r.Id),p.Id);await JS.InvokeVoidAsync("professionalHub.files.downloadUrl",url,p.FileName);}catch{message="Could not download the proof. Unlock the vault if it is encrypted.";}}
