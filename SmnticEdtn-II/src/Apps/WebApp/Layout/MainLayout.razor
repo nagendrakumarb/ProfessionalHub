@@ -20,13 +20,14 @@
 <RadzenContextMenu />
 <div id="ph-toast-host" class="ph-toast-host" aria-live="polite" aria-relevant="additions" aria-atomic="false"></div>
 
-@if (!IsDashboardPage)
-{
-    <nav class="ph-screen-navigation" aria-label="Screen navigation">
+<nav class="ph-screen-navigation" aria-label="Screen navigation">
+    @if (!IsDashboardPage)
+    {
         <button type="button" class="ph-screen-back" @onclick="GoBack">← Back</button>
         <a class="ph-screen-home" href="/dashboard">⌂ Dashboard</a>
-    </nav>
-}
+    }
+    <span class="ph-screen-help"><HelpAssistantTooltip /></span>
+</nav>
 
 @if (BreadcrumbItems.Count > 0)
 {
