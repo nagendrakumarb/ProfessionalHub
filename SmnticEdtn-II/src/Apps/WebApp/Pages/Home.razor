@@ -1233,7 +1233,7 @@
         catch (Exception ex)
         {
             examRecommendations = [];
-            recommendationsMessage = $"Exam recommendations are unavailable: {ex.Message}";
+            recommendationsMessage = "Exam recommendations are unavailable right now. Try again later.";
         }
         finally { recommendationsLoading = false; }
     }
