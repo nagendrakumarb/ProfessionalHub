@@ -109,15 +109,14 @@ This requirement is now explicitly tracked. It was not present in the previous p
 ### P1 — Canonical record version history rollout
 
 - The version-history storage foundation is in place for registered canonical collections.
-- A reusable view/restore control is connected to Personal Vault, Household Stock, and Directory people.
-- The reusable view/restore control is also connected to household Finance transactions and Finance payment settlements; restoring a transaction refreshes its month, and restoring a settlement refreshes Payment history and the active payment form.
-- Existing integrations include Personal Vault, Household Stock, Directory people, Sticky Reminders, Finance transactions, and Finance payment settlements. Career Workspace has its own document-version panel and should be verified separately.
-- Continue the screen-by-screen audit for Quick Capture, Health, Exams, and other user-editable canonical records; connect the shared control only where a user can meaningfully review and restore a record.
+- The shared view/restore control is connected to Personal Vault, Household Stock, Directory people, Sticky Reminders, Quick Capture, Health family members, Health medical records, Finance transactions, and Finance payment settlements.
+- Restoring a Finance transaction refreshes the visible month. Restoring a payment settlement refreshes Payment history and the active payment form when applicable. Restoring a medical record reloads the visible month. Quick Capture already exposes history for each loaded capture.
+- Career Workspace has its own document-version panel; verify its restore semantics separately from the canonical shared control.
+- Continue the screen-by-screen audit for Health prescriptions, Exams, and other user-editable canonical records; connect history only where a user can meaningfully review and restore a record.
 - Task Center history is intentionally excluded: its entries are short-lived browser-local processing status records that update frequently, not canonical user-authored records. Creating a saved version for every progress update would produce noisy history without meaningful restore value.
 - Scheduler currently renders Task Center history rather than the canonical scheduled-exam collection. Scheduled exams are stored under Exams/Scheduled and require a separate owning screen audit before adding version controls.
 - Verify restore conflict handling, refresh of the active view, version sequence, and retained history for every applicable canonical record type.
 - Run browser tests with both Local Folder and Google Drive; CI syntax/build checks alone do not prove provider behavior.
-
 
 ### P1 — Application-wide upload and import content validation
 
