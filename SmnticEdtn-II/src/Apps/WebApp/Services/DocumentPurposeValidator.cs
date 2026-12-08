@@ -25,7 +25,8 @@ public static class DocumentPurposeValidator
         "patient", "hospital", "clinic", "doctor", "diagnosis", "prescription",
         "medicine", "pharmacy", "laboratory", "lab report", "blood test",
         "urine", "culture", "creatinine", "hba1c", "radiology", "discharge summary",
-        "consultation", "medical", "dosage", "mg"
+        "consultation", "medical", "dosage", "mg", "test", "clinical", "record type",
+        "reference range", "doctor", "facility", "prescribed", "patient name"
     ];
 
     private static readonly string[] RetailTerms =
