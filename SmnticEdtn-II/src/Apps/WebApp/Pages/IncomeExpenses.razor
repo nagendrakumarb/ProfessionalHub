@@ -669,7 +669,7 @@
     private async Task<string> RecognizeWithRustAsync(byte[] bytes, string extension, string fileName)
     {
         busy = false;
-        message = "Image sent to the background Rust/WASM OCR worker in this browser. Keep working or open Task Center; progress and the extracted result will be available there. Keep this browser open while it runs."; failed = false;
+        message = "Your image is being read in the background. You can continue working or check Task Center for progress and the extracted information. Keep this browser tab open until it finishes."; failed = false;
         await InvokeAsync(StateHasChanged);
         return await JS.InvokeAsync<string>("professionalHub.ocr.recognizeBytes", bytes, extension, null, "Income & expenditure · bill OCR", fileName, new { destination = "income-expenses", useTemplate = useExcelTemplateForImports });
     }
