@@ -147,6 +147,36 @@ public sealed class ImportFileValidatorTests
     }
 
     [Fact]
+    public void ReviewsLowQualityContentInsteadOfGuessing()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Medical Records", "scan 123");
+        Assert.Equal(DocumentPurposeDecision.Review, assessment.Decision);
+    }
+
+    [Fact]
+    public void DoesNotAcceptFinanceTemplateFromGenericHeadersOnly()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Income & Expenditure", "Date | Amount | Category");
+        Assert.Equal(DocumentPurposeDecision.Review, assessment.Decision);
+    }
+
+    [Fact]
+    public void AcceptsStructuredHouseholdStockRows()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Household Stock",
+            "SKU | Product code | Item name | Quantity | Unit price | Opening balance");
+        Assert.Equal(DocumentPurposeDecision.Accept, assessment.Decision);
+    }
+
+    [Fact]
+    public void AcceptsMedicineDetailsInPrescriptionTemplate()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Prescription medicines",
+            "Medicine name | Dosage | mg | Prescribed by | Patient");
+        Assert.Equal(DocumentPurposeDecision.Accept, assessment.Decision);
+    }
+
+    [Fact]
     public void KeepsGeneralVaultProofsPurposeFlexible()
     {
         var assessment = DocumentPurposeValidator.Assess("Personal Vault",
