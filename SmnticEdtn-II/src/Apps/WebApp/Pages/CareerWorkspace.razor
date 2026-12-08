@@ -191,9 +191,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Could not open career document {DocumentKey}.", key);
-            var detail = string.IsNullOrWhiteSpace(ex.Message) ? "The selected data source did not complete the folder operation." : ex.Message;
-            if (detail.Length > 240) detail = detail[..240] + "…";
-            await NotifyAsync($"Could not open this folder: {detail}", "error");
+            await NotifyAsync("Could not open this folder. Check your Data Source access and try again.", "error");
         }
     }
 
@@ -245,13 +243,13 @@
             savedDocumentKeys.Add(key);await NotifyAsync("Career record saved as version V"+currentDocumentVersion+".","success");
             var next=await DocumentHome.CheckoutAsync(key,GetType().Name);activeLease=next;activeLeaseRegistration=TrackLease(()=>DocumentHome.ReleaseWithoutChangesAsync(next));
         }
-        catch(Exception ex){try{await DocumentHome.ReleaseWithoutChangesAsync(returning);}catch{}ForgetLease(registration);activeLease=null;Logger.LogError(ex,"Could not save career record.");await NotifyAsync("Could not save this record: "+ex.Message,"error");}
+        catch(Exception ex){try{await DocumentHome.ReleaseWithoutChangesAsync(returning);}catch{}ForgetLease(registration);activeLease=null;Logger.LogError(ex,"Could not save career record.");await NotifyAsync("Could not save this record. Check your Data Source access and try again.","error");}
     }
     private async Task OpenDocumentVersionAsync(int version)
     {
         if(Selected is not { } doc)return;
         try{var historical=await JS.InvokeAsync<CareerDocument>("professionalHub.career.readVersion",doc.Category,doc.Key,version);editText=historical.Text??"";var i=documents.FindIndex(x=>x.Key==doc.Key);if(i>=0)documents[i]=historical;if(!string.IsNullOrWhiteSpace(historical.FileContentBase64))documentPreviewHtml=await BuildDocumentPreviewAsync(historical);currentDocumentVersion=version;await NotifyAsync("Opened V"+version+". Saving creates a new version.","info");}
-        catch(Exception ex){await NotifyAsync("Could not open version: "+ex.Message,"error");}
+        catch { await NotifyAsync("Could not open this saved version. Reload the record and try again.","error"); }
     }
     private async Task UploadSelected(InputFileChangeEventArgs e)
     {
@@ -283,7 +281,7 @@
             await ReturnSelectedAsync(doc with { OriginalFileName = null, FileContentBase64 = null, MimeType = null });
             message = "Original document file deleted from the configured folder. Extracted record text was retained.";
         }
-        catch (Exception ex) { message = $"Could not delete the original document: {ex.Message}"; }
+        catch { message = "Could not delete the original document. Check your Data Source access and try again."; }
     }
     private async Task<string> ExtractDocumentText(byte[] bytes,string name,string mime)
     {
@@ -458,7 +456,7 @@
             var index=documents.FindIndex(x=>x.Key==existing.Key); documents[index]=updated;
             savedDocumentKeys.Add(existing.Key); await NotifyAsync("Resume saved as version V"+version+".","success");
         }
-        catch(Exception ex){Logger.LogError(ex,"Could not save resume record.");await NotifyAsync("Could not save the resume: "+ex.Message,"error");}
+        catch(Exception ex){Logger.LogError(ex,"Could not save resume record.");await NotifyAsync("Could not save the resume. Check your Data Source access and try again.","error");}
         finally{if(registration!=Guid.Empty)ForgetLease(registration);if(lease is not null)try{await DocumentHome.ReleaseWithoutChangesAsync(lease);}catch{}}
     }
 }
