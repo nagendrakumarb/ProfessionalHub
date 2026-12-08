@@ -58,6 +58,10 @@
             <MultiTabMonacoEditor Value="@pastedText" ValueChanged="OnPastedTextChanged" />
             <p class="ph-task-import-reminder">Select Submit to check the information and add it to the spreadsheet. The text area will be cleared after submission, and the imported information will appear in the draft below.</p>
         }
+        <fieldset class="ph-import-tolerance"><legend>Text matching tolerance</legend><label><input type="radio" name="tolerance-@radioName" value="strict" checked="@(inputTolerance == "strict")" @onchange='() => inputTolerance = "strict"' /> Strict <small>Keep exact columns and send uncertain rows to review.</small></label><label><input type="radio" name="tolerance-@radioName" value="medium" checked="@(inputTolerance == "medium")" @onchange='() => inputTolerance = "medium"' /> Medium <small>Repair spacing and separator columns; use clear header matches, while keeping incomplete values for review.</small></label></fieldset>
+        <button type="button" class="ph-config-primary ph-task-submit" @onclick="SubmitToTaskCenterAsync" disabled="@(!CanSubmit || isSubmitting || isOcrProcessing)">@(isSubmitting ? "Task Center is processing…" : isOcrProcessing ? "Extracting image text…" : "Submit to Task Center")</button>
+    }
+
         @if (purposeAssessment is { Decision: DocumentPurposeDecision.Review })
         {
             <fieldset class="ph-import-tolerance ph-purpose-review">
@@ -72,10 +76,6 @@
         {
             <p class="ph-task-import-helper" role="status">@acceptedPurpose.Message</p>
         }
-        <fieldset class="ph-import-tolerance"><legend>Text matching tolerance</legend><label><input type="radio" name="tolerance-@radioName" value="strict" checked="@(inputTolerance == "strict")" @onchange='() => inputTolerance = "strict"' /> Strict <small>Keep exact columns and send uncertain rows to review.</small></label><label><input type="radio" name="tolerance-@radioName" value="medium" checked="@(inputTolerance == "medium")" @onchange='() => inputTolerance = "medium"' /> Medium <small>Repair spacing and separator columns; use clear header matches, while keeping incomplete values for review.</small></label></fieldset>
-        <button type="button" class="ph-config-primary ph-task-submit" @onclick="SubmitToTaskCenterAsync" disabled="@(!CanSubmit || isSubmitting || isOcrProcessing)">@(isSubmitting ? "Task Center is processing…" : isOcrProcessing ? "Extracting image text…" : "Submit to Task Center")</button>
-    }
-
     @if (isSubmitting || !string.IsNullOrWhiteSpace(submittedTaskId))
     {
         <aside class="ph-task-handoff-alert @(taskFailed ? "failed" : taskFinished ? "ready" : "running")" role="status" aria-live="polite">
@@ -182,6 +182,7 @@
     private string inputMode = "file", inputTolerance = "medium", pastedText = "", statusMessage = "", handoffMessage = "", submittedTaskId = "", reviewTaskId = "", restoredTaskId = "", ocrTaskId = "", textImageFileName = "";
     private bool isError, showWorkbook, isSubmitting, isOcrProcessing, taskFinished, taskFailed, fileTextReady, purposeReviewConfirmed;
     private DocumentPurposeAssessment? purposeAssessment;
+    private string purposeAssessmentText = "";
     private List<SpreadsheetFieldMapping> activeMappings = [];
     private List<ImportReviewItem> reviewItems = [];
     private List<string[]> sourceRows = [];
@@ -354,7 +355,7 @@
     {
         inputMode = mode;
         _selectedFileBytes = null; _selectedFileName = ""; fileTextReady = false; pastedText = ""; textImageFileName = "";
-        purposeAssessment = null; purposeReviewConfirmed = false;
+        purposeAssessment = null; purposeReviewConfirmed = false; purposeAssessmentText = "";
         submittedTaskId = handoffMessage = statusMessage = "";
         isError = taskFinished = taskFailed = false;
         // Keep the last matched template, result grid and review queue while the user
@@ -506,6 +507,8 @@
 
     private void UpdatePurposeAssessment(string text)
     {
+        if (string.Equals(purposeAssessmentText, text, StringComparison.Ordinal)) return;
+        purposeAssessmentText = text;
         purposeAssessment = DocumentPurposeValidator.Assess(Module, text);
         purposeReviewConfirmed = false;
     }
