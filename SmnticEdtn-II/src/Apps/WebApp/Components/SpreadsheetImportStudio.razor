@@ -34,7 +34,7 @@
             @if (!string.IsNullOrWhiteSpace(_selectedFileName)) { <small>Selected: @_selectedFileName</small> }
             @if (fileTextReady)
             {
-                <p class="ph-task-import-helper">Extracted file text is open in Monaco. Edit the buffer before submitting; the edited text will be mapped into this spreadsheet.</p>
+                <p class="ph-task-import-helper">The text from your file is ready to review. Make any corrections below, then submit it to add the information to this spreadsheet.</p>
                 <MultiTabMonacoEditor Value="@pastedText" ValueChanged="OnPastedTextChanged" />
             }
         }
@@ -46,7 +46,7 @@
                     @foreach (var item in templates.Where(x => x.Module.Equals(Module, StringComparison.OrdinalIgnoreCase))) { <option value="@item.Id">@item.Name</option> }
                 </select>
             </label>
-            <p class="ph-task-import-helper">The template headings are loaded into Monaco. Add or paste rows below, then submit through the same validation and mapping pipeline.</p>
+            <p class="ph-task-import-helper">The column names from your selected template are ready. Enter or paste your information below. When you submit, we’ll check the entries and place them in the correct columns.</p>
             <MultiTabMonacoEditor Value="@pastedText" ValueChanged="OnPastedTextChanged" />
         }
         else
@@ -56,7 +56,7 @@
             @if (!string.IsNullOrWhiteSpace(textImageFileName)) { <small>OCR source: @textImageFileName</small> }
             <label class="ph-task-import-text-label">Text for template matching</label>
             <MultiTabMonacoEditor Value="@pastedText" ValueChanged="OnPastedTextChanged" />
-            <p class="ph-task-import-reminder">Submit the text to run the same mapping and validation pipeline used for uploaded files. The input is cleared after submission; the result remains in the spreadsheet draft below.</p>
+            <p class="ph-task-import-reminder">Select Submit to check the information and add it to the spreadsheet. The text area will be cleared after submission, and the imported information will appear in the draft below.</p>
         }
         <fieldset class="ph-import-tolerance"><legend>Text matching tolerance</legend><label><input type="radio" name="tolerance-@radioName" value="strict" checked="@(inputTolerance == "strict")" @onchange='() => inputTolerance = "strict"' /> Strict <small>Keep exact columns and send uncertain rows to review.</small></label><label><input type="radio" name="tolerance-@radioName" value="medium" checked="@(inputTolerance == "medium")" @onchange='() => inputTolerance = "medium"' /> Medium <small>Repair spacing and separator columns; use clear header matches, while keeping incomplete values for review.</small></label></fieldset>
         <button type="button" class="ph-config-primary ph-task-submit" @onclick="SubmitToTaskCenterAsync" disabled="@(!CanSubmit || isSubmitting || isOcrProcessing)">@(isSubmitting ? "Task Center is processing…" : isOcrProcessing ? "Extracting image text…" : "Submit to Task Center")</button>
