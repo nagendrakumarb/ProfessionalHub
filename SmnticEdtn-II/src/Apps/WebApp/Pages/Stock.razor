@@ -245,7 +245,7 @@
     {
         var existing = items.ToList(); inventoryWorkbook = workbook; await SaveInventorySheetAsync();
         var imported = items; items = existing.Where(old => !imported.Any(row => row.Id == old.Id)).Concat(imported).ToList();
-        await PersistAsync(false); BuildInventoryWorkbook(); SetMessage("Imported stock records saved to your YAML data store.");
+        await PersistAsync(false); BuildInventoryWorkbook(); SetMessage("Imported stock records saved to your selected data source.");
     }
     public override void Dispose(){autoSave.StatusChanged-=OnAutoSaveStatusChanged;autoSave.Dispose();
         base.Dispose();
