@@ -685,7 +685,7 @@
         if (assessment.Decision == DocumentPurposeDecision.Review)
         {
             var proceed = await JS.InvokeAsync<bool>("confirm",
-                $"{assessment.Message}\\n\\nCheck the patient, provider and medical details. Continue importing this as a medical record?");
+                $"{assessment.Message}\n\nCheck the patient, provider and medical details. Continue importing this as a medical record?");
             if (!proceed)
             {
                 SetMessage("Import cancelled. Your original file has not been changed.", false);
