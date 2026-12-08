@@ -1,8 +1,8 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-<section class="ph-monaco-editor" aria-label="Free text Monaco editor">
-    <div class="ph-monaco-tabs" role="tablist" aria-label="Open text buffers">
+<section class="ph-monaco-editor" aria-label="Free text editor">
+    <div class="ph-monaco-tabs" role="tablist" aria-label="Open text tabs">
         @foreach (var tab in buffers.Tabs)
         {
             <button type="button" role="tab" aria-selected="@(tab.Id == activeId)" class="@(tab.Id == activeId ? "active" : "")" @onclick="() => Activate(tab.Id)" title="@tab.Name">@tab.Name@(tab.Dirty ? " •" : "")</button>
@@ -19,7 +19,7 @@
     </div>
     <div class="ph-monaco-host" @ref="host"></div>
     @if (!string.IsNullOrWhiteSpace(error)) { <p class="ph-finance-import-status error" role="alert">@error</p> }
-    <div class="ph-monaco-apply"><span>@(ActiveTab?.Dirty == true ? "Unsaved changes" : "All changes saved to this buffer")</span><button type="button" class="ph-config-primary" @onclick="Apply">Apply text</button></div>
+    <div class="ph-monaco-apply"><span>@(ActiveTab?.Dirty == true ? "Unsaved changes" : "All changes saved")</span><button type="button" class="ph-config-primary" @onclick="Apply">Apply text</button></div>
 </section>
 
 @code {
@@ -58,11 +58,11 @@
             self = DotNetObjectReference.Create(this);
             await module.InvokeVoidAsync("initialize", host, self, Value, zoom);
         }
-        catch (Exception ex) { error = $"Monaco Editor could not start. Check your connection and browser security settings, then reload this page. Details: {ex.Message}"; await InvokeAsync(StateHasChanged); }
+        catch (Exception ex) { error = $"The text editor could not start. Check your connection and browser settings, then reload this page."; await InvokeAsync(StateHasChanged); }
     }
     [JSInvokable] public async Task EditorChanged(string text) { if (activeId != Guid.Empty) buffers.UpdateText(activeId, text); lastExternalValue = text; await ValueChanged.InvokeAsync(text); await InvokeAsync(StateHasChanged); }
     private async Task Activate(Guid id) { if (id == activeId) return; buffers.SwitchTab(id); activeId = id; await SetEditorText(); }
-    private void NewTab() { var tab = buffers.CreateTab($"Buffer {buffers.Tabs.Count + 1}"); activeId = tab.Id; newName = tab.Name; _ = SetEditorText(); }
+    private void NewTab() { var tab = buffers.CreateTab($"Text {buffers.Tabs.Count + 1}"); activeId = tab.Id; newName = tab.Name; _ = SetEditorText(); }
     private async Task Close(Guid id) { buffers.CloseTab(id); activeId = buffers.ActiveTabId ?? Guid.Empty; if (activeId == Guid.Empty) { var t = buffers.CreateTab("Free text", "", "paste"); activeId = t.Id; } await SetEditorText(); }
     private void Rename() { var tab = ActiveTab; if (tab is not null && !string.IsNullOrWhiteSpace(newName)) buffers.RenameTab(tab.Id, newName.Trim()); }
     private async Task SetEditorText() { if (module is not null) await module.InvokeVoidAsync("setValue", host, ActiveTab?.Text ?? ""); StateHasChanged(); }
