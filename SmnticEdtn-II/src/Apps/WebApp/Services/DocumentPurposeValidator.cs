@@ -39,8 +39,8 @@ public static class DocumentPurposeValidator
     private static readonly string[] FinanceTerms =
     [
         "invoice", "receipt", "bill no", "bill number", "grand total", "subtotal",
-        "total amount", "amount paid", "amount", "balance due", "payment", "transaction",
-        "date", "merchant", "debit", "credit", "balance", "gst", "tax invoice", "upi", "bank statement", "quantity", "unit price"
+        "total amount", "amount paid", "balance due", "payment", "transaction",
+        "transaction date", "payment date", "merchant", "debit", "credit", "balance", "gst", "tax invoice", "upi", "bank statement", "invoice number", "invoice reference", "grand total", "line total"
     ];
 
     private static readonly string[] StockTerms =
