@@ -52,7 +52,7 @@ public sealed class CanonicalLeaseLifecycleTests
     [Fact]
     public async Task InMemoryHomeRejectsEntityIdChangesAndReleasesLease()
     {
-        var home = new InMemoryCanonicalHome<string, CareerDocument>();
+        var home = new InMemoryCanonicalHome<string, CareerDocument>(keyForItem: item => item.Key);
         home.Seed("original", new CareerDocument("original", "Resume", "Resume", "before"));
 
         var lease = await home.CheckoutAsync("original");
