@@ -110,6 +110,7 @@ This requirement is now explicitly tracked. It was not present in the previous p
 
 - The version-history storage foundation is in place for registered canonical collections.
 - A reusable view/restore control is connected to Personal Vault, Household Stock, and Directory people.
+- The reusable view/restore control is also connected to household Finance transactions; restoring a version refreshes the visible month.
 - Continue connecting it to every applicable canonical record screen, including Quick Capture, Finance, Health, Career, Reminders, Exams, Task Center, and Imports.
 - Verify restore conflict handling, refresh of the active view, version sequence, and retained history for all 24 registered collections.
 - Run browser tests with both Local Folder and Google Drive; CI syntax/build checks alone do not prove provider behavior.
