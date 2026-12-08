@@ -133,7 +133,7 @@
             savedRules=current.Take(50).ToList();selectedRuleId=rule.Id;
             reportError="";
         }
-        catch(Exception ex){reportError=$"Could not save this report rule: {ex.Message}";}
+        catch { reportError="Could not save this report rule. Check your Data Source access and try again."; }
     }
     private async Task SaveAlertRuleAsync()
     {
@@ -150,9 +150,9 @@
             await YamlStore.WriteAsync("user-preferences.yaml",preferences);
             reportError="";
         }
-        catch(Exception ex){reportError=$"Could not save this alert rule: {ex.Message}";}
+        catch { reportError="Could not save this alert rule. Check your Data Source access and try again."; }
     }
-    private async Task Refresh(){try{offset=0;await LoadPageAsync(false);error="";}catch(Exception ex){error=$"Could not load application task events: {ex.Message}";}}
+    private async Task Refresh(){try{offset=0;await LoadPageAsync(false);error="";}catch { error="Could not load application activity. Refresh the page and try again."; }}
     private async Task LoadPageAsync(bool append){if(loading)return;loading=true;try{var page=await JS.InvokeAsync<TaskPage>("professionalHub.tasks.listPage",offset,pageSize);if(!append)tasks.Clear();tasks.AddRange(page.Items??[]);offset+=page.Items?.Count??0;total=page.Total;hasMore=page.HasMore;}finally{loading=false;}}
     [JSInvokable] public async Task LoadMoreAsync(){try{await LoadPageAsync(true);await InvokeAsync(StateHasChanged);}catch{error="Could not load older task records. Refresh to try again.";}}
     protected override async Task OnAfterRenderAsync(bool firstRender){if(hasMore&&!attached){try{bridge??=DotNetObjectReference.Create(this);attached=await JS.InvokeAsync<bool>("professionalHub.viewerPaging.attach",sentinel,bridge,"LoadMoreAsync");}catch{attached=false;}}else if(!hasMore&&attached){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",sentinel);}catch{}attached=false;}}
@@ -226,7 +226,7 @@
             if(triggeredAlerts.Count>0)reportError=$"{triggeredAlerts.Count} record(s) matched your saved alert rules.";
             reportRan=true;ApplyReportView();
         }
-        catch(Exception ex){reportError=$"Could not run this report against the selected records: {ex.Message}";reportRan=false;}
+        catch { reportError="Could not run this report against the selected records. Check your Data Source access and try again."; reportRan=false; }
         finally{runningReport=false;}
     }
 
@@ -252,7 +252,7 @@
         reportSummary=exceptionEngine.BuildReport(reportRecords,new ExceptionReportOptions(Family:dataSet=="Operations"?reportFamilyFilter:null,EntityKey:reportEntityFilter,Severity:reportSeverity,GroupBy:reportGroupBy,SortBy:reportSortBy,Descending:reportDescending));
     }
     private static int PeriodOffset(int year,int month)=>Math.Max(0,(DateTime.Today.Year-year)*12+DateTime.Today.Month-month);
-    private async Task ExportReport(string format){try{var payload=exceptionEngine.Export(reportSummary?.Items??reportRecords,format);await JS.InvokeVoidAsync("professionalHub.files.downloadBase64",payload.FileName,payload.ContentType,Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(payload.Content)));}catch(Exception ex){reportError=$"Could not export this report: {ex.Message}";}}
+    private async Task ExportReport(string format){try{var payload=exceptionEngine.Export(reportSummary?.Items??reportRecords,format);await JS.InvokeVoidAsync("professionalHub.files.downloadBase64",payload.FileName,payload.ContentType,Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(payload.Content)));}catch { reportError="Could not export this report. Try again."; }}
     private void PrintReport(){try{_ = JS.InvokeVoidAsync("professionalHub.files.printText",string.Join(Environment.NewLine,(reportSummary?.Items??reportRecords).Select(x=>$"{x.Code} [{x.Severity}] {x.EntityKey}: {x.Message}")));}catch{reportError="Could not open the print view.";}}
     public async ValueTask DisposeAsync(){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",sentinel);}catch{}bridge?.Dispose();}
     private sealed class ExceptionRulePreset
