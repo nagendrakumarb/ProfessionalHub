@@ -368,11 +368,26 @@ window.professionalHub.sessionFolder = {
             return result;
         } catch(error) { if(error?.name==="NotFoundError"){this.canonicalCollectionVersions.delete(relativePath);return null;} throw error; }
     },
+    async withCanonicalCollectionLock(relativePath, operation) {
+        const parts = this.canonicalPath(relativePath);
+        if (parts.length !== 3) return operation();
+        const isMonthlyCollection = Object.values(this.canonicalCollections).some(entry =>
+            this.monthlyFiles.has(Object.keys(this.canonicalCollections).find(name => this.canonicalCollections[name] === entry))
+            && entry[0] === parts[0] && entry[1] === parts[1]);
+        if (!isMonthlyCollection || !window.navigator?.locks?.request) return operation();
+        // Keep the record change and its month-index update in one same-origin
+        // critical section. Otherwise two tabs changing different records in
+        // the same month can each write an index based on stale contents.
+        const collectionKey = await this.canonicalKey(`${parts[0]}/${parts[1]}`);
+        return window.navigator.locks.request(`ph-canonical-collection:${collectionKey}`, { mode: "exclusive" }, operation);
+    },
     async writeCanonicalYaml(relativePath, yaml, expectedVersion = null) {
-        const previous = await this.readCanonicalYaml(relativePath);
-        const result = await this.writeCanonicalYamlRaw(relativePath, yaml, expectedVersion);
-        if (result?.success) await this.updateCanonicalMonthIndexForPath(relativePath, previous?.yaml ?? null, yaml);
-        return result;
+        return this.withCanonicalCollectionLock(relativePath, async () => {
+            const previous = await this.readCanonicalYaml(relativePath);
+            const result = await this.writeCanonicalYamlRaw(relativePath, yaml, expectedVersion);
+            if (result?.success) await this.updateCanonicalMonthIndexForPath(relativePath, previous?.yaml ?? null, yaml);
+            return result;
+        });
     },
 
     monthIndexPath(fileName) {
@@ -557,11 +572,14 @@ window.professionalHub.sessionFolder = {
             this.invalidateCanonicalMetadata(relativePath);
             this.canonicalCollectionVersions.delete(relativePath);
         };
-        const lockKey=await this.canonicalKey(relativePath);
-        const result=window.navigator?.locks?.request
-            ? await window.navigator.locks.request(`ph-canonical:${lockKey}`,{mode:"exclusive"},commit)
-            : await commit();
-        if(deletedYaml)await this.updateCanonicalMonthIndexForPath(relativePath,deletedYaml,null);
+        const result = await this.withCanonicalCollectionLock(relativePath, async () => {
+            const lockKey=await this.canonicalKey(relativePath);
+            const deleted = window.navigator?.locks?.request
+                ? await window.navigator.locks.request(`ph-canonical:${lockKey}`,{mode:"exclusive"},commit)
+                : await commit();
+            if(deletedYaml)await this.updateCanonicalMonthIndexForPath(relativePath,deletedYaml,null);
+            return deleted;
+        });
         return result;
     },
     invalidateCanonicalMetadata(relativePath) {
