@@ -767,17 +767,6 @@ Object.assign(window.professionalHub || {}, {
                 host.className = "ph-toast-host"; host.setAttribute("aria-live", "polite"); host.setAttribute("aria-atomic", "false");
                 document.body.appendChild(host);
             }
-            const updatePosition = () => {
-                const header = document.querySelector(".site-header");
-                const headerBottom = header ? header.getBoundingClientRect().bottom : 0;
-                host.style.setProperty("--ph-toast-top", `${Math.max(16, Math.ceil(headerBottom + 12))}px`);
-            };
-            updatePosition();
-            if (!host._positionListenersAttached) {
-                window.addEventListener("resize", updatePosition, { passive: true });
-                window.addEventListener("scroll", updatePosition, { passive: true });
-                host._positionListenersAttached = true;
-            }
             const toast = document.createElement("section"); toast.className = "ph-toast ph-toast-" + type; toast.style.setProperty("--ph-toast-tone", ({ success: "#16864b", error: "#c62828", warning: "#a86400", info: "#2878d0" })[type]); toast.setAttribute("role", type === "error" ? "alert" : "status"); toast.setAttribute("aria-atomic", "true");
             const icon = document.createElement("span"); icon.className = "ph-toast-icon"; icon.setAttribute("aria-hidden", "true"); icon.textContent = ({ success: "✓", error: "!", warning: "!", info: "i" })[type];
             const content = document.createElement("div"); content.className = "ph-toast-content";
