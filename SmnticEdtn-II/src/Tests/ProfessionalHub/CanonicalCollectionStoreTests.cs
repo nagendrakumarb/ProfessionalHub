@@ -1,0 +1,106 @@
+using System.Text.Json;
+using Microsoft.JSInterop;
+using ProfessionalHub.CanonicalWorkspace;
+using ProfessionalHub.Services;
+using Xunit;
+
+namespace ProfessionalHub.Import.Tests;
+
+public sealed class CanonicalCollectionStoreTests
+{
+    [Fact]
+    public async Task CheckoutCannotBeReturnedToAnotherCollectionAndCanStillReturnToOwner()
+    {
+        var storage = new CollectionStorage();
+        storage.Seed("Finance/Transactions/tx-1.yaml", new CanonicalCollectionDocument<TestEntity>
+        {
+            Canonical = new CanonicalCollectionMetadata { ModuleName = "Finance", EntityFolder = "Transactions", EntityId = "tx-1" },
+            Record = new TestEntity("tx-1", "Finance", "Transactions", "before")
+        });
+        var store = new CanonicalCollectionStore(new SessionYamlStore(new EnabledFeatureRuntime()), storage, new JsonSerializerAdapter());
+
+        var lease = await store.CheckoutAsync<TestEntity>("Finance", "Transactions", "tx-1", "test");
+        var updated = lease.WorkingCopy with { Value = "after" };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            store.ReturnAsync("Health", "MedicalRecords", lease, updated, item => item.Id));
+
+        Assert.False(lease.IsReleased);
+        Assert.Equal(1, store.ActiveLeaseCount);
+        var result = await store.ReturnAsync("Finance", "Transactions", lease, updated, item => item.Id);
+
+        Assert.True(result.Success);
+        Assert.True(lease.IsReleased);
+        Assert.Equal(0, store.ActiveLeaseCount);
+        Assert.Equal("after", storage.ReadRecord<TestEntity>("Finance/Transactions/tx-1.yaml").Record.Value);
+    }
+
+    [Fact]
+    public async Task ReturnRejectsRecordOwnedByAnotherShelfAndReleasesLease()
+    {
+        var storage = new CollectionStorage();
+        storage.Seed("Finance/Transactions/tx-1.yaml", new CanonicalCollectionDocument<TestEntity>
+        {
+            Canonical = new CanonicalCollectionMetadata { ModuleName = "Finance", EntityFolder = "Transactions", EntityId = "tx-1" },
+            Record = new TestEntity("tx-1", "Finance", "Transactions", "before")
+        });
+        var store = new CanonicalCollectionStore(new SessionYamlStore(new EnabledFeatureRuntime()), storage, new JsonSerializerAdapter());
+        var lease = await store.CheckoutAsync<TestEntity>("Finance", "Transactions", "tx-1", "test");
+        var wrongOwner = lease.WorkingCopy with { ModuleName = "Health", EntityFolder = "MedicalRecords", Value = "must-not-save" };
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            store.ReturnAsync("Finance", "Transactions", lease, wrongOwner, item => item.Id));
+
+        Assert.True(lease.IsReleased);
+        Assert.Equal(0, store.ActiveLeaseCount);
+        Assert.Equal(0, storage.WriteCount);
+        Assert.Equal("before", storage.ReadRecord<TestEntity>("Finance/Transactions/tx-1.yaml").Record.Value);
+    }
+
+    private sealed record TestEntity(string Id, string ModuleName, string EntityFolder, string Value) : ICanonicalEntity<string>;
+
+    private sealed class JsonSerializerAdapter : ICanonicalYamlSerializer
+    {
+        public string Serialize<T>(T value) => JsonSerializer.Serialize(value);
+        public T? Deserialize<T>(string yaml) => JsonSerializer.Deserialize<T>(yaml);
+    }
+
+    private sealed class EnabledFeatureRuntime : IJSRuntime
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+            => ValueTask.FromResult((TValue)(object)true);
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+            => ValueTask.FromResult((TValue)(object)true);
+    }
+
+    private sealed class CollectionStorage : ICanonicalStorageProvider
+    {
+        private readonly Dictionary<string, (string Content, string Version)> records = new(StringComparer.Ordinal);
+        public string ProviderName => "test";
+        public int WriteCount { get; private set; }
+        public void Seed<T>(string path, T document) => records[path] = (JsonSerializer.Serialize(document), "v1");
+        public T ReadRecord<T>(string path) => JsonSerializer.Deserialize<T>(records[path].Content)!;
+        public ValueTask<bool> IsReadyAsync(CancellationToken ct = default) => ValueTask.FromResult(true);
+        public ValueTask<CanonicalStorageRead> ReadAsync(string relativePath, CancellationToken ct = default)
+            => ValueTask.FromResult(records.TryGetValue(relativePath, out var value)
+                ? new CanonicalStorageRead(value.Content, value.Version)
+                : new CanonicalStorageRead(null, null));
+        public ValueTask<CanonicalStorageWrite> WriteAsync(string relativePath, string yaml, string? expectedVersionToken, CancellationToken ct = default)
+        {
+            WriteCount++;
+            if (!records.TryGetValue(relativePath, out var current) || current.Version != expectedVersionToken)
+                return ValueTask.FromResult(new CanonicalStorageWrite(false, true, current.Version));
+            var next = Guid.NewGuid().ToString("N");
+            records[relativePath] = (yaml, next);
+            return ValueTask.FromResult(new CanonicalStorageWrite(true, false, next));
+        }
+        public ValueTask DeleteAsync(string relativePath, string? expectedVersionToken = null, CancellationToken ct = default)
+        {
+            if (records.TryGetValue(relativePath, out var current) && current.Version == expectedVersionToken)
+                records.Remove(relativePath);
+            return ValueTask.CompletedTask;
+        }
+        public ValueTask<IReadOnlyList<string>> ListAsync(string folderPrefix, CancellationToken ct = default)
+            => ValueTask.FromResult<IReadOnlyList<string>>(records.Keys.Where(path => path.StartsWith(folderPrefix, StringComparison.Ordinal)).ToArray());
+    }
+}
