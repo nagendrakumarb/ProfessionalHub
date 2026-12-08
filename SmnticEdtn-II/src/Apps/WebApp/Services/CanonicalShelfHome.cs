@@ -105,6 +105,9 @@ public sealed class CanonicalShelfHome<T>(
 
     public async ValueTask DeleteAsync(string key, string? expectedVersionToken, CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("A stable canonical entity ID is required.", nameof(key));
+        if (string.IsNullOrWhiteSpace(expectedVersionToken))
+            throw new InvalidOperationException("A version token is required before deleting a canonical record. Reload the record and try again.");
         await EnsureReadyAsync(ct);
         await storage.DeleteAsync(PathFor(key), expectedVersionToken, ct);
     }
