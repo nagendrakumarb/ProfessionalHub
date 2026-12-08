@@ -11,23 +11,36 @@
         <p>Start with what you want to manage. Choose a purpose to see the right workspace and its available actions.</p>
     </header>
 
-    <section class="ph-config-section" aria-labelledby="purpose-heading">
+    <section class="ph-config-section ph-purpose-picker" aria-labelledby="purpose-heading">
         <div class="ph-config-section-title">
             <span class="ph-config-icon">01</span>
-            <div><h2 id="purpose-heading">What would you like to do?</h2><p>Your last selection is remembered in this browser. You can change it at any time.</p></div>
+            <div><h2 id="purpose-heading">What would you like to manage?</h2><p>Select a workspace below. Each option shows what you can do there.</p></div>
         </div>
-        <label for="workspace-purpose">Choose a purpose</label>
-        <select id="workspace-purpose" class="ph-purpose-select" @bind="selectedPurpose" @bind:after="SavePurposeAsync">
-            @foreach (var purpose in Purposes)
+        <div class="ph-purpose-options" role="radiogroup" aria-label="Personal workspace purpose">
+            @for (var index = 0; index < Purposes.Length; index++)
             {
-                <option value="@purpose.Id">@purpose.Title</option>
+                var purpose = Purposes[index];
+                <button type="button"
+                        class="ph-purpose-option @(selectedPurpose == purpose.Id ? "selected" : "")"
+                        role="radio"
+                        aria-checked="@(selectedPurpose == purpose.Id)"
+                        @onclick="() => SelectPurposeAsync(purpose.Id)">
+                    <span class="ph-purpose-option-number">@((index + 1).ToString("00"))</span>
+                    <span class="ph-purpose-option-copy">
+                        <strong>@purpose.Title</strong>
+                        <small>@purpose.Description</small>
+                    </span>
+                    <span class="ph-purpose-option-indicator" aria-hidden="true">@(selectedPurpose == purpose.Id ? "✓" : "＋")</span>
+                </button>
             }
-        </select>
+        </div>
         @if (Selected is { } item)
         {
             <article class="ph-purpose-detail" aria-live="polite">
-                <span class="ph-purpose-kicker">@item.Group</span>
-                <h2>@item.Title</h2>
+                <div class="ph-purpose-detail-heading">
+                    <div><span class="ph-purpose-kicker">SELECTED WORKSPACE · @item.Group</span><h2>@item.Title</h2></div>
+                    <span class="ph-purpose-selected-label">Selected</span>
+                </div>
                 <p>@item.Description</p>
                 <ul>
                     @foreach (var action in item.Actions)
