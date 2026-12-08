@@ -661,7 +661,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Could not import financial file {FileName} ({ContentType}, {Size} bytes).", e.File.Name, e.File.ContentType, e.File.Size);
-            SetMessage($"Could not process {e.File.Name}: {ex.Message}", true);
+            SetMessage($"Could not process {e.File.Name}. Check that the file is supported and try again.", true);
         }
         finally { busy = false; }
     }
