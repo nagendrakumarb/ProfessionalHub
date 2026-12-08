@@ -431,7 +431,7 @@
             {
                 <p class="metric-improvement"><strong>Original formatting protection:</strong> Upload the original DOCX to enable tailoring. PDF analysis remains available, but PDF-to-Word reconstruction cannot retain the source's editable styles and layout.</p>
             }
-            <small>A universal 100% ATS guarantee is not technically possible. The audit identifies every applied and withheld instruction.</small>
+            <small>No tool can guarantee a resume will pass every employer's applicant tracking system. This check shows which instructions were applied or left out.</small>
             @if (!string.IsNullOrWhiteSpace(matchDownloadStatus))
             {
                 <p class="generator-note">@matchDownloadStatus</p>
@@ -790,7 +790,7 @@
                 }
             }
         }
-        catch (Exception ex) { resume = null; error = ex.Message; fileStatus = "Choose a valid PDF or DOCX file"; }
+        catch { resume = null; error = "Could not read this resume. Choose a valid PDF or DOCX file and try again."; fileStatus = "Choose a valid PDF or DOCX file"; }
         finally { isBusy = false; }
     }
 
@@ -811,21 +811,21 @@
             if (atsResult is not null) atsResult = Ats.Analyze(resume);
             if (matchResult is not null) matchResult = SimilarityService.Compare(resume.Text, jobDescription);
         }
-        catch (Exception ex) { error = $"Could not style the resume: {ex.Message}"; }
+        catch { error = "Could not apply the selected style. Check the resume file and try again."; }
         finally { isBusy = false; }
     }
 
     private async Task PrintAtsReportAsync()
     {
         try { await JS.InvokeVoidAsync("professionalHub.printAtsReport"); }
-        catch (Exception ex) { error = $"Could not open the print view: {ex.Message}"; }
+        catch { error = "Could not open the print view. Check your browser's print settings and try again."; }
     }
 
     private async Task AnalyzeAtsAsync()
     {
         if (resume is null || !ResumeActionsAllowed) return;
         error = null; matchResult = null; atsResult = null;
-        isBusy = true; busyTitle = "Calculating ATS compatibility"; busyDetail = "Scoring document, formatting, identity, structure, language, impact, and skills...";
+        isBusy = true; busyTitle = "Calculating ATS compatibility"; busyDetail = "Checking the resume's format, details, content, experience and skills...";
         await InvokeAsync(StateHasChanged); await Task.Delay(150);
         try
         {
@@ -836,7 +836,7 @@
                 await History.SaveAsync(new AnalysisRecord(DateTimeOffset.UtcNow, atsResult.Score, atsResult.Skills.HardSkills.Concat(atsResult.Skills.SoftSkills).ToArray(), []));
             await LoadExamRecommendationsAsync(atsResult.Skills.HardSkills.Concat(atsResult.Skills.SoftSkills), []);
         }
-        catch (Exception ex) { error = $"Could not scan this resume: {ex.Message}"; }
+        catch { error = "Could not check this resume. Check the file and try again."; }
         finally { isBusy = false; }
     }
 
@@ -845,7 +845,7 @@
         isBusy = true; error = null; busyTitle = "Importing job posting"; busyDetail = "Reading the public page and extracting the job description...";
         await InvokeAsync(StateHasChanged); await Task.Yield();
         try { jobDescription = await JobReader.ReadFromUrlAsync(jobUrl); lastTailoredResumeBytes = null; lastTailoredResumeFileName = ""; }
-        catch (Exception ex) { error = $"Could not import this posting: {ex.Message}"; }
+        catch { error = "Could not import this job posting. Check the link and try again."; }
         finally { isBusy = false; }
     }
 
@@ -964,12 +964,12 @@
         }
         catch (HttpRequestException ex)
         {
-            error = $"Could not search the job catalog: {ex.Message}";
+            error = "Could not search job listings. Try again. Your previously saved results are still available.";
             if (jobResults.Count > 0) liveSearchStatus += " Live refresh failed; the saved results remain shown.";
         }
         catch (Exception ex)
         {
-            error = $"Could not search the job catalog: {ex.Message}";
+            error = "Could not search job listings. Try again. Your previously saved results are still available.";
             if (jobResults.Count > 0) liveSearchStatus += " Live refresh failed; the saved results remain shown.";
         }
         finally { isBusy = false; showCachedWhileRefreshing = false; }
@@ -1186,7 +1186,7 @@
             if (signedIn && folder.Mapped && folder.PermissionGranted)
                 await History.SaveAsync(new AnalysisRecord(DateTimeOffset.UtcNow, matchResult.Score, matchResult.MatchedTerms, FilteredMissingTerms.ToList()));
         }
-        catch (Exception ex) { error = $"Could not analyze this resume: {ex.Message}"; }
+        catch { error = "Could not analyze this resume. Check the file and your Data Source, then try again."; }
         finally { isBusy = false; }
     }
 
@@ -1446,7 +1446,7 @@
         }
         catch (Exception ex)
         {
-            error = $"Could not tailor this resume: {ex.Message}";
+            error = "Could not tailor this resume. Review your selections and try again.";
             System.Diagnostics.Debug.WriteLine($"[TailorForJobAsync Exception]: {ex}");
         }
         finally { isBusy = false; }
@@ -1470,7 +1470,7 @@
             if (!downloaded) throw new InvalidOperationException("The browser could not create the download.");
             downloadStatus = $"Fixed original downloaded ({bytes.Length / 1024d:N0} KB). Check your Downloads folder.";
         }
-        catch (Exception ex) { error = $"Could not fix the original resume: {ex.Message}"; }
+        catch { error = "Could not prepare the corrected resume. Your original file has not been changed. Try again."; }
         finally { isBusy = false; }
     }
 
@@ -1503,7 +1503,7 @@
         }
         catch (Exception ex)
         {
-            error = $"Could not apply and recheck the selected corrections: {ex.Message}";
+            error = "Could not apply the selected corrections. Review your choices and try again.";
         }
         finally
         {
@@ -1560,7 +1560,7 @@
             await JS.InvokeVoidAsync("professionalHub.files.downloadBase64", $"Corrected-Resume-{selectedTemplate}.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Convert.ToBase64String(result.Bytes));
             downloadStatus = $"Corrected {selectedTemplate} template downloaded ({result.Bytes.Length / 1024d:N0} KB).";
         }
-        catch (Exception ex) { error = $"Could not apply the template: {ex.Message}"; }
+        catch { error = "Could not apply this resume template. Try another template."; }
         finally { isBusy = false; }
     }
 
@@ -1579,7 +1579,7 @@
             }
             else uploadedTemplateStatus = $"Ready: {file.Name}";
         }
-        catch (Exception ex) { uploadedTemplate = null; uploadedTemplateStatus = ex.Message; }
+        catch { uploadedTemplate = null; uploadedTemplateStatus = "Could not read this template. Choose a supported file and try again."; }
     }
 
     private async Task GenerateUploadedTemplateAsync()
@@ -1596,7 +1596,7 @@
             await JS.InvokeVoidAsync("professionalHub.files.downloadBase64", "Resume-uploaded-template.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Convert.ToBase64String(result.Bytes));
             downloadStatus = $"Corrected uploaded-template resume downloaded ({result.Bytes.Length / 1024d:N0} KB).";
         }
-        catch (Exception ex) { error = $"Could not use the uploaded template: {ex.Message}"; }
+        catch { error = "Could not use this template. Check the file and try again."; }
         finally { isBusy = false; }
     }
     private enum ToolMode { Ats, JobMatch }
