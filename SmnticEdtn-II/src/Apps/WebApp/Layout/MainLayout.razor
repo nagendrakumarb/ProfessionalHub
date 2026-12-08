@@ -29,7 +29,7 @@
     <span class="ph-screen-help"><HelpAssistantTooltip /></span>
 </nav>
 
-@if (BreadcrumbItems.Count > 0)
+@if (!IsDashboardPage && BreadcrumbItems.Count > 0)
 {
     <nav class="ph-breadcrumbs" aria-label="Breadcrumb">
         @for (var i = 0; i < BreadcrumbItems.Count; i++)

@@ -4828,3 +4828,8 @@ html[data-theme] :is(input,textarea,select,.rz-inputtext,.rz-dropdown,.rz-textar
 .ph-dash .ph-config-section-title{margin-bottom:.55rem}
 .ph-dash .ph-your-activity{margin-top:.6rem}
 @media(max-width:700px){.ph-dash{margin:.35rem auto;padding-inline:.75rem}.ph-dash-head{align-items:flex-start}.ph-dash-areas{grid-template-columns:1fr}.ph-dash-area{padding:.75rem}}
+
+
+/* Dashboard starts immediately below the app navigation; its own title replaces the redundant breadcrumb. */
+.ph-dash{margin:.35rem auto 0}
+.ph-dash-head{margin-top:0}

@@ -111,3 +111,12 @@ main {
     .ph-drive-reconnect-copy small{max-width:190px}
     .ph-drive-reconnect-action{padding:.45rem .58rem}
 }
+
+
+/* Keep the dashboard's first content row close to the primary menu. */
+.ph-screen-navigation{margin:.12rem auto 0;padding:.12rem 0;min-height:34px}
+.ph-screen-navigation .ph-screen-help{margin-left:auto}
+.ph-drive-reconnect{margin:.2rem 1rem .1rem auto;padding:.48rem .65rem;gap:.6rem}
+.ph-drive-reconnect-icon{flex-basis:1.8rem;height:1.8rem}
+.ph-drive-reconnect-action{padding:.4rem .62rem}
+@media(max-width:560px){.ph-drive-reconnect{margin:.2rem .65rem .1rem;padding:.45rem;gap:.45rem}}
