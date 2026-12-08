@@ -320,6 +320,21 @@ window.professionalHub.sessionFolder = {
             throw new Error("Invalid canonical YAML path.");
         return parts;
     },
+    validateCanonicalVersionYaml(relativePath, yaml) {
+        const parts = this.canonicalPath(relativePath);
+        let payload;
+        try { payload = window.professionalHub.yaml.parse(yaml); }
+        catch { throw new Error("The saved version contains invalid YAML."); }
+        const canonical = payload?.canonical;
+        if (!canonical || !payload?.record || typeof payload.record !== "object"
+            || canonical.moduleName !== parts[0]
+            || canonical.entityFolder !== parts[1]
+            || canonical.entityId == null
+            || !String(canonical.entityId).length
+            || this.canonicalIdSegment(canonical.entityId) !== parts[2].slice(0, -5))
+            throw new Error("The saved version belongs to a different canonical record and cannot be opened or restored.");
+        return yaml;
+    },
     // Canonical records require an explicitly selected, authorized YAML-file provider.
     // IndexedDB is reserved for restoring folder mappings; it is not a record store.
     // A saved handle means the user already selected a source. Permission is
@@ -530,7 +545,8 @@ window.professionalHub.sessionFolder = {
         if (!history) throw new Error("No saved version history exists for this record.");
         const handle = await history.getFileHandle(`V${number}.yaml`);
         const file = await handle.getFile();
-        return file.text();
+        const yaml = await file.text();
+        return this.validateCanonicalVersionYaml(relativePath, yaml);
     },
     async restoreCanonicalVersion(relativePath, versionNumber, expectedCurrentVersion) {
         const number = Number(versionNumber);
@@ -540,7 +556,7 @@ window.professionalHub.sessionFolder = {
         if (!history) throw new Error("No saved version history exists for this record.");
         const handle = await history.getFileHandle(`V${number}.yaml`);
         const file = await handle.getFile();
-        const yaml = await file.text();
+        const yaml = this.validateCanonicalVersionYaml(relativePath, await file.text());
         return this.writeCanonicalYaml(relativePath, yaml, expectedCurrentVersion);
     },
     async writeCanonicalYamlRaw(relativePath, yaml, expectedVersion = null) {
