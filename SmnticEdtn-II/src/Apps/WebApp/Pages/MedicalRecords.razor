@@ -644,7 +644,7 @@
     private async Task<string> RecognizeMedicalAsync(byte[] bytes, string extension, string fileName, string taskTitle)
     {
         busy = false;
-        message = "Image sent to the background Rust/WASM OCR worker in this browser. Keep working or open Task Center; progress and the extracted result will be available there. Keep this browser open while it runs."; failed = false;
+        message = "Your image is being read in the background. You can continue working or check Task Center for progress and the extracted information. Keep this browser tab open until it finishes."; failed = false;
         await InvokeAsync(StateHasChanged);
         return await JS.InvokeAsync<string>("professionalHub.ocr.recognizeBytes", bytes, extension, null, taskTitle, fileName, new { destination = "medical-records", useTemplate = useExcelTemplateForImports });
     }
@@ -833,7 +833,7 @@
         // Imported rows are additions/updates, not an edit of the currently displayed month.
         // Keep the prior-row deletion detector empty so an import cannot delete existing records.
         spreadsheetRows = [];
-        await SaveMedicalGridAsync(); BuildMedicalWorkbook(); message = "Imported medical records saved to your YAML data store.";
+        await SaveMedicalGridAsync(); BuildMedicalWorkbook(); message = "Imported medical records saved to your selected data source.";
     }
     public override void Dispose(){prescriptionAutoSave.StatusChanged-=OnAutoSaveStatusChanged;medicalAutoSave.StatusChanged-=OnAutoSaveStatusChanged;prescriptionAutoSave.Dispose();medicalAutoSave.Dispose();
         base.Dispose();
