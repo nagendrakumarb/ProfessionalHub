@@ -108,6 +108,7 @@ public sealed class CanonicalCollectionStore(
             || !string.Equals(document.Canonical.EntityFolder, entityFolder, StringComparison.Ordinal)
             || !string.Equals(document.Canonical.EntityId, id, StringComparison.Ordinal))
             throw new InvalidDataException($"Canonical record '{path}' has inconsistent canonical identity.");
+        ValidateOwnership(document.Record, module, entityFolder, id);
         return (document.Record, read.VersionToken);
     }
 
@@ -219,6 +220,7 @@ public sealed class CanonicalCollectionStore(
                 throw new InvalidDataException($"Canonical collection record '{path}' has inconsistent identity metadata.");
             if (!string.Equals(path, BuildPath(module, entityFolder, id), StringComparison.Ordinal))
                 throw new InvalidDataException($"Canonical collection record '{path}' does not match its deterministic key.");
+            ValidateOwnership(document.Record, module, entityFolder, id);
             var modified = DateTimeOffset.TryParse(document.Canonical.LastModifiedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp)
                 ? timestamp : DateTimeOffset.MinValue;
             return (document.Record, modified, id, read.VersionToken);
@@ -242,6 +244,7 @@ public sealed class CanonicalCollectionStore(
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A stable record ID is required.", nameof(id));
+        ValidateOwnership(item, module, entityFolder, id);
         await EnsureFeatureEnabledAsync(module, entityFolder);
         var result = await storage.WriteAsync(BuildPath(module, entityFolder, id), serializer.Serialize(CreateDocument(module, entityFolder, id, item)), expectedVersionToken, cancellationToken);
         if (result.ConflictDetected) throw new CanonicalConflictException(id);
@@ -256,6 +259,9 @@ public sealed class CanonicalCollectionStore(
         string? expectedVersionToken,
         CancellationToken cancellationToken = default)
     {
+        if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A stable record ID is required.", nameof(id));
+        if (string.IsNullOrWhiteSpace(expectedVersionToken))
+            throw new InvalidOperationException("A version token is required before deleting a canonical record. Reload the record and try again.");
         await EnsureFeatureEnabledAsync(module, entityFolder);
         await storage.DeleteAsync(BuildPath(module, entityFolder, id), expectedVersionToken, cancellationToken);
     }
@@ -285,6 +291,15 @@ public sealed class CanonicalCollectionStore(
         };
         if(!await sessionStore.IsFeatureEnabledAsync(fileName))
             throw new InvalidOperationException("This feature is turned off in Data Source Settings.");
+    }
+
+    private static void ValidateOwnership<T>(T item, string module, string entityFolder, string id)
+    {
+        if (item is ICanonicalEntity<string> entity
+            && (!string.Equals(entity.ModuleName, module, StringComparison.Ordinal)
+                || !string.Equals(entity.EntityFolder, entityFolder, StringComparison.Ordinal)
+                || !string.Equals(entity.Id, id, StringComparison.Ordinal)))
+            throw new InvalidDataException($"Record '{id}' does not belong to canonical shelf {module}/{entityFolder}.");
     }
 
     private static CanonicalCollectionDocument<T> CreateDocument<T>(string module, string entityFolder, string id, T item) => new()
