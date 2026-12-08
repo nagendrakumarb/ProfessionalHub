@@ -1,0 +1,86 @@
+@page "/workspace"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+
+<PageTitle>Personal Workspace | Professional Hub</PageTitle>
+<main class="ph-personal-page ph-purpose-workspace">
+    <header class="ph-finance-hero">
+        <span class="oes-eyebrow">ONE PLACE · CHOOSE YOUR PURPOSE</span>
+        <h1>Personal Workspace</h1>
+        <p>Start with what you want to manage. Choose a purpose to see the right workspace and its available actions.</p>
+    </header>
+
+    <section class="ph-config-section" aria-labelledby="purpose-heading">
+        <div class="ph-config-section-title">
+            <span class="ph-config-icon">01</span>
+            <div><h2 id="purpose-heading">What would you like to do?</h2><p>Your last selection is remembered in this browser. You can change it at any time.</p></div>
+        </div>
+        <label for="workspace-purpose">Choose a purpose</label>
+        <select id="workspace-purpose" class="ph-purpose-select" @bind="selectedPurpose" @bind:after="SavePurposeAsync">
+            @foreach (var purpose in Purposes)
+            {
+                <option value="@purpose.Id">@purpose.Title</option>
+            }
+        </select>
+        @if (Selected is { } item)
+        {
+            <article class="ph-purpose-detail" aria-live="polite">
+                <span class="ph-purpose-kicker">@item.Group</span>
+                <h2>@item.Title</h2>
+                <p>@item.Description</p>
+                <ul>
+                    @foreach (var action in item.Actions)
+                    {
+                        <li>@action</li>
+                    }
+                </ul>
+                <div class="ph-config-actions">
+                    <button type="button" class="ph-config-primary" @onclick="() => Navigation.NavigateTo(item.Href)">Open @item.Workspace <span aria-hidden="true">→</span></button>
+                    <a class="ph-config-secondary" href="/storage-settings">Data Source Settings</a>
+                </div>
+            </article>
+        }
+    </section>
+
+    <p class="ph-purpose-note">Each specialist workspace remains responsible for its own records, validation, permissions and version history. This purpose selector provides one starting point without creating duplicate copies of your data.</p>
+</main>
+
+@code {
+    private const string PreferenceKey = "professionalHub.personalWorkspace.purpose";
+    private string selectedPurpose = "people";
+    private Purpose? Selected => Purposes.FirstOrDefault(item => item.Id == selectedPurpose);
+
+    private static readonly Purpose[] Purposes =
+    [
+        new("people", "People & household", "PEOPLE", "Keep family and contact details together, and link household records to the right person.", ["Add or update people and relationships.", "Review contact details and notes."], "Directory", "/directory"),
+        new("money", "Household income & expenses", "MONEY", "Record household income, spending, contributors, bill items and monthly balances.", ["Add or reconcile transactions.", "Review contributors and monthly totals."], "Income & expenditure", "/income-expenses"),
+        new("health", "Medical information", "HEALTH", "Organize family medical records, prescriptions and related health documents.", ["Review medical records and prescriptions.", "Keep records associated with the correct family member."], "Medical Records", "/medical-records"),
+        new("household", "Household stock", "HOUSEHOLD", "Track household supplies and the items you need to replenish.", ["Review current stock.", "Update quantities and item details."], "Household Stock", "/stock"),
+        new("documents", "Important documents & personal records", "DOCUMENTS", "Keep important personal, identity, financial and household records with supporting proofs.", ["Review protected records and attached proofs.", "Check expiry, renewal and maturity reminders."], "Personal Vault", "/vault"),
+        new("notes", "Quick notes & references", "NOTES", "Capture short references, booking details and reminders that you need to retrieve later.", ["Save or review a quick capture.", "Import a spreadsheet when needed."], "Quick Capture", "/quick-capture")
+    ];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var saved = await JS.InvokeAsync<string?>("localStorage.getItem", PreferenceKey);
+            if (!string.IsNullOrWhiteSpace(saved) && Purposes.Any(item => item.Id == saved))
+            {
+                selectedPurpose = saved;
+                StateHasChanged();
+            }
+        }
+        catch (JSException) { }
+    }
+
+    private async Task SavePurposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("localStorage.setItem", PreferenceKey, selectedPurpose); }
+        catch (JSException) { }
+    }
+
+    private sealed record Purpose(string Id, string Title, string Group, string Description, string[] Actions, string Workspace, string Href);
+}

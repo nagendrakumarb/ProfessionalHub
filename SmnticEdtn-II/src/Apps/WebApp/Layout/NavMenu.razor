@@ -73,6 +73,10 @@
                     <button type="button" class="ph-nav-category-btn" aria-expanded="@(activeMenu == "personal")" @onclick='() => ToggleMenu("personal")'>Personal Life</button>
                     @if (activeMenu == "personal") { <div class="ph-nav-backdrop" @onclick="CloseMenus"></div><div class="ph-nav-category-menu ph-nav-grouped-menu" @onclick="CloseMenus">
                         <div class="ph-nav-menu-group">
+                            <h3 class="ph-nav-menu-heading">Personal workspace</h3>
+                            <NavLink href="/workspace">Choose a purpose</NavLink>
+                        </div>
+                        <div class="ph-nav-menu-group">
                             <h3 class="ph-nav-menu-heading">Finance</h3>
                             <NavLink href="/income-expenses">Income &amp; expenditure</NavLink>
                             <NavLink href="/payments">Payments</NavLink>
