@@ -76,7 +76,8 @@ public static class DocumentPurposeValidator
         var finance = FindSignals(normalized, FinanceTerms);
         var stock = FindSignals(normalized, StockTerms);
         var contacts = FindSignals(normalized, ContactTerms);
-        var evidence = medical.Concat(retail).Concat(finance).Concat(stock).Concat(contacts).Distinct().Take(8).ToArray();
+        var career = FindSignals(normalized, CareerTerms);
+        var evidence = medical.Concat(retail).Concat(finance).Concat(stock).Concat(contacts).Concat(career).Distinct().Take(8).ToArray();
 
         var destination = Normalize(module);
         if (destination.Contains("prescription"))
@@ -115,6 +116,17 @@ public static class DocumentPurposeValidator
             if (medical.Count >= 2 && stock.Count == 0)
                 return Reject("Medical document", .88, "This looks like a medical record, not a household stock list or purchase record.", evidence);
             return Review("Unconfirmed stock document", .50, "The content does not clearly identify products or quantities. Check it before importing.", evidence);
+        }
+
+        if (destination.Contains("career") || destination.Contains("resume") || destination.Contains("employment"))
+        {
+            if (career.Count >= 2)
+                return Accept("Career or education document", .88, "The content contains employment, education, skills or qualification details suitable for a career record.", evidence);
+            if ((retail.Count >= 2 || finance.Count >= 3) && career.Count == 0)
+                return Reject("Non-career document", .93, "This does not look like a career or education document. Choose a more suitable place for this file.", evidence);
+            if (medical.Count >= 2 && career.Count == 0)
+                return Reject("Medical document", .90, "This looks like a medical document, not a career or education record.", evidence);
+            return Review("Unconfirmed career document", .50, "The content does not clearly identify a resume, employment, education or qualification document. Check it before saving.", evidence);
         }
 
         if (destination.Contains("directory"))
