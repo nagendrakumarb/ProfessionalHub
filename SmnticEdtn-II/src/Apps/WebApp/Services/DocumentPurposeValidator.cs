@@ -122,10 +122,10 @@ public static class DocumentPurposeValidator
         => new(DocumentPurposeDecision.Accept, confidence, type, message, evidence);
 
     private static DocumentPurposeAssessment Review(string type, double confidence, string message, IReadOnlyList<string> evidence)
-        => new(DocumentPurposeAssessment(DocumentPurposeDecision.Review, confidence, type, message, evidence));
+        => new(DocumentPurposeDecision.Review, confidence, type, message, evidence);
 
     private static DocumentPurposeAssessment Reject(string type, double confidence, string message, IReadOnlyList<string> evidence)
-        => new(DocumentPurposeAssessment(DocumentPurposeDecision.Reject, confidence, type, message, evidence));
+        => new(DocumentPurposeDecision.Reject, confidence, type, message, evidence);
 
     private static List<string> FindSignals(string text, IEnumerable<string> terms)
         => terms.Where(term => text.Contains(Normalize(term), StringComparison.Ordinal)).ToList();
