@@ -79,6 +79,49 @@ public sealed class ImportFileValidatorTests
         Assert.Throws<InvalidDataException>(() => ImportFileValidator.ValidateDocument(malformed, "fake.xlsx"));
     }
 
+    [Fact]
+    public void RejectsRetailReceiptForMedicalRecords()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Medical Records",
+            "DMart supermarket grocery shopping receipt. Items, quantity, grand total and amount paid.");
+        Assert.Equal(DocumentPurposeDecision.Reject, assessment.Decision);
+        Assert.Contains("shopping receipt", assessment.DocumentType, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AcceptsClinicalReportForMedicalRecords()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Medical Records",
+            "Patient laboratory report: blood test, urine culture and creatinine result.");
+        Assert.Equal(DocumentPurposeDecision.Accept, assessment.Decision);
+    }
+
+    [Fact]
+    public void AllowsMedicalInvoiceAsHouseholdExpense()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Income & Expenditure",
+            "City Hospital invoice. Patient consultation and medicines. Invoice number 1024. Grand total INR 2400. Amount paid.");
+        Assert.Equal(DocumentPurposeDecision.Accept, assessment.Decision);
+        Assert.Contains("Medical bill", assessment.DocumentType, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void RejectsClinicalReportWithoutPaymentDetailsForHouseholdAccounts()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Income & Expenditure",
+            "Patient blood test report. Creatinine and urine culture results. No invoice or payment details.");
+        Assert.Equal(DocumentPurposeDecision.Reject, assessment.Decision);
+    }
+
+    [Fact]
+    public void SendsAmbiguousContentForUserReview()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Medical Records",
+            "Reference 1234. Date 08 December. Total 450.");
+        Assert.Equal(DocumentPurposeDecision.Review, assessment.Decision);
+        Assert.InRange(assessment.Confidence, 0, 1);
+    }
+
     private static byte[] CreateZip(string requiredEntry)
     {
         using var stream = new MemoryStream();
