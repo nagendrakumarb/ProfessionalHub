@@ -356,7 +356,7 @@
         if (message.StartsWith("Unlock the vault", StringComparison.Ordinal) || message.StartsWith("Could not encrypt", StringComparison.Ordinal))
             throw new InvalidOperationException(message);
         var imported = records; records = existing.Where(old => !imported.Any(row => row.Id == old.Id)).Concat(imported).ToList();
-        await SaveRecordsAsync(false); BuildVaultWorkbook(); message = "Imported vault records saved to your YAML data store.";
+        await SaveRecordsAsync(false); BuildVaultWorkbook(); message = "Imported vault records saved to your selected data source.";
     }
     public override void Dispose(){autoSave.StatusChanged-=OnAutoSaveStatusChanged;autoSave.Dispose();
         base.Dispose();
