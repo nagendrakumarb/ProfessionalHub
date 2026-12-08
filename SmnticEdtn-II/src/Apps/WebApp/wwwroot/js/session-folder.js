@@ -645,6 +645,7 @@ window.professionalHub.sessionFolder = {
             if (key.startsWith(`${prefix}|`)) this.canonicalDrivePageTokens.delete(key);
     },
     async readCanonicalCollection(fileName) {
+        if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
         const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
         const [module,entity]=config,prefix=`${module}/${entity}`,paths=await this.listCanonicalYaml(prefix),records=[];
         // Read in bounded batches: avoid both serial file round-trips and an
@@ -808,6 +809,7 @@ window.professionalHub.sessionFolder = {
         return now;
     },
     async deleteCanonicalCollectionItem(fileName, id) {
+        if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
         const config=this.canonicalCollections[fileName];
         if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
         const [module,entity]=config,path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`;
@@ -820,6 +822,7 @@ window.professionalHub.sessionFolder = {
         return result;
     },
     async writeCanonicalCollection(fileName, records) {
+        if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
         const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
         if(!Array.isArray(records))throw new Error("A canonical collection must be an array.");
         const [module,entity,idField]=config,folder=`${module}/${entity}`,existingPaths=await this.listCanonicalYaml(folder),incoming=new Map();
