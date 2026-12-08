@@ -113,3 +113,26 @@ This requirement is now explicitly tracked. It was not present in the previous p
 - Continue connecting it to every applicable canonical record screen, including Quick Capture, Finance, Health, Career, Reminders, Exams, Task Center, and Imports.
 - Verify restore conflict handling, refresh of the active view, version sequence, and retained history for all 24 registered collections.
 - Run browser tests with both Local Folder and Google Drive; CI syntax/build checks alone do not prove provider behavior.
+
+
+### P1 — Application-wide upload and import content validation
+
+- Add one shared document-identification and content-validation capability for every screen that accepts documents or structured imports.
+- Each destination declares accepted document purposes and required evidence; shared validation checks extracted content, not just file extension or MIME type.
+- Detect clearly mismatched documents before they are saved or treated as valid (for example, a retail shopping receipt submitted as a medical bill).
+- Preserve legitimate cross-purpose documents (for example, a hospital invoice can be a medical bill and a household expense when the selected expense category allows it).
+- Use confidence-based outcomes: accept when the content clearly matches, stop with a plain-language explanation when clearly mismatched, and request user review when uncertain.
+- Validate document heading/issuer, line items or services, dates, invoice references, totals, and destination-specific fields where available.
+- Apply the shared capability to Medical, Finance, Career/Personal documents, Stock/Purchase, and all other applicable upload/import workflows; avoid separate one-off fixes per screen.
+- Keep OCR extraction and document classification separate: a readable document is not automatically a valid document for the selected purpose.
+- Add positive, negative, ambiguous, low-quality, and cross-purpose regression fixtures. Never silently discard a file or extracted data.
+- Keep the GitHub Pages frontend static and browser-side; do not introduce a mandatory hosted .NET service.
+
+### P1 — Unified purpose-based workspace
+
+- Provide one common workspace with descriptive purpose choices for people/contacts, household income and expenses, medical information, household stock, important documents, and quick notes/references.
+- Change the fields, guidance, validation, and actions in place when the user selects a purpose.
+- Preserve each category's own records, business rules, validation, security, and storage ownership; consolidate the user experience, not the underlying data models.
+- Warn before switching when the current entry has unsaved changes.
+- Reuse shared search, paging, import/export, history, and notifications where appropriate; retain specialist workflows where needed.
+- Replace confusing duplicate-looking navigation entries only after the unified workspace covers their existing functionality.
