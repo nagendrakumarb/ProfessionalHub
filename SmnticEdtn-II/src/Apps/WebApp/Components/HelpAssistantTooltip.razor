@@ -39,7 +39,11 @@
         }
     }
     private void Toggle() => open = !open;
-    protected override Task OnAfterRenderAsync(bool firstRender) => RefreshGuideAsync();
+    // Guide metadata and field icons are route-scoped. Refresh once on first
+    // render and on navigation, rather than on every render caused by opening
+    // the popover or unrelated page state changes.
+    protected override Task OnAfterRenderAsync(bool firstRender)
+        => firstRender ? RefreshGuideAsync() : Task.CompletedTask;
 
     private async Task RefreshGuideAsync()
     {
