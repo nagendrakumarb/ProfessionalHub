@@ -9,7 +9,7 @@
 
 <PageTitle>Career and document workspace | Professional Hub</PageTitle>
 <main class="ph-career-workspace">
-    <header class="ph-finance-hero"><span class="oes-eyebrow">CAREER · DOCUMENTS</span><h1>Career and document workspace</h1><p>View your saved career and identity records, preview documents, and prepare a resume.</p></header>
+    <header class="ph-finance-hero"><span class="oes-eyebrow">CAREER · DOCUMENTS</span><h1>Career and document workspace</h1><p>View your saved career and identity records, preview documents, and prepare a resume.</p><a class="ph-config-secondary" href="/dashboard">← Dashboard</a></header>
     <div class="ph-career-main-tabs" role="tablist"><button class="@(view=="overview"?"selected":"")" @onclick='()=>view="overview"'>Overall career</button><button class="@(view=="resume"?"selected":"")" @onclick="OpenResumeAsync">Resume generator</button><a class="ph-career-report-link" href="/exception-reports">Exception reports</a></div>
     @if (view is "overview" or "resume")
     {
