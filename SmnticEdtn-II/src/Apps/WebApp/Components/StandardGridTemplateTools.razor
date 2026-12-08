@@ -1,4 +1,5 @@
 @using System.Text
+@inject Microsoft.JSInterop.IJSRuntime JS
 
 <div class="ph-config-actions ph-standard-template-tools" style="align-items:center;margin:.75rem 0;">
     @if (ShowDownload) { <a class="ph-config-secondary" href="@TemplateDataUrl" download="@($"{Module.ToLowerInvariant().Replace(' ', '-')}-template.csv")">Download template</a> }
@@ -31,6 +32,26 @@
             var columnMap = SpreadsheetTemplateMatcher.BuildExactColumnMap(Headers, rows[0], []);
             var matches = columnMap.Count;
             if (matches < Math.Min(2, Headers.Length) || matches / (double)Math.Max(1, Headers.Length) < .6) { Fail("This file does not match the standard spreadsheet template. Exact header matches are required."); return; }
+
+            // Assess the actual imported rows before changing the visible workbook or saving anything.
+            var importedContent = string.Join("\\n", rows.Select(row => string.Join(" | ", row)));
+            var purpose = DocumentPurposeValidator.Assess(Module, importedContent);
+            if (purpose.Decision == DocumentPurposeDecision.Reject)
+            {
+                Fail(purpose.Message);
+                return;
+            }
+            if (purpose.Decision == DocumentPurposeDecision.Review)
+            {
+                var proceed = await JS.InvokeAsync<bool>("confirm",
+                    $"{purpose.Message}\\n\\nCheck the imported rows against the selected section. Continue loading this template?");
+                if (!proceed)
+                {
+                    statusMessage = "Import cancelled. The existing spreadsheet has not been changed.";
+                    return;
+                }
+            }
+
             var sheet = GridWorkbook.Sheets[0];
             for (var row = 1; row < sheet.RowCount; row++) for (var column = 0; column < Headers.Length; column++) sheet.Cells[row, column].Value = null;
             for (var row = 1; row < rows.Count && row < sheet.RowCount; row++)
