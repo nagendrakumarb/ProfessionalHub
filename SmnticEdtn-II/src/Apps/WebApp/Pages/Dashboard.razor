@@ -319,7 +319,7 @@
     private async Task PrintAsync(StoredCertificate certificate)
     {
         try { await ExamStore.PrintCertificateAsync(certificate); }
-        catch (Exception ex) { SetNotice($"Could not open the certificate: {ex.Message}"); }
+        catch { SetNotice("Could not open this certificate. Refresh the page and try again."); }
     }
 
     private static string CertificateHref(string number) => $"/exams/certificate/{Uri.EscapeDataString(number)}";
@@ -332,7 +332,7 @@
             var base64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(activityBackup));
             await JS.InvokeVoidAsync("professionalHub.files.downloadBase64", "professionalhub-activity-backup.phbackup", "application/octet-stream", base64);
         }
-        catch (Exception ex) { SetNotice($"Could not export local activity: {ex.Message}"); }
+        catch { SetNotice("Could not download your activity history. Check your browser's download settings and try again."); }
     }
 
     private async Task ImportActivityAsync(InputFileChangeEventArgs args)
@@ -346,7 +346,7 @@
             activity = await LocalActivity.GetSummaryAsync(ownerId);
             notice = "Local activity backup restored in this browser."; _ = JS.InvokeVoidAsync("professionalHub.toast.show", notice, "success");
         }
-        catch (Exception ex) { SetNotice($"Could not restore local activity: {ex.Message}"); }
+        catch { SetNotice("Could not restore your activity history. Check the selected file and try again."); }
     }
 
     private async Task ClearActivityAsync()
@@ -358,7 +358,7 @@
             activity = await LocalActivity.GetSummaryAsync(ownerId);
             notice = "Local activity cleared from this browser."; _ = JS.InvokeVoidAsync("professionalHub.toast.show", notice, "success");
         }
-        catch (Exception ex) { SetNotice($"Could not clear local activity: {ex.Message}"); }
+        catch { SetNotice("Could not clear your activity history. Refresh the page and try again."); }
     }
 
     private static DateTimeOffset ParseDate(string value) => DateTimeOffset.TryParse(value, out var d) ? d : DateTimeOffset.MinValue;
