@@ -6,7 +6,7 @@ public static class HelpGuideCatalog
 {
     private static readonly HelpGuide General = new(
         "Professional Hub help",
-        "This screen is part of your personal Professional Hub workspace. Use the headings, tabs, and buttons on the page to find the task you need. The existing question-mark icons open the same animated assistant with their more specific notes.",
+        "This screen is part of your personal Professional Hub workspace. Use the headings, tabs, and buttons on the page to find the task you need. Question-mark icons explain the nearby screen or control.",
         ["Choose a data source in Data Source Settings when a screen says it needs one.", "Use the tabs to switch between related tasks without entering data twice.", "Use the help icon beside a control for its existing, more specific explanation."],
         [("Help icons", "The question-mark icons beside headings and fields explain that specific part of the screen.")]);
 
