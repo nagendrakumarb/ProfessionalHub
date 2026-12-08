@@ -37,8 +37,8 @@ public static class DocumentPurposeValidator
     private static readonly string[] FinanceTerms =
     [
         "invoice", "receipt", "bill no", "bill number", "grand total", "subtotal",
-        "total amount", "amount paid", "balance due", "payment", "transaction",
-        "gst", "tax invoice", "upi", "bank statement", "quantity", "unit price"
+        "total amount", "amount paid", "amount", "balance due", "payment", "transaction",
+        "date", "merchant", "debit", "credit", "balance", "gst", "tax invoice", "upi", "bank statement", "quantity", "unit price"
     ];
 
     private static readonly string[] StockTerms =
@@ -90,7 +90,7 @@ public static class DocumentPurposeValidator
 
         if (destination.Contains("income") || destination.Contains("finance") || destination.Contains("expense"))
         {
-            if (finance.Count >= 2 || finance.Count >= 1 && (medical.Count >= 2 || retail.Count >= 2))
+            if (finance.Count >= 2)
                 return Accept(medical.Count >= 2 ? "Medical bill or payment record" : "Financial document", .86, "The content contains bill, receipt, payment or amount details suitable for household accounts.", evidence);
             if (medical.Count >= 2)
                 return Reject("Clinical report without payment details", .87, "This looks like a medical report rather than a bill or payment record. A medical invoice with an amount and payment details can be recorded as a household expense.", evidence);
