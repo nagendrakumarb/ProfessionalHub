@@ -34,7 +34,7 @@
             if (matches < Math.Min(2, Headers.Length) || matches / (double)Math.Max(1, Headers.Length) < .6) { Fail("This file does not match the standard spreadsheet template. Exact header matches are required."); return; }
 
             // Assess the actual imported rows before changing the visible workbook or saving anything.
-            var importedContent = string.Join("\\n", rows.Select(row => string.Join(" | ", row)));
+            var importedContent = string.Join("\n", rows.Select(row => string.Join(" | ", row)));
             var purpose = DocumentPurposeValidator.Assess(Module, importedContent);
             if (purpose.Decision == DocumentPurposeDecision.Reject)
             {
@@ -44,7 +44,7 @@
             if (purpose.Decision == DocumentPurposeDecision.Review)
             {
                 var proceed = await JS.InvokeAsync<bool>("confirm",
-                    $"{purpose.Message}\\n\\nCheck the imported rows against the selected section. Continue loading this template?");
+                    $"{purpose.Message}\n\nCheck the imported rows against the selected section. Continue loading this template?");
                 if (!proceed)
                 {
                     statusMessage = "Import cancelled. The existing spreadsheet has not been changed.";
