@@ -122,10 +122,12 @@ This requirement is now explicitly tracked. It was not present in the previous p
 
 - Shared content-based purpose assessment is now implemented in `DocumentPurposeValidator`, separate from file signature validation and OCR readability checks.
 - The shared `SpreadsheetImportStudio` applies the assessment to document uploads, image OCR text, pasted text, and saved-mapper imports. Clearly mismatched content is stopped; uncertain content requires an explicit user confirmation; general-purpose Vault and Quick Capture destinations continue to accept varied content.
-- Direct Finance uploads and direct Medical Records uploads now use the same assessment before loading extracted text or structured rows.
-- Initial regression tests cover a DMart retail receipt rejected for Medical Records, a clinical report accepted for Medical Records, a medical invoice accepted as a household expense, a clinical report without payment details rejected for household accounts, and ambiguous content sent for review.
-- The first rules distinguish Medical Records, Prescription medicines, Finance, Stock, and Directory destinations. Finance intentionally accepts medical invoices when bill/payment evidence is present.
-- Remaining: extend validation to Career/Personal attachments, Vault proof uploads where appropriate, all structured import paths and any other direct upload controls; strengthen classification beyond keyword signals using issuer, item/service lines, date, invoice reference, totals and destination-specific fields; add low-quality and cross-purpose fixtures; run builds and browser regression tests.
+- Direct Finance uploads and direct Medical Records uploads use the same assessment before loading extracted text or structured rows.
+- Career Workspace attachments now check for clear medical/retail mismatches and require confirmation when career or education purpose is unclear. Strong career/education evidence is accepted.
+- Vault proof uploads validate file signatures and apply purpose checks only to Health & Medical and Financial, Income & Tax records. General-purpose Vault proof attachments remain flexible; unclear purpose requires confirmation and clear mismatches are stopped.
+- Household Stock and the other shared spreadsheet destinations receive the assessment through `SpreadsheetImportStudio`; no separate Stock upload control bypasses that shared path.
+- Regression tests cover clinical reports, retail receipts, medical invoices, career documents, general Vault content, and ambiguous content requiring review.
+- Remaining: audit other direct upload controls and structured imports for paths that bypass shared assessment; strengthen classification beyond keyword signals using issuer, item/service lines, date, invoice reference, totals and destination-specific fields; add low-quality and cross-purpose fixtures; run builds and browser regression tests.
 - Never silently discard a file or extracted data. Rejected content remains available for the user to choose another destination or retry.
 - Keep the GitHub Pages frontend static and browser-side; no mandatory hosted .NET service is introduced.
 
