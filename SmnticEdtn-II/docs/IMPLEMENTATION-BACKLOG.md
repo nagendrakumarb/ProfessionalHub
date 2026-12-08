@@ -120,6 +120,15 @@ This requirement is now explicitly tracked. It was not present in the previous p
 - Automated tests currently cover canonical checkout/return conflicts and lease release, but do not directly exercise the browser JavaScript history/restore implementation. The latest GitHub Actions run for this audit completed successfully: JavaScript syntax verification, Creator desktop build, Professional Hub build, and all automated test projects passed. Add focused provider-level restore tests where feasible, then verify restore conflict handling, active-view refresh, version sequence, and retained history in real browsers for every applicable canonical record type.
 - Run browser tests with both Local Folder and Google Drive; CI syntax/build checks alone do not prove provider behavior.
 
+### P1 — CRUD and canonical data ownership audit
+
+- Canonical shelf homes validate that a record's stable ID, module, and entity folder match the shelf that owns it. Create and update operations use create-only or checkout-version writes; checkout leases are released after return attempts and can be explicitly released without saving.
+- Hardened both canonical delete entry points to require a non-empty expected version token. A caller without a current token now fails safely rather than performing an unconditional delete.
+- Hardened the generic canonical collection store to validate an item's `ICanonicalEntity<string>` module, entity folder, and ID before saving, and to validate payload ownership after direct reads and full-shelf reads. This prevents a correctly addressed YAML envelope from carrying a record belonging to another shelf.
+- Browser canonical delete re-reads the current record under the collection lock and compares the expected provider version before removing it. Collection-level delete supplies the token read for that record, so concurrent edits are rejected.
+- Finance and Medical month saves update/create/delete individual canonical records through their owning homes; they do not replace an entire month file. These multi-record operations are not transactional: if a provider failure occurs midway, earlier individual writes may already have succeeded. Callers must reload before retrying rather than assuming an all-or-nothing rollback.
+- Remaining acceptance work: add focused tests around the new ownership and delete-token guards; verify cross-module references and partial-save recovery in browser sessions; test Local Folder and Google Drive concurrent create/update/delete behavior. Do not mark the whole CRUD phase complete until these checks pass.
+
 ### P1 — Application-wide upload and import content validation
 
 - Shared content-based purpose assessment is now implemented in `DocumentPurposeValidator`, separate from file signature validation and OCR readability checks.
