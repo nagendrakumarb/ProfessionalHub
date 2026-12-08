@@ -122,6 +122,54 @@ public sealed class ImportFileValidatorTests
         Assert.InRange(assessment.Confidence, 0, 1);
     }
 
+    [Fact]
+    public void RejectsRetailReceiptFromCareerDocumentFolder()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Career Resume",
+            "DMart supermarket grocery shopping receipt. Items and grand total amount paid.");
+        Assert.Equal(DocumentPurposeDecision.Reject, assessment.Decision);
+    }
+
+    [Fact]
+    public void AcceptsResumeContentInCareerDocumentFolder()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Career Resume",
+            "Resume: work experience, employment history, skills, education and qualifications.");
+        Assert.Equal(DocumentPurposeDecision.Accept, assessment.Decision);
+    }
+
+    [Fact]
+    public void ReviewsUnclearCareerAttachment()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Career Academic Certificate",
+            "Document reference 12345. Date 08 December.");
+        Assert.Equal(DocumentPurposeDecision.Review, assessment.Decision);
+    }
+
+    [Fact]
+    public void KeepsGeneralVaultProofsPurposeFlexible()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Personal Vault",
+            "A note with booking reference, warranty details and contact information.");
+        Assert.Equal(DocumentPurposeDecision.Accept, assessment.Decision);
+    }
+
+    [Fact]
+    public void RejectsRetailReceiptAttachedToHealthVaultRecord()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Health & Medical",
+            "DMart supermarket grocery shopping receipt. Items, quantity and grand total.");
+        Assert.Equal(DocumentPurposeDecision.Reject, assessment.Decision);
+    }
+
+    [Fact]
+    public void AcceptsHospitalInvoiceAttachedToFinancialVaultRecord()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Financial, Income & Tax",
+            "City Hospital invoice number 1024. Patient consultation. Grand total INR 2400. Amount paid.");
+        Assert.Equal(DocumentPurposeDecision.Accept, assessment.Decision);
+    }
+
     private static byte[] CreateZip(string requiredEntry)
     {
         using var stream = new MemoryStream();
