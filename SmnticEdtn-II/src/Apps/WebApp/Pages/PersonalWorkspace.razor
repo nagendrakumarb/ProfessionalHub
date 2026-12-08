@@ -16,14 +16,13 @@
             <span class="ph-config-icon">01</span>
             <div><h2 id="purpose-heading">What would you like to manage?</h2><p>Select a workspace below. Each option shows what you can do there.</p></div>
         </div>
-        <div class="ph-purpose-options" role="radiogroup" aria-label="Personal workspace purpose">
+        <div class="ph-purpose-options" role="group" aria-label="Choose a personal workspace purpose">
             @for (var index = 0; index < Purposes.Length; index++)
             {
                 var purpose = Purposes[index];
                 <button type="button"
                         class="ph-purpose-option @(selectedPurpose == purpose.Id ? "selected" : "")"
-                        role="radio"
-                        aria-checked="@(selectedPurpose == purpose.Id)"
+                        aria-pressed="@(selectedPurpose == purpose.Id)"
                         @onclick="() => SelectPurposeAsync(purpose.Id)">
                     <span class="ph-purpose-option-number">@((index + 1).ToString("00"))</span>
                     <span class="ph-purpose-option-copy">
