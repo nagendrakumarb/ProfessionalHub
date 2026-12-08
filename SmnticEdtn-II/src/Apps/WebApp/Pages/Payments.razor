@@ -63,7 +63,7 @@
     }
     <section class="ph-payment-card ph-payment-history"><h2>Payment history</h2><p>Pending attempts remain here if you leave before submitting a result.</p>
         @if (settlements.Count == 0) { <p>No payment attempts recorded yet.</p> }
-        else { <div class="ph-payment-history-list">@foreach (var item in settlements.OrderByDescending(x => x.SubmittedUtc ?? x.CreatedUtc)) { <article @key="item.Id"><div><strong>@(string.IsNullOrWhiteSpace(item.Description) ? item.CounterpartyName : item.Description)</strong><small>@item.SourceModule · @item.PaymentMode · @item.CreatedUtc.ToLocalTime().ToString("d MMM yyyy, h:mm tt")</small></div><span class="ph-payment-state state-@item.ResultStatus.ToLowerInvariant()">@item.ResultStatus</span><b>@(item.ActualAmount.HasValue ? Money(item.ActualAmount.Value) : Money(item.ExpectedAmount) + " expected")</b>@if (item.ResultStatus == "Pending") { <button type="button" class="ph-config-secondary" @onclick="() => OpenAsync(item.Id)">Resume</button> }</article> }</div> }
+        else { <div class="ph-payment-history-list">@foreach (var item in settlements.OrderByDescending(x => x.SubmittedUtc ?? x.CreatedUtc)) { <article @key="item.Id"><div><strong>@(string.IsNullOrWhiteSpace(item.Description) ? item.CounterpartyName : item.Description)</strong><small>@item.SourceModule · @item.PaymentMode · @item.CreatedUtc.ToLocalTime().ToString("d MMM yyyy, h:mm tt")</small></div><span class="ph-payment-state state-@item.ResultStatus.ToLowerInvariant()">@item.ResultStatus</span><b>@(item.ActualAmount.HasValue ? Money(item.ActualAmount.Value) : Money(item.ExpectedAmount) + " expected")</b>@if (item.ResultStatus == "Pending") { <button type="button" class="ph-config-secondary" @onclick="() => OpenAsync(item.Id)">Resume</button> }<CanonicalVersionHistory Module="Finance" EntityFolder="Settlements" EntityId="@item.Id" OnRestored="() => RefreshSettlementAsync(item.Id)" /></article> }</div> }
     </section>
 </main>
 
@@ -173,5 +173,26 @@
 
     private async Task SavePendingAsync() { if (current is null) return; current.PaymentMode = current.PaymentMode.Trim(); current.HostedCheckoutUrl = current.HostedCheckoutUrl.Trim(); current.ActualAmount = actualAmount; current.PaymentDate = paymentDate; current.ResultStatus = "Pending"; await Records.SavePaymentSettlementsAsync(settlements); feedback = "Saved as pending. No accounting records were changed."; }
     private async Task AbandonAsync() { await SavePendingAsync(); feedback = "Left pending. You can resume it from Payment history; no accounting records were changed."; }
+    private async Task RefreshSettlementAsync(string settlementId)
+    {
+        try
+        {
+            settlements = await Records.GetPaymentSettlementsAsync();
+            var restored = settlements.FirstOrDefault(x => x.Id == settlementId);
+            if (current?.Id == settlementId)
+            {
+                current = restored;
+                actualAmount = restored?.ActualAmount;
+                resultStatus = restored?.ResultStatus ?? "Pending";
+            }
+            feedback = "Payment record restored. The payment history has been refreshed.";
+            await InvokeAsync(StateHasChanged);
+        }
+        catch
+        {
+            feedback = "The payment record was restored, but the screen could not refresh. Reload this page to see the saved version.";
+        }
+    }
+
     private void OpenAsync(string id) => Navigation.NavigateTo($"/payments?id={Uri.EscapeDataString(id)}");
 }
