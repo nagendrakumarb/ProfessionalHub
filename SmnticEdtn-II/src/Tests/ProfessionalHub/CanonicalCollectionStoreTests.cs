@@ -32,7 +32,7 @@ public sealed class CanonicalCollectionStoreTests
         Assert.True(result.Success);
         Assert.True(lease.IsReleased);
         Assert.Equal(0, store.ActiveLeaseCount);
-        Assert.Equal("after", storage.ReadRecord<TestEntity>("Finance/Transactions/tx-1.yaml").Record.Value);
+        Assert.Equal("after", storage.ReadDocument<TestEntity>("Finance/Transactions/tx-1.yaml").Record.Value);
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class CanonicalCollectionStoreTests
         public string ProviderName => "test";
         public int WriteCount { get; private set; }
         public void Seed<T>(string path, T document) => records[path] = (JsonSerializer.Serialize(document), "v1");
-        public T ReadRecord<T>(string path) => JsonSerializer.Deserialize<T>(records[path].Content)!;
+        public CanonicalCollectionDocument<T> ReadDocument<T>(string path) => JsonSerializer.Deserialize<CanonicalCollectionDocument<T>>(records[path].Content)!;
         public ValueTask<bool> IsReadyAsync(CancellationToken ct = default) => ValueTask.FromResult(true);
         public ValueTask<CanonicalStorageRead> ReadAsync(string relativePath, CancellationToken ct = default)
             => ValueTask.FromResult(records.TryGetValue(relativePath, out var value)
