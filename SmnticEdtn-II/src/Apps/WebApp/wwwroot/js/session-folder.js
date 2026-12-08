@@ -371,9 +371,8 @@ window.professionalHub.sessionFolder = {
     async withCanonicalCollectionLock(relativePath, operation) {
         const parts = this.canonicalPath(relativePath);
         if (parts.length !== 3) return operation();
-        const isMonthlyCollection = Object.values(this.canonicalCollections).some(entry =>
-            this.monthlyFiles.has(Object.keys(this.canonicalCollections).find(name => this.canonicalCollections[name] === entry))
-            && entry[0] === parts[0] && entry[1] === parts[1]);
+        const isMonthlyCollection = Object.entries(this.canonicalCollections).some(([fileName, entry]) =>
+            this.monthlyFiles.has(fileName) && entry[0] === parts[0] && entry[1] === parts[1]);
         if (!isMonthlyCollection || !window.navigator?.locks?.request) return operation();
         // Keep the record change and its month-index update in one same-origin
         // critical section. Otherwise two tabs changing different records in
