@@ -607,6 +607,7 @@
             if (extension.Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
             {
                 var parsedRows = PersonalRecordsService.ParseFinanceExcel(stream, year, month);
+                if (parsedRows.Count > 0 && !await ValidateFinanceDocumentPurposeAsync(string.Join(" ", parsedRows.Select(x => $"{x.Merchant} {x.Category} {x.Reference} {x.Notes} {x.Amount} {x.TransactionDate}")))) return;
                 financeGridRows = parsedRows.Count > 0 ? parsedRows : [new FinanceRecord()];
                 BuildFinanceWorkbook();
                 autoSave.Queue(SaveFinanceGridAsync);
@@ -621,6 +622,7 @@
                 {
                     extracted = await RecognizeWithRustAsync(bytes, extension, e.File.Name);
                 }
+                if (!await ValidateFinanceDocumentPurposeAsync(extracted)) return;
                 HandleBillImportText(extracted, e.File.Name);
                 return;
             }
@@ -629,6 +631,7 @@
                 using var copy = new MemoryStream(); await stream.CopyToAsync(copy); var bytes = copy.ToArray();
                 var extracted = await RecognizeWithRustAsync(bytes, extension, e.File.Name);
                 if (string.IsNullOrWhiteSpace(extracted)) { SetMessage("No readable text was detected in this image. Try a sharper, well-lit image.", true); return; }
+                if (!await ValidateFinanceDocumentPurposeAsync(extracted)) return;
                 HandleBillImportText(extracted, e.File.Name);
                 return;
             }
@@ -637,6 +640,7 @@
             var firstLine = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
             if (extension.Equals(".csv", StringComparison.OrdinalIgnoreCase) || firstLine.Contains("Amount", StringComparison.OrdinalIgnoreCase) && firstLine.Contains("Date", StringComparison.OrdinalIgnoreCase))
             {
+                if (!await ValidateFinanceDocumentPurposeAsync(text)) return;
                 var parsedRows = PersonalRecordsService.ParseFinanceCsv(text, year, month);
                 financeGridRows = parsedRows.Count > 0 ? parsedRows : [new FinanceRecord()];
                 BuildFinanceWorkbook();
@@ -646,6 +650,7 @@
             }
             if (extension is ".json" or ".yaml" or ".yml" or ".xml" or ".rss")
             {
+                if (!await ValidateFinanceDocumentPurposeAsync(text)) return;
                 var structuredRows = ParseStructuredFinanceRows(text, extension);
                 if (structuredRows.Count > 0)
                 {
@@ -659,6 +664,7 @@
                 text = System.Net.WebUtility.HtmlDecode(text);
                 text = text.Replace("\\", " ").Replace("\"", " ").Replace(",", " ");
             }
+            if (!await ValidateFinanceDocumentPurposeAsync(text)) return;
             HandleBillImportText(text, e.File.Name);
         }
         catch (Exception ex)
@@ -667,6 +673,27 @@
             SetMessage($"Could not process {e.File.Name}. Check that the file is supported and try again.", true);
         }
         finally { busy = false; }
+    }
+
+    private async Task<bool> ValidateFinanceDocumentPurposeAsync(string extractedText)
+    {
+        var assessment = DocumentPurposeValidator.Assess("Income & Expenditure", extractedText);
+        if (assessment.Decision == DocumentPurposeDecision.Reject)
+        {
+            SetMessage(assessment.Message, true);
+            return false;
+        }
+        if (assessment.Decision == DocumentPurposeDecision.Review)
+        {
+            var proceed = await JS.InvokeAsync<bool>("confirm",
+                $"{assessment.Message}\\n\\nReview the content carefully. Continue importing it as a household expense?");
+            if (!proceed)
+            {
+                SetMessage("Import cancelled. Your original file has not been changed.", false);
+                return false;
+            }
+        }
+        return true;
     }
 
     private async Task<string> RecognizeWithRustAsync(byte[] bytes, string extension, string fileName)
