@@ -26,9 +26,15 @@
             }
             @if (previewVersion.HasValue)
             {
-                <section class="ph-canonical-version-preview" aria-label="Archived version preview">
-                    <header><strong>Preview · V@previewVersion</strong><button type="button" class="ph-config-secondary" @onclick="ClosePreview">Close preview</button></header>
-                    @if (!string.IsNullOrEmpty(previewYaml)) { <pre>@previewYaml</pre> }
+                <section class="ph-canonical-version-preview" aria-label="Saved record details">
+                    <header><strong>Saved details · V@previewVersion</strong><button type="button" class="ph-config-secondary" @onclick="ClosePreview">Close preview</button></header>
+                    @if (previewFields.Count > 0)
+                    {
+                        <dl class="ph-canonical-version-fields">
+                            @foreach (var field in previewFields) { <div><dt>@field.Label</dt><dd>@field.Value</dd></div> }
+                        </dl>
+                    }
+                    else { <p>No readable details are available for this saved version.</p> }
                 </section>
             }
         </section>
@@ -42,10 +48,11 @@
     [Parameter] public EventCallback OnRestored { get; set; }
 
     private sealed record VersionItem(int Number, DateTime? ModifiedUtc, bool IsCurrent);
+    private sealed record PreviewField(string Label, string Value);
     private readonly List<VersionItem> versions = [];
     private bool expanded, loading, busy;
     private int? previewVersion;
-    private string? previewYaml;
+    private readonly List<PreviewField> previewFields = [];
     private string error = "";
 
     private string CanonicalPath => $"{Module}/{EntityFolder}/{Uri.EscapeDataString(EntityId)}.yaml";
@@ -71,7 +78,7 @@
                 versions.Add(new VersionItem(item.GetProperty("number").GetInt32(), modified, item.GetProperty("isCurrent").GetBoolean()));
             }
         }
-        catch (Exception ex) { error = ex.Message; }
+        catch { error = "Could not load version history. Refresh the page and try again."; }
         finally { loading = false; }
     }
 
@@ -82,14 +89,63 @@
         error = "";
         try
         {
-            previewYaml = await JS.InvokeAsync<string>("professionalHub.sessionFolder.readCanonicalVersion", CanonicalPath, versionNumber);
+            var savedText = await JS.InvokeAsync<string>("professionalHub.sessionFolder.readCanonicalVersion", CanonicalPath, versionNumber);
+            var savedRecord = await JS.InvokeAsync<JsonElement>("professionalHub.yaml.parse", savedText);
+            previewFields.Clear();
+            AddPreviewFields(savedRecord, "");
             previewVersion = versionNumber;
         }
-        catch (Exception ex) { error = $"Could not preview V{versionNumber}: {ex.Message}"; }
+        catch { error = "Could not open this saved version. Try again or refresh the page."; }
         finally { busy = false; }
     }
 
-    private void ClosePreview() { previewVersion = null; previewYaml = null; }
+    private void ClosePreview() { previewVersion = null; previewFields.Clear(); }
+
+    private void AddPreviewFields(JsonElement value, string prefix)
+    {
+        if (value.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in value.EnumerateObject())
+            {
+                if (IsInternalField(property.Name)) continue;
+                var label = string.IsNullOrWhiteSpace(prefix) ? Humanize(property.Name) : $"{prefix} · {Humanize(property.Name)}";
+                AddPreviewFields(property.Value, label);
+            }
+            return;
+        }
+        if (value.ValueKind == JsonValueKind.Array)
+        {
+            var index = 1;
+            foreach (var item in value.EnumerateArray()) AddPreviewFields(item, $"{prefix} {index++}");
+            return;
+        }
+        var text = value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString() ?? "",
+            JsonValueKind.True => "Yes",
+            JsonValueKind.False => "No",
+            JsonValueKind.Null => "Not set",
+            _ => value.ToString()
+        };
+        if (!string.IsNullOrWhiteSpace(prefix) && !string.IsNullOrWhiteSpace(text)) previewFields.Add(new PreviewField(prefix, text));
+    }
+
+    private static bool IsInternalField(string name) => name.Equals("id", StringComparison.OrdinalIgnoreCase)
+        || name.Contains("versionToken", StringComparison.OrdinalIgnoreCase)
+        || name.Contains("schemaVersion", StringComparison.OrdinalIgnoreCase)
+        || name.Contains("ownerId", StringComparison.OrdinalIgnoreCase);
+
+    private static string Humanize(string value)
+    {
+        var result = new System.Text.StringBuilder(value.Length + 8);
+        for (var i = 0; i < value.Length; i++)
+        {
+            var ch = value[i];
+            if ((char.IsUpper(ch) || ch == '_' || ch == '-') && result.Length > 0 && result[^1] != ' ') result.Append(' ');
+            if (ch != '_' && ch != '-') result.Append(ch);
+        }
+        return result.ToString().Trim();
+    }
 
     private async Task RestoreAsync(int versionNumber)
     {
@@ -108,7 +164,7 @@
             await LoadAsync();
             await OnRestored.InvokeAsync();
         }
-        catch (Exception ex) { error = ex.Message; }
+        catch { error = "Could not restore this version. The record may have changed elsewhere. Reload it and try again."; }
         finally { busy = false; }
     }
 }
