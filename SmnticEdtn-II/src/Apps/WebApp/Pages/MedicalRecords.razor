@@ -45,7 +45,7 @@
                     <p class="ph-dash-hint">Enter and maintain prescribed medicines in the standard spreadsheet. Download the template, complete it, and upload it to load matching columns directly. Changes save automatically as you work.</p>
                     <StandardGridTemplateTools Module="Prescription medicines" Headers="@PrescriptionHeaders" GridWorkbook="@prescriptionWorkbook" WorkbookImported="OnPrescriptionImportConfirmedAsync" />
                     <p class="ph-autosave-status" role="status">@prescriptionAutoSave.Status</p><div class="ph-radzen-sheet"><RadzenSpreadsheet Workbook="@prescriptionWorkbook" WorkbookChanged="@OnPrescriptionWorkbookChanged" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Prescription medicines spreadsheet" ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowDataValidation="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div>
-                    @if(prescriptionHasMore){<div class="ph-config-actions"><button type="button" class="ph-config-secondary" @onclick="LoadMorePrescriptionsAsync" disabled="@loadingMorePrescriptions">@(loadingMorePrescriptions ? "Loading…" : "Load more prescriptions")</button></div>}<div class="ph-config-actions"><a class="ph-config-secondary" href="@WhatsAppShareUrl" target="_blank" rel="noopener">Share by WhatsApp</a><a class="ph-config-secondary" href="@EmailShareUrl">Share by email</a></div>
+                    @if(prescriptionHasMore){<div class="ph-config-actions"><button type="button" class="ph-config-secondary" @onclick="LoadMorePrescriptionsAsync" disabled="@loadingMorePrescriptions">@(loadingMorePrescriptions ? "Loading…" : "Load more prescriptions")</button></div>}@if(prescriptions.Count>0){<details class="ph-config-section"><summary>Saved prescription versions (@prescriptions.Count loaded records)</summary>@foreach(var prescription in prescriptions){<div class="ph-config-actions" @key="prescription.Id"><strong>@prescription.BrandName · @(string.IsNullOrWhiteSpace(prescription.PersonName)?"You":prescription.PersonName)</strong><CanonicalVersionHistory Module="Health" EntityFolder="Prescriptions" EntityId="@prescription.Id" OnRestored="() => RefreshPrescriptionAsync(prescription.Id)" /></div>}</details>}<div class="ph-config-actions"><a class="ph-config-secondary" href="@WhatsAppShareUrl" target="_blank" rel="noopener">Share by WhatsApp</a><a class="ph-config-secondary" href="@EmailShareUrl">Share by email</a></div>
                 </RadzenTabsItem>
                 <RadzenTabsItem Text="Template match">
                     <SpreadsheetImportStudio Module="Prescription medicines" ReturnTaskId="@OcrTaskId" SaveWorkbook="SaveTaskCenterPrescriptionAsync" />
@@ -256,6 +256,35 @@
         }
         catch{SetMessage("Some family member choices could not be loaded.",true);}
         finally{loadingFamilyMembers=false;}
+    }
+
+    private async Task RefreshPrescriptionAsync(string prescriptionId)
+    {
+        try
+        {
+            var restored = await PrescriptionHome.LocateAsync(prescriptionId);
+            if (restored is null)
+            {
+                prescriptions.RemoveAll(x => x.Id == prescriptionId);
+                persistedPrescriptionSnapshots.Remove(prescriptionId);
+                prescriptionVersions.Remove(prescriptionId);
+            }
+            else
+            {
+                var index = prescriptions.FindIndex(x => x.Id == prescriptionId);
+                if (index >= 0) prescriptions[index] = restored;
+                else prescriptions.Add(restored);
+                persistedPrescriptionSnapshots[prescriptionId] = System.Text.Json.JsonSerializer.Serialize(restored);
+                var latest = await PrescriptionCatalog.ReadPageAsync(0, PrescriptionPageSize);
+                if (latest.Versions.TryGetValue(prescriptionId, out var token)) prescriptionVersions[prescriptionId] = token;
+            }
+            BuildPrescriptionWorkbook();
+            SetMessage("The prescription version was restored and the medicine list has been refreshed.");
+        }
+        catch
+        {
+            SetMessage("The prescription was restored, but the medicine list could not refresh. Reload this page to see the saved version.", true);
+        }
     }
 
     private async Task LoadMorePrescriptionsAsync()
