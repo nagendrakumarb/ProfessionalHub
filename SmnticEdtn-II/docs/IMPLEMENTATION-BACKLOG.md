@@ -110,11 +110,11 @@ This requirement is now explicitly tracked. It was not present in the previous p
 
 - The version-history storage foundation is in place for registered canonical collections.
 - The shared view/restore control is connected to Personal Vault, Household Stock, Directory people, Sticky Reminders, Quick Capture, Health family members, Health medical records, Health prescription medicines, Finance transactions, Finance payment settlements, and scheduled examinations.
-- Restoring a Finance transaction refreshes the visible month. Restoring a payment settlement refreshes Payment history and the active payment form when applicable. Restoring a medical record reloads the visible month. Quick Capture already exposes history for each loaded capture.
+- Restoring a Finance transaction refreshes the visible month. Restoring a payment settlement refreshes Payment history and the active payment form when applicable. Restoring a medical record reloads the visible month. Restoring a prescription refreshes its saved record and rebuilds the medicine workbook. Restoring a scheduled examination refreshes the signed-in user's schedule list. Quick Capture already exposes history for each loaded capture.
 - Career Workspace has its own document-version panel; verify its restore semantics separately from the canonical shared control.
 - Continue the screen-by-screen audit for other user-editable canonical records. Exam attempts and certificates are retained results rather than editable records, so they do not need restore controls.
 - Task Center history is intentionally excluded: its entries are short-lived browser-local processing status records that update frequently, not canonical user-authored records. Creating a saved version for every progress update would produce noisy history without meaningful restore value.
-- Scheduler currently renders Task Center history rather than the canonical scheduled-exam collection. Scheduled exams are stored under Exams/Scheduled and require a separate owning screen audit before adding version controls.
+- Scheduled examination records are owned by Exam Simulator, where active and closed schedules now expose version history. The separate Scheduler page remains a Task Center progress view, not the owner of scheduled-exam records.
 - Verify restore conflict handling, refresh of the active view, version sequence, and retained history for every applicable canonical record type.
 - Run browser tests with both Local Folder and Google Drive; CI syntax/build checks alone do not prove provider behavior.
 
