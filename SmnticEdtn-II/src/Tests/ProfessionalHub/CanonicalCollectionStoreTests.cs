@@ -57,7 +57,11 @@ public sealed class CanonicalCollectionStoreTests
         Assert.Equal("before", storage.ReadRecord<TestEntity>("Finance/Transactions/tx-1.yaml").Record.Value);
     }
 
-    private sealed record TestEntity(string Id, string ModuleName, string EntityFolder, string Value) : ICanonicalEntity<string>;
+    private sealed record TestEntity(string Id, string ModuleName, string EntityFolder, string Value) : ICanonicalEntity<string>
+    {
+        public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+        public string? VersionToken { get; init; }
+    }
 
     private sealed class JsonSerializerAdapter : ICanonicalYamlSerializer
     {
