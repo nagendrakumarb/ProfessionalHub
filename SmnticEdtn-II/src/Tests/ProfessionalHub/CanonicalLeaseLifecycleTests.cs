@@ -1,0 +1,87 @@
+using System.Text.Json;
+using ProfessionalHub.CanonicalWorkspace;
+using Xunit;
+
+namespace ProfessionalHub.Import.Tests;
+
+public sealed class CanonicalLeaseLifecycleTests
+{
+    [Fact]
+    public async Task ReturnWithChangedEntityIdReleasesLeaseWithoutWriting()
+    {
+        var storage = new TestStorage();
+        var home = new CanonicalYamlHome<string, CareerDocument>(
+            storage,
+            new JsonCanonicalSerializer(),
+            id => CanonicalRecordPath.Build("Career", "Documents", id),
+            item => item.Key);
+        storage.Seed("Career/Documents/original.yaml", new CareerDocument("original", "Resume", "Resume", "before"));
+
+        var lease = await home.CheckoutAsync("original");
+        var changed = lease.WorkingCopy with { Key = "different" };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => home.ReturnAsync(lease, changed).AsTask());
+
+        Assert.True(lease.IsReleased);
+        Assert.Equal(0, storage.WriteCount);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => home.ReturnAsync(lease, lease.WorkingCopy).AsTask());
+    }
+
+    [Fact]
+    public async Task ProviderFailureDuringReturnReleasesLeaseForSafeRecheckout()
+    {
+        var storage = new TestStorage();
+        var home = new CanonicalYamlHome<string, CareerDocument>(
+            storage,
+            new JsonCanonicalSerializer(),
+            id => CanonicalRecordPath.Build("Career", "Documents", id),
+            item => item.Key);
+        storage.Seed("Career/Documents/original.yaml", new CareerDocument("original", "Resume", "Resume", "before"));
+
+        var lease = await home.CheckoutAsync("original");
+        storage.ThrowOnWrite = true;
+
+        await Assert.ThrowsAsync<IOException>(() => home.ReturnAsync(lease, lease.WorkingCopy with { Text = "after" }).AsTask());
+
+        Assert.True(lease.IsReleased);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => home.ReturnAsync(lease, new CareerDocument("original", "Resume", "Resume", "retry")).AsTask());
+    }
+
+    private sealed class JsonCanonicalSerializer : ICanonicalYamlSerializer
+    {
+        public string Serialize<T>(T value) => JsonSerializer.Serialize(value);
+        public T? Deserialize<T>(string yaml) => JsonSerializer.Deserialize<T>(yaml);
+    }
+
+    private sealed class TestStorage : ICanonicalStorageProvider
+    {
+        private readonly Dictionary<string, (string Content, string Version)> records = new(StringComparer.Ordinal);
+        public string ProviderName => "test";
+        public bool ThrowOnWrite { get; set; }
+        public int WriteCount { get; private set; }
+        public void Seed(string path, CareerDocument item) => records[path] = (JsonSerializer.Serialize(item), "v1");
+        public ValueTask<bool> IsReadyAsync(CancellationToken ct = default) => ValueTask.FromResult(true);
+        public ValueTask<CanonicalStorageRead> ReadAsync(string relativePath, CancellationToken ct = default)
+            => ValueTask.FromResult(records.TryGetValue(relativePath, out var value)
+                ? new CanonicalStorageRead(value.Content, value.Version)
+                : new CanonicalStorageRead(null, null));
+        public ValueTask<CanonicalStorageWrite> WriteAsync(string relativePath, string yaml, string? expectedVersionToken, CancellationToken ct = default)
+        {
+            if (ThrowOnWrite) throw new IOException("Simulated provider failure.");
+            WriteCount++;
+            if (!records.TryGetValue(relativePath, out var current) || current.Version != expectedVersionToken)
+                return ValueTask.FromResult(new CanonicalStorageWrite(false, true, current.Version));
+            var next = Guid.NewGuid().ToString("N");
+            records[relativePath] = (yaml, next);
+            return ValueTask.FromResult(new CanonicalStorageWrite(true, false, next));
+        }
+        public ValueTask DeleteAsync(string relativePath, string? expectedVersionToken = null, CancellationToken ct = default)
+        {
+            if (records.TryGetValue(relativePath, out var current) && current.Version == expectedVersionToken)
+                records.Remove(relativePath);
+            return ValueTask.CompletedTask;
+        }
+        public ValueTask<IReadOnlyList<string>> ListAsync(string folderPrefix, CancellationToken ct = default)
+            => ValueTask.FromResult<IReadOnlyList<string>>(records.Keys.Where(x => x.StartsWith(folderPrefix, StringComparison.Ordinal)).ToArray());
+    }
+}
