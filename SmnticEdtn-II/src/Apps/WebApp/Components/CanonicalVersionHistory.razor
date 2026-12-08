@@ -55,7 +55,7 @@
     private readonly List<PreviewField> previewFields = [];
     private string error = "";
 
-    private string CanonicalPath => $"{Module}/{EntityFolder}/{Uri.EscapeDataString(EntityId)}.yaml";
+    private string CanonicalPath => ProfessionalHub.CanonicalWorkspace.CanonicalRecordPath.Build(Module, EntityFolder, EntityId);
 
     private async Task ToggleAsync()
     {
