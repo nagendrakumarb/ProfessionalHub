@@ -4678,3 +4678,52 @@ html[data-theme] .ph-theme-picker .ph-theme-preview-swatch { border:1px solid va
         max-width:150px!important;
     }
 }
+
+/* Theme surface completion: bind the remaining shared application surfaces to
+   the selected palette. Keep status colours and semantic danger/success states
+   owned by their components; this layer only controls neutral surfaces. */
+html[data-theme] :is(
+  .site-header, .ph-nav-shell, .ph-nav-categories, .ph-nav-more,
+  .ph-screen-navigation, .ph-breadcrumbs, .ph-task-center-hero,
+  .ph-task-center-summary > article, .ph-task-center-card,
+  .ph-task-center-empty, .ph-exception-toolbar, .ph-exception-step-card,
+  .ph-exception-row, .ph-import-toolbar, .ph-import-dropzone,
+  .ph-import-savebar, .ph-version-history, .ph-version-item,
+  .ph-help-panel, .ph-help-card, .ph-workspace-card,
+  fieldset, .rz-panel, .rz-accordion, .rz-accordion-item,
+  .rz-grid-table, .rz-data-grid, .rz-paginator, .rz-dialog-content,
+  .rz-dialog-titlebar, .rz-tabview-nav
+) {
+  background-color: var(--ph-user-background, var(--ph-surface, #fff)) !important;
+  color: var(--ph-user-foreground, var(--ph-text, #172b4d)) !important;
+  border-color: var(--ph-border, #d7e0ea) !important;
+}
+html[data-theme] :is(
+  .site-header, .ph-nav-shell, .ph-nav-categories, .ph-nav-more,
+  .ph-screen-navigation, .ph-breadcrumbs, .ph-task-center-card,
+  .ph-task-center-summary > article, .ph-exception-step-card,
+  .ph-import-dropzone, .ph-version-history, .ph-version-item,
+  .ph-help-panel, .ph-help-card, fieldset, .rz-dialog-titlebar
+) :is(h1,h2,h3,h4,p,small,label,span,strong,legend) {
+  color: inherit;
+}
+html[data-theme] :is(
+  .ph-task-center-card, .ph-task-center-summary > article,
+  .ph-exception-step-card, .ph-import-dropzone, .ph-version-item,
+  .ph-help-card, .rz-grid-table, .rz-data-grid
+) {
+  border-color: var(--ph-border, #d7e0ea) !important;
+  box-shadow: none;
+}
+html[data-theme] :is(
+  .ph-screen-navigation a, .ph-screen-navigation button,
+  .ph-nav-shell a, .ph-nav-more button, .ph-breadcrumb-item
+) {
+  color: var(--ph-text, #172b4d);
+  border-color: var(--ph-border, #d7e0ea);
+}
+html[data-theme] :is(input,textarea,select,.rz-inputtext,.rz-dropdown,.rz-textarea):disabled {
+  opacity: .72;
+  background-color: var(--ph-panel-raised, var(--ph-surface, #fff)) !important;
+}
+
