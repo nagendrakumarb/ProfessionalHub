@@ -18,6 +18,24 @@ window.professionalHub.sessionFolder = {
     progressBridge: null,
     canonicalDrivePageTokens: new Map(),
     canonicalLocalMetadataCache: new Map(),
+    canonicalChangeChannel: null,
+
+    ensureCanonicalChangeChannel() {
+        if (this.canonicalChangeChannel || typeof BroadcastChannel === "undefined") return;
+        try {
+            const channel = new BroadcastChannel("professionalhub-canonical-changes");
+            channel.onmessage = event => {
+                const relativePath = String(event.data?.relativePath || "");
+                const parts = relativePath.split("/").filter(Boolean);
+                if (parts.length < 2) return;
+                const prefix = parts.slice(0, 2).join("/");
+                this.canonicalLocalMetadataCache.delete(prefix);
+                for (const key of this.canonicalDrivePageTokens.keys())
+                    if (key.startsWith(`${prefix}|`)) this.canonicalDrivePageTokens.delete(key);
+            };
+            this.canonicalChangeChannel = channel;
+        } catch { /* Cross-tab cache notifications are an optimization, not a storage dependency. */ }
+    },
 
     focusGoogleDriveButton() {
         const section = document.getElementById("ph-google-drive-settings");
@@ -586,6 +604,8 @@ window.professionalHub.sessionFolder = {
         if (parts.length < 2) return;
         const prefix = parts.slice(0, 2).join("/");
         this.canonicalLocalMetadataCache.delete(prefix);
+        this.ensureCanonicalChangeChannel();
+        try { this.canonicalChangeChannel?.postMessage({ relativePath }); } catch { }
         // Drive page tokens encode the sort order at the time they were fetched.
         // A write can move a record to the newest page, so discard every token
         // for that collection before the next scroll request.
@@ -611,6 +631,7 @@ window.professionalHub.sessionFolder = {
     },
     async readCanonicalCollectionPage(fileName, offset = 0, limit = 30, minimumModifiedUtc = "") {
         const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
+        this.ensureCanonicalChangeChannel();
         if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
         const start=Math.max(0,Number(offset)||0),size=Math.max(1,Math.min(100,Number(limit)||30));
         // Local Folder and Google Drive use file metadata for paging. Canonical records
