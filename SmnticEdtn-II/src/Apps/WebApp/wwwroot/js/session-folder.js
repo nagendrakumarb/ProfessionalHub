@@ -575,18 +575,19 @@ window.professionalHub.sessionFolder = {
             catch(error) { if(error?.name!=="NotFoundError")throw error; }
             if((expectedVersion===null&&current)||(expectedVersion!==null&&(!current||current.versionToken!==expectedVersion)))return {success:false,conflictDetected:true,newVersionToken:current?.versionToken||null};
             if(!handle)handle=await directory.getFileHandle(parts.at(-1),{create:true});
-            // Acquire the provider's write transaction before archiving. In Drive,
-            // createWritable performs the expected-version check at close/upload;
-            // preparing the write first prevents a rejected stale write from
-            // creating a misleading extra history entry.
-            const writable=this.provider==="google-drive"?await handle.createWritable({expectedVersion}):await handle.createWritable();
+            // Drive checks its expected version immediately before upload. Archive
+            // only after that upload succeeds so a stale-write conflict cannot leave
+            // a false history entry. Local Folder writes remain serialized by the
+            // browser lock and can preserve the snapshot immediately before replace.
+            const driveWrite=this.provider==="google-drive";
+            const writable=driveWrite?await handle.createWritable({expectedVersion}):await handle.createWritable();
             try {
-                // Preserve the exact previous YAML immediately before replacement.
-                // The active canonical path remains the single source opened by normal pages.
-                if (current && this.isVersionedCanonicalPath(parts))
+                if (!driveWrite && current && this.isVersionedCanonicalPath(parts))
                     await this.archiveCanonicalCurrentVersion(relativePath, current);
                 await writable.write(yaml.endsWith("\n")?yaml:`${yaml}\n`);
                 await writable.close();
+                if (driveWrite && current && this.isVersionedCanonicalPath(parts))
+                    await this.archiveCanonicalCurrentVersion(relativePath, current);
             } catch (error) {
                 try { await writable.abort?.(); } catch { }
                 throw error;
