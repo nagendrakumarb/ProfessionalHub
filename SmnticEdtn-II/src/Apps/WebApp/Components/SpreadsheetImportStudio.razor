@@ -51,7 +51,7 @@
         }
         else
         {
-            <p class="ph-task-import-helper">Type or paste text below, or upload an image here. Image text is extracted with the existing OCR pipeline and placed here for review before submission.</p>
+            <p class="ph-task-import-helper">Type or paste text below, or upload an image here. Text is read from the image and placed here for you to review before submitting.</p>
             <label class="ph-finance-upload ph-task-import-image-upload">Upload an image for OCR<InputFile OnChange="SelectTextImageAsync" accept="image/*,.png,.jpg,.jpeg,.webp,.bmp,.gif" disabled="@isOcrProcessing" /></label>
             @if (!string.IsNullOrWhiteSpace(textImageFileName)) { <small>OCR source: @textImageFileName</small> }
             <label class="ph-task-import-text-label">Text for template matching</label>
@@ -376,7 +376,7 @@
             pastedText = extracted.Text;
             if (string.IsNullOrWhiteSpace(pastedText) && extracted.Rows.Count > 0) pastedText = string.Join(Environment.NewLine,extracted.Rows.Select(row=>string.Join('\t',row)));
             fileTextReady = !string.IsNullOrWhiteSpace(pastedText);
-            statusMessage = fileTextReady ? "File loaded and extracted into Monaco. Review or edit the text before importing." : "The file was read but contained no text to map.";
+            statusMessage = fileTextReady ? "Your file is ready. Review or edit the text before importing." : "The file was read but contained no text to map.";
             isError = false;
             StateHasChanged();
         }
@@ -852,9 +852,9 @@
             if (SaveWorkbook.HasDelegate) await SaveWorkbook.InvokeAsync(importWorkbook);
             else if (WorkbookImported.HasDelegate) await WorkbookImported.InvokeAsync(importWorkbook);
             else throw new InvalidOperationException($"Saving imported {Module} records is not connected to its YAML data store.");
-            statusMessage = "All valid records were saved to your YAML data store."; isError = false; showWorkbook = false;
+            statusMessage = "All valid records were saved to your selected data source."; isError = false; showWorkbook = false;
         }
-        catch (Exception ex) { Fail($"Could not save the imported records. Your spreadsheet draft remains available: {ex.Message}"); }
+        catch (Exception ex) { Fail($"Could not save the imported records. Your spreadsheet draft is still available. Check your data source and try again."); }
         finally { isSubmitting = false; }
     }
 
