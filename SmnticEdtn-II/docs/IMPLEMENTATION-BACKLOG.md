@@ -149,3 +149,5 @@ This requirement is now explicitly tracked. It was not present in the previous p
 - Source-level implementation is committed; GitHub Actions verification is pending for the latest commit. Real-browser checks with two tabs and both storage providers remain required before marking cross-tab provider behavior fully accepted.
 
 - Payment settlement history integration committed as `977d30272e667b1788bf19ebe6334759e1dd38f0`; restoring a settlement reloads the list and synchronizes the active payment form when applicable.
+
+- Medical record history integration committed as `be98db24ca58d66aa90859f5110edfa12edd5211`; Quick Capture was confirmed already to expose history for each loaded capture.
