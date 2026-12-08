@@ -115,7 +115,7 @@ public static class DocumentPurposeValidator
 
         // Vault, Quick Capture and other general-purpose destinations intentionally
         // allow varied content; purpose checks should not reject them by guesswork.
-        return Review("General document", .40, "Check that this is the right place to keep this information before importing.", evidence);
+        return Accept("General-purpose content", .65, "This destination accepts different kinds of information. Review the content and continue when it looks right.", evidence);
     }
 
     private static DocumentPurposeAssessment Accept(string type, double confidence, string message, IReadOnlyList<string> evidence)
