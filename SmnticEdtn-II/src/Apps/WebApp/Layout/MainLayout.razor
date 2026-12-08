@@ -26,7 +26,10 @@
         <button type="button" class="ph-screen-back" @onclick="GoBack">← Back</button>
         <a class="ph-screen-home" href="/dashboard">⌂ Dashboard</a>
     }
-    <span class="ph-screen-help"><HelpAssistantTooltip /></span>
+    @if (!IsDashboardPage)
+    {
+        <span class="ph-screen-help"><HelpAssistantTooltip /></span>
+    }
 </nav>
 
 @if (!IsDashboardPage && BreadcrumbItems.Count > 0)
@@ -44,7 +47,7 @@
     </nav>
 }
 
-<div class="page-shell">
+<div class="page-shell @(IsDashboardPage ? "ph-dashboard-shell" : "")">
     @if (driveAuthorizationNeeded && !Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("storage-settings", StringComparison.OrdinalIgnoreCase))
     {
         <aside class="ph-drive-reconnect" role="status" aria-live="polite">

@@ -120,3 +120,10 @@ main {
 .ph-drive-reconnect-icon{flex-basis:1.8rem;height:1.8rem}
 .ph-drive-reconnect-action{padding:.4rem .62rem}
 @media(max-width:560px){.ph-drive-reconnect{margin:.2rem .65rem .1rem;padding:.45rem;gap:.45rem}}
+
+
+/* Dashboard uses the full space directly below the primary menu. */
+.ph-screen-navigation:has(+ .page-shell.ph-dashboard-shell){display:none!important}
+.page-shell.ph-dashboard-shell{margin:0!important;padding-top:0!important;align-self:stretch;max-width:none;width:100%}
+.page-shell.ph-dashboard-shell>.ph-drive-reconnect{margin:.25rem 1rem .15rem auto}
+@media(max-width:600px){.page-shell.ph-dashboard-shell>.ph-drive-reconnect{margin:.2rem .65rem .1rem}}

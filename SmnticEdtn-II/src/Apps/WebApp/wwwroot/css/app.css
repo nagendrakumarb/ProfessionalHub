@@ -4833,3 +4833,9 @@ html[data-theme] :is(input,textarea,select,.rz-inputtext,.rz-dropdown,.rz-textar
 /* Dashboard starts immediately below the app navigation; its own title replaces the redundant breadcrumb. */
 .ph-dash{margin:.35rem auto 0}
 .ph-dash-head{margin-top:0}
+
+
+/* Lift the complete dashboard content into the unused space below navigation. */
+.ph-dash{margin:0 auto!important;padding-top:.2rem!important}
+.ph-dash-head{margin-top:0!important}
+.ph-dash-head .oes-eyebrow{display:none!important}
