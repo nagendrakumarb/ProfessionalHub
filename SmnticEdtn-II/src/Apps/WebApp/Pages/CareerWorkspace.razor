@@ -265,7 +265,19 @@
                 ImportFileValidator.ValidateDocument(bytes,f.Name);
                 mime=ext switch{".pdf"=>"application/pdf",".doc"=>"application/msword",".docx"=>"application/vnd.openxmlformats-officedocument.wordprocessingml.document",".xls"=>"application/vnd.ms-excel",".xlsx"=>"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",_=>throw new InvalidDataException("Choose PDF, DOC/DOCX, XLS/XLSX, CSV, JPG, PNG, WebP, BMP, or GIF.")};
             }
-            var text=ext==".csv"?new System.Text.UTF8Encoding(false,true).GetString(bytes):await ExtractDocumentText(bytes,f.Name,mime);var base64=Convert.ToBase64String(bytes);var uploaded=doc with{OriginalFileName=f.Name,FileContentBase64=base64,MimeType=mime,Text=text};
+            var text=ext==".csv"?new System.Text.UTF8Encoding(false,true).GetString(bytes):await ExtractDocumentText(bytes,f.Name,mime);
+            var purpose=DocumentPurposeValidator.Assess($"Career {CategoryGroup(doc.Category)} {doc.Title}",text);
+            if(purpose.Decision==DocumentPurposeDecision.Reject)
+            {
+                await NotifyAsync(purpose.Message,"warning");
+                return;
+            }
+            if(purpose.Decision==DocumentPurposeDecision.Review)
+            {
+                var confirmed=await JS.InvokeAsync<bool>("confirm",$"{purpose.Message}\\n\\nDocument type: {purpose.DocumentType}\\n\\nDo you still want to attach this file to {doc.Title}?");
+                if(!confirmed)return;
+            }
+            var base64=Convert.ToBase64String(bytes);var uploaded=doc with{OriginalFileName=f.Name,FileContentBase64=base64,MimeType=mime,Text=text};
             var preview=await BuildDocumentPreviewAsync(uploaded);await ReturnSelectedAsync(uploaded);documentPreviewHtml=preview;editText=text;
         }
         catch(Exception ex){Logger.LogError(ex, "Could not read or preview uploaded career document."); await NotifyAsync("Could not read or preview this document. Check the file format and try again.", "error");}
