@@ -8,7 +8,7 @@
     <header class="ph-finance-hero">
         <span class="oes-eyebrow">ONE PLACE · CHOOSE YOUR PURPOSE</span>
         <h1>Personal Workspace</h1>
-        <p>Start with what you want to manage. Choose a purpose to see the right workspace and its available actions.</p>
+        <p>Manage your personal and household information from one starting point. Choose a purpose to work with its records, then move between related areas without losing the context of your data.</p>
     </header>
 
     @if (LastOpened is { } recent)
@@ -24,7 +24,7 @@
     <section class="ph-config-section ph-purpose-picker" aria-labelledby="purpose-heading">
         <div class="ph-config-section-title">
             <span class="ph-config-icon">01</span>
-            <div><h2 id="purpose-heading">What would you like to manage?</h2><p>Select a workspace below. Each option shows what you can do there.</p></div>
+            <div><h2 id="purpose-heading">What would you like to manage?</h2><p>Choose an area to see its records and available operations. Each specialist area keeps its own data rules and history while connecting to related personal records.</p></div>
         </div>
         <div class="ph-purpose-options" role="group" aria-label="Choose a personal workspace purpose">
             @for (var index = 0; index < Purposes.Length; index++)
@@ -77,15 +77,15 @@
 
     private static readonly Purpose[] Purposes =
     [
-        new("people", "People & household", "PEOPLE", "Keep family and contact details together, and link household records to the right person.", ["Add or update people and relationships.", "Review contact details and notes."], "Directory", "/directory"),
-        new("money", "Household income & expenses", "MONEY", "Record household income, spending, contributors, bill items and monthly balances.", ["Add or reconcile transactions.", "Review contributors and monthly totals."], "Income & expenditure", "/income-expenses"),
-        new("health", "Medical information", "HEALTH", "Organize family medical records, prescriptions and related health documents.", ["Review medical records and prescriptions.", "Keep records associated with the correct family member."], "Medical Records", "/medical-records"),
-        new("household", "Household stock", "HOUSEHOLD", "Track household supplies and the items you need to replenish.", ["Review current stock.", "Update quantities and item details."], "Household Stock", "/stock"),
-        new("documents", "Important documents & personal records", "DOCUMENTS", "Keep important personal, identity, financial and household records with supporting proofs.", ["Review protected records and attached proofs.", "Check expiry, renewal and maturity reminders."], "Personal Vault", "/vault"),
-        new("notes", "Quick notes & references", "NOTES", "Capture short references, booking details and reminders that you need to retrieve later.", ["Save or review a quick capture.", "Import a spreadsheet when needed."], "Quick Capture", "/quick-capture"),
-        new("career", "Career & identity records", "CAREER", "Organize career documents, identity records and resume materials in one library.", ["Browse and search saved document types.", "Preview, update and prepare career documents."], "Career Workspace", "/career-workspace"),
-        new("payments", "Payments & settlements", "MONEY", "Track payment requests and record the outcome after using your payment app or hosted checkout.", ["Review pending and recorded payments.", "Record the actual amount and transaction reference."], "Payments", "/payments"),
-        new("reminders", "Reminders & schedules", "PLANNING", "Keep personal reminders and schedules together in your selected data source.", ["Create and organize reminders.", "Choose whether to enable optional browser alerts."], "Reminders", "/reminders")
+        new("people", "People & household", "PEOPLE", "Keep family and contact details together, and link household records to the right person.", ["Create and update people, relationships and addresses.", "Link people to household finance, health and vault records.", "Import or review the directory spreadsheet and photo gallery."], "Directory", "/directory"),
+        new("money", "Household income & expenses", "MONEY", "Record household income, spending, contributors, bill items and monthly balances.", ["Record income, expenditure, contributors and bill items.", "Review monthly totals and reconcile receipt items.", "Connect transactions with people and record payment outcomes."], "Income & expenditure", "/income-expenses"),
+        new("health", "Medical information", "HEALTH", "Organize family medical records, prescriptions and related health documents.", ["Organize care visits, lab results and health notes.", "Manage prescriptions and associate records with family members.", "Use linked household stock for medicine and supply tracking."], "Medical Records", "/medical-records"),
+        new("household", "Household stock", "HOUSEHOLD", "Track household supplies and the items you need to replenish.", ["Add and update household supplies and medicines.", "Track quantities, usage rates, low-stock levels and supplier lead times.", "Link stock items with people, vault records and medical information."], "Household Stock", "/stock"),
+        new("documents", "Important documents & personal records", "DOCUMENTS", "Keep important personal, identity, financial and household records with supporting proofs.", ["Store identity, financial, household and other important records.", "Protect sensitive details and credential proofs with the vault passphrase.", "Review expiry, renewal and maturity milestones; link records to people."], "Personal Vault", "/vault"),
+        new("notes", "Quick notes & references", "NOTES", "Capture short references, booking details and reminders that you need to retrieve later.", ["Capture short references and retrieve them later.", "Edit captures in the spreadsheet and import records.", "Delete sensitive temporary information, including OTPs, when no longer needed."], "Quick Capture", "/quick-capture"),
+        new("career", "Career & identity records", "CAREER", "Organize career documents, identity records and resume materials in one library.", ["Search career and identity document types.", "Preview and update saved documents.", "Prepare a resume and review related exception reports."], "Career Workspace", "/career-workspace"),
+        new("payments", "Payments & settlements", "MONEY", "Track payment requests and record the outcome after using your payment app or hosted checkout.", ["Resume pending payment attempts.", "Record the actual amount, date and payment outcome.", "Compare expected and actual amounts without treating abandoned attempts as completed."], "Payments", "/payments"),
+        new("reminders", "Reminders & schedules", "PLANNING", "Keep personal reminders and schedules together in your selected data source.", ["Create, edit, color and organize reminders.", "Schedule one-time or repeating reminders.", "Enable optional browser alerts; saved schedules remain available when alerts are off."], "Reminders", "/reminders")
     ];
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
