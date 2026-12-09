@@ -26,8 +26,3 @@
     </Router>
 </CascadingAuthenticationState>
 
-@code {
-    [Inject] private Microsoft.JSInterop.IJSRuntime JS { get; set; } = default!;
-
-    private Task ReloadPage() => JS.InvokeVoidAsync("location.reload").AsTask();
-}
