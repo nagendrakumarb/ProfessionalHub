@@ -20,33 +20,6 @@
 <RadzenContextMenu />
 <div id="ph-toast-host" class="ph-toast-host" aria-live="polite" aria-relevant="additions" aria-atomic="false"></div>
 
-<nav class="ph-screen-navigation" aria-label="Screen navigation">
-    @if (!IsDashboardPage)
-    {
-        <button type="button" class="ph-screen-back" @onclick="GoBack">← Back</button>
-        <a class="ph-screen-home" href="/dashboard">⌂ Dashboard</a>
-    }
-    @if (!IsDashboardPage)
-    {
-        <span class="ph-screen-help"><HelpAssistantTooltip /></span>
-    }
-</nav>
-
-@if (!IsDashboardPage && BreadcrumbItems.Count > 0)
-{
-    <nav class="ph-breadcrumbs" aria-label="Breadcrumb">
-        @for (var i = 0; i < BreadcrumbItems.Count; i++)
-        {
-            var item = BreadcrumbItems[i];
-            <a class="ph-breadcrumb-item" href="@item.Href" aria-current="@(i == BreadcrumbItems.Count - 1 ? "page" : null)">@item.Label</a>
-            @if (i < BreadcrumbItems.Count - 1)
-            {
-                <span class="ph-breadcrumb-separator" aria-hidden="true">›</span>
-            }
-        }
-    </nav>
-}
-
 <div class="page-shell @(IsDashboardPage ? "ph-dashboard-shell" : "")">
     @if (driveAuthorizationNeeded && !Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("storage-settings", StringComparison.OrdinalIgnoreCase))
     {
@@ -85,37 +58,6 @@
             return string.IsNullOrEmpty(path)
                 || path.Equals("dashboard", StringComparison.OrdinalIgnoreCase);
         }
-    }
-
-    private List<(string Label, string Href)> BreadcrumbItems
-    {
-        get
-        {
-            var relativePath = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
-            if (string.IsNullOrWhiteSpace(relativePath)
-                || relativePath.Equals("dashboard", StringComparison.OrdinalIgnoreCase))
-                return new();
-
-            // Use the route's screen title instead of exposing raw URL segments.
-            // Nested routes can contain record IDs or opaque tokens that are not
-            // useful breadcrumb labels and should not become navigation links.
-            var guide = ProfessionalHub.Services.HelpGuideCatalog.ForPath(relativePath);
-            return new()
-            {
-                ("Dashboard", "/dashboard"),
-                (guide.Title, Navigation.ToBaseRelativePath(Navigation.Uri))
-            };
-        }
-    }
-
-    private async Task GoBack()
-    {
-        try
-        {
-            var previous = await JS.InvokeAsync<string>("professionalHub.navigation.backOrDashboard");
-            Navigation.NavigateTo(string.IsNullOrWhiteSpace(previous) ? "/dashboard" : previous);
-        }
-        catch { Navigation.NavigateTo("/dashboard"); }
     }
 
     protected override Task OnInitializedAsync()
