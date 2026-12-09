@@ -153,13 +153,17 @@
         </div>
         <AuthorizeView>
             <Authorized>
-                <button type="button" class="ph-drive-reconnect-action" title="Connect or reconnect Google Drive without leaving this page" @onclick="ConnectGoogleDriveAsync" disabled="@connectingGoogleDrive">@(connectingGoogleDrive ? "Connecting…" : "Google Drive")</button>
+                <button type="button" class="ph-google-drive-global @(googleDriveConnected ? "drive-connected" : "drive-disconnected")" title="@(googleDriveConnected ? "Disconnect Google Drive for this browser" : "Connect or reconnect Google Drive without leaving this page")" aria-pressed="@googleDriveConnected" @onclick="ToggleGoogleDriveAsync" disabled="@driveBusy">
+                    <span class="ph-drive-motion" aria-hidden="true">@(driveBusy ? "↻" : "➜")</span>
+                    <span>Google Drive</span>
+                    <small>@(driveBusy ? (googleDriveConnected ? "disconnecting…" : "connecting…") : (googleDriveConnected ? "connected · disconnect" : "disconnected · connect"))</small>
+                </button>
                 <span class="ph-nav-user" title="@context.User.Identity?.Name">@context.User.Identity?.Name</span>
                 <button type="button" class="ph-nav-signout" @onclick="SignOutAsync">Sign out</button>
             </Authorized>
             <NotAuthorized><NavLink class="ph-nav-signin" href="/signin">Sign in</NavLink></NotAuthorized>
         </AuthorizeView>
-        <button type="button" class="ph-connectivity-switch @(connectivity.Connected ? "online" : "offline")" aria-pressed="@(connectivity.Mode == "online")" title="Connectivity preference; current network: @(connectivity.Connected ? "connected" : "disconnected")" @onclick="ToggleConnectivityAsync"><span class="ph-connectivity-orb"></span><span>Network</span><small>@(connectivity.Connected ? "connected" : "disconnected")</small></button>
+        <button type="button" class="ph-connectivity-switch @(connectivity.Mode == "online" ? "online" : "offline")" aria-pressed="@(connectivity.Mode == "online")" title="Connectivity mode: @(connectivity.Mode == "online" ? "Online" : "Disconnected"). Physical network: @(connectivity.Connected ? "available" : "unavailable")" @onclick="ToggleConnectivityAsync"><span class="ph-connectivity-orb"></span><span>Network</span><small>@(connectivity.Mode == "online" ? "online" : "disconnected")</small></button>
     </div>
 </header>
 @code {
@@ -173,13 +177,14 @@
     private string? activeMenu;
     private ConnectivitySnapshot connectivity = new();
     private DotNetObjectReference<NavMenu>? connectivityRef;
-    private bool connectingGoogleDrive;
+    private bool driveBusy;\n    private bool googleDriveConnected;
 
     protected override async Task OnInitializedAsync()
     {
         Navigation.LocationChanged += OnLocationChanged;
         connectivityRef = DotNetObjectReference.Create(this);
         try { connectivity = await JS.InvokeAsync<ConnectivitySnapshot>("professionalHub.connectivity.initialize", connectivityRef); } catch { }
+        await RefreshGoogleDriveStateAsync();
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
