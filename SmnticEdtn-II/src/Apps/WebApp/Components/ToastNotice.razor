@@ -1,0 +1,24 @@
+@inject GlobalToastService Toasts
+
+<span class="visually-hidden" role="status">@Message</span>
+
+@code {
+    [Parameter, EditorRequired] public string Message { get; set; } = "";
+    [Parameter] public string Type { get; set; } = "info";
+
+    private bool displayed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (displayed || string.IsNullOrWhiteSpace(Message)) return;
+        displayed = true;
+        try
+        {
+            await Toasts.ShowAsync(Message, Type);
+        }
+        catch (Microsoft.JSInterop.JSException)
+        {
+            // The visual fallback remains available if browser interop is unavailable.
+        }
+    }
+}
