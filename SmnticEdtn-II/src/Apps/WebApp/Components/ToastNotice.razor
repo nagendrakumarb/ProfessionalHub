@@ -12,7 +12,13 @@
 
     protected override void OnParametersSet()
     {
-        if (string.IsNullOrWhiteSpace(Message)) return;
+        if (string.IsNullOrWhiteSpace(Message))
+        {
+            lastMessage = "";
+            lastType = "";
+            displayed = false;
+            return;
+        }
         if (!string.Equals(Message, lastMessage, StringComparison.Ordinal) ||
             !string.Equals(Type, lastType, StringComparison.Ordinal))
             displayed = false;
