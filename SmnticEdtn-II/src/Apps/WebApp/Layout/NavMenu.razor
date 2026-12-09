@@ -199,23 +199,50 @@
 
     private async Task ToggleConnectivityAsync()
     {
-        try { connectivity = await JS.InvokeAsync<ConnectivitySnapshot>("professionalHub.connectivity.toggle"); }
-        catch { }
+        try
+        {
+            connectivity = await JS.InvokeAsync<ConnectivitySnapshot>("professionalHub.connectivity.toggle");
+            await InvokeAsync(StateHasChanged);
+        }
+        catch
+        {
+            try { await JS.InvokeVoidAsync("professionalHub.toast.show", "Could not change the connectivity mode. Please try again.", "error"); } catch { }
+        }
     }
 
-    private async Task ConnectGoogleDriveAsync()
+    private async Task RefreshGoogleDriveStateAsync()
     {
-        if (connectingGoogleDrive) return;
-        connectingGoogleDrive = true;
+        try
+        {
+            var status = await YamlStore.StatusAsync();
+            googleDriveConnected = status.Mapped
+                && string.Equals(status.Provider, "google-drive", StringComparison.OrdinalIgnoreCase)
+                && status.PermissionGranted;
+        }
+        catch { googleDriveConnected = false; }
+    }
+
+    private async Task ToggleGoogleDriveAsync()
+    {
+        if (driveBusy) return;
+        driveBusy = true;
         await InvokeAsync(StateHasChanged);
         try
         {
+            if (googleDriveConnected)
+            {
+                // Clear this browser's mapping only; Google Drive files are untouched.
+                await YamlStore.ForgetMappingAsync();
+                googleDriveConnected = false;
+                await JS.InvokeVoidAsync("professionalHub.toast.show", "Google Drive disconnected from this browser. Your files in Drive were not deleted.", "success");
+                return;
+            }
+
             var principal = (await AuthState.GetAuthenticationStateAsync()).User;
             var subject = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
                 ?? principal.FindFirst("sub")?.Value;
-            var email = principal.FindFirst("google_email_verified")?.Value == "true"
-                ? principal.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
-                : null;
+            var email = principal.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
+                ?? principal.FindFirst("email")?.Value;
             var clientId = Configuration["Authentication:Google:ClientId"];
             if (principal.Identity?.IsAuthenticated != true || string.IsNullOrWhiteSpace(subject))
                 throw new InvalidOperationException("Sign in to Professional Hub before connecting Google Drive.");
@@ -225,21 +252,28 @@
             var current = await YamlStore.StatusAsync();
             var preserveDriveFolder = current.Mapped
                 && string.Equals(current.Provider, "google-drive", StringComparison.OrdinalIgnoreCase);
-            await YamlStore.ConnectGoogleDriveAsync(clientId, subject, email, preserveDriveFolder);
-            await JS.InvokeVoidAsync("professionalHub.toast.show",
-                "Google Drive is connected. Your data source is ready.", "success");
+            var statusAfterConnect = await YamlStore.ConnectGoogleDriveAsync(clientId, subject, email, preserveDriveFolder);
+            googleDriveConnected = statusAfterConnect.Mapped
+                && string.Equals(statusAfterConnect.Provider, "google-drive", StringComparison.OrdinalIgnoreCase)
+                && statusAfterConnect.PermissionGranted;
+            if (!googleDriveConnected)
+                throw new InvalidOperationException("Google Drive authorization did not become active.");
+            await JS.InvokeVoidAsync("professionalHub.toast.show", "Google Drive connected. Your data source is ready.", "success");
         }
         catch (Exception ex)
         {
+            await RefreshGoogleDriveStateAsync();
             var message = ex.Message.Contains("cancel", StringComparison.OrdinalIgnoreCase)
                 || ex.Message.Contains("popup_closed", StringComparison.OrdinalIgnoreCase)
                 ? "Google Drive connection was cancelled. Select Google Drive to try again."
-                : "Google Drive could not connect. Check the authorization window and try again.";
+                : ex.Message.Contains("sign in", StringComparison.OrdinalIgnoreCase)
+                    ? ex.Message
+                    : "Google Drive could not complete the requested action. Check the authorization window and try again.";
             try { await JS.InvokeVoidAsync("professionalHub.toast.show", message, "error"); } catch { }
         }
         finally
         {
-            connectingGoogleDrive = false;
+            driveBusy = false;
             await InvokeAsync(StateHasChanged);
         }
     }
