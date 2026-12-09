@@ -251,6 +251,46 @@ public class CanonicalWorkspaceTests(ITestOutputHelper output)
         Assert.Equal(6,falls[0].Actual);
     }
 
+    [Fact] public void ExceptionRiseAndFallSupportPercentageThresholds()
+    {
+        var engine=new ExceptionEngine();
+        var source=new[]
+        {
+            new MetricObservation("rise-20","Retail","Amount",120,Previous:100),
+            new MetricObservation("rise-10","Retail","Amount",110,Previous:100),
+            new MetricObservation("fall-20","Retail","Amount",80,Previous:100),
+            new MetricObservation("fall-10","Retail","Amount",90,Previous:100)
+        };
+        var rises=engine.EvaluateObservations(source,new ExceptionQuery("Finance","Amount","rise",15,ThresholdIsPercent:true));
+        var falls=engine.EvaluateObservations(source,new ExceptionQuery("Finance","Amount","fall",15,ThresholdIsPercent:true));
+        Assert.Single(rises);
+        Assert.Equal("rise-20",rises[0].EntityKey);
+        Assert.Equal(20,rises[0].Actual);
+        Assert.Equal(15,rises[0].Threshold);
+        Assert.Single(falls);
+        Assert.Equal("fall-20",falls[0].EntityKey);
+        Assert.Equal(20,falls[0].Actual);
+        Assert.Equal(15,falls[0].Threshold);
+    }
+
+    [Fact] public void ExceptionRiseAndFallPreserveRankComparison()
+    {
+        var engine=new ExceptionEngine();
+        var source=new[]
+        {
+            new MetricObservation("rank-up","Retail","Amount",100,Rank:2,PreviousRank:5),
+            new MetricObservation("rank-down","Retail","Amount",100,Rank:7,PreviousRank:4)
+        };
+        var rises=engine.EvaluateObservations(source,new ExceptionQuery("Finance","Amount","rise",2));
+        var falls=engine.EvaluateObservations(source,new ExceptionQuery("Finance","Amount","fall",2));
+        Assert.Single(rises);
+        Assert.Equal("rank-up",rises[0].EntityKey);
+        Assert.Equal(3,rises[0].Actual);
+        Assert.Single(falls);
+        Assert.Equal("rank-down",falls[0].EntityKey);
+        Assert.Equal(3,falls[0].Actual);
+    }
+
     [Fact] public void ExceptionAlertsRespectFamilyAndMinimumSeverity()
     {
         var engine=new ExceptionEngine();
