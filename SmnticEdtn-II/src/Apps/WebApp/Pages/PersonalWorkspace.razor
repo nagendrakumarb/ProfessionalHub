@@ -2,6 +2,14 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<DirectoryPerson> PeopleCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<FinanceRecord> FinanceCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<PaymentSettlement> SettlementCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<MedicalRecord> MedicalCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<VaultRecord> VaultCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<QuickCaptureItem> CaptureCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<StickyReminderSchedule> ReminderCatalog
 
 <PageTitle>Personal Workspace | Professional Hub</PageTitle>
 <main class="ph-personal-page ph-purpose-workspace">
@@ -10,6 +18,66 @@
         <h1>Personal Workspace</h1>
         <p>Manage your personal and household information from one starting point. Choose a purpose to work with its records, then move between related areas without losing the context of your data.</p>
     </header>
+
+    <section class="ph-config-section ph-purpose-overview" aria-labelledby="overview-heading">
+        <div class="ph-config-section-title">
+            <span class="ph-config-icon">⌂</span>
+            <div><h2 id="overview-heading">Your personal overview</h2><p>A live snapshot from your selected data source. Open any area to review or update its original records.</p></div>
+            <button type="button" class="ph-config-secondary" @onclick="RefreshOverviewAsync" disabled="@overviewLoading">@(overviewLoading ? "Refreshing…" : "Refresh")</button>
+        </div>
+        @if (overviewLoading)
+        {
+            <p role="status">Loading your personal records…</p>
+        }
+        else if (!string.IsNullOrWhiteSpace(overviewError))
+        {
+            <p class="ph-action-feedback error" role="alert">@overviewError</p>
+            <button type="button" class="ph-config-secondary" @onclick="RefreshOverviewAsync">Try again</button>
+        }
+        else
+        {
+            <div class="ph-purpose-summary-grid">
+                <a class="ph-purpose-summary-card" href="/directory"><span>People</span><strong>@peopleCount</strong><small>Household and contact records</small></a>
+                <a class="ph-purpose-summary-card" href="/income-expenses"><span>Transactions</span><strong>@financeCount</strong><small>Income and expense records</small></a>
+                <a class="ph-purpose-summary-card" href="/medical-records"><span>Health records</span><strong>@medicalCount</strong><small>Care visits, tests and notes</small></a>
+                <a class="ph-purpose-summary-card" href="/stock"><span>Stock items</span><strong>@stockCount</strong><small>@lowStockCount at or below low-stock level</small></a>
+                <a class="ph-purpose-summary-card" href="/vault"><span>Vault records</span><strong>@vaultCount</strong><small>Protected personal records</small></a>
+                <a class="ph-purpose-summary-card" href="/quick-capture"><span>Quick captures</span><strong>@captureCount</strong><small>Saved notes and references</small></a>
+            </div>
+            <div class="ph-purpose-overview-columns">
+                <section class="ph-purpose-overview-list">
+                    <h3>Needs attention</h3>
+                    @if (lowStockItems.Count == 0 && pendingPayments.Count == 0 && upcomingReminders.Count == 0)
+                    {
+                        <p>No low-stock items, pending settlements or upcoming reminders were found in the loaded records.</p>
+                    }
+                    @foreach (var item in lowStockItems.Take(5))
+                    {
+                        <a href="/stock"><strong>@item.Name</strong><span>Low stock · @item.Quantity @item.Unit remaining</span></a>
+                    }
+                    @foreach (var payment in pendingPayments.Take(5))
+                    {
+                        <a href="/payments"><strong>@(string.IsNullOrWhiteSpace(payment.Description) ? "Payment awaiting result" : payment.Description)</strong><span>Pending · @payment.ExpectedAmount.ToString("C")</span></a>
+                    }
+                    @foreach (var reminder in upcomingReminders.Take(5))
+                    {
+                        <a href="/reminders"><strong>@(string.IsNullOrWhiteSpace(reminder.Title) ? "Untitled reminder" : reminder.Title)</strong><span>@ReminderWhen(reminder)</span></a>
+                    }
+                </section>
+                <section class="ph-purpose-overview-list">
+                    <h3>Recent household activity</h3>
+                    @if (recentFinance.Count == 0)
+                    {
+                        <p>No finance activity is available yet.</p>
+                    }
+                    @foreach (var record in recentFinance)
+                    {
+                        <a href="/income-expenses"><strong>@(string.IsNullOrWhiteSpace(record.Merchant) ? record.Category : record.Merchant)</strong><span>@record.TransactionDate.ToString("dd MMM yyyy") · @record.Type · @record.Amount.ToString("C")</span></a>
+                    }
+                </section>
+            </div>
+        }
+    </section>
 
     @if (LastOpened is { } recent)
     {
@@ -87,6 +155,73 @@
         new("payments", "Payments & settlements", "MONEY", "Track payment requests and record the outcome after using your payment app or hosted checkout.", ["Resume pending payment attempts.", "Record the actual amount, date and payment outcome.", "Compare expected and actual amounts without treating abandoned attempts as completed."], "Payments", "/payments"),
         new("reminders", "Reminders & schedules", "PLANNING", "Keep personal reminders and schedules together in your selected data source.", ["Create, edit, color and organize reminders.", "Schedule one-time or repeating reminders.", "Enable optional browser alerts; saved schedules remain available when alerts are off."], "Reminders", "/reminders")
     ];
+
+    private bool overviewLoading = true;
+    private string overviewError = "";
+    private int peopleCount, financeCount, medicalCount, stockCount, vaultCount, captureCount;
+    private int lowStockCount;
+    private List<HouseholdStockItem> lowStockItems = [];
+    private List<PaymentSettlement> pendingPayments = [];
+    private List<StickyReminderSchedule> upcomingReminders = [];
+    private List<FinanceRecord> recentFinance = [];
+
+    protected override async Task OnInitializedAsync() => await RefreshOverviewAsync();
+
+    private async Task RefreshOverviewAsync()
+    {
+        overviewLoading = true;
+        overviewError = "";
+        try
+        {
+            var peopleTask = PeopleCatalog.ReadPageAsync(0, 100);
+            var financeTask = FinanceCatalog.ReadPageAsync(0, 100);
+            var settlementsTask = SettlementCatalog.ReadPageAsync(0, 100);
+            var medicalTask = MedicalCatalog.ReadPageAsync(0, 100);
+            var stockTask = StockCatalog.ReadPageAsync(0, 100);
+            var vaultTask = VaultCatalog.ReadPageAsync(0, 100);
+            var capturesTask = CaptureCatalog.ReadPageAsync(0, 100);
+            var remindersTask = ReminderCatalog.ReadPageAsync(0, 100);
+            await Task.WhenAll(peopleTask.AsTask(), financeTask.AsTask(), settlementsTask.AsTask(), medicalTask.AsTask(),
+                stockTask.AsTask(), vaultTask.AsTask(), capturesTask.AsTask(), remindersTask.AsTask());
+
+            var people = peopleTask.Result;
+            var finance = financeTask.Result;
+            var settlements = settlementsTask.Result;
+            var medical = medicalTask.Result;
+            var stock = stockTask.Result;
+            var vault = vaultTask.Result;
+            var captures = capturesTask.Result;
+            var reminders = remindersTask.Result;
+
+            peopleCount = people.Total ?? people.Items.Count;
+            financeCount = finance.Total ?? finance.Items.Count;
+            medicalCount = medical.Total ?? medical.Items.Count;
+            stockCount = stock.Total ?? stock.Items.Count;
+            vaultCount = vault.Total ?? vault.Items.Count;
+            captureCount = captures.Total ?? captures.Items.Count;
+            lowStockItems = stock.Items.Where(x => x.LowStockThreshold > 0 && x.Quantity <= x.LowStockThreshold)
+                .OrderBy(x => x.Quantity).Take(10).ToList();
+            lowStockCount = lowStockItems.Count;
+            pendingPayments = settlements.Items.Where(x => string.Equals(x.ResultStatus, "Pending", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(x => x.CreatedUtc).Take(10).ToList();
+            upcomingReminders = reminders.Items.Where(x => x.IsScheduled)
+                .OrderBy(x => x.ScheduledAtLocal ?? x.StartDate.ToDateTime(TimeOnly.MinValue)).Take(10).ToList();
+            recentFinance = finance.Items.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedUtc).Take(8).ToList();
+        }
+        catch (Exception)
+        {
+            overviewError = "Your overview could not load from the selected data source. Check Data Source Settings, then try again.";
+        }
+        finally
+        {
+            overviewLoading = false;
+        }
+    }
+
+    private static string ReminderWhen(StickyReminderSchedule reminder) =>
+        reminder.ScheduledAtLocal is DateTime scheduled
+            ? scheduled.ToString("ddd, dd MMM · HH:mm")
+            : $"Starts {reminder.StartDate:dd MMM yyyy}";
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
