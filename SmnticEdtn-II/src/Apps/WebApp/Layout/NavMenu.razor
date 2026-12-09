@@ -158,6 +158,7 @@
             </Authorized>
             <NotAuthorized><NavLink class="ph-nav-signin" href="/signin">Sign in</NavLink></NotAuthorized>
         </AuthorizeView>
+        <button type="button" class="ph-google-drive-global" title="Connect or reconnect Google Drive without leaving this page" @onclick="ConnectGoogleDriveAsync" disabled="@connectingGoogleDrive"><span aria-hidden="true">G</span><span>Google Drive</span><small>@(connectingGoogleDrive ? "connecting…" : "connect")</small></button>
         <button type="button" class="ph-connectivity-switch @(connectivity.Connected ? "online" : "offline")" aria-pressed="@(connectivity.Mode == "online")" title="Connectivity preference; current network: @(connectivity.Connected ? "connected" : "disconnected")" @onclick="ToggleConnectivityAsync"><span class="ph-connectivity-orb"></span><span>Network</span><small>@(connectivity.Connected ? "connected" : "disconnected")</small></button>
     </div>
 </header>
@@ -165,10 +166,14 @@
     [Inject] private ProfessionalHub.Services.BrowserAuthenticationStateProvider Auth { get; set; } = default!;
     [Inject] private NavigationManager Navigation { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private SessionYamlStore YamlStore { get; set; } = default!;
+    [Inject] private IConfiguration Configuration { get; set; } = default!;
+    [Inject] private AuthenticationStateProvider AuthState { get; set; } = default!;
 
     private string? activeMenu;
     private ConnectivitySnapshot connectivity = new();
     private DotNetObjectReference<NavMenu>? connectivityRef;
+    private bool connectingGoogleDrive;
 
     protected override async Task OnInitializedAsync()
     {
@@ -190,6 +195,47 @@
     {
         try { connectivity = await JS.InvokeAsync<ConnectivitySnapshot>("professionalHub.connectivity.toggle"); }
         catch { }
+    }
+
+    private async Task ConnectGoogleDriveAsync()
+    {
+        if (connectingGoogleDrive) return;
+        connectingGoogleDrive = true;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var principal = (await AuthState.GetAuthenticationStateAsync()).User;
+            var subject = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                ?? principal.FindFirst("sub")?.Value;
+            var email = principal.FindFirst("google_email_verified")?.Value == "true"
+                ? principal.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
+                : null;
+            var clientId = Configuration["Authentication:Google:ClientId"];
+            if (principal.Identity?.IsAuthenticated != true || string.IsNullOrWhiteSpace(subject))
+                throw new InvalidOperationException("Sign in to Professional Hub before connecting Google Drive.");
+            if (string.IsNullOrWhiteSpace(clientId))
+                throw new InvalidOperationException("Google Drive is not configured for this application.");
+
+            var current = await YamlStore.StatusAsync();
+            var preserveDriveFolder = current.Mapped
+                && string.Equals(current.Provider, "google-drive", StringComparison.OrdinalIgnoreCase);
+            await YamlStore.ConnectGoogleDriveAsync(clientId, subject, email, preserveDriveFolder);
+            await JS.InvokeVoidAsync("professionalHub.toast.show",
+                "Google Drive is connected. Your data source is ready.", "success");
+        }
+        catch (Exception ex)
+        {
+            var message = ex.Message.Contains("cancel", StringComparison.OrdinalIgnoreCase)
+                || ex.Message.Contains("popup_closed", StringComparison.OrdinalIgnoreCase)
+                ? "Google Drive connection was cancelled. Select Google Drive to try again."
+                : "Google Drive could not connect. Check the authorization window and try again.";
+            try { await JS.InvokeVoidAsync("professionalHub.toast.show", message, "error"); } catch { }
+        }
+        finally
+        {
+            connectingGoogleDrive = false;
+            await InvokeAsync(StateHasChanged);
+        }
     }
 
     [JSInvokable]
