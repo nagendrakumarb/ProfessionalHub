@@ -249,7 +249,7 @@
             financeRecords = finance.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedUtc).ToList();
             medicalRecords = medical.OrderByDescending(x => x.RecordedDate).ToList();
             stockRecords = stock.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
-            captureRecords = captures.OrderByDescending(x => x.CreatedUtc).ToList();
+            captureRecords = captures.OrderByDescending(x => x.CapturedUtc).ToList();
             settlementRecords = settlements.OrderByDescending(x => x.CreatedUtc).ToList();
             reminderRecords = reminders.OrderByDescending(x => x.CreatedUtc).ToList();
 
@@ -318,7 +318,7 @@
 
     private static string CapturePreview(QuickCaptureItem record)
     {
-        var value = string.IsNullOrWhiteSpace(record.Value) ? "No preview text" : record.Value;
+        var value = string.IsNullOrWhiteSpace(record.KeyValue) ? "No preview text" : record.KeyValue;
         return value.Length > 120 ? value[..120] + "…" : value;
     }
 
