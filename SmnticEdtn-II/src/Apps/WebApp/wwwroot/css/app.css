@@ -5167,3 +5167,22 @@ body .ph-progress-dialog .ph-progress-track > span {
     }
 }
 
+/* Shift the enlarged brand left and reserve a clear gutter before navigation
+   so the Dashboard destination never sits on top of the logo. */
+@media (min-width: 761px) {
+    .site-header > .ph-brand {
+        margin-left: -28px !important;
+        margin-right: 28px !important;
+    }
+    .site-header > .ph-nav-shell {
+        min-width: 260px !important;
+        margin-left: 12px !important;
+        position: relative;
+        z-index: 1;
+    }
+    .site-header > .ph-nav-auth {
+        position: relative;
+        z-index: 2;
+    }
+}
+
