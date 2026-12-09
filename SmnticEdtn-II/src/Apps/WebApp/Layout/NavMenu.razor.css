@@ -318,3 +318,48 @@
         border-radius: 0;
     }
 }
+
+
+/* Logo captions enter and remain together as two deliberate phrase groups. */
+.ph-brand-lockup .ph-lockup-caption-group {
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: left center;
+    animation: ph-lockup-caption-arrive .85s cubic-bezier(.2,.78,.22,1) forwards;
+    will-change: opacity, transform;
+}
+.ph-brand-lockup .ph-lockup-caption-primary {
+    animation-delay: .12s;
+}
+.ph-brand-lockup .ph-lockup-caption-secondary {
+    animation-delay: .24s;
+}
+.ph-brand-lockup .ph-lockup-caption-primary text {
+    paint-order: stroke fill;
+    stroke: rgba(255,255,255,.72);
+    stroke-width: .55px;
+    stroke-linejoin: round;
+}
+.ph-brand-lockup .ph-lockup-caption-secondary text {
+    paint-order: stroke fill;
+    stroke: rgba(255,255,255,.58);
+    stroke-width: .45px;
+    stroke-linejoin: round;
+}
+@keyframes ph-lockup-caption-arrive {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 7px, 0) scale(.985);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ph-brand-lockup .ph-lockup-caption-group {
+        animation: none;
+        opacity: 1;
+        transform: none;
+    }
+}
