@@ -396,7 +396,7 @@
             upcomingReminders = reminders.Where(x => x.IsScheduled).OrderBy(x => x.ScheduledAtLocal ?? x.StartDate.ToDateTime(TimeOnly.MinValue)).Take(10).ToList();
             recentFinance = finance.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedUtc).Take(8).ToList();
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             overviewError = "Your overview could not load from the selected data source. Check Data Source Settings, then try again.";
             try { await JS.InvokeVoidAsync("professionalHub.toast.show", overviewError, "error"); }
