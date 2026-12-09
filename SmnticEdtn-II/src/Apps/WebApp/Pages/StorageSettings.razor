@@ -24,7 +24,7 @@
     @if (!string.IsNullOrWhiteSpace(message) && !hasError && SafeReturnUrl is not null) { <a class="ph-storage-continue" href="@SafeReturnUrl">Continue to requested page →</a> }
 
     <section class="ph-storage-card ph-storage-folder">
-        <div><h2>Current data source</h2><p>@(folderStatus.Mapped ? $"{(folderStatus.Provider == "google-drive" ? "Google Drive" : "This device")}: {folderStatus.FolderName}" : folderStatus.Provider == "google-drive" ? "Google Drive is selected for this profile. Restoring access in this browser…" : "No data source selected.")</p>
+        <div><h2>Current data source</h2><p>@(busy ? "Checking your selected data source…" : folderStatus.Mapped ? $"{(folderStatus.Provider == "google-drive" ? "Google Drive" : "This device")}: {folderStatus.FolderName}" : folderStatus.Provider == "google-drive" ? "Google Drive is selected for this profile. Restoring access in this browser…" : "No data source selected.")</p>
             <small>@(folderStatus.Provider == "google-drive" ? "Your data stays in Google Drive. This tab keeps a short-lived access token so a page refresh can reuse the connection. Reconnect only if the token expires, this tab closes, or Google revokes access." : folderStatus.Mapped ? "This data source is associated with your signed-in profile. Your browser may ask you to restore access after refresh." : "Your data is saved only to the source you connect below.")</small>
             @if (folderStatus.Mapped)
             {
@@ -258,7 +258,7 @@
     private bool GoogleDriveConfigured => !string.IsNullOrWhiteSpace(Configuration["Authentication:Google:ClientId"]);
     private bool ThemeControlDisabled => !folderStatus.Mapped || !folderStatus.PermissionGranted || !configuration.Features.GetValueOrDefault("Appearance and theme") || busy;
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync()
     {
         // Keep legacy entry points inside the unified Settings workspace.
         // When this component is rendered by /settings?tab=data, the path is /settings
@@ -266,9 +266,17 @@
         if (string.Equals(Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/'), "storage-settings", StringComparison.OrdinalIgnoreCase))
         {
             Navigation.NavigateTo("/settings?tab=data", replace: true);
-            return;
+            return Task.CompletedTask;
         }
 
+        // Render the complete Data tab immediately. Storage/Drive checks can take
+        // time, so perform them after the first paint rather than leaving a blank panel.
+        _ = InitializeStorageSettingsAsync();
+        return Task.CompletedTask;
+    }
+
+    private async Task InitializeStorageSettingsAsync()
+    {
         busy = true;
         try
         {
@@ -287,7 +295,16 @@
             }
             if (!folderStatus.Supported) SetMessage("No data source option is available in this browser.", true);
         }
-        finally { busy = false; }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not initialize the Data & Features settings.");
+            SetMessage("Data source settings could not be loaded. Check the connection and try again.", true);
+        }
+        finally
+        {
+            busy = false;
+            try { await InvokeAsync(StateHasChanged); } catch (ObjectDisposedException) { }
+        }
     }
 
     private async Task LoadMappedFolderStateAsync()
