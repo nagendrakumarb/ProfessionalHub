@@ -158,17 +158,40 @@
             </Authorized>
             <NotAuthorized><NavLink class="ph-nav-signin" href="/signin">Sign in</NavLink></NotAuthorized>
         </AuthorizeView>
+        <div class="ph-header-statuses" aria-label="Connection statuses">
+            <span class="ph-header-status @(driveConnected ? "connected" : driveNeedsAttention ? "attention" : "informational")" role="status" title="@driveStatusDetail">
+                <span class="ph-header-status-dot" aria-hidden="true"></span><span>Google Drive</span><small>@(driveConnected ? "Connected" : driveNeedsAttention ? "Disconnected" : "Not configured")</small>
+            </span>
+            <span class="ph-header-status @(networkConnected ? "connected" : "attention")" role="status" title="Actual device network connection">
+                <span class="ph-header-status-dot" aria-hidden="true"></span><span>Network</span><small>@(networkConnected ? "Connected" : "Disconnected")</small>
+            </span>
+        </div>
     </div>
 </header>
 @code {
     [Inject] private ProfessionalHub.Services.BrowserAuthenticationStateProvider Auth { get; set; } = default!;
     [Inject] private NavigationManager Navigation { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private SessionYamlStore YamlStore { get; set; } = default!;
 
     private string? activeMenu;
+    private bool networkConnected;
+    private bool driveConnected;
+    private bool driveNeedsAttention;
+    private string driveStatusDetail = "Google Drive status is not configured.";
+    private DotNetObjectReference<NavMenu>? connectivityRef;
 
     protected override async Task OnInitializedAsync()
     {
         Navigation.LocationChanged += OnLocationChanged;
+        connectivityRef = DotNetObjectReference.Create(this);
+        try
+        {
+            var state = await JS.InvokeAsync<ConnectivitySnapshot>("professionalHub.connectivity.initialize", connectivityRef);
+            networkConnected = state.Connected;
+        }
+        catch { networkConnected = false; }
+        await RefreshDriveStatusAsync();
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
@@ -178,6 +201,38 @@
             activeMenu = null;
             _ = InvokeAsync(StateHasChanged);
         }
+    }
+
+    private async Task RefreshDriveStatusAsync()
+    {
+        try
+        {
+            var status = await YamlStore.StatusAsync();
+            var isDrive = status.Mapped && string.Equals(status.Provider, "google-drive", StringComparison.OrdinalIgnoreCase);
+            driveConnected = isDrive && status.PermissionGranted;
+            driveNeedsAttention = isDrive && !status.PermissionGranted;
+            driveStatusDetail = !isDrive ? "Google Drive is not selected as the current data source." : driveConnected ? "Google Drive is connected and available." : "Google Drive is selected but needs authorization.";
+        }
+        catch
+        {
+            driveConnected = false;
+            driveNeedsAttention = true;
+            driveStatusDetail = "Google Drive status could not be checked.";
+        }
+    }
+
+    [JSInvokable]
+    public Task ConnectivityChanged(ConnectivitySnapshot state) => InvokeAsync(() =>
+    {
+        networkConnected = state.Connected;
+        StateHasChanged();
+    });
+
+    private sealed class ConnectivitySnapshot
+    {
+        public string Mode { get; set; } = "offline";
+        public bool Connected { get; set; }
+        public string Policy { get; set; } = "manual";
     }
 
     private void ToggleMenu(string menu) => activeMenu = activeMenu == menu ? null : menu;
@@ -200,6 +255,6 @@
         Navigation.NavigateTo("/", replace: true);
     }
 
-    public void Dispose() { Navigation.LocationChanged -= OnLocationChanged; }
+    public void Dispose() { Navigation.LocationChanged -= OnLocationChanged; connectivityRef?.Dispose(); }
 }
 
