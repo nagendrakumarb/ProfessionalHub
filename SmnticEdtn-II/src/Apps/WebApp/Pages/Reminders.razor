@@ -67,8 +67,8 @@
 }
 </main>
 
-@code
-    [SupplyParameterFromQuery(Name = "recordId")] public string? RecordId { get; set; } {
+@code {
+    [SupplyParameterFromQuery(Name = "recordId")] public string? RecordId { get; set; }
     private sealed record StickyColor(string Id, string Name, string Hex);
     private static readonly StickyColor[] Colors = [new("yellow", "Sunshine", "#f8e79a"), new("mint", "Mint", "#b9ead4"), new("sky", "Sky blue", "#b9def5"), new("lavender", "Lavender", "#d9c9f4")];
     private List<StickyReminderSchedule> notes = [];
