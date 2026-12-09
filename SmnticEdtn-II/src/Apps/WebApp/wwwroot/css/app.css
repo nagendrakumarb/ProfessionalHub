@@ -5312,5 +5312,15 @@ body .ph-progress-dialog .ph-progress-track > span {
 }
 
  
-/* Keep the two original connection controls in their intended vertical order. */
-.site-header .ph-connection-controls{display:flex;flex:0 0 auto;flex-direction:column;align-items:flex-end;justify-content:center;gap:6px;width:max-content;max-width:100%;min-width:0}
+/* Keep Network above Google Drive and give both controls the same usable width. */
+.site-header .ph-connection-controls{
+ display:flex;flex:0 0 142px;flex-direction:column;align-items:stretch;justify-content:center;
+ gap:6px;width:142px;min-width:142px;max-width:142px;
+}
+.site-header .ph-connection-controls .ph-connectivity-switch{
+ box-sizing:border-box;width:142px;min-width:142px;min-height:40px;
+}
+@media(max-width:760px){
+ .site-header .ph-connection-controls{flex-basis:132px;width:132px;min-width:132px;max-width:132px}
+ .site-header .ph-connection-controls .ph-connectivity-switch{width:132px;min-width:132px}
+}
