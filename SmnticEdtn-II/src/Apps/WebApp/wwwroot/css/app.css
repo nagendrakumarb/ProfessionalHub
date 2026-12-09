@@ -5385,3 +5385,15 @@ body .ph-progress-dialog .ph-progress-track > span {
         padding: 0 !important;
     }
 }
+
+
+/* Keep the landing content close to the compact navigation header. */
+.page-shell > .hero {
+    padding-top: 24px;
+}
+
+/* Dashboard content starts directly below the header as well. */
+.page-shell > .ph-dash {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+}
