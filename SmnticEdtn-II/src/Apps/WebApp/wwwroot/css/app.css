@@ -5081,3 +5081,37 @@ html[data-theme] :is(input,textarea,select,.rz-inputtext,.rz-dropdown,.rz-textar
     .site-header>.ph-brand .ph-brand-caption-primary,
     .site-header>.ph-brand .ph-brand-caption-secondary{font-size:9.5px!important;letter-spacing:.015em!important}
 }
+
+
+/* Keep the animated loading indicator clipped to the progress dialog. */
+body .ph-progress-dialog {
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+}
+body .ph-progress-dialog .ph-progress-track {
+    position: absolute !important;
+    left: 1rem !important;
+    right: 1rem !important;
+    bottom: .45rem !important;
+    width: auto !important;
+    max-width: calc(100% - 2rem) !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    border-radius: 999px !important;
+}
+body .ph-progress-dialog .ph-progress-track > span {
+    display: block !important;
+    max-width: 100% !important;
+    will-change: transform;
+}
+@media (max-width: 480px) {
+    body .ph-progress-dialog {
+        width: calc(100vw - 2rem) !important;
+        max-width: calc(100vw - 2rem) !important;
+    }
+    body .ph-progress-dialog .ph-progress-track {
+        left: .75rem !important;
+        right: .75rem !important;
+        max-width: calc(100% - 1.5rem) !important;
+    }
+}
