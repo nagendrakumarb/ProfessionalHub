@@ -82,9 +82,9 @@
                     {
                         <p>No low-stock items, pending settlements or upcoming reminders were found in the loaded records.</p>
                     }
-                    @foreach (var item in lowStockItems.Take(5))
+                    @foreach (var lowStockItem in lowStockItems.Take(5))
                     {
-                        <a href="/stock"><strong>@item.Name</strong><span>Low stock · @item.Quantity @item.Unit remaining</span></a>
+                        <a href="/stock"><strong>@lowStockItem.Name</strong><span>Low stock · @lowStockItem.Quantity @lowStockItem.Unit remaining</span></a>
                     }
                     @foreach (var payment in pendingPayments.Take(5))
                     {
@@ -253,10 +253,8 @@
                     }
                     @if (item.Id == "money" && SelectedFinance is { } linkedFinanceRecord)
                     {
-                        @{
-                            var linkedSettlements = settlementRecords.Where(x => x.FinanceRecordId == linkedFinanceRecord.Id || x.SourceRecordId == linkedFinanceRecord.Id).ToList();
-                            var linkedReminders = reminderRecords.Where(x => x.LinkedFinanceRecordId == linkedFinanceRecord.Id).ToList();
-                        }
+                        var linkedSettlements = settlementRecords.Where(x => x.FinanceRecordId == linkedFinanceRecord.Id || x.SourceRecordId == linkedFinanceRecord.Id).ToList();
+                        var linkedReminders = reminderRecords.Where(x => x.LinkedFinanceRecordId == linkedFinanceRecord.Id).ToList();
                         <section class="ph-purpose-related">
                             <h4>Related activity · @FinanceLabel(linkedFinanceRecord)</h4>
                             <div class="ph-purpose-related-grid">
@@ -270,12 +268,12 @@
                     }
                     @if (item.Id == "reminders" && SelectedReminder is { } linkedReminder)
                     {
-                        var linkedFinanceRecord = financeRecords.FirstOrDefault(x => x.Id == linkedReminder.LinkedFinanceRecordId);
+                        var reminderFinanceRecord = financeRecords.FirstOrDefault(x => x.Id == linkedReminder.LinkedFinanceRecordId);
                         <section class="ph-purpose-related">
                             <h4>Reminder connection</h4>
-                            @if (linkedFinanceRecord is not null)
+                            @if (reminderFinanceRecord is not null)
                             {
-                                <a class="ph-purpose-record-row" href="/income-expenses"><strong>@FinanceLabel(linkedFinanceRecord)</strong><small>@linkedFinanceRecord.TransactionDate.ToString("dd MMM yyyy") · @linkedFinanceRecord.Amount.ToString("C") · Open finance workspace</small></a>
+                                <a class="ph-purpose-record-row" href="/income-expenses"><strong>@FinanceLabel(reminderFinanceRecord)</strong><small>@reminderFinanceRecord.TransactionDate.ToString("dd MMM yyyy") · @reminderFinanceRecord.Amount.ToString("C") · Open finance workspace</small></a>
                             }
                             else
                             {
