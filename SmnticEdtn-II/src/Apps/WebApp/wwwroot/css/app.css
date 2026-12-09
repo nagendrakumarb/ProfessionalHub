@@ -5125,54 +5125,26 @@ body .ph-progress-dialog .ph-progress-track > span {
  .site-header>.ph-brand .ph-brand-lockup{width:min(360px, 88vw)!important;max-width:88vw!important}
 }
 
-/* Give the Professional Hub brand a genuinely prominent desktop presence.
-   The previous 260px intermediate-width cap and 340-410px sizing made the
-   complete logo appear tiny. The navigation is allowed to wrap below it. */
+/* Keep the logo height close to its earlier size, with a modestly wider wordmark.
+   Shift the complete brand left while preserving the navigation gutter. */
 @media (min-width: 761px) {
     .site-header > .ph-brand {
-        flex: 0 0 520px !important;
-        width: 520px !important;
-        max-width: 520px !important;
+        flex: 0 0 440px !important;
+        width: 440px !important;
+        max-width: 440px !important;
+        margin-left: -40px !important;
+        margin-right: 40px !important;
     }
     .site-header > .ph-brand .ph-brand-lockup {
         display: block !important;
-        width: 520px !important;
-        max-width: 520px !important;
+        width: 440px !important;
+        max-width: 440px !important;
     }
     .site-header > .ph-brand .ph-rocker-wordmark {
         display: block !important;
-        width: 520px !important;
-        max-width: 520px !important;
-        height: auto !important;
-    }
-}
-@media (min-width: 1181px) and (max-width: 1450px) {
-    .site-header > .brand {
-        flex-basis: 520px !important;
-        width: 520px !important;
-        max-width: 520px !important;
-    }
-}
-@media (max-width: 760px) {
-    .site-header > .ph-brand {
-        flex: 0 1 auto !important;
-        width: min(92vw, 440px) !important;
-        max-width: min(92vw, 440px) !important;
-    }
-    .site-header > .ph-brand .ph-brand-lockup,
-    .site-header > .ph-brand .ph-rocker-wordmark {
         width: 100% !important;
         max-width: 100% !important;
         height: auto !important;
-    }
-}
-
-/* Shift the enlarged brand left and reserve a clear gutter before navigation
-   so the Dashboard destination never sits on top of the logo. */
-@media (min-width: 761px) {
-    .site-header > .ph-brand {
-        margin-left: -28px !important;
-        margin-right: 28px !important;
     }
     .site-header > .ph-nav-shell {
         min-width: 260px !important;
@@ -5183,6 +5155,21 @@ body .ph-progress-dialog .ph-progress-track > span {
     .site-header > .ph-nav-auth {
         position: relative;
         z-index: 2;
+    }
+}
+@media (max-width: 760px) {
+    .site-header > .ph-brand {
+        flex: 0 1 auto !important;
+        width: min(92vw, 440px) !important;
+        max-width: min(92vw, 440px) !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+    }
+    .site-header > .ph-brand .ph-brand-lockup,
+    .site-header > .ph-brand .ph-rocker-wordmark {
+        width: 100% !important;
+        max-width: 100% !important;
+        height: auto !important;
     }
 }
 
