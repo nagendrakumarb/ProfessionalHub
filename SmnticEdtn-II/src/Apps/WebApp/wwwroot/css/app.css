@@ -5462,3 +5462,17 @@ body .ph-progress-dialog .ph-progress-track > span {
 .site-header > .ph-brand .ph-brand-lockup {
     margin-top: 6px !important;
 }
+
+
+/* The primary application header is the only route-level navigation.
+   Suppress the legacy per-screen Back/Dashboard/help strip and its duplicate
+   breadcrumb row on every route, including action and sub-view states. */
+.ph-screen-navigation,
+.ph-breadcrumbs {
+    display: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    height: 0 !important;
+    border: 0 !important;
+}
