@@ -11,12 +11,7 @@
                 </ChildContent>
                 <ErrorContent Context="exception">
                     <LayoutView Layout="@typeof(MainLayout)">
-                        <ToastNotice Message="This page could not finish loading. Your saved data has not been removed." Type="error" />
-                        <section class="ph-route-error">
-                            <h2>This page could not finish loading</h2>
-                            <p>A page action failed. Your saved data has not been removed. Reload the page to try again.</p>
-                            <button type="button" @onclick="ReloadPage">Reload page</button>
-                        </section>
+                        <ToastNotice Message="An unexpected error occurred. This page could not finish loading. Your saved data has not been removed." Type="error" />
                     </LayoutView>
                 </ErrorContent>
             </ErrorBoundary>
