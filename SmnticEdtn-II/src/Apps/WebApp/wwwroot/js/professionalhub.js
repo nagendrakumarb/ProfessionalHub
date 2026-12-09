@@ -827,6 +827,12 @@ Object.assign(window.professionalHub, {
             const title = document.createElement("strong"); title.className = "ph-toast-title"; title.textContent = type === "error" && String(message || "").toLowerCase().includes("google drive") ? "Google Drive connection failed" : ({ success: "Completed", error: "Action needs attention", warning: "Please check", info: "Professional Hub" })[type];
             const text = document.createElement("span"); text.className = "ph-toast-text"; text.textContent = String(message || "");
             content.append(title, text);
+            if (type === "error" && String(message || "").toLowerCase().includes("unexpected error occurred")) {
+                const reload = document.createElement("button");
+                reload.type = "button"; reload.className = "ph-toast-action"; reload.textContent = "Reload page";
+                reload.addEventListener("click", () => window.location.reload());
+                content.append(reload);
+            }
             const close = document.createElement("button"); close.type = "button"; close.className = "ph-toast-close"; close.setAttribute("aria-label", "Dismiss notification"); close.textContent = "×";
             const progress = document.createElement("span"); progress.className = "ph-toast-progress";
             toast.append(icon, content, close, progress); host.prepend(toast);
