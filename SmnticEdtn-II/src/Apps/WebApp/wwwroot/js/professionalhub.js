@@ -780,6 +780,33 @@ Object.assign(window.professionalHub, {
             } catch (error) { return failed(error); }
         }
     },
+    recordFocus: {
+        async focus(recordId) {
+            const targetId = String(recordId || "").trim();
+            if (!targetId) return false;
+            const locate = () => {
+                const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                let node;
+                while ((node = walker.nextNode())) {
+                    if ((node.nodeValue || "").trim() !== targetId) continue;
+                    const cell = node.parentElement;
+                    if (!cell || !cell.getClientRects().length) continue;
+                    const row = cell.closest('[role="row"],tr') || cell;
+                    row.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+                    row.classList.add("ph-record-focus");
+                    window.setTimeout(() => row.classList.remove("ph-record-focus"), 4500);
+                    return true;
+                }
+                return false;
+            };
+            for (let attempt = 0; attempt < 20; attempt++) {
+                if (locate()) return true;
+                await new Promise(resolve => window.setTimeout(resolve, 400));
+            }
+            window.professionalHub?.toast?.show("The requested record is not in the currently loaded list. Load more records or use the specialist search.", "warning");
+            return false;
+        }
+    },
     toast: {
         _observer: null,
         _feedbackSelector: ".ph-action-feedback,.ph-payment-feedback,.ph-sticky-status,.ph-task-center-error,.ph-task-inline-feedback,.ph-finance-import-status.error,.alert.alert-danger,#blazor-error-ui",
