@@ -13,6 +13,7 @@
 
 <PageTitle>People, addresses & photos | Professional Hub</PageTitle>
 <main class="ph-personal-page ph-directory-page">
+    <RecordFocus RecordId="@RecordId" />
     <GlobalProgressDialog Visible="@loading" Message="Loading your people and photos…" Label="Directory" />
     <header class="ph-finance-hero"><span class="oes-eyebrow">PERSONAL WORKSPACE</span><h1>People &amp; address book</h1><p>A shared directory for family, contributors, partners and friends. People can be linked to vault records, health records and household finances.</p>
         <a class="ph-config-secondary" href="/workspace">← All personal workspaces</a></header>
@@ -41,6 +42,7 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "ocrTask")] public string? OcrTaskId { get; set; }
+    [SupplyParameterFromQuery(Name = "recordId")] public string? RecordId { get; set; }
     private int DirectoryTabIndex { get; set; }
     private const int PeoplePageSize = 50;
     private int peopleOffset;
