@@ -48,7 +48,7 @@
 }
 
 <div class="page-shell @(IsDashboardPage ? "ph-dashboard-shell" : "")">
-    @if (driveAuthorizationNeeded && !Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("storage-settings", StringComparison.OrdinalIgnoreCase))
+    @if (driveAuthorizationNeeded && !IsDashboardPage && !Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("storage-settings", StringComparison.OrdinalIgnoreCase))
     {
         <aside class="ph-drive-reconnect" role="status" aria-live="polite">
             <span class="ph-drive-reconnect-icon" aria-hidden="true">↗</span>
