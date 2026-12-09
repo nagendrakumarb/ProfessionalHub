@@ -398,12 +398,6 @@ public sealed class ExceptionEngine
                 reportedThreshold=query.ThresholdIsPercent?previousValueForFall*query.Threshold/100d:query.Threshold;
                 isMatch=actual>=reportedThreshold;description=$"value fell by {actual}";
             }
-            else if(family.Contains("Comparison",StringComparison.OrdinalIgnoreCase))
-            {
-                code="CE0001";var peers=items.Where(y=>y.Metric.Equals(x.Metric,StringComparison.OrdinalIgnoreCase)).Select(y=>y.Value).Order().ToArray();
-                var reference=query.ComparisonMode.ToLowerInvariant() switch {"average"=>peers.Length==0?query.Threshold:peers.Average(),"median"=>peers.Length==0?query.Threshold:peers[peers.Length/2],"best"=>peers.Length==0?query.Threshold:peers.Max(),"worst"=>peers.Length==0?query.Threshold:peers.Min(),_=>query.ReferenceValue??query.Threshold};
-                isMatch=Compare(actual,query.Operator,reference);description=$"{query.Metric} {query.Operator} {query.ComparisonMode} reference {reference}";
-            }
             else isMatch=Compare(actual,query.Operator,threshold);
             if(isMatch)results.Add(new ExceptionRecord(code,family,x.EntityKey,$"{description}; observed {actual} ({query.LookbackPeriods} period(s))",severity,actual,reportedThreshold));
         }
