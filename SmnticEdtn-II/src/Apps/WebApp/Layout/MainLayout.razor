@@ -184,6 +184,9 @@
         finally
         {
             try { await JS.InvokeVoidAsync("professionalHub.sessionFolder.setProgressBridge", (object?)null); } catch { }
+            // Report(100) updates the progress text but does not close the blocking
+            // overlay. Always end this reconnect operation's progress lifecycle.
+            Progress.Hide();
             progressReference.Dispose();
             reconnectingDrive = false;
             await InvokeAsync(StateHasChanged);
