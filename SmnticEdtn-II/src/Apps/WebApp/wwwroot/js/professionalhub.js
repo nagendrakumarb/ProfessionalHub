@@ -817,6 +817,22 @@ Object.assign(window.professionalHub, {
     toast: {
         _observer: null,
         _feedbackSelector: ".ph-action-feedback,.ph-payment-feedback,.ph-sticky-status,.ph-task-center-error,.ph-task-inline-feedback,.ph-finance-import-status.error,.alert.alert-danger,[role=\"alert\"],.ph-error-banner,.ph-notice-error,#blazor-error-ui",
+        _knownPersistentMessages: [
+            "Your overview could not load from the selected data source. Check Data Source Settings, then try again."
+        ],
+        _publishKnownMessage: function (root) {
+            if (!(root instanceof Element) || root.closest(".ph-toast-host")) return false;
+            const normalize = value => String(value || "").replace(/\s+/g, " ").trim();
+            const candidates = [root, ...root.querySelectorAll("*")];
+            for (const message of this._knownPersistentMessages) {
+                const target = candidates.find(element => normalize(element.innerText || element.textContent) === message);
+                if (!target) continue;
+                this.show(message, "error");
+                target.remove();
+                return true;
+            }
+            return false;
+        },
         attach: function () {
             if (this._observer || !document.body) return;
             const publish = element => {
@@ -834,11 +850,15 @@ Object.assign(window.professionalHub, {
                 element.remove();
             };
             const scan = node => {
-                if (!(node instanceof Element)) return;
+                if (!(node instanceof Element) || node.closest(".ph-toast-host")) return;
+                if (this._publishKnownMessage(node)) return;
                 publish(node);
                 node.querySelectorAll(this._feedbackSelector).forEach(publish);
+                // Catch registered legacy messages even when they have no alert role or class.
+                this._publishKnownMessage(node);
             };
             document.querySelectorAll(this._feedbackSelector).forEach(publish);
+            this._publishKnownMessage(document.body);
             this._observer = new MutationObserver(records => {
                 for (const record of records) {
                     if (record.type === "characterData") scan(record.target.parentElement);
