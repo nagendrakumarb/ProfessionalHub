@@ -159,7 +159,7 @@
                     }
                 </ul>
                 <section class="ph-purpose-records" aria-label="Selected purpose records">
-                    <div class="ph-purpose-records-heading"><div><h3>Work with your records</h3><p>Live records from the selected data source. Open the specialist workspace to add, edit or remove records using its existing validation and history.</p></div><span class="ph-purpose-record-count">@SelectedRecordCount(item.Id) records</span></div>
+                    <div class="ph-purpose-records-heading"><div><h3>Work with your records</h3><p>Recent records from the selected data source (up to 100 per area). Open the specialist workspace to search and manage the complete collection using its existing validation and history.</p></div><span class="ph-purpose-record-count">Up to @SelectedRecordCount(item.Id) loaded</span></div>
                     @if (item.Id == "people")
                     {
                         @foreach (var person in peopleRecords.Take(8)) { <button type="button" class="ph-purpose-record-row ph-purpose-record-button" aria-pressed="@(selectedPersonId == person.Id)" @onclick="() => selectedPersonId = person.Id"><strong>@PersonLabel(person)</strong><small>Person · Select to view related household records</small></button> }
@@ -444,18 +444,11 @@
 
     private static async Task<List<T>> ReadAllAsync<T>(ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<T> catalog)
     {
+        // Keep the overview bounded. Full collection search and CRUD stay in
+        // the owning specialist workspace, which already supports paging.
         const int pageSize = 100;
-        var records = new List<T>();
-        var offset = 0;
-        while (true)
-        {
-            var page = await catalog.ReadPageAsync(offset, pageSize);
-            if (page.Items.Count == 0) break;
-            records.AddRange(page.Items);
-            offset += page.Items.Count;
-            if (!page.HasMore) break;
-        }
-        return records;
+        var page = await catalog.ReadPageAsync(0, pageSize);
+        return page.Items.ToList();
     }
 
     private int SelectedRecordCount(string purposeId) => purposeId switch
@@ -529,11 +522,32 @@
         catch (JSException) { }
     }
 
-    private void CloseSpecialistWorkspace() => embeddedWorkspaceId = null;
+    private async Task CloseSpecialistWorkspace()
+    {
+        if (!await ConfirmLeavingEmbeddedWorkspaceAsync()) return;
+        embeddedWorkspaceId = null;
+    }
+
+    private async Task<bool> ConfirmLeavingEmbeddedWorkspaceAsync()
+    {
+        if (embeddedWorkspaceId is null) return true;
+        try
+        {
+            return await JS.InvokeAsync<bool>("confirm", "Closing or switching this workspace may discard unsaved form changes. Continue?");
+        }
+        catch (JSException)
+        {
+            // If confirmation is unavailable, keep the active editor open.
+            await Toasts.WarningAsync("The open workspace was kept active because the leave confirmation could not be displayed.");
+            return false;
+        }
+    }
 
     private async Task SelectPurposeAsync(string purposeId)
     {
         if (!Purposes.Any(item => item.Id == purposeId)) return;
+        if (string.Equals(selectedPurpose, purposeId, StringComparison.Ordinal)) return;
+        if (!await ConfirmLeavingEmbeddedWorkspaceAsync()) return;
 
         selectedPurpose = purposeId;
         embeddedWorkspaceId = null;
