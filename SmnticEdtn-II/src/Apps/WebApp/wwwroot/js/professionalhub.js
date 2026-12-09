@@ -781,6 +781,35 @@ Object.assign(window.professionalHub, {
         }
     },
     toast: {
+        _observer: null,
+        _feedbackSelector: ".ph-action-feedback,.ph-payment-feedback,.ph-sticky-status,.ph-task-center-error,.ph-finance-import-status.error,.alert.alert-danger",
+        attach: function () {
+            if (this._observer || !document.body) return;
+            const publish = element => {
+                if (!(element instanceof Element) || !element.matches(this._feedbackSelector)) return;
+                const message = (element.innerText || element.textContent || "").trim();
+                if (!message || element.dataset.phToastMessage === message) return;
+                element.dataset.phToastMessage = message;
+                const type = element.matches(".error,.alert-danger") ? "error"
+                    : element.matches(".warning") ? "warning"
+                    : element.matches(".success") ? "success" : "info";
+                this.show(message, type);
+                element.remove();
+            };
+            const scan = node => {
+                if (!(node instanceof Element)) return;
+                publish(node);
+                node.querySelectorAll(this._feedbackSelector).forEach(publish);
+            };
+            document.querySelectorAll(this._feedbackSelector).forEach(publish);
+            this._observer = new MutationObserver(records => {
+                for (const record of records) {
+                    if (record.type === "characterData") scan(record.target.parentElement);
+                    for (const node of record.addedNodes) scan(node);
+                }
+            });
+            this._observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+        },
         show: function (message, type) {
             const allowed = ["success", "error", "warning", "info"];
             type = allowed.includes(type) ? type : "info";
