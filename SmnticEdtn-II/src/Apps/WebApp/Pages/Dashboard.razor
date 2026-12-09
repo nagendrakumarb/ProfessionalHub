@@ -29,7 +29,7 @@
 
     @if (!string.IsNullOrWhiteSpace(storageNote))
     {
-        <div class="oes-notice" role="status">@storageNote <a href="/storage-settings">Open Data Source Settings</a></div>
+        <div class="ph-dash-source-status" role="status"><span class="ph-dash-source-indicator" aria-hidden="true"></span><span>@storageNote</span><a href="/storage-settings">Reconnect / settings →</a></div>
     }
 
     <details class="ph-dash-screen-help">
@@ -47,8 +47,6 @@
 
     <div class="ph-ad-slot" data-ph-ad-slot="dashboard" aria-label="Advertisement" hidden></div>
 
-    <WeatherSummary />
-
     <section class="ph-dash-cards" aria-label="Summary">
         <article><small>Exam attempts</small><strong>@attemptTotal</strong></article>
         <article><small>Recent pass rate</small><strong>@PassRate</strong></article>
@@ -59,6 +57,8 @@
         <article><small>Applied in latest records</small><strong>@(appliedJobsAvailable ? appliedCount.ToString() : "—")</strong></article>
         <article><small>Completed in latest records</small><strong>@(appliedJobsAvailable ? completedCount.ToString() : "—")</strong></article>
     </section>
+
+    <section class="ph-dash-planning" aria-label="Daily planning"><div class="ph-dash-planning-heading"><span class="oes-eyebrow">DAILY PLANNING</span><h2>Local conditions</h2><p>Regional weather can help with outdoor plans and daily scheduling.</p></div><WeatherSummary /></section>
 
     <section class="ph-config-section ph-your-activity">
         <div class="ph-config-section-title"><span class="ph-config-icon">04</span><div><h2>Your Activity</h2></div></div>
@@ -78,7 +78,6 @@
             <p class="ph-dash-hint">Job figures appear after you choose a Data Source in <a href="/storage-settings">Data Source Settings</a>.</p>
         }
     }
-    @if (!string.IsNullOrWhiteSpace(storageNote)) { <p class="ph-dash-hint">@storageNote</p> }
 
     <section class="ph-config-section">
         <div class="ph-config-section-title"><span class="ph-config-icon">01</span><div><h2>Recent exam attempts</h2><p>Newest records first. Scroll to load more.</p></div></div>
