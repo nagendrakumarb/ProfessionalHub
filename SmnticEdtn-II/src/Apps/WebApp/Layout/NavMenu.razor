@@ -173,12 +173,15 @@
     [Inject] private SessionYamlStore YamlStore { get; set; } = default!;
     [Inject] private IConfiguration Configuration { get; set; } = default!;
     [Inject] private AuthenticationStateProvider AuthState { get; set; } = default!;
+    [Inject] private ProfessionalHub.Services.GlobalProgressService Progress { get; set; } = default!;
 
     private string? activeMenu;
     private ConnectivitySnapshot connectivity = new();
     private DotNetObjectReference<NavMenu>? connectivityRef;
     private bool driveBusy;
     private bool googleDriveConnected;
+    private string driveProgressMessage = "Starting Google Drive…";
+    private DotNetObjectReference<NavMenu>? driveProgressReference;
 
     protected override async Task OnInitializedAsync()
     {
@@ -226,14 +229,22 @@
     {
         if (driveBusy) return;
         driveBusy = true;
+        var disconnecting = googleDriveConnected;
+        driveProgressMessage = disconnecting ? "Disconnecting Google Drive…" : "Starting Google Drive connection…";
+        driveProgressReference?.Dispose();
+        driveProgressReference = DotNetObjectReference.Create(this);
+        Progress.Show(driveProgressMessage, disconnecting ? "Disconnecting Google Drive" : "Connecting Google Drive");
+        Progress.Report(driveProgressMessage, 5);
         await InvokeAsync(StateHasChanged);
         try
         {
-            if (googleDriveConnected)
+            if (disconnecting)
             {
                 // Clear this browser's mapping only; Google Drive files are untouched.
+                Progress.Report("Clearing this browser's Google Drive connection…", 45);
                 await YamlStore.ForgetMappingAsync();
                 googleDriveConnected = false;
+                Progress.Report("Google Drive disconnected.", 100);
                 await JS.InvokeVoidAsync("professionalHub.toast.show", "Google Drive disconnected from this browser. Your files in Drive were not deleted.", "success");
                 return;
             }
@@ -252,12 +263,18 @@
             var current = await YamlStore.StatusAsync();
             var preserveDriveFolder = current.Mapped
                 && string.Equals(current.Provider, "google-drive", StringComparison.OrdinalIgnoreCase);
+            await JS.InvokeVoidAsync("professionalHub.sessionFolder.setProgressBridge", driveProgressReference);
+            driveProgressMessage = "Authorizing Google Drive…";
+            Progress.Report(driveProgressMessage, 15);
             var statusAfterConnect = await YamlStore.ConnectGoogleDriveAsync(clientId, subject, email, preserveDriveFolder);
             googleDriveConnected = statusAfterConnect.Mapped
                 && string.Equals(statusAfterConnect.Provider, "google-drive", StringComparison.OrdinalIgnoreCase)
                 && statusAfterConnect.PermissionGranted;
             if (!googleDriveConnected)
                 throw new InvalidOperationException("Google Drive authorization did not become active.");
+            driveProgressMessage = "Google Drive connected. Preparing your data source…";
+            Progress.Report(driveProgressMessage, 90);
+            Progress.Report("Google Drive is ready.", 100);
             await JS.InvokeVoidAsync("professionalHub.toast.show", "Google Drive connected. Your data source is ready.", "success");
         }
         catch (Exception ex)
@@ -273,9 +290,21 @@
         }
         finally
         {
+            try { await JS.InvokeVoidAsync("professionalHub.sessionFolder.setProgressBridge", (object?)null); } catch { }
+            driveProgressReference?.Dispose();
+            driveProgressReference = null;
             driveBusy = false;
+            Progress.Hide();
             await InvokeAsync(StateHasChanged);
         }
+    }
+
+    [JSInvokable]
+    public Task ReportDriveProgress(string currentStep, double percent)
+    {
+        driveProgressMessage = currentStep;
+        Progress.Report(currentStep, percent);
+        return InvokeAsync(StateHasChanged);
     }
 
     [JSInvokable]
