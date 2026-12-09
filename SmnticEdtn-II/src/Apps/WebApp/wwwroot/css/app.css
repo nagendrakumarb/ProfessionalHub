@@ -2618,7 +2618,7 @@ html[data-theme]:not([data-theme="high-contrast"]) .ph-exam-recommendation-link{
 /* Premium identity and responsive personal workspace */
 .ph-brand{gap:.55rem;text-decoration:none!important}
 .ph-original-mark{width:58px;height:58px;display:grid;place-items:center;flex:0 0 auto;border-radius:18px;background:#117c73;color:#fff;font-size:1.55rem;font-weight:850;letter-spacing:-.08em;box-shadow:0 5px 12px rgba(21,65,77,.16)}
-.ph-rocker-wordmark{width:clamp(340px, 28vw, 410px)!important;height:auto!important;max-width:min(410px, 46vw)!important;display:block;flex:0 0 auto;border-radius:13px;overflow:visible;filter:drop-shadow(0 4px 8px rgba(21,65,77,.13))}
+.ph-rocker-wordmark{width:clamp(340px, 28vw, 410px)!important;height:auto!important;max-width:min(410px, 46vw)!important;display:block;flex:0 0 auto;border-radius:0;overflow:visible;filter:none}
 .ph-lockup-chair{transform-box:view-box;transform-origin:49px 72px;animation:ph-lockup-rock 2.4s ease-in-out infinite}
 @keyframes ph-lockup-rock{0%,100%{transform:rotate(-5.2deg)}50%{transform:rotate(5.2deg)}}
 
