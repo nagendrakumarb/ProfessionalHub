@@ -165,7 +165,7 @@
     private List<HouseholdStockItem> lowStockItems = [];
     private List<PaymentSettlement> pendingPayments = [];
     private List<StickyReminderSchedule> upcomingReminders = [];
-    private List<FinanceRecord> recentFinance = [];\n    private string workspaceQuery = string.Empty;\n    private List<WorkspaceSearchEntry> searchIndex = [];\n    private List<WorkspaceSearchEntry> FilteredSearchResults => string.IsNullOrWhiteSpace(workspaceQuery) ? [] : searchIndex.Where(x => x.SearchText.Contains(workspaceQuery.Trim(), StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.Title, StringComparer.OrdinalIgnoreCase).ToList();
+    private List<FinanceRecord> recentFinance = [];
 
     protected override async Task OnInitializedAsync() => await RefreshOverviewAsync();
 
