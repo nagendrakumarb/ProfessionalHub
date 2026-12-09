@@ -5023,3 +5023,61 @@ html[data-theme] :is(input,textarea,select,.rz-inputtext,.rz-dropdown,.rz-textar
  .ph-toast-host.ph-toast-host-top-left,.ph-toast-host.ph-toast-host-bottom-left{right:auto;left:12px}
  .ph-toast-host.ph-toast-host-top-center,.ph-toast-host.ph-toast-host-bottom-center{right:auto;left:50%;transform:translateX(-50%)}
 }
+
+/* Professional Hub logo captions: keep both messages as real, readable HTML
+   text below the wordmark (SVG text becomes too small at responsive header sizes). */
+.site-header>.ph-brand .ph-brand-lockup{
+    display:flex!important;
+    flex-direction:column!important;
+    align-items:center!important;
+    justify-content:center!important;
+    gap:5px!important;
+}
+.site-header>.ph-brand .ph-rocker-wordmark{
+    display:block!important;
+    width:100%!important;
+    height:auto!important;
+    flex:0 0 auto!important;
+}
+.site-header>.ph-brand .ph-brand-captions{
+    display:flex!important;
+    flex-direction:column!important;
+    align-items:center!important;
+    justify-content:center!important;
+    gap:3px!important;
+    width:100%!important;
+    min-width:0!important;
+    padding:0 2px!important;
+    text-align:center!important;
+    line-height:1.25!important;
+    white-space:normal!important;
+}
+.site-header>.ph-brand .ph-brand-caption-primary,
+.site-header>.ph-brand .ph-brand-caption-secondary{
+    display:block!important;
+    max-width:100%!important;
+    font-family:Arial,Helvetica,sans-serif!important;
+    font-size:clamp(9px,.72vw,11px)!important;
+    font-weight:850!important;
+    letter-spacing:.035em!important;
+    line-height:1.25!important;
+    text-align:center!important;
+    white-space:normal!important;
+    overflow:visible!important;
+    opacity:1!important;
+    visibility:visible!important;
+    -webkit-text-fill-color:currentColor!important;
+    text-shadow:0 1px 0 rgba(255,255,255,.55)!important;
+}
+.site-header>.ph-brand .ph-brand-caption-primary{color:#155e59!important}
+.site-header>.ph-brand .ph-brand-caption-secondary{color:#6b477f!important}
+@media(max-width:1180px){
+    .site-header>.ph-brand .ph-brand-caption-primary,
+    .site-header>.ph-brand .ph-brand-caption-secondary{font-size:10px!important}
+}
+@media(max-width:560px){
+    .site-header>.ph-brand .ph-brand-lockup{gap:4px!important}
+    .site-header>.ph-brand .ph-brand-captions{gap:2px!important}
+    .site-header>.ph-brand .ph-brand-caption-primary,
+    .site-header>.ph-brand .ph-brand-caption-secondary{font-size:9.5px!important;letter-spacing:.015em!important}
+}
