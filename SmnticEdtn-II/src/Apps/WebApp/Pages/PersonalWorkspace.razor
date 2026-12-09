@@ -175,16 +175,15 @@
         overviewError = "";
         try
         {
-            var peopleTask = PeopleCatalog.ReadPageAsync(0, 100);
-            var financeTask = FinanceCatalog.ReadPageAsync(0, 100);
-            var settlementsTask = SettlementCatalog.ReadPageAsync(0, 100);
-            var medicalTask = MedicalCatalog.ReadPageAsync(0, 100);
-            var stockTask = StockCatalog.ReadPageAsync(0, 100);
-            var vaultTask = VaultCatalog.ReadPageAsync(0, 100);
-            var capturesTask = CaptureCatalog.ReadPageAsync(0, 100);
-            var remindersTask = ReminderCatalog.ReadPageAsync(0, 100);
-            await Task.WhenAll(peopleTask.AsTask(), financeTask.AsTask(), settlementsTask.AsTask(), medicalTask.AsTask(),
-                stockTask.AsTask(), vaultTask.AsTask(), capturesTask.AsTask(), remindersTask.AsTask());
+            var peopleTask = ReadAllAsync(PeopleCatalog);
+            var financeTask = ReadAllAsync(FinanceCatalog);
+            var settlementsTask = ReadAllAsync(SettlementCatalog);
+            var medicalTask = ReadAllAsync(MedicalCatalog);
+            var stockTask = ReadAllAsync(StockCatalog);
+            var vaultTask = ReadAllAsync(VaultCatalog);
+            var capturesTask = ReadAllAsync(CaptureCatalog);
+            var remindersTask = ReadAllAsync(ReminderCatalog);
+            await Task.WhenAll(peopleTask, financeTask, settlementsTask, medicalTask, stockTask, vaultTask, capturesTask, remindersTask);
 
             var people = peopleTask.Result;
             var finance = financeTask.Result;
@@ -195,31 +194,20 @@
             var captures = capturesTask.Result;
             var reminders = remindersTask.Result;
 
-            peopleCount = people.Total ?? people.Items.Count;
-            financeCount = finance.Total ?? finance.Items.Count;
-            medicalCount = medical.Total ?? medical.Items.Count;
-            stockCount = stock.Total ?? stock.Items.Count;
-            vaultCount = vault.Total ?? vault.Items.Count;
-            captureCount = captures.Total ?? captures.Items.Count;\n            paymentCount = settlements.Total ?? settlements.Items.Count;\n            reminderCount = reminders.Total ?? reminders.Items.Count;
-            lowStockItems = stock.Items.Where(x => x.LowStockThreshold > 0 && x.Quantity <= x.LowStockThreshold)
-                .OrderBy(x => x.Quantity).Take(10).ToList();
-            lowStockCount = lowStockItems.Count;
-            pendingPayments = settlements.Items.Where(x => string.Equals(x.ResultStatus, "Pending", StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(x => x.CreatedUtc).Take(10).ToList();
-            upcomingReminders = reminders.Items.Where(x => x.IsScheduled)
-                .OrderBy(x => x.ScheduledAtLocal ?? x.StartDate.ToDateTime(TimeOnly.MinValue)).Take(10).ToList();
-            recentFinance = finance.Items.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedUtc).Take(8).ToList();
-            searchIndex =
-            [
-                .. people.Items.Select(x => SearchEntry("People", x.Name, $"{x.Relationship} · {x.Mobile} · {x.Email}", "/directory", x)),
-                .. finance.Items.Select(x => SearchEntry("Income & expenses", string.IsNullOrWhiteSpace(x.Merchant) ? x.Category : x.Merchant, $"{x.TransactionDate:dd MMM yyyy} · {x.Type} · {x.Amount:C}", "/income-expenses", x)),
-                .. settlements.Items.Select(x => SearchEntry("Payments", string.IsNullOrWhiteSpace(x.Description) ? x.CounterpartyName : x.Description, $"{x.ResultStatus} · {x.ExpectedAmount:C} · {x.TransactionReference}", "/payments", x)),
-                .. medical.Items.Select(x => SearchEntry("Medical records", string.IsNullOrWhiteSpace(x.TestName) ? x.RecordType : x.TestName, $"{x.RecordedDate:dd MMM yyyy} · {x.FamilyMemberName} · {x.DoctorOrFacility}", "/medical-records", x)),
-                .. stock.Items.Select(x => SearchEntry("Household stock", x.Name, $"{x.Category} · {x.PersonName} · {x.Context} · {x.Quantity} {x.Unit}", "/stock", x)),
-                .. vault.Items.Select(x => SearchEntry("Personal vault", "Vault record", "Open the vault to review this protected record.", "/vault", x)),
-                .. captures.Items.Select(x => SearchEntry("Quick capture", "Saved note or reference", "Open Quick Capture to review this item.", "/quick-capture", x)),
-                .. reminders.Items.Select(x => SearchEntry("Reminders", x.Title, x.Body, "/reminders", x))
-            ];
+            peopleCount = people.Count;
+            financeCount = finance.Count;
+            medicalCount = medical.Count;
+            stockCount = stock.Count;
+            vaultCount = vault.Count;
+            captureCount = captures.Count;
+            paymentCount = settlements.Count;
+            reminderCount = reminders.Count;
+            var allLowStockItems = stock.Where(x => x.LowStockThreshold > 0 && x.Quantity <= x.LowStockThreshold).OrderBy(x => x.Quantity).ToList();
+            lowStockCount = allLowStockItems.Count;
+            lowStockItems = allLowStockItems.Take(10).ToList();
+            pendingPayments = settlements.Where(x => string.Equals(x.ResultStatus, "Pending", StringComparison.OrdinalIgnoreCase)).OrderByDescending(x => x.CreatedUtc).Take(10).ToList();
+            upcomingReminders = reminders.Where(x => x.IsScheduled).OrderBy(x => x.ScheduledAtLocal ?? x.StartDate.ToDateTime(TimeOnly.MinValue)).Take(10).ToList();
+            recentFinance = finance.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedUtc).Take(8).ToList();
         }
         catch (Exception)
         {
@@ -229,6 +217,22 @@
         {
             overviewLoading = false;
         }
+    }
+
+    private static async Task<List<T>> ReadAllAsync<T>(ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<T> catalog)
+    {
+        const int pageSize = 100;
+        var records = new List<T>();
+        var offset = 0;
+        while (true)
+        {
+            var page = await catalog.ReadPageAsync(offset, pageSize);
+            if (page.Items.Count == 0) break;
+            records.AddRange(page.Items);
+            offset += page.Items.Count;
+            if (!page.HasMore) break;
+        }
+        return records;
     }
 
     private static string ReminderWhen(StickyReminderSchedule reminder) =>
