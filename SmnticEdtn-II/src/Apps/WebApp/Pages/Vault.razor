@@ -22,6 +22,7 @@
 
 <PageTitle>Personal vault | Professional Hub</PageTitle>
 <main class="ph-personal-page ph-vault-page">
+    <RecordFocus RecordId="@RecordId" />
     <GlobalProgressDialog Visible="@loading" Message="Loading your personal vault…" Label="Personal vault" />
     <header class="ph-finance-hero"><span class="oes-eyebrow">PERSONAL WORKSPACE · PRIVATE DATA</span><h1>Personal vault</h1><p>Keep identity, career, financial, household, vehicle, appliance and access records linked to you or a directory member.</p><a class="ph-config-secondary" href="/workspace">← All personal workspaces</a></header>
     @if (!loading && !ready) { <section class="ph-config-section"><p>@readinessMessage <a href="/storage-settings">Data Source Settings</a>.</p></section> }
@@ -94,6 +95,7 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "ocrTask")] public string? OcrTaskId { get; set; }
+    [SupplyParameterFromQuery(Name = "recordId")] public string? RecordId { get; set; }
     private int VaultTabIndex { get; set; }
     private static readonly string[] Categories = ["Identity & Personal","Education & Career","Financial, Income & Tax","Utility & Household Bills","Vehicles & Transit","Appliances, Electronics & Warranties","Credentials & Access Security","Insurance","Health & Medical","Subscriptions & Licenses","Other"];
     private static readonly string[] VaultHeaders=["Record name","Category","Person","Details (protected values require unlock)","Maturity date","Expiry date","Renewal date","Protect details?","Record ID (keep unchanged)"];
