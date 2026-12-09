@@ -5434,3 +5434,14 @@ body .ph-progress-dialog .ph-progress-track > span {
     margin-top: 0 !important;
     padding-top: 0 !important;
 }
+
+/* Keep the framed brand clear of the Dashboard navigation and fully inside
+   the header's top edge. These are spacing-only adjustments. */
+@media (min-width: 761px) {
+    .site-header > .ph-nav-shell {
+        margin-left: 28px !important;
+    }
+}
+.site-header > .ph-brand .ph-brand-lockup {
+    margin-top: 4px !important;
+}
