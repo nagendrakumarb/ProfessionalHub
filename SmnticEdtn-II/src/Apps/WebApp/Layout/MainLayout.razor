@@ -25,7 +25,9 @@
     {
         <aside class="ph-drive-auth-banner" role="status" aria-live="polite">
             <span class="ph-drive-auth-copy"><strong>Google Drive access needs to be renewed.</strong> Select Reconnect to continue loading and saving your data.</span>
-            <a class="ph-drive-auth-action" href="@($"/storage-settings?returnUrl={Uri.EscapeDataString(CurrentReturnUrl)}")">Reconnect Google Drive <span aria-hidden="true">→</span></a>
+            <button type="button" class="ph-drive-auth-action" @onclick="ReconnectGoogleDriveDirectAsync" disabled="@reconnectingDrive">
+                @(reconnectingDrive ? "Reconnecting…" : "Reconnect Google Drive") <span aria-hidden="true">→</span>
+            </button>
         </aside>
     }
     @Body
@@ -49,7 +51,6 @@
     private bool reconnectingDrive;
     private string driveReconnectAction = "dialog";
     private string lastNavigationUri = "";
-    private string CurrentReturnUrl => new Uri(Navigation.Uri).PathAndQuery;
     private bool IsDashboardPage
     {
         get
@@ -141,31 +142,59 @@
     {
         if (reconnectingDrive) return;
         reconnectingDrive = true;
-        StateHasChanged();
+        var progressReference = DotNetObjectReference.Create(this);
         try
         {
             var principal = (await AuthState.GetAuthenticationStateAsync()).User;
             var subject = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
                 ?? principal.FindFirst("sub")?.Value;
-            var email = principal.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
-                ?? principal.FindFirst("email")?.Value;
+            var email = principal.FindFirst("google_email_verified")?.Value == "true"
+                ? principal.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
+                : null;
             var clientId = Configuration["Authentication:Google:ClientId"];
             if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(clientId))
-                throw new InvalidOperationException("Google Drive sign-in configuration is unavailable.");
-            await YamlStore.ConnectGoogleDriveAsync(clientId, subject, email, true);
-            driveAuthorizationNeeded = false;
-            await JS.InvokeVoidAsync("professionalHub.toast.show", "Google Drive reconnected. Your data source is ready.", "success");
+                throw new InvalidOperationException("Google Drive is not available for this profile right now.");
+
+            await JS.InvokeVoidAsync("professionalHub.sessionFolder.setProgressBridge", progressReference);
+            Progress.Report("Starting Google Drive setup…", 2);
+            var currentStatus = await YamlStore.StatusAsync();
+            var existingDriveMapping = currentStatus.Provider == "google-drive" && currentStatus.Mapped;
+            await YamlStore.ConnectGoogleDriveAsync(clientId, subject, email, existingDriveMapping);
+            Progress.Report("Google Drive is ready.", 100);
+            await RefreshDriveAuthorizationStatusAsync();
+            if (driveAuthorizationNeeded)
+                throw new InvalidOperationException("Google Drive authorization was not restored.");
+            await JS.InvokeVoidAsync("professionalHub.toast.show", "Google Drive is connected. Your Professional Hub data source is ready.", "success");
         }
         catch (Exception ex)
         {
             driveAuthorizationNeeded = true;
-            await JS.InvokeVoidAsync("professionalHub.toast.show", "Google Drive could not reconnect. Allow the authorization window and try again.", "error");
+            var details = ex.ToString().ToLowerInvariant();
+            var message = details.Contains("same google account currently signed in")
+                ? "Google Drive is signed in with a different account. Choose the same Google account you use for Professional Hub, then try again."
+                : details.Contains("access_denied") || details.Contains("consent") || details.Contains("interaction_required") || details.Contains("permission") || details.Contains("authorization expired")
+                    ? "Google Drive access was not approved. Reconnect and approve the Drive access request to continue."
+                    : details.Contains("cancel") || details.Contains("dismiss") || details.Contains("popup_closed")
+                        ? "Google Drive connection was cancelled. Select Reconnect Google Drive to try again."
+                        : details.Contains("popup")
+                            ? "Google Drive could not open its authorization window. Allow pop-ups for this site, then try again."
+                            : "Google Drive could not connect. Check your network and the site's Google Drive setup, then try again.";
+            await JS.InvokeVoidAsync("professionalHub.toast.show", message, "error");
         }
         finally
         {
+            try { await JS.InvokeVoidAsync("professionalHub.sessionFolder.setProgressBridge", (object?)null); } catch { }
+            progressReference.Dispose();
             reconnectingDrive = false;
             await InvokeAsync(StateHasChanged);
         }
+    }
+
+    [JSInvokable]
+    public Task ReportDriveProgress(string currentStep, double percent)
+    {
+        Progress.Report(currentStep, percent);
+        return InvokeAsync(StateHasChanged);
     }
 
     [JSInvokable]
