@@ -782,11 +782,12 @@ Object.assign(window.professionalHub, {
     },
     toast: {
         _observer: null,
-        _feedbackSelector: ".ph-action-feedback,.ph-payment-feedback,.ph-sticky-status,.ph-task-center-error,.ph-finance-import-status.error,.alert.alert-danger",
+        _feedbackSelector: ".ph-action-feedback,.ph-payment-feedback,.ph-sticky-status,.ph-task-center-error,.ph-finance-import-status.error,.alert.alert-danger,#blazor-error-ui",
         attach: function () {
             if (this._observer || !document.body) return;
             const publish = element => {
                 if (!(element instanceof Element) || !element.matches(this._feedbackSelector)) return;
+                if (element.id === "blazor-error-ui" && getComputedStyle(element).display === "none") return;
                 const message = (element.innerText || element.textContent || "").trim();
                 if (!message || element.dataset.phToastMessage === message) return;
                 element.dataset.phToastMessage = message;
@@ -805,10 +806,11 @@ Object.assign(window.professionalHub, {
             this._observer = new MutationObserver(records => {
                 for (const record of records) {
                     if (record.type === "characterData") scan(record.target.parentElement);
+                    if (record.type === "attributes" && record.target instanceof Element) scan(record.target);
                     for (const node of record.addedNodes) scan(node);
                 }
             });
-            this._observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+            this._observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "style", "hidden"] });
         },
         show: function (message, type) {
             const allowed = ["success", "error", "warning", "info"];
