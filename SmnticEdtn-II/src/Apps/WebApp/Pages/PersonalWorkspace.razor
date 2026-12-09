@@ -19,39 +19,6 @@
         <p>Manage your personal and household information from one starting point. Choose a purpose to work with its records, then move between related areas without losing the context of your data.</p>
     </header>
 
-    <section class="ph-config-section ph-purpose-search" aria-labelledby="workspace-search-heading">
-        <div class="ph-config-section-title">
-            <span class="ph-config-icon">⌕</span>
-            <div><h2 id="workspace-search-heading">Search your personal records</h2><p>Search across the records loaded from your selected data source. Results open in the module that owns each record.</p></div>
-        </div>
-        <label class="ph-purpose-search-box">
-            <span class="visually-hidden">Search people, transactions, medical records, stock, documents, notes, payments and reminders</span>
-            <input type="search" @bind="workspaceQuery" @bind:event="oninput" placeholder="Search names, notes, references, categories…" />
-            @if (!string.IsNullOrWhiteSpace(workspaceQuery))
-            {
-                <button type="button" class="ph-config-secondary" @onclick="() => workspaceQuery = string.Empty">Clear</button>
-            }
-        </label>
-        @if (!string.IsNullOrWhiteSpace(workspaceQuery))
-        {
-            <div class="ph-purpose-search-results" role="status" aria-live="polite">
-                <p>@FilteredSearchResults.Count result(s) found in the loaded records.</p>
-                @if (FilteredSearchResults.Count == 0)
-                {
-                    <p>No matching records. Try a different name, category or reference.</p>
-                }
-                @foreach (var result in FilteredSearchResults.Take(30))
-                {
-                    <a href="@result.Href" class="ph-purpose-search-result">
-                        <span><strong>@result.Title</strong><small>@result.Module · @result.Description</small></span>
-                        <span aria-hidden="true">→</span>
-                    </a>
-                }
-                @if (FilteredSearchResults.Count > 30) { <p>Showing the first 30 matches. Refine your search to narrow the results.</p> }
-            </div>
-        }
-    </section>
-
     <section class="ph-config-section ph-purpose-overview" aria-labelledby="overview-heading">
         <div class="ph-config-section-title">
             <span class="ph-config-icon">⌂</span>
@@ -76,6 +43,8 @@
                 <a class="ph-purpose-summary-card" href="/stock"><span>Stock items</span><strong>@stockCount</strong><small>@lowStockCount at or below low-stock level</small></a>
                 <a class="ph-purpose-summary-card" href="/vault"><span>Vault records</span><strong>@vaultCount</strong><small>Protected personal records</small></a>
                 <a class="ph-purpose-summary-card" href="/quick-capture"><span>Quick captures</span><strong>@captureCount</strong><small>Saved notes and references</small></a>
+                <a class="ph-purpose-summary-card" href="/payments"><span>Payments</span><strong>@paymentCount</strong><small>Payment attempts and settlements</small></a>
+                <a class="ph-purpose-summary-card" href="/reminders"><span>Reminders</span><strong>@reminderCount</strong><small>Saved schedules and reminders</small></a>
             </div>
             <div class="ph-purpose-overview-columns">
                 <section class="ph-purpose-overview-list">
@@ -191,7 +160,7 @@
 
     private bool overviewLoading = true;
     private string overviewError = "";
-    private int peopleCount, financeCount, medicalCount, stockCount, vaultCount, captureCount;
+    private int peopleCount, financeCount, medicalCount, stockCount, vaultCount, captureCount, paymentCount, reminderCount;
     private int lowStockCount;
     private List<HouseholdStockItem> lowStockItems = [];
     private List<PaymentSettlement> pendingPayments = [];
@@ -231,7 +200,7 @@
             medicalCount = medical.Total ?? medical.Items.Count;
             stockCount = stock.Total ?? stock.Items.Count;
             vaultCount = vault.Total ?? vault.Items.Count;
-            captureCount = captures.Total ?? captures.Items.Count;
+            captureCount = captures.Total ?? captures.Items.Count;\n            paymentCount = settlements.Total ?? settlements.Items.Count;\n            reminderCount = reminders.Total ?? reminders.Items.Count;
             lowStockItems = stock.Items.Where(x => x.LowStockThreshold > 0 && x.Quantity <= x.LowStockThreshold)
                 .OrderBy(x => x.Quantity).Take(10).ToList();
             lowStockCount = lowStockItems.Count;
@@ -301,14 +270,5 @@
     }
 
  
-    private static WorkspaceSearchEntry SearchEntry<T>(string module, string title, string description, string href, T record)
-    {
-        var searchText = System.Text.Json.JsonSerializer.Serialize(record);
-        return new WorkspaceSearchEntry(module, string.IsNullOrWhiteSpace(title) ? module : title,
-            string.IsNullOrWhiteSpace(description) ? "Open the owning workspace to review this record." : description,
-            href, searchText);
-    }
-
-    private sealed record WorkspaceSearchEntry(string Module, string Title, string Description, string Href, string SearchText);
-\n    private sealed record Purpose(string Id, string Title, string Group, string Description, string[] Actions, string Workspace, string Href);
+    private sealed record Purpose(string Id, string Title, string Group, string Description, string[] Actions, string Workspace, string Href);
 }
