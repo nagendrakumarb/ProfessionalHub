@@ -206,6 +206,7 @@
                     {
                         <section class="ph-purpose-related">
                             <h4>Related household records · @linkedPerson.Name</h4>
+                            <a class="ph-config-secondary" href="@RecordHref("/directory", linkedPerson.Id)">Open selected person →</a>
                             @{
                                 var linkedHealth = medicalRecords.Where(x => x.FamilyMemberId == linkedPerson.Id || (string.IsNullOrWhiteSpace(x.FamilyMemberId) && string.Equals(x.FamilyMemberName, linkedPerson.Name, StringComparison.OrdinalIgnoreCase))).Take(4).ToList();
                                 var linkedStock = stockRecords.Where(x => string.Equals(x.PersonName, linkedPerson.Name, StringComparison.OrdinalIgnoreCase)).Take(4).ToList();
@@ -233,6 +234,7 @@
                         var linkedPrescription = medicalRecords.FirstOrDefault(x => x.Id == linkedStockItem.LinkedPrescriptionId);
                         <section class="ph-purpose-related">
                             <h4>Item connections · @linkedStockItem.Name</h4>
+                            <a class="ph-config-secondary" href="@RecordHref("/stock", linkedStockItem.Id)">Open selected stock item →</a>
                             <div class="ph-purpose-related-grid">
                                 <a href="/medical-records"><strong>@(linkedPrescription is null ? 0 : 1)</strong><span>Linked medical record</span></a>
                                 <a href="/vault"><strong>@(string.IsNullOrWhiteSpace(linkedStockItem.LinkedVaultItemId) ? 0 : 1)</strong><span>Protected vault link</span></a>
@@ -257,6 +259,7 @@
                         var linkedReminders = reminderRecords.Where(x => x.LinkedFinanceRecordId == linkedFinanceRecord.Id).ToList();
                         <section class="ph-purpose-related">
                             <h4>Related activity · @FinanceLabel(linkedFinanceRecord)</h4>
+                            <a class="ph-config-secondary" href="@RecordHref("/income-expenses", linkedFinanceRecord.Id)">Open selected transaction →</a>
                             <div class="ph-purpose-related-grid">
                                 <a href="/payments"><strong>@linkedSettlements.Count</strong><span>Payment settlements</span></a>
                                 <a href="/reminders"><strong>@linkedReminders.Count</strong><span>Linked reminders</span></a>
@@ -271,6 +274,7 @@
                         var reminderFinanceRecord = financeRecords.FirstOrDefault(x => x.Id == linkedReminder.LinkedFinanceRecordId);
                         <section class="ph-purpose-related">
                             <h4>Reminder connection</h4>
+                            <a class="ph-config-secondary" href="@RecordHref("/reminders", linkedReminder.Id)">Open selected reminder →</a>
                             @if (reminderFinanceRecord is not null)
                             {
                                 <a class="ph-purpose-record-row" href="@RecordHref("/income-expenses", reminderFinanceRecord.Id)"><strong>@FinanceLabel(reminderFinanceRecord)</strong><small>@reminderFinanceRecord.TransactionDate.ToString("dd MMM yyyy") · @reminderFinanceRecord.Amount.ToString("C") · Open finance workspace</small></a>
