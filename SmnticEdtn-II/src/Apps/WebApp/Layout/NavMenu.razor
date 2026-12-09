@@ -166,7 +166,17 @@
             </Authorized>
             <NotAuthorized><NavLink class="ph-nav-signin" href="/signin">Sign in</NavLink></NotAuthorized>
         </AuthorizeView>
-        <button type="button" class="ph-connectivity-switch @(connectivity.Mode == "online" ? "online" : "offline")" aria-pressed="@(connectivity.Mode == "online")" title="Connectivity preference; current network: @(connectivity.Connected ? "connected" : "disconnected")" @onclick="ToggleConnectivityAsync"><span class="ph-connectivity-orb"></span><span>@(connectivity.Mode == "online" ? "Online" : "Disconnected")</span><small>@(connectivity.Connected ? "network ready" : "no network")</small></button>
+        <div class="ph-connectivity-wrap">
+            <button type="button" class="ph-connectivity-switch @(connectivity.Mode == "online" ? "online" : "offline")" aria-pressed="@(connectivity.Mode == "online")" title="Connectivity preference; current network: @(connectivity.Connected ? "connected" : "disconnected")" @onclick="ToggleConnectivityAsync"><span class="ph-connectivity-orb"></span><span>@(connectivity.Mode == "online" ? "Online" : "Disconnected")</span><small>@(connectivity.Connected ? "network ready" : "no network")</small></button>
+            <aside class="ph-connectivity-toast @(connectivity.Mode == "online" ? "online" : "offline")" role="status" aria-live="polite" aria-atomic="true">
+                <span class="ph-toast-icon" aria-hidden="true">@(connectivity.Mode == "online" ? "↗" : "⌂")</span>
+                <span class="ph-connectivity-copy">
+                    <strong>@(connectivity.Mode == "online" ? "Online mode" : "Disconnected mode")</strong>
+                    <span>@(connectivity.Mode == "online" ? (connectivity.Connected ? "Network connected · Online features are available." : "Network unavailable · Online features will resume when connected.") : "Local mode active · Your local features remain available.")</span>
+                </span>
+                <span class="ph-connectivity-progress" aria-hidden="true"><span></span></span>
+            </aside>
+        </div>
     </div>
 </header>
 @code {
