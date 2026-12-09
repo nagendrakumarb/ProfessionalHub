@@ -217,3 +217,12 @@ This requirement is now explicitly tracked. It was not present in the previous p
 - Added a leave confirmation before closing an embedded specialist screen or switching purpose while that screen is open. If the browser cannot show the confirmation, the embedded screen remains open.
 - Payment settlement links in workspace search, purpose records, and related-record views now carry the settlement ID. The Payments screen can open the requested settlement directly, including completed settlements; pending records remain editable under their existing rules.
 - Source changes are committed. Automated build/test, embedded-screen interaction, and browser checks are still pending; this item is not marked fully complete until those checks pass.
+
+
+## Dashboard visual polish — 2026-12-09
+
+- Rebalanced the five numbered destination cards into a 3-column desktop layout (3+2), 2 columns on medium screens, and one column on mobile.
+- Consolidated the dashboard's repeated saved-but-disconnected Data Source messaging into one status strip with a single settings/reconnect action.
+- Moved Regional Weather into a labelled Daily Planning / Local Conditions section so it has a clear relationship to daily scheduling.
+- Clarified the header indicator as Network with connected/disconnected state, distinguishing internet connectivity from the Google Drive / Data Source connection. Constrained the account-name width and tightened auth spacing to reduce crowding.
+- Source changes committed; visual verification at desktop/tablet/mobile widths is still pending.
