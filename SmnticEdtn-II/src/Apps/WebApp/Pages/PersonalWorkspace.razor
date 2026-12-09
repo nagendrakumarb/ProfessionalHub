@@ -60,7 +60,7 @@
         }
         else if (!string.IsNullOrWhiteSpace(overviewError))
         {
-            <p class="ph-action-feedback error" role="alert">@overviewError</p>
+            <span class="visually-hidden" role="status">The overview is unavailable. A notification has been displayed.</span>
             <button type="button" class="ph-config-secondary" @onclick="RefreshOverviewAsync">Try again</button>
         }
         else
@@ -396,9 +396,11 @@
             upcomingReminders = reminders.Where(x => x.IsScheduled).OrderBy(x => x.ScheduledAtLocal ?? x.StartDate.ToDateTime(TimeOnly.MinValue)).Take(10).ToList();
             recentFinance = finance.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedUtc).Take(8).ToList();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             overviewError = "Your overview could not load from the selected data source. Check Data Source Settings, then try again.";
+            try { await JS.InvokeVoidAsync("professionalHub.toast.show", overviewError, "error"); }
+            catch (JSException) { /* The shared notification host may not be interactive yet. */ }
         }
         finally
         {
