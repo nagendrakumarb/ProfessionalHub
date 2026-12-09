@@ -8,12 +8,34 @@ document.addEventListener("dragstart", event => {
 
 Object.assign(window.professionalHub || {}, {
     navigation: {
+        _historyKey: "professionalHub.navigation.history.v1",
+        _readHistory() {
+            try {
+                const value = JSON.parse(sessionStorage.getItem(this._historyKey) || "[]");
+                return Array.isArray(value) ? value.filter(x => typeof x === "string" && x.startsWith("/")) : [];
+            } catch { return []; }
+        },
+        recordCurrent() {
+            const current = window.location.pathname + window.location.search + window.location.hash;
+            const stack = this._readHistory();
+            if (stack[stack.length - 1] !== current) stack.push(current);
+            // Bound the per-tab trail while preserving enough useful navigation.
+            if (stack.length > 100) stack.splice(0, stack.length - 100);
+            try { sessionStorage.setItem(this._historyKey, JSON.stringify(stack)); } catch { }
+        },
         backOrDashboard() {
-            const hasSameSiteHistory = window.history.length > 1
-                && document.referrer
-                && new URL(document.referrer).origin === window.location.origin;
-            if (hasSameSiteHistory) window.history.back();
-            else window.location.assign("/dashboard");
+            const current = window.location.pathname + window.location.search + window.location.hash;
+            const stack = this._readHistory();
+            // Ensure the current route is represented before stepping backwards.
+            if (stack[stack.length - 1] !== current) stack.push(current);
+            if (stack.length > 1) {
+                stack.pop();
+                const previous = stack[stack.length - 1];
+                try { sessionStorage.setItem(this._historyKey, JSON.stringify(stack)); } catch { }
+                return previous;
+            }
+            try { sessionStorage.setItem(this._historyKey, JSON.stringify([current])); } catch { }
+            return "/dashboard";
         }
     },
 
