@@ -330,7 +330,7 @@
         Navigation.NavigateTo("/", replace: true);
     }
 
-    public void Dispose() { Navigation.LocationChanged -= OnLocationChanged; connectivityRef?.Dispose(); }
+    public void Dispose() { Navigation.LocationChanged -= OnLocationChanged; connectivityRef?.Dispose(); driveProgressReference?.Dispose(); }
 
     public sealed class ConnectivitySnapshot { public string Mode { get; set; } = "offline"; public bool Connected { get; set; } public string Policy { get; set; } = "manual"; }
 }
