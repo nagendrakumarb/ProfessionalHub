@@ -4912,11 +4912,23 @@ html[data-theme] :is(input,textarea,select,.rz-inputtext,.rz-dropdown,.rz-textar
     animation: ph-dashboard-sparkle 2.4s ease-in-out infinite;
 }
 .site-header .ph-nav-shell nav > .ph-nav-dashboard:hover,
+.site-header .ph-nav-shell nav > .ph-nav-dashboard:focus,
 .site-header .ph-nav-shell nav > .ph-nav-dashboard:focus-visible {
-    color: #fff !important;
+    /* Keep the Dashboard pill readable when browser focus and theme rules are applied. */
+    background: linear-gradient(115deg, #064e49 0%, #087f73 52%, #149b86 100%) !important;
+    background-color: #087f73 !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+    border-color: #064e49 !important;
     filter: brightness(1.08);
     transform: translateY(-2px) scale(1.035);
     box-shadow: 0 9px 22px rgba(8, 127, 115, .34), 0 0 0 4px rgba(20,184,166,.13);
+}
+.site-header .ph-nav-shell nav > .ph-nav-dashboard:hover *,
+.site-header .ph-nav-shell nav > .ph-nav-dashboard:focus *,
+.site-header .ph-nav-shell nav > .ph-nav-dashboard:focus-visible * {
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
 }
 .site-header .ph-nav-dashboard:hover .ph-nav-dashboard-icon,
 .site-header .ph-nav-dashboard:focus-visible .ph-nav-dashboard-icon {
