@@ -5012,3 +5012,5 @@ html[data-theme] :is(input,textarea,select,.rz-inputtext,.rz-dropdown,.rz-textar
 @keyframes ph-connectivity-travel{from{transform:translateX(0)}to{transform:translateX(194%)}}
 @media(max-width:760px){.ph-connectivity-toast{right:0;width:min(350px,calc(100vw - 24px));}}
 @media(prefers-reduced-motion:reduce){.ph-connectivity-progress span{animation:none;transform:translateX(0);width:100%;opacity:.65}}
+
+.site-header>.ph-nav-auth>.ph-connectivity-wrap{order:10;align-self:flex-start;margin:0 0 0 auto}
