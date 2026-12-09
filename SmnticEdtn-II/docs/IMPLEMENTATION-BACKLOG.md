@@ -209,3 +209,11 @@ This requirement is now explicitly tracked. It was not present in the previous p
 - The unified workspace can render the original specialist page in place through `DynamicComponent`, reusing its existing validation, persistence and history rather than duplicating CRUD rules. A full-screen route remains available.
 - Search and related-record links now carry stable record IDs. Specialist screens accept the record ID and attempt to scroll/highlight the loaded record; reminder cards are focused by their stable DOM ID.
 - Automated build and browser verification are not yet available for this branch head. Verify embedded specialist pages, direct record focus, notification placement, and all CRUD paths before marking these workstreams complete.
+
+
+## Unified workspace follow-up — 2026-12-09
+
+- Bounded the shared overview to the first 100 records per canonical shelf instead of walking every page of every collection during workspace initialization. The workspace labels these as loaded records; full collection operations remain in the owning specialist screens.
+- Added a leave confirmation before closing an embedded specialist screen or switching purpose while that screen is open. If the browser cannot show the confirmation, the embedded screen remains open.
+- Payment settlement links in workspace search, purpose records, and related-record views now carry the settlement ID. The Payments screen can open the requested settlement directly, including completed settlements; pending records remain editable under their existing rules.
+- Source changes are committed. Automated build/test, embedded-screen interaction, and browser checks are still pending; this item is not marked fully complete until those checks pass.
