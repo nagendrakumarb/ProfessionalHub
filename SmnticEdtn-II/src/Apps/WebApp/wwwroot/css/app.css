@@ -5255,7 +5255,31 @@ body .ph-progress-dialog .ph-progress-track > span {
     .site-header .ph-nav-auth .ph-nav-user { max-width: 105px; }
 }
 \n
-/* Header connection controls: reflect the selected mode, not only navigator.onLine. */
+/* Google Drive: Finder-like folder control with a left status rail and bottom progress border. */
+.site-header .ph-google-drive-global{
+ position:relative;isolation:isolate;display:inline-flex;align-items:center;gap:.48rem;
+ min-width:116px;min-height:38px;padding:.42rem .72rem .46rem .62rem;overflow:hidden;
+ border:1px solid #cbd6d9;border-bottom:2px solid #cbd6d9;border-radius:8px 8px 5px 5px;
+ background:linear-gradient(180deg,#fff 0%,#f3f7f6 100%);color:#29434a;
+ font:inherit;font-size:.78rem;font-weight:700;line-height:1;cursor:pointer;
+ box-shadow:0 1px 2px rgba(18,48,48,.08);transition:border-color .18s,background .18s,box-shadow .18s;
+}
+.site-header .ph-google-drive-global::after{content:"";position:absolute;z-index:2;left:0;bottom:-2px;height:3px;width:0;background:#174f3b;transition:width .16s linear;pointer-events:none}
+.site-header .ph-google-drive-global.drive-connected{border-color:#c5d8cf;border-bottom-color:#c5d8cf;background:linear-gradient(180deg,#fff,#f1f7f3);color:#183f32}
+.site-header .ph-google-drive-global.drive-disconnected{border-color:#ded3bd;border-bottom-color:#ded3bd;background:linear-gradient(180deg,#fff,#faf7f0);color:#66502b}
+.site-header .ph-drive-status-mark{align-self:stretch;flex:0 0 4px;width:4px;min-height:19px;border-radius:4px;background:#a97827}
+.site-header .drive-connected .ph-drive-status-mark{background:#174f3b;box-shadow:0 0 0 1px rgba(23,79,59,.08)}
+.site-header .ph-drive-folder-icon{width:21px;height:21px;flex:0 0 21px;fill:#e7eff0;stroke:#49636a;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
+.site-header .drive-connected .ph-drive-folder-icon{fill:#dcebe2;stroke:#285c46}
+.site-header .drive-disconnected .ph-drive-folder-icon{fill:#f2e8d5;stroke:#80683d}
+.site-header .ph-drive-label{white-space:nowrap}
+.site-header .ph-google-drive-global:hover:not(:disabled){box-shadow:0 3px 9px rgba(18,48,48,.12);background:#fff}
+.site-header .ph-google-drive-global:focus-visible{outline:2px solid #496d62;outline-offset:2px}
+.site-header .ph-google-drive-global.drive-busy-connecting::after,.site-header .ph-google-drive-global.drive-busy-disconnecting::after{width:var(--drive-progress,0%);background:#174f3b}
+.site-header .ph-google-drive-global.drive-busy-disconnecting::after{background:#8a672d}
+.site-header .ph-google-drive-global:disabled{opacity:1;cursor:progress}
+@media(max-width:760px){.site-header .ph-google-drive-global{min-width:0;padding:.36rem .48rem}.site-header .ph-drive-label{font-size:.72rem}}
+
 .site-header .ph-google-drive-global{display:grid;grid-template-columns:18px auto;align-items:center;column-gap:.45rem;row-gap:2px;min-height:38px;padding:.38rem .7rem;border:1px solid var(--ph-border,#ccd7df);border-radius:11px;background:var(--ph-panel-raised,#f2f6f9);color:var(--ph-text,#17374d);font:inherit;font-size:.78rem;line-height:1.1;cursor:pointer;transition:background .2s,border-color .2s,transform .2s,box-shadow .2s}
 .site-header .ph-google-drive-global:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 4px 12px var(--ph-shadow,rgba(20,40,60,.12))}
 .site-header .ph-google-drive-global small{grid-column:2;color:var(--ph-muted,#687d8b);font-size:.61rem}
