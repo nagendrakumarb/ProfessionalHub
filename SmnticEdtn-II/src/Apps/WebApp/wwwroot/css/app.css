@@ -5008,3 +5008,18 @@ html[data-theme] :is(input,textarea,select,.rz-inputtext,.rz-dropdown,.rz-textar
 @media (prefers-reduced-motion: reduce) {
     .site-header .ph-nav-dashboard .ph-nav-dashboard-icon { animation: none !important; }
 }
+
+/* Toast placement options are selected by professionalHub.toast.configuration.position.
+   Supported: top-right, top-left, top-center, bottom-right, bottom-left, bottom-center.
+   Default: top-right. */
+.ph-toast-host.ph-toast-host-top-right{top:max(18px,env(safe-area-inset-top));right:18px;bottom:auto;left:auto;transform:none;align-items:flex-end}
+.ph-toast-host.ph-toast-host-top-left{top:max(18px,env(safe-area-inset-top));right:auto;bottom:auto;left:18px;transform:none;align-items:flex-start}
+.ph-toast-host.ph-toast-host-top-center{top:max(18px,env(safe-area-inset-top));right:auto;bottom:auto;left:50%;transform:translateX(-50%);align-items:center}
+.ph-toast-host.ph-toast-host-bottom-right{top:auto;right:18px;bottom:max(18px,env(safe-area-inset-bottom));left:auto;transform:none;align-items:flex-end}
+.ph-toast-host.ph-toast-host-bottom-left{top:auto;right:auto;bottom:max(18px,env(safe-area-inset-bottom));left:18px;transform:none;align-items:flex-start}
+.ph-toast-host.ph-toast-host-bottom-center{top:auto;right:auto;bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);align-items:center}
+@media(max-width:600px){
+ .ph-toast-host.ph-toast-host-top-right,.ph-toast-host.ph-toast-host-bottom-right{right:12px;left:auto}
+ .ph-toast-host.ph-toast-host-top-left,.ph-toast-host.ph-toast-host-bottom-left{right:auto;left:12px}
+ .ph-toast-host.ph-toast-host-top-center,.ph-toast-host.ph-toast-host-bottom-center{right:auto;left:50%;transform:translateX(-50%)}
+}
