@@ -127,6 +127,50 @@
                         <li>@action</li>
                     }
                 </ul>
+                <section class="ph-purpose-records" aria-label="Selected purpose records">
+                    <div class="ph-purpose-records-heading"><div><h3>Work with your records</h3><p>Live records from the selected data source. Open the specialist workspace to add, edit or remove records using its existing validation and history.</p></div><span class="ph-purpose-record-count">@SelectedRecordCount(item.Id) records</span></div>
+                    @if (item.Id == "people")
+                    {
+                        @foreach (var person in peopleRecords.Take(8)) { <a class="ph-purpose-record-row" href="/directory"><strong>@PersonLabel(person)</strong><small>Person · Open directory to manage contact and household details</small></a> }
+                    }
+                    else if (item.Id == "money")
+                    {
+                        @foreach (var record in financeRecords.Take(8)) { <a class="ph-purpose-record-row" href="/income-expenses"><strong>@FinanceLabel(record)</strong><small>@record.TransactionDate.ToString("dd MMM yyyy") · @record.Type · @record.Amount.ToString("C")</small></a> }
+                    }
+                    else if (item.Id == "health")
+                    {
+                        @foreach (var record in medicalRecords.Take(8)) { <a class="ph-purpose-record-row" href="/medical-records"><strong>@MedicalLabel(record)</strong><small>@record.RecordedDate.ToString("dd MMM yyyy") · @record.RecordType · @record.FamilyMemberName</small></a> }
+                    }
+                    else if (item.Id == "household")
+                    {
+                        @foreach (var record in stockRecords.Take(8)) { <a class="ph-purpose-record-row" href="/stock"><strong>@record.Name</strong><small>@record.Quantity @record.Unit · @record.Category@(record.LowStockThreshold > 0 && record.Quantity <= record.LowStockThreshold ? " · Low stock" : "")</small></a> }
+                    }
+                    else if (item.Id == "documents")
+                    {
+                        <p class="ph-purpose-record-privacy">Vault records are protected. Their details are intentionally not displayed in this shared workspace. Unlock the vault to review and manage them.</p>
+                        <a class="ph-purpose-record-row" href="/vault"><strong>Open protected records</strong><small>@vaultCount metadata records · Protected details stay inside the vault</small></a>
+                    }
+                    else if (item.Id == "notes")
+                    {
+                        @foreach (var record in captureRecords.Take(8)) { <a class="ph-purpose-record-row" href="/quick-capture"><strong>@(string.IsNullOrWhiteSpace(record.KeyName) ? "Untitled capture" : record.KeyName)</strong><small>@CapturePreview(record)</small></a> }
+                    }
+                    else if (item.Id == "career")
+                    {
+                        <p class="ph-purpose-record-privacy">Career documents use their dedicated document catalog and are loaded inside Career Workspace.</p>
+                    }
+                    else if (item.Id == "payments")
+                    {
+                        @foreach (var record in settlementRecords.Take(8)) { <a class="ph-purpose-record-row" href="/payments"><strong>@(string.IsNullOrWhiteSpace(record.Description) ? "Payment" : record.Description)</strong><small>@record.ResultStatus · @record.ExpectedAmount.ToString("C") · @record.CounterpartyName</small></a> }
+                    }
+                    else if (item.Id == "reminders")
+                    {
+                        @foreach (var record in reminderRecords.Take(8)) { <a class="ph-purpose-record-row" href="/reminders"><strong>@(string.IsNullOrWhiteSpace(record.Title) ? "Untitled reminder" : record.Title)</strong><small>@(record.IsScheduled ? ReminderWhen(record) : "Unscheduled reminder")</small></a> }
+                    }
+                    @if (SelectedRecordCount(item.Id) == 0 && item.Id != "career")
+                    {
+                        <p class="ph-purpose-record-empty">No records are currently available in this purpose area.</p>
+                    }
+                </section>
                 <div class="ph-config-actions">
                     <button type="button" class="ph-config-primary" @onclick="() => OpenPurposeAsync(item)">Open @item.Workspace <span aria-hidden="true">→</span></button>
                     <a class="ph-config-secondary" href="/storage-settings">Data Source Settings</a>
@@ -166,6 +210,13 @@
     private List<PaymentSettlement> pendingPayments = [];
     private List<StickyReminderSchedule> upcomingReminders = [];
     private List<FinanceRecord> recentFinance = [];
+    private List<DirectoryPerson> peopleRecords = [];
+    private List<FinanceRecord> financeRecords = [];
+    private List<MedicalRecord> medicalRecords = [];
+    private List<HouseholdStockItem> stockRecords = [];
+    private List<QuickCaptureItem> captureRecords = [];
+    private List<PaymentSettlement> settlementRecords = [];
+    private List<StickyReminderSchedule> reminderRecords = [];
 
     protected override async Task OnInitializedAsync() => await RefreshOverviewAsync();
 
@@ -193,6 +244,14 @@
             var vault = vaultTask.Result;
             var captures = capturesTask.Result;
             var reminders = remindersTask.Result;
+
+            peopleRecords = people.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            financeRecords = finance.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedUtc).ToList();
+            medicalRecords = medical.OrderByDescending(x => x.RecordedDate).ToList();
+            stockRecords = stock.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            captureRecords = captures.OrderByDescending(x => x.CreatedUtc).ToList();
+            settlementRecords = settlements.OrderByDescending(x => x.CreatedUtc).ToList();
+            reminderRecords = reminders.OrderByDescending(x => x.CreatedUtc).ToList();
 
             peopleCount = people.Count;
             financeCount = finance.Count;
@@ -233,6 +292,34 @@
             if (!page.HasMore) break;
         }
         return records;
+    }
+
+    private int SelectedRecordCount(string purposeId) => purposeId switch
+    {
+        "people" => peopleCount,
+        "money" => financeCount,
+        "health" => medicalCount,
+        "household" => stockCount,
+        "documents" => vaultCount,
+        "notes" => captureCount,
+        "payments" => paymentCount,
+        "reminders" => reminderCount,
+        _ => 0
+    };
+
+    private static string PersonLabel(DirectoryPerson person) =>
+        string.IsNullOrWhiteSpace(person.Name) ? "Unnamed person" : person.Name;
+
+    private static string FinanceLabel(FinanceRecord record) =>
+        string.IsNullOrWhiteSpace(record.Merchant) ? record.Category : record.Merchant;
+
+    private static string MedicalLabel(MedicalRecord record) =>
+        string.IsNullOrWhiteSpace(record.TestName) ? record.RecordType : record.TestName;
+
+    private static string CapturePreview(QuickCaptureItem record)
+    {
+        var value = string.IsNullOrWhiteSpace(record.Value) ? "No preview text" : record.Value;
+        return value.Length > 120 ? value[..120] + "…" : value;
     }
 
     private static string ReminderWhen(StickyReminderSchedule reminder) =>
