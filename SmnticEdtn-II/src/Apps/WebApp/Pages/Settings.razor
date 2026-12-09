@@ -108,14 +108,19 @@
 
         try { offlinePolicy = await JS.InvokeAsync<string>("professionalHub.connectivity.getPolicy"); } catch { }
         try { viewerPageSize = await JS.InvokeAsync<int>("professionalHub.viewerPaging.pageSize"); } catch { }
-        try
+        // The Data tab loads its own storage status. Do not make its first render
+        // wait for a second YAML/Drive status request that is only needed by General.
+        if (activeTab == SettingsTab.General)
         {
-            var status = await YamlStore.StatusAsync();
-            ready = status.Mapped && status.PermissionGranted;
-            if (ready) { options = await Records.GetFinancialYearAsync(); options.StartMonth = Math.Clamp(options.StartMonth, 1, 12); }
+            try
+            {
+                var status = await YamlStore.StatusAsync();
+                ready = status.Mapped && status.PermissionGranted;
+                if (ready) { options = await Records.GetFinancialYearAsync(); options.StartMonth = Math.Clamp(options.StartMonth, 1, 12); }
+            }
+            catch { initialLoadFailed = true; message = "Settings could not be loaded."; _ = JS.InvokeVoidAsync("professionalHub.toast.show", message, "error"); }
         }
-        catch { initialLoadFailed = true; message = "Settings could not be loaded."; _ = JS.InvokeVoidAsync("professionalHub.toast.show", message, "error"); }
-        finally { loading = false; }
+        loading = false;
     }
 
     private async Task SelectTab(SettingsTab tab)
