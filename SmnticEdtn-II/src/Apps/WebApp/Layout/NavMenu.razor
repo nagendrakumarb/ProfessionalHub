@@ -9,8 +9,12 @@
                 <linearGradient id="ph-lockup-title" x1="130" y1="30" x2="490" y2="61" gradientUnits="userSpaceOnUse"><stop stop-color="#163a4b"/><stop offset=".58" stop-color="#145c61"/><stop offset="1" stop-color="#0b716b"/></linearGradient>
                 <linearGradient id="ph-lockup-tagline" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#5b21b6"/><stop offset="35%" stop-color="#006b70"/><stop offset="68%" stop-color="#a64b00"/><stop offset="100%" stop-color="#9d174d"/><animate attributeName="x1" values="0%;100%;0%" dur="6s" repeatCount="indefinite"/><animate attributeName="x2" values="100%;200%;100%" dur="6s" repeatCount="indefinite"/></linearGradient>
             </defs>
+            <!-- Rounded frame begins 10px before the wordmark and ends 10px
+                 after the longest caption. The illustration remains outside it. -->
+            <rect class="ph-lockup-text-frame" x="122" y="8" width="385" height="140" rx="18"
+                  fill="#f2f8f6" fill-opacity=".78" stroke="#79aaa2" stroke-opacity=".58" stroke-width="1.5"/>
             <g class="ph-lockup-content" transform="translate(9 2.3) scale(.95 .94)">
-            <g class="ph-lockup-chair">
+            <g class="ph-lockup-chair" transform="translate(-8 0)">
                 <g fill="none" stroke="#102a2b" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M13 24 43 67q3 4 8 4h31M21 35l24 34M48 71l-9 19m35-18 9 17M29 91q31 13 63 0" stroke-width="4.8"/>
                     <path d="M43 68q17-6 40 0M34 55l13 16" stroke-width="3.7"/>
