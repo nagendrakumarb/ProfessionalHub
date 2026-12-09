@@ -180,14 +180,14 @@ This requirement is now explicitly tracked. It was not present in the previous p
 | Canonical version history | Integrated across audited record owners | Focused browser restore/conflict tests for both providers |
 | CRUD and ownership | Guards and versioned deletes implemented | Focused tests, cross-module reference checks, partial-save recovery, concurrent provider tests |
 | Upload-purpose validation | Shared validator integrated in reviewed upload/import paths | Classifier fixtures and browser regression |
-| Unified purpose-based workspace | Not started | Full implementation and specialist-flow parity |
+| Unified purpose-based workspace | Partially implemented: shared search, purpose selector, related-record views, embedded original specialist pages, and direct record-ID focus in Directory, Finance, Health, Stock, Vault, Quick Capture and Reminders | Build, embedded-page interaction, direct-focus, unsaved-change protection and specialist-flow parity tests |
 | Navigation and five-step contextual help | Partial; screen back/dashboard and breadcrumbs exist | Audit every screen and complete contextual help |
 | Career Workspace | Existing implementation | End-to-end document edit, preview, save, history and validation |
 | Spreadsheet import/templates | Existing shared import studio | Template download/upload and destination-specific regression |
 | OCR and bill processing | Existing workflow | Browser execution, task completion/result consistency, image edge cases |
 | Task Center | Existing page and progress integration | Retry/review/recovery and real background-task regression |
 | Exception reports | Existing report builder and operations view | Verify end-to-end source data and recovery links |
-| Theme and notifications | Theme variables and toast host exist; shared surface rules extended in commit 5835b8fb | CI plus visual browser checks across screens; verify bottom-centre toast in every module |
+| Theme and notifications | Shared bottom-centre toast host; browser notification namespace initialization fixed; transient action/import/error feedback routed centrally; App route errors and not-found notices use toasts | Build plus visual browser checks across screens; verify all notification types and ensure persistent status/field validation remains contextual |
 | AdSense | Readiness/configuration work remains | Publisher ID, site ownership, approval and policy review are external dependencies |
 | Creator and publishing | Existing Creator/publishing features | Signing, settings and published-site verification |
 | Release validation | CI previously passed at 2e6f7a18; latest CSS commit awaits workflow | Latest branch-head CI, browser/storage regression, GitHub Pages publish check |
@@ -200,3 +200,12 @@ This requirement is now explicitly tracked. It was not present in the previous p
 - Keep deployment static on GitHub Pages. Do not introduce a required hosted .NET API.
 - Work only on completion/professionalhub-final; main is out of scope and must not be read, changed, merged, or deployed by this sprint.
 - Deliver only changed/new files for local replacement and testing.
+
+
+## Verification record — 2026-12-09
+
+- Central toast observer now converts transient feedback from action, payment, reminder, task-centre, spreadsheet-import and legacy alert surfaces into the shared bottom-centre toast stack. Persistent progress/autosave state and field-level validation are intentionally not converted.
+- Global JavaScript namespace initialization is assigned to `window.professionalHub`; the browser cache key is refreshed. Runtime error and not-found notifications are routed through the toast host, with a reload action retained for fatal runtime errors.
+- The unified workspace can render the original specialist page in place through `DynamicComponent`, reusing its existing validation, persistence and history rather than duplicating CRUD rules. A full-screen route remains available.
+- Search and related-record links now carry stable record IDs. Specialist screens accept the record ID and attempt to scroll/highlight the loaded record; reminder cards are focused by their stable DOM ID.
+- Automated build and browser verification are not yet available for this branch head. Verify embedded specialist pages, direct record focus, notification placement, and all CRUD paths before marking these workstreams complete.
