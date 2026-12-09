@@ -785,6 +785,13 @@ Object.assign(window.professionalHub, {
             const targetId = String(recordId || "").trim();
             if (!targetId) return false;
             const locate = () => {
+                const keyed = document.getElementById("record-" + targetId) || document.getElementById("reminder-" + targetId);
+                if (keyed && keyed.getClientRects().length) {
+                    keyed.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+                    keyed.classList.add("ph-record-focus");
+                    window.setTimeout(() => keyed.classList.remove("ph-record-focus"), 4500);
+                    return true;
+                }
                 const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
                 let node;
                 while ((node = walker.nextNode())) {
