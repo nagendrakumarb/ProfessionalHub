@@ -5312,49 +5312,5 @@ body .ph-progress-dialog .ph-progress-track > span {
 }
 
  
-/* Persistent connectivity status: compact control with a bounded status card below it. */
-.ph-connectivity-wrap{
-    position:relative;display:flex;flex:0 0 auto;flex-direction:column;align-items:flex-end;
-    gap:7px;width:230px;max-width:calc(100vw - 24px);z-index:20001;
-}
-.site-header>.ph-nav-auth>.ph-connectivity-wrap{order:10;align-self:flex-start;margin:0 0 0 auto}
-.ph-connectivity-switch{
-    box-sizing:border-box!important;display:flex!important;align-items:center!important;justify-content:center!important;
-    gap:8px!important;width:164px!important;min-width:164px!important;height:40px!important;min-height:40px!important;
-    padding:0 12px!important;border-radius:11px!important;white-space:nowrap!important;
-}
-.ph-connectivity-toast{
-    position:relative;inset:auto;display:flex;align-items:center;gap:10px;box-sizing:border-box;width:100%;
-    min-width:0;min-height:58px;margin:0;padding:10px 12px 13px;overflow:hidden;
-    border:1px solid var(--ph-border,#d7dee8);border-left:4px solid #166534;border-radius:12px;
-    background:var(--ph-panel,#fff);color:var(--ph-text,#172b4d);
-    box-shadow:0 8px 22px var(--ph-shadow,rgba(0,0,0,.16));font-size:.86rem;line-height:1.35;
-    pointer-events:none;animation:ph-toast-in .2s ease-out both;
-}
-.ph-connectivity-toast .ph-toast-icon{
-    flex:0 0 26px;width:26px;height:26px;display:grid;place-items:center;border-radius:8px;
-    background:rgba(22,101,52,.1);color:#166534;font-weight:800;
-}
-.ph-connectivity-copy{display:flex;flex:1 1 auto;flex-direction:column;gap:2px;min-width:0}
-.ph-connectivity-copy strong{font-size:.85rem;font-weight:750;line-height:1.2}
-.ph-connectivity-copy span{font-size:.74rem;color:var(--ph-muted,#687d8b);overflow-wrap:anywhere}
-.ph-connectivity-progress{
-    position:absolute;right:0;bottom:0;left:0;display:block;width:100%;height:2px;max-width:100%;
-    overflow:hidden;background:color-mix(in srgb,#166534 12%,transparent);
-}
-.ph-connectivity-progress span{
-    display:block;width:28%;max-width:28%;height:2px;border-radius:99px;background:#166534;
-    transform:translateX(0);animation:ph-connectivity-travel 2.2s ease-in-out infinite alternate;
-}
-.ph-connectivity-toast.offline .ph-connectivity-progress span{animation-direction:alternate-reverse}
-@keyframes ph-connectivity-travel{from{transform:translateX(0)}to{transform:translateX(257%)}}
-@media(max-width:760px){
-    .ph-connectivity-wrap{width:min(220px,calc(100vw - 24px))}
-    .ph-connectivity-switch{width:150px!important;min-width:150px!important}
-}
-@media(prefers-reduced-motion:reduce){
-    .ph-connectivity-progress span{animation:none;transform:translateX(0);width:100%;max-width:100%;opacity:.65}
-}
-
 /* Keep the two original connection controls in their intended vertical order. */
-.site-header .ph-connection-controls{display:flex;flex:0 0 auto;flex-direction:column;align-items:flex-end;justify-content:center;gap:7px;width:230px;max-width:calc(100vw - 24px);min-width:0}
+.site-header .ph-connection-controls{display:flex;flex:0 0 auto;flex-direction:column;align-items:flex-end;justify-content:center;gap:6px;width:max-content;max-width:100%;min-width:0}
