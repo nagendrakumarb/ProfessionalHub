@@ -48,11 +48,11 @@
     <div class="ph-ad-slot" data-ph-ad-slot="dashboard" aria-label="Advertisement" hidden></div>
 
     <section class="ph-dash-cards" aria-label="Summary">
-        <article><small>Exam attempts</small><strong>@attemptTotal</strong></article>
+        <article><small>Exam attempts</small><strong>@(attemptTotal?.ToString() ?? "—")</strong></article>
         <article><small>Recent pass rate</small><strong>@PassRate</strong></article>
         <article><small>Recent average score</small><strong>@AverageScore</strong></article>
-        <article><small>Certificates</small><strong>@certificateTotal</strong></article>
-        <article><small>Resume analyses</small><strong>@analysisTotal</strong></article>
+        <article><small>Certificates</small><strong>@(certificateTotal?.ToString() ?? "—")</strong></article>
+        <article><small>Resume analyses</small><strong>@(analysisTotal?.ToString() ?? "—")</strong></article>
         <article><small>Latest resume score</small><strong>@LatestAnalysis</strong></article>
         <article><small>Applied in latest records</small><strong>@(appliedJobsAvailable ? appliedCount.ToString() : "—")</strong></article>
         <article><small>Completed in latest records</small><strong>@(appliedJobsAvailable ? completedCount.ToString() : "—")</strong></article>
