@@ -538,7 +538,7 @@
         catch (JSException)
         {
             // If confirmation is unavailable, keep the active editor open.
-            await Toasts.WarningAsync("The open workspace was kept active because the leave confirmation could not be displayed.");
+            await Toasts.ErrorAsync("The open workspace was kept active because the leave confirmation could not be displayed.");
             return false;
         }
     }
