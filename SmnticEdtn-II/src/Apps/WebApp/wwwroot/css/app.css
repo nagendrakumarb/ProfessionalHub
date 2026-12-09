@@ -5254,3 +5254,17 @@ body .ph-progress-dialog .ph-progress-track > span {
 @media (max-width: 1100px) {
     .site-header .ph-nav-auth .ph-nav-user { max-width: 105px; }
 }
+\n
+/* Header connection controls: reflect the selected mode, not only navigator.onLine. */
+.site-header .ph-google-drive-global{display:grid;grid-template-columns:18px auto;align-items:center;column-gap:.45rem;row-gap:2px;min-height:38px;padding:.38rem .7rem;border:1px solid var(--ph-border,#ccd7df);border-radius:11px;background:var(--ph-panel-raised,#f2f6f9);color:var(--ph-text,#17374d);font:inherit;font-size:.78rem;line-height:1.1;cursor:pointer;transition:background .2s,border-color .2s,transform .2s,box-shadow .2s}
+.site-header .ph-google-drive-global:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 4px 12px var(--ph-shadow,rgba(20,40,60,.12))}
+.site-header .ph-google-drive-global small{grid-column:2;color:var(--ph-muted,#687d8b);font-size:.61rem}
+.site-header .ph-google-drive-global.drive-connected{border-color:#16a34a;background:#ecfdf5;color:#166534}
+.site-header .ph-google-drive-global.drive-disconnected{border-color:#d69a36;background:#fff8e8;color:#925b0b}
+.site-header .ph-drive-motion{display:inline-block;font-size:1rem;transition:transform .35s ease}
+.site-header .drive-connected .ph-drive-motion{transform:translateX(3px);color:#16a34a}
+.site-header .drive-disconnected .ph-drive-motion{transform:translateX(-3px) rotate(180deg);color:#c0841a}
+.site-header .ph-google-drive-global:disabled{opacity:.78;cursor:progress}
+.site-header .ph-google-drive-global:disabled .ph-drive-motion{animation:ph-drive-spin .8s linear infinite}
+@keyframes ph-drive-spin{to{transform:rotate(360deg)}}
+@media(max-width:760px){.site-header .ph-google-drive-global{grid-template-columns:15px auto;padding:.35rem .45rem}.site-header .ph-google-drive-global small{display:none}}
