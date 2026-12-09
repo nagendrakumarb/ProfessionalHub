@@ -1,8 +1,8 @@
 <div class="ph-help-anchor" @onkeydown="OnKeyDown" @onclick:stopPropagation="true">
-    <button @ref="trigger" type="button" class="ph-help-tip" aria-label="Show help" aria-expanded="@open" aria-describedby="@(open ? popoverId : null)" title="Show help" @onclick="Toggle">?</button>
+    <button @ref="trigger" type="button" class="ph-help-tip" aria-label="Show help" aria-haspopup="dialog" aria-expanded="@open" aria-controls="@popoverId" title="Show help" @onclick="Toggle">?</button>
     @if (open)
     {
-        <div @ref="popover" class="ph-help-popover @PaletteClass" id="@popoverId" role="tooltip">
+        <div @ref="popover" class="ph-help-popover @PaletteClass" id="@popoverId" role="dialog" aria-modal="false">
             <PaperclipAssistant CssClass="ph-help-assistant-idle" />
             <div class="ph-help-popover-content">@ChildContent</div>
             <button type="button" class="ph-help-close" aria-label="Close help" @onclick="Close">×</button>
