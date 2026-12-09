@@ -791,7 +791,7 @@ Object.assign(window.professionalHub, {
                 const message = (element.innerText || element.textContent || "").trim();
                 if (!message || element.dataset.phToastMessage === message) return;
                 element.dataset.phToastMessage = message;
-                const type = element.matches(".error,.alert-danger") ? "error"
+                const type = element.matches(".error,.alert-danger,.ph-task-center-error") ? "error"
                     : element.matches(".warning") ? "warning"
                     : element.matches(".success") ? "success" : "info";
                 this.show(message, type);
