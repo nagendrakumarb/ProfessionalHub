@@ -2618,7 +2618,7 @@ html[data-theme]:not([data-theme="high-contrast"]) .ph-exam-recommendation-link{
 /* Premium identity and responsive personal workspace */
 .ph-brand{gap:.55rem;text-decoration:none!important}
 .ph-original-mark{width:58px;height:58px;display:grid;place-items:center;flex:0 0 auto;border-radius:18px;background:#117c73;color:#fff;font-size:1.55rem;font-weight:850;letter-spacing:-.08em;box-shadow:0 5px 12px rgba(21,65,77,.16)}
-.ph-rocker-wordmark{width:300px;height:58px;display:block;flex:0 0 auto;border-radius:13px;overflow:hidden;filter:drop-shadow(0 4px 8px rgba(21,65,77,.13))}
+.ph-rocker-wordmark{width:clamp(340px, 28vw, 410px)!important;height:auto!important;max-width:min(410px, 46vw)!important;display:block;flex:0 0 auto;border-radius:13px;overflow:visible;filter:drop-shadow(0 4px 8px rgba(21,65,77,.13))}
 .ph-lockup-chair{transform-box:view-box;transform-origin:49px 72px;animation:ph-lockup-rock 2.4s ease-in-out infinite}
 @keyframes ph-lockup-rock{0%,100%{transform:rotate(-5.2deg)}50%{transform:rotate(5.2deg)}}
 
@@ -5114,4 +5114,13 @@ body .ph-progress-dialog .ph-progress-track > span {
         right: .75rem !important;
         max-width: calc(100% - 1.5rem) !important;
     }
+}
+
+
+/* Keep the complete brand lockup readable at normal browser zoom. */
+.site-header>.ph-brand{flex:0 0 auto!important;min-width:0}
+.site-header>.ph-brand .ph-brand-lockup{width:clamp(340px, 28vw, 410px)!important;max-width:min(410px, 46vw)!important}
+@media(max-width:760px){
+ .ph-rocker-wordmark{width:min(360px, 88vw)!important;max-width:88vw!important}
+ .site-header>.ph-brand .ph-brand-lockup{width:min(360px, 88vw)!important;max-width:88vw!important}
 }
