@@ -153,10 +153,10 @@
         </div>
         <AuthorizeView>
             <Authorized>
-                <button type="button" class="ph-google-drive-global @(googleDriveConnected ? "drive-connected" : "drive-disconnected")" title="@(googleDriveConnected ? "Disconnect Google Drive for this browser" : "Connect or reconnect Google Drive without leaving this page")" aria-pressed="@googleDriveConnected" @onclick="ToggleGoogleDriveAsync" disabled="@driveBusy">
-                    <span class="ph-drive-motion" aria-hidden="true">@(driveBusy ? "↻" : "➜")</span>
-                    <span>Google Drive</span>
-                    <small>@(driveBusy ? (googleDriveConnected ? "disconnecting…" : "connecting…") : (googleDriveConnected ? "connected · disconnect" : "disconnected · connect"))</small>
+                <button type="button" class="ph-google-drive-global @(googleDriveConnected ? "drive-connected" : "drive-disconnected") @(driveBusy ? (driveDisconnecting ? "drive-busy-disconnecting" : "drive-busy-connecting") : "")" style="--drive-progress:@(driveProgressPercent.ToString(System.Globalization.CultureInfo.InvariantCulture))%" title="@(googleDriveConnected ? "Google Drive connected — select to disconnect" : "Google Drive disconnected — select to connect")" aria-label="@(googleDriveConnected ? "Google Drive connected. Disconnect" : "Google Drive disconnected. Connect")" aria-pressed="@googleDriveConnected" @onclick="ToggleGoogleDriveAsync" disabled="@driveBusy">
+                    <span class="ph-drive-status-mark" aria-hidden="true"></span>
+                    <svg class="ph-drive-folder-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.25 6.5a1.75 1.75 0 0 1 1.75-1.75h5l2 2h7A1.75 1.75 0 0 1 20.75 8.5v9A1.75 1.75 0 0 1 19 19.25H5A1.75 1.75 0 0 1 3.25 17.5z"/><path d="M3.5 9h17"/></svg>
+                    <span class="ph-drive-label">Google Drive</span>
                 </button>
                 <span class="ph-nav-user" title="@context.User.Identity?.Name">@context.User.Identity?.Name</span>
                 <button type="button" class="ph-nav-signout" @onclick="SignOutAsync">Sign out</button>
@@ -181,6 +181,8 @@
     private bool driveBusy;
     private bool googleDriveConnected;
     private string driveProgressMessage = "Starting Google Drive…";
+    private double driveProgressPercent;
+    private bool driveDisconnecting;
     private DotNetObjectReference<NavMenu>? driveProgressReference;
 
     protected override async Task OnInitializedAsync()
@@ -230,10 +232,13 @@
         if (driveBusy) return;
         driveBusy = true;
         var disconnecting = googleDriveConnected;
+        driveDisconnecting = disconnecting;
+        driveProgressPercent = 0;
         driveProgressMessage = disconnecting ? "Disconnecting Google Drive…" : "Starting Google Drive connection…";
         driveProgressReference?.Dispose();
         driveProgressReference = DotNetObjectReference.Create(this);
         Progress.Show(driveProgressMessage, disconnecting ? "Disconnecting Google Drive" : "Connecting Google Drive");
+        driveProgressPercent = 5;
         Progress.Report(driveProgressMessage, 5);
         await InvokeAsync(StateHasChanged);
         try
@@ -241,9 +246,11 @@
             if (disconnecting)
             {
                 // Clear this browser's mapping only; Google Drive files are untouched.
+                driveProgressPercent = 45;
                 Progress.Report("Clearing this browser's Google Drive connection…", 45);
                 await YamlStore.ForgetMappingAsync();
                 googleDriveConnected = false;
+                driveProgressPercent = 100;
                 Progress.Report("Google Drive disconnected.", 100);
                 await JS.InvokeVoidAsync("professionalHub.toast.show", "Google Drive disconnected from this browser. Your files in Drive were not deleted.", "success");
                 return;
@@ -265,6 +272,7 @@
                 && string.Equals(current.Provider, "google-drive", StringComparison.OrdinalIgnoreCase);
             await JS.InvokeVoidAsync("professionalHub.sessionFolder.setProgressBridge", driveProgressReference);
             driveProgressMessage = "Authorizing Google Drive…";
+            driveProgressPercent = 15;
             Progress.Report(driveProgressMessage, 15);
             var statusAfterConnect = await YamlStore.ConnectGoogleDriveAsync(clientId, subject, email, preserveDriveFolder);
             googleDriveConnected = statusAfterConnect.Mapped
@@ -273,7 +281,9 @@
             if (!googleDriveConnected)
                 throw new InvalidOperationException("Google Drive authorization did not become active.");
             driveProgressMessage = "Google Drive connected. Preparing your data source…";
+            driveProgressPercent = 90;
             Progress.Report(driveProgressMessage, 90);
+            driveProgressPercent = 100;
             Progress.Report("Google Drive is ready.", 100);
             await JS.InvokeVoidAsync("professionalHub.toast.show", "Google Drive connected. Your data source is ready.", "success");
         }
@@ -294,6 +304,7 @@
             driveProgressReference?.Dispose();
             driveProgressReference = null;
             driveBusy = false;
+            driveProgressPercent = 0;
             Progress.Hide();
             await InvokeAsync(StateHasChanged);
         }
@@ -303,6 +314,7 @@
     public Task ReportDriveProgress(string currentStep, double percent)
     {
         driveProgressMessage = currentStep;
+        driveProgressPercent = Math.Clamp(percent, 0, 100);
         Progress.Report(currentStep, percent);
         return InvokeAsync(StateHasChanged);
     }
