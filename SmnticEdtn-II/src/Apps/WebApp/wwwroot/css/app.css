@@ -5357,4 +5357,4 @@ body .ph-progress-dialog .ph-progress-track > span {
 }
 
 /* Keep the two original connection controls in their intended vertical order. */
-.site-header .ph-connection-controls{display:flex;flex:0 0 auto;flex-direction:column;align-items:stretch;justify-content:center;gap:.38rem;min-width:164px}
+.site-header .ph-connection-controls{display:flex;flex:0 0 auto;flex-direction:column;align-items:flex-end;justify-content:center;gap:7px;width:230px;max-width:calc(100vw - 24px);min-width:0}
