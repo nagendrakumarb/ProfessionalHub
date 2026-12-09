@@ -14,7 +14,7 @@
 <PageTitle>Data Source Settings | Professional Hub</PageTitle>
 
 <main class="ph-storage-page">
-    <GlobalProgressDialog Visible="@busy" Message="@(isConnectingDrive ? driveProgressMessage : "Updating your data source…")" Label="@(isConnectingDrive ? "Google Drive setup" : "Data source operation")" />
+    <GlobalProgressDialog Visible="@(busy && !initializing)" Message="@(isConnectingDrive ? driveProgressMessage : "Updating your data source…")" Label="@(isConnectingDrive ? "Google Drive setup" : "Data source operation")" />
     <header class="ph-storage-heading">
         <span class="ph-storage-kicker">PRIVATE · YOUR CHOICE · YOUR DATA</span>
         <h1>Data source &amp; feature settings</h1>
@@ -250,6 +250,7 @@
     private string? message;
     private bool hasError;
     private bool busy = true;
+    private bool initializing = true;
     private bool isConnectingDrive;
     private string driveProgressMessage = "Starting Google Drive setup…";
     private DotNetObjectReference<StorageSettings>? driveProgressReference;
@@ -303,6 +304,7 @@
         finally
         {
             busy = false;
+            initializing = false;
             try { await InvokeAsync(StateHasChanged); } catch (ObjectDisposedException) { }
         }
     }
