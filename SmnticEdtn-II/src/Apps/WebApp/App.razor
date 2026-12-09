@@ -11,7 +11,8 @@
                 </ChildContent>
                 <ErrorContent Context="exception">
                     <LayoutView Layout="@typeof(MainLayout)">
-                        <section class="ph-route-error" role="alert">
+                        <ToastNotice Message="This page could not finish loading. Your saved data has not been removed." Type="error" />
+                        <section class="ph-route-error">
                             <h2>This page could not finish loading</h2>
                             <p>A page action failed. Your saved data has not been removed. Reload the page to try again.</p>
                             <button type="button" @onclick="ReloadPage">Reload page</button>
@@ -24,7 +25,7 @@
         <NotFound>
             <PageTitle>Not found</PageTitle>
             <LayoutView Layout="@typeof(MainLayout)">
-                <p role="alert">Sorry, there's nothing at this address.</p>
+                <ToastNotice Message="Sorry, there's nothing at this address." Type="warning" />
             </LayoutView>
         </NotFound>
     </Router>
