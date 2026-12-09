@@ -84,7 +84,7 @@
         {
             settlements = await Records.GetPaymentSettlementsAsync();
             var query = ParseQuery(Navigation.ToAbsoluteUri(Navigation.Uri).Query);
-            if (query.TryGetValue("id", out var id)) current = settlements.FirstOrDefault(x => x.Id == id && x.ResultStatus == "Pending");
+            if (query.TryGetValue("id", out var id)) current = settlements.FirstOrDefault(x => x.Id == id);
             if (current is null)
             {
                 var amount = query.TryGetValue("expected", out var value) && decimal.TryParse(value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? Math.Max(0, parsed) : 0;
