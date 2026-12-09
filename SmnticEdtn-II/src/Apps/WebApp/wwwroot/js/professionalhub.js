@@ -782,7 +782,7 @@ Object.assign(window.professionalHub, {
     },
     toast: {
         _observer: null,
-        _feedbackSelector: ".ph-action-feedback,.ph-payment-feedback,.ph-sticky-status,.ph-task-center-error,#ph-task-inline-feedback,.ph-task-inline-feedback,.ph-finance-import-status.error,.alert.alert-danger,#blazor-error-ui",
+        _feedbackSelector: ".ph-action-feedback,.ph-payment-feedback,.ph-sticky-status,.ph-task-center-error,.ph-task-inline-feedback,.ph-finance-import-status.error,.alert.alert-danger,#blazor-error-ui",
         attach: function () {
             if (this._observer || !document.body) return;
             const publish = element => {
