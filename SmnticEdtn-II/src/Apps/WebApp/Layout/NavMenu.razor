@@ -228,7 +228,7 @@
         StateHasChanged();
     });
 
-    private sealed class ConnectivitySnapshot
+    public sealed class ConnectivitySnapshot
     {
         public string Mode { get; set; } = "offline";
         public bool Connected { get; set; }
