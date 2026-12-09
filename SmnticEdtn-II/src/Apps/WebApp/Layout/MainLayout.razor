@@ -64,6 +64,7 @@
     protected override Task OnInitializedAsync()
     {
         Progress.Changed += OnProgressChanged;
+        AuthState.AuthenticationStateChanged += OnAuthenticationStateChanged;
         Navigation.LocationChanged += OnLocationChanged;
         lastNavigationUri = Navigation.Uri;
         schedulerRef = DotNetObjectReference.Create(this);
@@ -128,12 +129,49 @@
         catch { return false; }
     }
 
+    private void OnAuthenticationStateChanged(Task<AuthenticationState> authenticationStateTask)
+    {
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                var authenticationState = await authenticationStateTask;
+                if (authenticationState.User.Identity?.IsAuthenticated != true)
+                {
+                    // A saved Drive mapping is not a reason to show a reconnect
+                    // prompt after the Professional Hub user signs out.
+                    driveAuthorizationNeeded = false;
+                    reconnectingDrive = false;
+                }
+                else
+                {
+                    await RefreshDriveAuthorizationStatusAsync();
+                }
+                StateHasChanged();
+            }
+            catch
+            {
+                driveAuthorizationNeeded = false;
+                StateHasChanged();
+            }
+        });
+    }
+
     private async Task RefreshDriveAuthorizationStatusAsync()
     {
         try
         {
+            var authenticationState = await AuthState.GetAuthenticationStateAsync();
+            if (authenticationState.User.Identity?.IsAuthenticated != true)
+            {
+                driveAuthorizationNeeded = false;
+                return;
+            }
+
             var status = await YamlStore.StatusAsync();
-            driveAuthorizationNeeded = status.Mapped && status.Provider == "google-drive" && !status.PermissionGranted;
+            driveAuthorizationNeeded = status.Mapped
+                && status.Provider == "google-drive"
+                && !status.PermissionGranted;
         }
         catch { driveAuthorizationNeeded = false; }
     }
@@ -201,11 +239,16 @@
     }
 
     [JSInvokable]
-    public Task DriveAuthorizationRequired() => InvokeAsync(() =>
+    public async Task DriveAuthorizationRequired()
     {
-        driveAuthorizationNeeded = true;
-        StateHasChanged();
-    });
+        var authenticationState = await AuthState.GetAuthenticationStateAsync();
+        if (authenticationState.User.Identity?.IsAuthenticated != true) return;
+        await InvokeAsync(() =>
+        {
+            driveAuthorizationNeeded = true;
+            StateHasChanged();
+        });
+    }
 
     [JSInvokable]
     public Task DriveAuthorizationRestored() => InvokeAsync(() =>
@@ -264,5 +307,5 @@
         }
     }
 
-    public void Dispose() { Progress.Changed -= OnProgressChanged; Navigation.LocationChanged -= OnLocationChanged; schedulerRef?.Dispose(); }
+    public void Dispose() { Progress.Changed -= OnProgressChanged; AuthState.AuthenticationStateChanged -= OnAuthenticationStateChanged; Navigation.LocationChanged -= OnLocationChanged; schedulerRef?.Dispose(); }
 }
