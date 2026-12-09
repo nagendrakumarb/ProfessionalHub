@@ -6,7 +6,8 @@ document.addEventListener("dragstart", event => {
     event.dataTransfer.effectAllowed = "move";
 });
 
-Object.assign(window.professionalHub || {}, {
+window.professionalHub = window.professionalHub || {};
+Object.assign(window.professionalHub, {
     navigation: {
         _historyKey: "professionalHub.navigation.history.v1",
         _readHistory() {
