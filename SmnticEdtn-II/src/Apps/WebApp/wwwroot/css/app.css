@@ -5175,3 +5175,79 @@ body .ph-progress-dialog .ph-progress-track > span {
     }
 }
 
+
+
+/* Dashboard refinement: balanced five-area grid, one data-source status strip,
+   and weather presented as a daily-planning aid. */
+.ph-dash-areas {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .75rem;
+}
+.ph-dash-area { min-height: 104px; }
+.ph-dash-source-status {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    margin: 0 0 1rem;
+    padding: .75rem 1rem;
+    border: 1px solid #f0d6a6;
+    border-radius: 12px;
+    background: linear-gradient(110deg, #fffaf0, #fff);
+    color: #704b16;
+    font-size: .9rem;
+}
+.ph-dash-source-status > span:nth-child(2) { flex: 1 1 auto; min-width: 0; }
+.ph-dash-source-indicator {
+    flex: 0 0 .62rem;
+    width: .62rem;
+    height: .62rem;
+    border-radius: 50%;
+    background: #d97706;
+    box-shadow: 0 0 0 4px rgba(217,119,6,.12);
+}
+.ph-dash-source-status a {
+    flex: 0 0 auto;
+    color: #80520e;
+    font-weight: 750;
+    text-decoration: none;
+}
+.ph-dash-source-status a:hover { text-decoration: underline; }
+.ph-dash-planning {
+    display: grid;
+    grid-template-columns: minmax(190px,.7fr) minmax(0,2fr);
+    align-items: center;
+    gap: 1rem;
+    margin: 0 0 1.5rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid #dce8ec;
+    border-radius: 15px;
+    background: linear-gradient(125deg,#f3faf8,#fff 70%);
+}
+.ph-dash-planning-heading h2 { margin: .2rem 0; font-size: 1.15rem; color: #183b4b; }
+.ph-dash-planning-heading p { margin: 0; color: #64748b; font-size: .84rem; line-height: 1.45; }
+.ph-dash-planning > * { min-width: 0; }
+@media (max-width: 900px) {
+    .ph-dash-areas { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 700px) {
+    .ph-dash-areas { grid-template-columns: 1fr; }
+    .ph-dash-planning { grid-template-columns: 1fr; padding: .85rem; }
+    .ph-dash-source-status { align-items: flex-start; flex-wrap: wrap; }
+    .ph-dash-source-status a { margin-left: 1.35rem; }
+}
+
+/* Keep the header readable without allowing a long account name to crowd actions. */
+.site-header .ph-nav-auth .ph-nav-user {
+    max-width: clamp(112px, 11vw, 180px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.site-header .ph-nav-auth { gap: 10px; }
+.site-header .ph-connectivity-switch { flex: 0 0 auto; }
+@media (max-width: 1400px) {
+    .site-header .ph-nav-auth .ph-nav-user { max-width: 140px; }
+}
+@media (max-width: 1100px) {
+    .site-header .ph-nav-auth .ph-nav-user { max-width: 105px; }
+}
