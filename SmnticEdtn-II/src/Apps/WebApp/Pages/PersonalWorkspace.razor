@@ -82,7 +82,10 @@
         new("health", "Medical information", "HEALTH", "Organize family medical records, prescriptions and related health documents.", ["Review medical records and prescriptions.", "Keep records associated with the correct family member."], "Medical Records", "/medical-records"),
         new("household", "Household stock", "HOUSEHOLD", "Track household supplies and the items you need to replenish.", ["Review current stock.", "Update quantities and item details."], "Household Stock", "/stock"),
         new("documents", "Important documents & personal records", "DOCUMENTS", "Keep important personal, identity, financial and household records with supporting proofs.", ["Review protected records and attached proofs.", "Check expiry, renewal and maturity reminders."], "Personal Vault", "/vault"),
-        new("notes", "Quick notes & references", "NOTES", "Capture short references, booking details and reminders that you need to retrieve later.", ["Save or review a quick capture.", "Import a spreadsheet when needed."], "Quick Capture", "/quick-capture")
+        new("notes", "Quick notes & references", "NOTES", "Capture short references, booking details and reminders that you need to retrieve later.", ["Save or review a quick capture.", "Import a spreadsheet when needed."], "Quick Capture", "/quick-capture"),
+        new("career", "Career & identity records", "CAREER", "Organize career documents, identity records and resume materials in one library.", ["Browse and search saved document types.", "Preview, update and prepare career documents."], "Career Workspace", "/career-workspace"),
+        new("payments", "Payments & settlements", "MONEY", "Track payment requests and record the outcome after using your payment app or hosted checkout.", ["Review pending and recorded payments.", "Record the actual amount and transaction reference."], "Payments", "/payments"),
+        new("reminders", "Reminders & schedules", "PLANNING", "Keep personal reminders and schedules together in your selected data source.", ["Create and organize reminders.", "Choose whether to enable optional browser alerts."], "Reminders", "/reminders")
     ];
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
