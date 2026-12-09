@@ -160,14 +160,7 @@
                         <svg class="ph-drive-folder-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.25 6.5a1.75 1.75 0 0 1 1.75-1.75h5l2 2h7A1.75 1.75 0 0 1 20.75 8.5v9A1.75 1.75 0 0 1 19 19.25H5A1.75 1.75 0 0 1 3.25 17.5z"/><path d="M3.5 9h17"/></svg>
                         <span class="ph-drive-label">Google Drive</span>
                     </button>
-                    <aside class="ph-connectivity-toast @(connectivity.Mode == "online" ? "online" : "offline")" role="status" aria-live="polite" aria-atomic="true">
-                        <span class="ph-toast-icon" aria-hidden="true">@(connectivity.Mode == "online" ? "↗" : "⌂")</span>
-                        <span class="ph-connectivity-copy">
-                            <strong>@(connectivity.Mode == "online" ? "Online mode" : "Disconnected mode")</strong>
-                            <span>@(connectivity.Mode == "online" ? (connectivity.Connected ? "Network connected · Online features are available." : "Network unavailable · Online features will resume when connected.") : "Local mode active · Your local features remain available.")</span>
-                        </span>
-                        <span class="ph-connectivity-progress" aria-hidden="true"><span></span></span>
-                    </aside>
+            </aside>
                 </div>
                 <span class="ph-nav-user" title="@context.User.Identity?.Name">@context.User.Identity?.Name</span>
                 <button type="button" class="ph-nav-signout" @onclick="SignOutAsync">Sign out</button>
