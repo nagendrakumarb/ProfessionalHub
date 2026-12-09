@@ -11,7 +11,8 @@
 @inject AuthenticationStateProvider AuthState
 
 <PageTitle>Quick capture | Professional Hub</PageTitle>
-<main class="ph-personal-page ph-capture-page"><GlobalProgressDialog Visible="@loading" Message="Loading your captures…" Label="Quick capture" /><header class="ph-finance-hero"><span class="oes-eyebrow">PERSONAL WORKSPACE</span><h1>Quick capture</h1><p>Save short-lived reference text such as courier waybills, booking codes or OTPs. Treat captured OTPs as sensitive and delete them when no longer needed.</p><a class="ph-config-secondary" href="/workspace">← All personal workspaces</a></header>
+<main class="ph-personal-page ph-capture-page">
+    <RecordFocus RecordId="@RecordId" /><GlobalProgressDialog Visible="@loading" Message="Loading your captures…" Label="Quick capture" /><header class="ph-finance-hero"><span class="oes-eyebrow">PERSONAL WORKSPACE</span><h1>Quick capture</h1><p>Save short-lived reference text such as courier waybills, booking codes or OTPs. Treat captured OTPs as sensitive and delete them when no longer needed.</p><a class="ph-config-secondary" href="/workspace">← All personal workspaces</a></header>
     @if(!string.IsNullOrWhiteSpace(message)){<p role="status" class="ph-action-feedback">@message</p>}
     @if(!loading && loadFailed){<section class="ph-config-section"><p>Quick capture could not load. Check your <a href="/storage-settings">Data Source Settings</a> and try again.</p></section>}else if(!loading && !ready){<section class="ph-config-section"><p>@ReadinessMessage<a href="/storage-settings">Data Source Settings</a>.</p></section>}else if(!loading){
     <RadzenTabs class="ph-workspace-tabs" @bind-SelectedIndex="QuickCaptureTabIndex"><Tabs><RadzenTabsItem Text="@($"Captures ({items.Count})")"><section class="ph-config-section"><div class="ph-config-section-title"><span class="ph-config-icon">GRID</span><div><h2>Quick capture spreadsheet</h2><p>Use each row as an untitled note: paste ideas, references, or reminders into separate rows. Changes save automatically when you leave a cell; clearing a saved row’s key and value deletes it.</p></div></div><StandardGridTemplateTools Module="Quick Capture" Headers="@CaptureHeaders" GridWorkbook="@captureWorkbook" WorkbookImported="OnWorkbookChanged" /><p class="ph-autosave-status" role="status">@autoSave.Status</p><div class="ph-radzen-sheet"><RadzenSpreadsheet Workbook="@captureWorkbook" WorkbookChanged="@OnWorkbookChanged" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Quick capture spreadsheet" ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowDataValidation="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div>
@@ -22,6 +23,7 @@
 </main>
 @code{
     [SupplyParameterFromQuery(Name = "ocrTask")] public string? OcrTaskId { get; set; }
+    [SupplyParameterFromQuery(Name = "recordId")] public string? RecordId { get; set; }
     private int QuickCaptureTabIndex { get; set; }
     private static readonly string[] CaptureHeaders=["Date","Key","Value","Captured","Record ID (keep unchanged)"];
     private List<QuickCaptureItem> items=[];private Workbook captureWorkbook=new();
