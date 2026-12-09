@@ -2,6 +2,7 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @using Microsoft.AspNetCore.Components
 @inject IJSRuntime JS
+@inject GlobalToastService Toasts
 @inject NavigationManager Navigation
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<DirectoryPerson> PeopleCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<FinanceRecord> FinanceCatalog
@@ -432,7 +433,7 @@
         catch (Exception)
         {
             overviewError = "Your overview could not load from the selected data source. Check Data Source Settings, then try again.";
-            try { await JS.InvokeVoidAsync("professionalHub.toast.show", overviewError, "error"); }
+            try { await Toasts.ErrorAsync(overviewError); }
             catch (JSException) { /* The shared notification host may not be interactive yet. */ }
         }
         finally
