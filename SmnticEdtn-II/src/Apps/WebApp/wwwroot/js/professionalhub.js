@@ -816,11 +816,13 @@ Object.assign(window.professionalHub, {
     },
     toast: {
         _observer: null,
-        _feedbackSelector: ".ph-action-feedback,.ph-payment-feedback,.ph-sticky-status,.ph-task-center-error,.ph-task-inline-feedback,.ph-finance-import-status.error,.alert.alert-danger,#blazor-error-ui",
+        _feedbackSelector: ".ph-action-feedback,.ph-payment-feedback,.ph-sticky-status,.ph-task-center-error,.ph-task-inline-feedback,.ph-finance-import-status.error,.alert.alert-danger,[role=\"alert\"],.ph-error-banner,.ph-notice-error,#blazor-error-ui",
         attach: function () {
             if (this._observer || !document.body) return;
             const publish = element => {
                 if (!(element instanceof Element) || !element.matches(this._feedbackSelector)) return;
+                // Never re-process the toast we just created: toast errors themselves use role=alert.
+                if (element.closest(".ph-toast-host")) return;
                 if (element.id === "blazor-error-ui" && getComputedStyle(element).display === "none") return;
                 const message = (element.innerText || element.textContent || "").trim();
                 if (!message || element.dataset.phToastMessage === message) return;
