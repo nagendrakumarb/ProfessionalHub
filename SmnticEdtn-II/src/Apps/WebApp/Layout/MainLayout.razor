@@ -100,20 +100,19 @@
         get
         {
             var relativePath = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
-            if (string.IsNullOrWhiteSpace(relativePath)) return new();
-            var segments = relativePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
-            if (segments.Length == 1 && segments[0].Equals("dashboard", StringComparison.OrdinalIgnoreCase))
-                return new() { ("Dashboard", "/dashboard") };
-            var items = new List<(string Label, string Href)> { ("Dashboard", "/dashboard") };
-            var path = "";
-            foreach (var segment in segments)
+            if (string.IsNullOrWhiteSpace(relativePath)
+                || relativePath.Equals("dashboard", StringComparison.OrdinalIgnoreCase))
+                return new();
+
+            // Use the route's screen title instead of exposing raw URL segments.
+            // Nested routes can contain record IDs or opaque tokens that are not
+            // useful breadcrumb labels and should not become navigation links.
+            var guide = ProfessionalHub.Services.HelpGuideCatalog.ForPath(relativePath);
+            return new()
             {
-                path += "/" + segment;
-                var label = Uri.UnescapeDataString(segment).Replace('-', ' ').Replace('_', ' ');
-                label = System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(label);
-                items.Add((label, path));
-            }
-            return items;
+                ("Dashboard", "/dashboard"),
+                (guide.Title, Navigation.ToBaseRelativePath(Navigation.Uri))
+            };
         }
     }
 
