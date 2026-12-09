@@ -10,6 +10,7 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<VaultRecord> VaultCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<QuickCaptureItem> CaptureCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<StickyReminderSchedule> ReminderCatalog
+@inject ICareerDocumentCatalog CareerCatalog
 
 <PageTitle>Personal Workspace | Professional Hub</PageTitle>
 <main class="ph-personal-page ph-purpose-workspace">
@@ -156,7 +157,14 @@
                     }
                     else if (item.Id == "career")
                     {
-                        <p class="ph-purpose-record-privacy">Career documents use their dedicated document catalog and are loaded inside Career Workspace.</p>
+                        <div class="ph-purpose-related">
+                            <h4>Career &amp; identity library</h4>
+                            <div class="ph-purpose-related-grid">
+                                <a href="/career-workspace"><strong>@careerCount</strong><span>Saved career and identity records</span></a>
+                                <a href="/career-workspace"><strong>@careerEmptyCount</strong><span>Document types available to complete</span></a>
+                            </div>
+                            <a class="ph-purpose-record-row" href="/career-workspace"><strong>Open career document library</strong><small>Search, preview, update records and manage resume materials in the specialist workspace.</small></a>
+                        </div>
                     }
                     else if (item.Id == "payments")
                     {
@@ -285,7 +293,7 @@
 
     private bool overviewLoading = true;
     private string overviewError = "";
-    private int peopleCount, financeCount, medicalCount, stockCount, vaultCount, captureCount, paymentCount, reminderCount;
+    private int peopleCount, financeCount, medicalCount, stockCount, vaultCount, captureCount, paymentCount, reminderCount, careerCount, careerEmptyCount;
     private int lowStockCount;
     private List<HouseholdStockItem> lowStockItems = [];
     private List<PaymentSettlement> pendingPayments = [];
@@ -323,7 +331,8 @@
             var vaultTask = ReadAllAsync(VaultCatalog);
             var capturesTask = ReadAllAsync(CaptureCatalog);
             var remindersTask = ReadAllAsync(ReminderCatalog);
-            await Task.WhenAll(peopleTask, financeTask, settlementsTask, medicalTask, stockTask, vaultTask, capturesTask, remindersTask);
+            var careerKeysTask = CareerCatalog.ListKeysAsync();
+            await Task.WhenAll(peopleTask, financeTask, settlementsTask, medicalTask, stockTask, vaultTask, capturesTask, remindersTask, careerKeysTask);
 
             var people = peopleTask.Result;
             var finance = financeTask.Result;
@@ -333,6 +342,7 @@
             var vault = vaultTask.Result;
             var captures = capturesTask.Result;
             var reminders = remindersTask.Result;
+            var careerKeys = careerKeysTask.Result;
 
             peopleRecords = people.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
             financeRecords = finance.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedUtc).ToList();
@@ -350,6 +360,8 @@
             captureCount = captures.Count;
             paymentCount = settlements.Count;
             reminderCount = reminders.Count;
+            careerCount = careerKeys.Count;
+            careerEmptyCount = Math.Max(0, CareerDocumentCatalog.EmptyData().Count() - careerCount);
             var allLowStockItems = stock.Where(x => x.LowStockThreshold > 0 && x.Quantity <= x.LowStockThreshold).OrderBy(x => x.Quantity).ToList();
             lowStockCount = allLowStockItems.Count;
             lowStockItems = allLowStockItems.Take(10).ToList();
@@ -393,6 +405,7 @@
         "notes" => captureCount,
         "payments" => paymentCount,
         "reminders" => reminderCount,
+        "career" => careerCount,
         _ => 0
     };
 
