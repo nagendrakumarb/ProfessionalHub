@@ -13,7 +13,7 @@
 @inject ICareerDocumentCatalog CareerCatalog
 
 <PageTitle>Personal Workspace | Professional Hub</PageTitle>
-<main class="ph-personal-page ph-purpose-workspace">
+<div class="ph-personal-page ph-purpose-workspace" role="@(embeddedWorkspaceId is null ? "main" : null)">
     <header class="ph-finance-hero">
         <span class="oes-eyebrow">ONE PLACE · CHOOSE YOUR PURPOSE</span>
         <h1>Personal Workspace</h1>
@@ -312,7 +312,7 @@
     }
 
     <p class="ph-purpose-note">Each specialist workspace remains responsible for its own records, validation, permissions and version history. This purpose selector provides one starting point without creating duplicate copies of your data.</p>
-</main>
+</div>
 
 @code {
     private const string PreferenceKey = "professionalHub.personalWorkspace.purpose";
