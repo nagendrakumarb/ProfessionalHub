@@ -5292,3 +5292,34 @@ body .ph-progress-dialog .ph-progress-track > span {
 .site-header .ph-google-drive-global:disabled .ph-drive-motion{animation:ph-drive-spin .8s linear infinite}
 @keyframes ph-drive-spin{to{transform:rotate(360deg)}}
 @media(max-width:760px){.site-header .ph-google-drive-global{grid-template-columns:15px auto;padding:.35rem .45rem}.site-header .ph-google-drive-global small{display:none}}
+
+/* Final sizing override: keep the complete folder label inside the control. */
+.site-header .ph-google-drive-global{
+ box-sizing:border-box!important;display:inline-flex!important;flex:0 0 142px!important;
+ width:142px!important;min-width:142px!important;max-width:142px!important;
+ height:40px!important;min-height:40px!important;max-height:40px!important;
+ padding:0 10px!important;gap:9px!important;white-space:nowrap!important;
+ overflow:hidden!important;justify-content:flex-start!important;
+ border-radius:7px 7px 5px 5px!important;
+}
+.site-header .ph-google-drive-global .ph-drive-status-mark{
+ display:block!important;flex:0 0 4px!important;width:4px!important;height:21px!important;min-height:21px!important;
+}
+.site-header .ph-google-drive-global .ph-drive-folder-icon{
+ display:block!important;flex:0 0 20px!important;width:20px!important;height:20px!important;
+}
+.site-header .ph-google-drive-global .ph-drive-label{
+ display:inline-block!important;flex:0 0 auto!important;width:auto!important;min-width:max-content!important;
+ overflow:visible!important;white-space:nowrap!important;font-size:12px!important;line-height:1!important;
+}
+.site-header .ph-google-drive-global::after{
+ content:""!important;display:block!important;position:absolute!important;left:0!important;bottom:0!important;
+ height:3px!important;width:var(--drive-progress,0%)!important;max-width:100%!important;
+ background:#174f3b!important;transition:width .18s linear!important;pointer-events:none!important;
+}
+.site-header .ph-google-drive-global:not(.drive-busy-connecting):not(.drive-busy-disconnecting)::after{width:0!important}
+.site-header .ph-google-drive-global.drive-busy-disconnecting::after{background:#80602b!important}
+.site-header .ph-nav-auth{min-width:0}
+@media(max-width:760px){
+ .site-header .ph-google-drive-global{flex-basis:132px!important;width:132px!important;min-width:132px!important;max-width:132px!important}
+}
