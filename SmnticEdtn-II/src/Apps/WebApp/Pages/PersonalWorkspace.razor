@@ -20,6 +20,34 @@
         <p>Manage your personal and household information from one starting point. Choose a purpose to work with its records, then move between related areas without losing the context of your data.</p>
     </header>
 
+    <section class="ph-purpose-global-search" aria-label="Search across personal workspaces">
+        <label for="ph-purpose-search"><strong>Find a record across your workspaces</strong><span>Search people, transactions, health records, stock, notes, payments and reminders.</span></label>
+        <input id="ph-purpose-search" type="search" @bind="workspaceSearch" @bind:event="oninput" placeholder="Search by name, title, category or reference…" />
+        @if (!string.IsNullOrWhiteSpace(workspaceSearch))
+        {
+            var term = workspaceSearch.Trim();
+            var foundPeople = peopleRecords.Where(x => Contains(x.Name, term) || Contains(x.Relationship, term)).Take(3).ToList();
+            var foundFinance = financeRecords.Where(x => Contains(x.Merchant, term) || Contains(x.Category, term) || Contains(x.Reference, term)).Take(3).ToList();
+            var foundMedical = medicalRecords.Where(x => Contains(x.TestName, term) || Contains(x.RecordType, term) || Contains(x.FamilyMemberName, term) || Contains(x.DoctorOrFacility, term)).Take(3).ToList();
+            var foundStock = stockRecords.Where(x => Contains(x.Name, term) || Contains(x.Category, term) || Contains(x.PersonName, term)).Take(3).ToList();
+            var foundCaptures = captureRecords.Where(x => Contains(x.KeyName, term) || Contains(x.KeyValue, term)).Take(3).ToList();
+            var foundPayments = settlementRecords.Where(x => Contains(x.Description, term) || Contains(x.CounterpartyName, term) || Contains(x.TransactionReference, term)).Take(3).ToList();
+            var foundReminders = reminderRecords.Where(x => Contains(x.Title, term) || Contains(x.Body, term)).Take(3).ToList();
+            var totalFound = foundPeople.Count + foundFinance.Count + foundMedical.Count + foundStock.Count + foundCaptures.Count + foundPayments.Count + foundReminders.Count;
+            <div class="ph-purpose-search-results" role="status">
+                <strong>@totalFound matching records shown (up to 3 per area)</strong>
+                @foreach (var x in foundPeople) { <a href="/directory"><b>@x.Name</b><small>People · @x.Relationship</small></a> }
+                @foreach (var x in foundFinance) { <a href="/income-expenses"><b>@FinanceLabel(x)</b><small>Finance · @x.TransactionDate.ToString("dd MMM yyyy") · @x.Amount.ToString("C")</small></a> }
+                @foreach (var x in foundMedical) { <a href="/medical-records"><b>@MedicalLabel(x)</b><small>Health · @x.FamilyMemberName · @x.RecordedDate.ToString("dd MMM yyyy")</small></a> }
+                @foreach (var x in foundStock) { <a href="/stock"><b>@x.Name</b><small>Stock · @x.Quantity @x.Unit</small></a> }
+                @foreach (var x in foundCaptures) { <a href="/quick-capture"><b>@x.KeyName</b><small>Quick capture · @CapturePreview(x)</small></a> }
+                @foreach (var x in foundPayments) { <a href="/payments"><b>@x.Description</b><small>Payment · @x.ResultStatus · @x.ExpectedAmount.ToString("C")</small></a> }
+                @foreach (var x in foundReminders) { <a href="/reminders"><b>@x.Title</b><small>Reminder · @(x.IsScheduled ? ReminderWhen(x) : "Unscheduled")</small></a> }
+                @if (totalFound == 0) { <p>No matching records found. Try a different word.</p> }
+            </div>
+        }
+    </section>
+
     <section class="ph-config-section ph-purpose-overview" aria-labelledby="overview-heading">
         <div class="ph-config-section-title">
             <span class="ph-config-icon">⌂</span>
@@ -275,6 +303,7 @@
     private const string PreferenceKey = "professionalHub.personalWorkspace.purpose";
     private const string LastOpenedKey = "professionalHub.personalWorkspace.lastOpened";
     private string selectedPurpose = "people";
+    private string workspaceSearch = "";
     private Purpose? LastOpened { get; set; }
     private Purpose? Selected => Purposes.FirstOrDefault(item => item.Id == selectedPurpose);
 
@@ -408,6 +437,8 @@
         "career" => careerCount,
         _ => 0
     };
+
+    private static bool Contains(string? value, string term) => !string.IsNullOrWhiteSpace(value) && value.Contains(term, StringComparison.OrdinalIgnoreCase);
 
     private static string PersonLabel(DirectoryPerson person) =>
         string.IsNullOrWhiteSpace(person.Name) ? "Unnamed person" : person.Name;
