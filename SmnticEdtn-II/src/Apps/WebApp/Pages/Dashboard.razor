@@ -27,10 +27,20 @@
         <button type="button" class="ph-config-secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
     </header>
 
-    @if (!string.IsNullOrWhiteSpace(storageNote))
-    {
-        <div class="ph-dash-source-status" role="status"><span class="ph-dash-source-indicator" aria-hidden="true"></span><span>@storageNote</span><a href="/storage-settings">Reconnect / settings →</a></div>
-    }
+    <section class="ph-dash-status-grid" aria-label="Connection status">
+        <article class="ph-dash-status-card" role="status">
+            <div><span class="ph-status-dot @(appliedJobsAvailable ? "green" : folderMapped ? "orange" : "blue")" aria-hidden="true"></span><strong>Data Source</strong></div>
+            <b>@(appliedJobsAvailable ? "Connected" : folderMapped ? "Reconnect needed" : "Not selected")</b>
+            <small>@(string.IsNullOrWhiteSpace(storageNote) ? "Your selected records location is available." : storageNote)</small>
+            <a href="/storage-settings">Data Source settings →</a>
+        </article>
+        <article class="ph-dash-status-card" role="status">
+            <div><span class="ph-status-dot @(driveMapped ? drivePermissionGranted ? "green" : "orange" : "blue")" aria-hidden="true"></span><strong>Google Drive</strong></div>
+            <b>@(driveMapped ? drivePermissionGranted ? "Connected" : "Reconnect needed" : "Not configured")</b>
+            <small>@(driveMapped ? drivePermissionGranted ? "Google Drive is available for your records." : "Google Drive is selected but needs authorization." : "Google Drive is optional; configure it in Data Sources when needed.")</small>
+            <a href="/storage-settings">Google Drive settings →</a>
+        </article>
+    </section>
 
     <details class="ph-dash-screen-help">
         <summary>How to use this home screen</summary>
@@ -149,6 +159,8 @@
     private bool attemptsObserverAttached, certificatesObserverAttached, analysesObserverAttached;
     private bool appliedJobsAvailable;
     private bool folderMapped;
+    private bool driveMapped;
+    private bool drivePermissionGranted;
     private string ownerId = "local";
     private string storageNote = "";
     private int appliedCount;
@@ -205,6 +217,13 @@
             var storage = await ExamStore.GetStorageStatusAsync();
             folderMapped = storage.Mapped;
             appliedJobsAvailable = storage.Persisted;
+            try
+            {
+                var drive = await YamlStore.StatusAsync();
+                driveMapped = drive.Mapped && string.Equals(drive.Provider, "google-drive", StringComparison.OrdinalIgnoreCase);
+                drivePermissionGranted = driveMapped && drive.PermissionGranted;
+            }
+            catch { driveMapped = false; drivePermissionGranted = false; }
             if (!storage.Persisted)
             {
                 attempts.Clear(); certificates.Clear(); analyses.Clear();
