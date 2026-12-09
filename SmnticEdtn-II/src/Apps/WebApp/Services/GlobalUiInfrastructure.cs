@@ -42,7 +42,7 @@ public sealed class GlobalProgressService
     }
 }
 
-/// <summary>Thin reusable wrapper around the independent top-right toast host.</summary>
+/// <summary>Thin reusable wrapper around the shared bottom-centre toast host.</summary>
 public sealed class GlobalToastService(IJSRuntime js)
 {
     public ValueTask ShowAsync(string message, string type = "info") =>

@@ -6,7 +6,8 @@ document.addEventListener("dragstart", event => {
     event.dataTransfer.effectAllowed = "move";
 });
 
-Object.assign(window.professionalHub || {}, {
+window.professionalHub = window.professionalHub || {};
+Object.assign(window.professionalHub, {
     navigation: {
         _historyKey: "professionalHub.navigation.history.v1",
         _readHistory() {
@@ -779,7 +780,94 @@ Object.assign(window.professionalHub || {}, {
             } catch (error) { return failed(error); }
         }
     },
+    recordFocus: {
+        async focus(recordId) {
+            const targetId = String(recordId || "").trim();
+            if (!targetId) return false;
+            const locate = () => {
+                const keyed = document.getElementById("record-" + targetId) || document.getElementById("reminder-" + targetId);
+                if (keyed && keyed.getClientRects().length) {
+                    keyed.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+                    keyed.classList.add("ph-record-focus");
+                    window.setTimeout(() => keyed.classList.remove("ph-record-focus"), 4500);
+                    return true;
+                }
+                const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                let node;
+                while ((node = walker.nextNode())) {
+                    if ((node.nodeValue || "").trim() !== targetId) continue;
+                    const cell = node.parentElement;
+                    if (!cell || !cell.getClientRects().length) continue;
+                    const row = cell.closest('[role="row"],tr') || cell;
+                    row.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+                    row.classList.add("ph-record-focus");
+                    window.setTimeout(() => row.classList.remove("ph-record-focus"), 4500);
+                    return true;
+                }
+                return false;
+            };
+            for (let attempt = 0; attempt < 20; attempt++) {
+                if (locate()) return true;
+                await new Promise(resolve => window.setTimeout(resolve, 400));
+            }
+            window.professionalHub?.toast?.show("The requested record is not in the currently loaded list. Load more records or use the specialist search.", "warning");
+            return false;
+        }
+    },
     toast: {
+        _observer: null,
+        _feedbackSelector: ".ph-action-feedback,.ph-payment-feedback,.ph-sticky-status,.ph-task-center-error,.ph-task-inline-feedback,.ph-finance-import-status.error,.alert.alert-danger,[role=\"alert\"],.ph-error-banner,.ph-notice-error,#blazor-error-ui",
+        _knownPersistentMessages: [
+            "Your overview could not load from the selected data source. Check Data Source Settings, then try again."
+        ],
+        _publishKnownMessage: function (root) {
+            if (!(root instanceof Element) || root.closest(".ph-toast-host")) return false;
+            const normalize = value => String(value || "").replace(/\s+/g, " ").trim();
+            const candidates = [root, ...root.querySelectorAll("*")];
+            for (const message of this._knownPersistentMessages) {
+                const target = candidates.find(element => normalize(element.innerText || element.textContent) === message);
+                if (!target) continue;
+                this.show(message, "error");
+                target.remove();
+                return true;
+            }
+            return false;
+        },
+        attach: function () {
+            if (this._observer || !document.body) return;
+            const publish = element => {
+                if (!(element instanceof Element) || !element.matches(this._feedbackSelector)) return;
+                // Never re-process the toast we just created: toast errors themselves use role=alert.
+                if (element.closest(".ph-toast-host")) return;
+                if (element.id === "blazor-error-ui" && getComputedStyle(element).display === "none") return;
+                const message = (element.innerText || element.textContent || "").trim();
+                if (!message || element.dataset.phToastMessage === message) return;
+                element.dataset.phToastMessage = message;
+                const type = element.matches(".error,.alert-danger,.ph-task-center-error") ? "error"
+                    : element.matches(".warning") ? "warning"
+                    : element.matches(".success") ? "success" : "info";
+                this.show(message, type);
+                element.remove();
+            };
+            const scan = node => {
+                if (!(node instanceof Element) || node.closest(".ph-toast-host")) return;
+                if (this._publishKnownMessage(node)) return;
+                publish(node);
+                node.querySelectorAll(this._feedbackSelector).forEach(publish);
+                // Catch registered legacy messages even when they have no alert role or class.
+                this._publishKnownMessage(node);
+            };
+            document.querySelectorAll(this._feedbackSelector).forEach(publish);
+            this._publishKnownMessage(document.body);
+            this._observer = new MutationObserver(records => {
+                for (const record of records) {
+                    if (record.type === "characterData") scan(record.target.parentElement);
+                    if (record.type === "attributes" && record.target instanceof Element) scan(record.target);
+                    for (const node of record.addedNodes) scan(node);
+                }
+            });
+            this._observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "style", "hidden"] });
+        },
         show: function (message, type) {
             const allowed = ["success", "error", "warning", "info"];
             type = allowed.includes(type) ? type : "info";
@@ -795,6 +883,12 @@ Object.assign(window.professionalHub || {}, {
             const title = document.createElement("strong"); title.className = "ph-toast-title"; title.textContent = type === "error" && String(message || "").toLowerCase().includes("google drive") ? "Google Drive connection failed" : ({ success: "Completed", error: "Action needs attention", warning: "Please check", info: "Professional Hub" })[type];
             const text = document.createElement("span"); text.className = "ph-toast-text"; text.textContent = String(message || "");
             content.append(title, text);
+            if (type === "error" && String(message || "").toLowerCase().includes("unexpected error occurred")) {
+                const reload = document.createElement("button");
+                reload.type = "button"; reload.className = "ph-toast-action"; reload.textContent = "Reload page";
+                reload.addEventListener("click", () => window.location.reload());
+                content.append(reload);
+            }
             const close = document.createElement("button"); close.type = "button"; close.className = "ph-toast-close"; close.setAttribute("aria-label", "Dismiss notification"); close.textContent = "×";
             const progress = document.createElement("span"); progress.className = "ph-toast-progress";
             toast.append(icon, content, close, progress); host.prepend(toast);

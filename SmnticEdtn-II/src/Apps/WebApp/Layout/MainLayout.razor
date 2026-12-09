@@ -141,6 +141,7 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
+        try { await JS.InvokeVoidAsync("professionalHub.toast.attach"); } catch { }
         try { await JS.InvokeVoidAsync("professionalHub.navigation.recordCurrent"); } catch { }
         try { await JS.InvokeVoidAsync("professionalHub.footerMotion.attach"); } catch { }
         try { await JS.InvokeVoidAsync("professionalHub.googleDrive.prepare"); } catch { }

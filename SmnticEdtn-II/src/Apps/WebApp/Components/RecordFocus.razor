@@ -1,0 +1,23 @@
+@using Microsoft.AspNetCore.Components
+@inject IJSRuntime JS
+
+@code {
+    [Parameter] public string? RecordId { get; set; }
+    private string lastFocusedId = "";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (string.IsNullOrWhiteSpace(RecordId) ||
+            string.Equals(lastFocusedId, RecordId, StringComparison.Ordinal)) return;
+
+        lastFocusedId = RecordId;
+        try
+        {
+            await JS.InvokeVoidAsync("professionalHub.recordFocus.focus", RecordId);
+        }
+        catch (Microsoft.JSInterop.JSException)
+        {
+            // The specialist screen remains usable if focus assistance is unavailable.
+        }
+    }
+}

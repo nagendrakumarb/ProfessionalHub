@@ -14,6 +14,7 @@
 
 <PageTitle>Reminders | Professional Hub</PageTitle>
 <main class="ph-sticky-workspace">
+    <RecordFocus RecordId="@RecordId" />
     <GlobalProgressDialog Visible="@loading" Message="Loading your reminders…" Label="Reminders" />
     <header class="ph-sticky-toolbar"><div><span class="oes-eyebrow">PERSONAL WORKSPACE · PH-31</span><h1>Reminders</h1><p>Write, organize, and schedule reminders. Changes save automatically to your selected data source. Browser alerts are optional; scheduled reminders are saved even when alerts are off.</p><a class="ph-config-secondary" href="/workspace">← All personal workspaces</a></div><div class="ph-sticky-toolbar-actions"><button type="button" class="ph-config-secondary" @onclick="RequestPermissionAsync">@(notificationsEnabled ? "Browser alerts enabled" : "Enable optional alerts")</button><button type="button" class="ph-config-primary" @onclick="AddNote" disabled="@(!ready)">+ New reminder</button></div></header>
     @if (!string.IsNullOrWhiteSpace(message)) { <p class="ph-sticky-status" role="status">@message</p> }
@@ -66,7 +67,8 @@
 }
 </main>
 
-@code {
+@code
+    [SupplyParameterFromQuery(Name = "recordId")] public string? RecordId { get; set; } {
     private sealed record StickyColor(string Id, string Name, string Hex);
     private static readonly StickyColor[] Colors = [new("yellow", "Sunshine", "#f8e79a"), new("mint", "Mint", "#b9ead4"), new("sky", "Sky blue", "#b9def5"), new("lavender", "Lavender", "#d9c9f4")];
     private List<StickyReminderSchedule> notes = [];

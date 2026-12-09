@@ -16,6 +16,7 @@
 
 <PageTitle>Household stock | Professional Hub</PageTitle>
 <main class="ph-personal-page ph-stock-page">
+    <RecordFocus RecordId="@RecordId" />
     <header class="ph-finance-hero"><span class="oes-eyebrow">PERSONAL WORKSPACE · PH-31</span><h1>Household stock</h1><p>Track supplies and medicines, set low-stock levels, and review alerts when you open the app. Browser-only reminders cannot run while the app is closed.</p><a class="ph-config-secondary" href="/workspace">← All personal workspaces</a></header>
     <GlobalProgressDialog Visible="@loading" Message="Loading inventory…" Label="Household stock" />
 
@@ -64,6 +65,7 @@
     private int stockOffset,peopleOffset,vaultOffset,prescriptionOffset;
     private bool stockHasMore,peopleHasMore,vaultHasMore,prescriptionHasMore,loadingMoreStock,loadingReferences;
     [SupplyParameterFromQuery(Name = "ocrTask")] public string? OcrTaskId { get; set; }
+    [SupplyParameterFromQuery(Name = "recordId")] public string? RecordId { get; set; }
     private int StockTabIndex { get; set; }
     private List<HouseholdStockItem> ActiveAlerts => items.Where(IsAlertActive).ToList();
 

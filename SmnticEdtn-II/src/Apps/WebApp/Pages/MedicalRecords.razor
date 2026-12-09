@@ -20,6 +20,7 @@
 <PageTitle>Personal Health Journal | Professional Hub</PageTitle>
 
 <main class="ph-personal-page">
+    <RecordFocus RecordId="@RecordId" />
     <header>
         <span class="oes-eyebrow">PRIVATE · YOUR DATA SOURCE</span>
         <h1>Personal Health Journal</h1>
@@ -138,6 +139,7 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "ocrTask")] public string? OcrTaskId { get; set; }
+    [SupplyParameterFromQuery(Name = "recordId")] public string? RecordId { get; set; }
     private bool ready, busy, failed, loading = true, sourceMapped, sourcePermission;
     private string? message;
     private string signedInUserName = "You";

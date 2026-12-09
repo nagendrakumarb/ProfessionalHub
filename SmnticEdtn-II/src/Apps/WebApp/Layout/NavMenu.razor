@@ -49,7 +49,11 @@
     </a>
     <div class="ph-nav-shell">
         <nav aria-label="Primary navigation" @onkeydown="OnNavKeyDown">
-            <NavLink href="/dashboard" Match="NavLinkMatch.All">Home</NavLink>
+            <NavLink class="ph-nav-dashboard" href="/dashboard" Match="NavLinkMatch.All" aria-label="Go to Dashboard">
+                <svg class="ph-nav-dashboard-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>
+                <span>Dashboard</span>
+                <span class="ph-nav-dashboard-spark" aria-hidden="true">✦</span>
+            </NavLink>
             <div class="ph-nav-categories">
                 <div class="ph-nav-category @(activeMenu == "career" ? "open" : "")">
                     <button type="button" class="ph-nav-category-btn" aria-expanded="@(activeMenu == "career")" @onclick='() => ToggleMenu("career")'>Career</button>

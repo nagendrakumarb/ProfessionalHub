@@ -18,6 +18,7 @@
 
 <PageTitle>Income &amp; expenditure | Professional Hub</PageTitle>
 <main class="ph-personal-page ph-finance-page">
+    <RecordFocus RecordId="@RecordId" />
     <header class="ph-finance-hero">
         <span class="oes-eyebrow">PRIVATE · YOUR DATA SOURCE</span>
         <h1>Income &amp; expenditure</h1>
@@ -174,6 +175,7 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "ocrTask")] public string? OcrTaskId { get; set; }
+    [SupplyParameterFromQuery(Name = "recordId")] public string? RecordId { get; set; }
     private static readonly string[] Categories = ["D-Mart supermarket", "Apollo pharmacy", "Medwin pharmacy", "Medical shop", "Retail shop", "Hardware shop", "Stationery", "Puja items", "Water tank can", "Lower tank cleaning", "Upper tank cleaning", "Bakery - samosa", "Bakery - curry puff", "Bakery - ice cream cone", "Vegetables", "Tea and snacks", "Pocket money", "Weekend/outside tiffin", "Car petrol", "Bike petrol", "Car service", "Bike service", "PhonePe", "Bank statement", "Electricity bill", "Water bill", "Municipal tax", "Home electrical repair", "Miscellaneous purchase/repair"];
     private static readonly string[] ContributorTones = ["teal", "blue", "violet", "amber", "rose", "green"];
     private bool ready, busy, failed, loading = true, sourceMapped, sourcePermission, useExcelTemplateForImports;

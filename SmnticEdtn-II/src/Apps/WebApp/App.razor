@@ -11,11 +11,7 @@
                 </ChildContent>
                 <ErrorContent Context="exception">
                     <LayoutView Layout="@typeof(MainLayout)">
-                        <section class="ph-route-error" role="alert">
-                            <h2>This page could not finish loading</h2>
-                            <p>A page action failed. Your saved data has not been removed. Reload the page to try again.</p>
-                            <button type="button" @onclick="ReloadPage">Reload page</button>
-                        </section>
+                        <ToastNotice Message="An unexpected error occurred. This page could not finish loading. Your saved data has not been removed." Type="error" />
                     </LayoutView>
                 </ErrorContent>
             </ErrorBoundary>
@@ -24,14 +20,9 @@
         <NotFound>
             <PageTitle>Not found</PageTitle>
             <LayoutView Layout="@typeof(MainLayout)">
-                <p role="alert">Sorry, there's nothing at this address.</p>
+                <ToastNotice Message="Sorry, there's nothing at this address." Type="warning" />
             </LayoutView>
         </NotFound>
     </Router>
 </CascadingAuthenticationState>
 
-@code {
-    [Inject] private Microsoft.JSInterop.IJSRuntime JS { get; set; } = default!;
-
-    private Task ReloadPage() => JS.InvokeVoidAsync("location.reload").AsTask();
-}
