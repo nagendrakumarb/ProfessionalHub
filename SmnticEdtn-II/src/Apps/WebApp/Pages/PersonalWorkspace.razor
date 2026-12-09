@@ -26,7 +26,7 @@
         @if (!string.IsNullOrWhiteSpace(workspaceSearch))
         {
             var term = workspaceSearch.Trim();
-            var foundPeople = peopleRecords.Where(x => Contains(x.Name, term) || Contains(x.Relationship, term)).Take(3).ToList();
+            var foundPeople = peopleRecords.Where(x => Contains(x.Name, term)).Take(3).ToList();
             var foundFinance = financeRecords.Where(x => Contains(x.Merchant, term) || Contains(x.Category, term) || Contains(x.Reference, term)).Take(3).ToList();
             var foundMedical = medicalRecords.Where(x => Contains(x.TestName, term) || Contains(x.RecordType, term) || Contains(x.FamilyMemberName, term) || Contains(x.DoctorOrFacility, term)).Take(3).ToList();
             var foundStock = stockRecords.Where(x => Contains(x.Name, term) || Contains(x.Category, term) || Contains(x.PersonName, term)).Take(3).ToList();
@@ -36,7 +36,7 @@
             var totalFound = foundPeople.Count + foundFinance.Count + foundMedical.Count + foundStock.Count + foundCaptures.Count + foundPayments.Count + foundReminders.Count;
             <div class="ph-purpose-search-results" role="status">
                 <strong>@totalFound matching records shown (up to 3 per area)</strong>
-                @foreach (var x in foundPeople) { <a href="/directory"><b>@x.Name</b><small>People · @x.Relationship</small></a> }
+                @foreach (var x in foundPeople) { <a href="/directory"><b>@x.Name</b><small>People · Household contact</small></a> }
                 @foreach (var x in foundFinance) { <a href="/income-expenses"><b>@FinanceLabel(x)</b><small>Finance · @x.TransactionDate.ToString("dd MMM yyyy") · @x.Amount.ToString("C")</small></a> }
                 @foreach (var x in foundMedical) { <a href="/medical-records"><b>@MedicalLabel(x)</b><small>Health · @x.FamilyMemberName · @x.RecordedDate.ToString("dd MMM yyyy")</small></a> }
                 @foreach (var x in foundStock) { <a href="/stock"><b>@x.Name</b><small>Stock · @x.Quantity @x.Unit</small></a> }
