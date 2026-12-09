@@ -42,7 +42,7 @@
                 @foreach (var x in foundStock) { <a href="@RecordHref("/stock", x.Id)"><b>@x.Name</b><small>Stock · @x.Quantity @x.Unit</small></a> }
                 @foreach (var x in foundCaptures) { <a href="@RecordHref("/quick-capture", x.Id)"><b>@x.KeyName</b><small>Quick capture · @CapturePreview(x)</small></a> }
                 @foreach (var x in foundPayments) { <a href="/payments"><b>@x.Description</b><small>Payment · @x.ResultStatus · @x.ExpectedAmount.ToString("C")</small></a> }
-                @foreach (var x in foundReminders) { <a href="/reminders"><b>@x.Title</b><small>Reminder · @(x.IsScheduled ? ReminderWhen(x) : "Unscheduled")</small></a> }
+                @foreach (var x in foundReminders) { <a href="@RecordHref("/reminders", x.Id)"><b>@x.Title</b><small>Reminder · @(x.IsScheduled ? ReminderWhen(x) : "Unscheduled")</small></a> }
                 @if (totalFound == 0) { <p>No matching records found. Try a different word.</p> }
             </div>
         }
