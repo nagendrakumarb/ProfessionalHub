@@ -158,7 +158,7 @@
             </Authorized>
             <NotAuthorized><NavLink class="ph-nav-signin" href="/signin">Sign in</NavLink></NotAuthorized>
         </AuthorizeView>
-        <button type="button" class="ph-connectivity-switch @(connectivity.Mode == "online" ? "online" : "offline")" aria-pressed="@(connectivity.Mode == "online")" title="Connectivity preference; current network: @(connectivity.Connected ? "connected" : "disconnected")" @onclick="ToggleConnectivityAsync"><span class="ph-connectivity-orb"></span><span>@(connectivity.Mode == "online" ? "Online" : "Disconnected")</span><small>@(connectivity.Connected ? "network ready" : "no network")</small></button>
+        <button type="button" class="ph-connectivity-switch @(connectivity.Mode == "online" ? "online" : "offline")" aria-pressed="@(connectivity.Mode == "online")" title="Connectivity preference; current network: @(connectivity.Connected ? "connected" : "disconnected")" @onclick="ToggleConnectivityAsync"><span class="ph-connectivity-orb"></span><span>Network</span><small>@(connectivity.Connected ? "connected" : "disconnected")</small></button>
     </div>
 </header>
 @code {
