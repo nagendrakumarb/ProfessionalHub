@@ -375,12 +375,37 @@ public sealed class ExceptionEngine
                 var reference=query.ComparisonMode.ToLowerInvariant() switch {"average"=>peers.Length==0?query.Threshold:peers.Average(),"median"=>peers.Length==0?query.Threshold:peers[peers.Length/2],"best"=>peers.Length==0?query.Threshold:peers.Max(),"worst"=>peers.Length==0?query.Threshold:peers.Min(),_=>query.ReferenceValue??query.Threshold};
                 isMatch=Compare(actual,query.Operator,reference);description=$"{query.Metric} {query.Operator} {query.ComparisonMode} reference {reference}";
             }
-            else if(query.Operator.Equals("rise",StringComparison.OrdinalIgnoreCase)&&x.Rank is int rank&&x.PreviousRank is int oldRank){code="GLE0005";isMatch=oldRank-rank>=query.Threshold;description=$"rank rose by {oldRank-rank} places";actual=oldRank-rank;}
-            else if(query.Operator.Equals("fall",StringComparison.OrdinalIgnoreCase)&&x.Rank is int newRank&&x.PreviousRank is int previousRank){code="GLE0006";isMatch=newRank-previousRank>=query.Threshold;description=$"rank fell by {newRank-previousRank} places";actual=newRank-previousRank;}
-            else if(query.Operator.Equals("rise",StringComparison.OrdinalIgnoreCase)&&x.Previous is double previousValue){code="GLE0005";isMatch=actual-previousValue>=query.Threshold;description=$"value rose by {actual-previousValue}";actual-=previousValue;}
-            else if(query.Operator.Equals("fall",StringComparison.OrdinalIgnoreCase)&&x.Previous is double previousValueForFall){code="GLE0006";isMatch=previousValueForFall-actual>=query.Threshold;description=$"value fell by {previousValueForFall-actual}";actual=previousValueForFall-actual;}
+            var reportedThreshold=threshold;
+            if(query.Operator.Equals("rise",StringComparison.OrdinalIgnoreCase)&&x.Rank is int rank&&x.PreviousRank is int oldRank)
+            {
+                code="GLE0005";actual=oldRank-rank;reportedThreshold=query.Threshold;
+                isMatch=actual>=reportedThreshold;description=$"rank rose by {actual} places";
+            }
+            else if(query.Operator.Equals("fall",StringComparison.OrdinalIgnoreCase)&&x.Rank is int newRank&&x.PreviousRank is int previousRank)
+            {
+                code="GLE0006";actual=newRank-previousRank;reportedThreshold=query.Threshold;
+                isMatch=actual>=reportedThreshold;description=$"rank fell by {actual} places";
+            }
+            else if(query.Operator.Equals("rise",StringComparison.OrdinalIgnoreCase)&&x.Previous is double previousValue)
+            {
+                code="GLE0005";actual-=previousValue;
+                reportedThreshold=query.ThresholdIsPercent?previousValue*query.Threshold/100d:query.Threshold;
+                isMatch=actual>=reportedThreshold;description=$"value rose by {actual}";
+            }
+            else if(query.Operator.Equals("fall",StringComparison.OrdinalIgnoreCase)&&x.Previous is double previousValueForFall)
+            {
+                code="GLE0006";actual=previousValueForFall-actual;
+                reportedThreshold=query.ThresholdIsPercent?previousValueForFall*query.Threshold/100d:query.Threshold;
+                isMatch=actual>=reportedThreshold;description=$"value fell by {actual}";
+            }
+            else if(family.Contains("Comparison",StringComparison.OrdinalIgnoreCase))
+            {
+                code="CE0001";var peers=items.Where(y=>y.Metric.Equals(x.Metric,StringComparison.OrdinalIgnoreCase)).Select(y=>y.Value).Order().ToArray();
+                var reference=query.ComparisonMode.ToLowerInvariant() switch {"average"=>peers.Length==0?query.Threshold:peers.Average(),"median"=>peers.Length==0?query.Threshold:peers[peers.Length/2],"best"=>peers.Length==0?query.Threshold:peers.Max(),"worst"=>peers.Length==0?query.Threshold:peers.Min(),_=>query.ReferenceValue??query.Threshold};
+                isMatch=Compare(actual,query.Operator,reference);description=$"{query.Metric} {query.Operator} {query.ComparisonMode} reference {reference}";
+            }
             else isMatch=Compare(actual,query.Operator,threshold);
-            if(isMatch)results.Add(new ExceptionRecord(code,family,x.EntityKey,$"{description}; observed {actual} ({query.LookbackPeriods} period(s))",severity,actual,threshold));
+            if(isMatch)results.Add(new ExceptionRecord(code,family,x.EntityKey,$"{description}; observed {actual} ({query.LookbackPeriods} period(s))",severity,actual,reportedThreshold));
         }
         return results;
     }
