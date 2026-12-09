@@ -815,6 +815,13 @@ Object.assign(window.professionalHub, {
         }
     },
     toast: {
+        // Toast placement is configurable here. Supported values:
+        // "top-right" (default), "top-left", "top-center",
+        // "bottom-right", "bottom-left", "bottom-center".
+        // Keep the value in sync with the supported CSS position classes.
+        configuration: {
+            position: "top-right"
+        },
         _observer: null,
         _feedbackSelector: ".ph-action-feedback,.ph-payment-feedback,.ph-sticky-status,.ph-task-center-error,.ph-task-inline-feedback,.ph-finance-import-status.error,.alert.alert-danger,[role=\"alert\"],.ph-error-banner,.ph-notice-error,#blazor-error-ui",
         _knownPersistentMessages: [
@@ -877,6 +884,9 @@ Object.assign(window.professionalHub, {
                 host.className = "ph-toast-host"; host.setAttribute("aria-live", "polite"); host.setAttribute("aria-atomic", "false");
                 document.body.appendChild(host);
             }
+            const positions = ["top-right", "top-left", "top-center", "bottom-right", "bottom-left", "bottom-center"];
+            const configuredPosition = positions.includes(this.configuration?.position) ? this.configuration.position : "top-right";
+            host.className = "ph-toast-host ph-toast-host-" + configuredPosition;
             const toast = document.createElement("section"); toast.className = "ph-toast ph-toast-" + type; toast.style.setProperty("--ph-toast-tone", ({ success: "#16864b", error: "#c62828", warning: "#a86400", info: "#2878d0" })[type]); toast.setAttribute("role", type === "error" ? "alert" : "status"); toast.setAttribute("aria-atomic", "true");
             const icon = document.createElement("span"); icon.className = "ph-toast-icon"; icon.setAttribute("aria-hidden", "true"); icon.textContent = ({ success: "✓", error: "!", warning: "!", info: "i" })[type];
             const content = document.createElement("div"); content.className = "ph-toast-content";
