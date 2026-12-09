@@ -338,15 +338,15 @@
     private string? embeddedWorkspaceId;
     private Type? EmbeddedWorkspaceComponent => embeddedWorkspaceId switch
     {
-        "people" => typeof(Directory),
-        "money" => typeof(IncomeExpenses),
-        "health" => typeof(MedicalRecords),
-        "household" => typeof(Stock),
-        "documents" => typeof(Vault),
-        "notes" => typeof(QuickCapture),
-        "career" => typeof(CareerWorkspace),
-        "payments" => typeof(Payments),
-        "reminders" => typeof(Reminders),
+        "people" => typeof(ProfessionalHub.Pages.Directory),
+        "money" => typeof(ProfessionalHub.Pages.IncomeExpenses),
+        "health" => typeof(ProfessionalHub.Pages.MedicalRecords),
+        "household" => typeof(ProfessionalHub.Pages.Stock),
+        "documents" => typeof(ProfessionalHub.Pages.Vault),
+        "notes" => typeof(ProfessionalHub.Pages.QuickCapture),
+        "career" => typeof(ProfessionalHub.Pages.CareerWorkspace),
+        "payments" => typeof(ProfessionalHub.Pages.Payments),
+        "reminders" => typeof(ProfessionalHub.Pages.Reminders),
         _ => null
     };
 
