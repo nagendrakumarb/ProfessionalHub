@@ -4998,12 +4998,17 @@ html[data-theme] :is(input,textarea,select,.rz-inputtext,.rz-dropdown,.rz-textar
 }
 
 
-/* Toast sizing correction: keep the original action button compact and fully inside its card. */
-.ph-toast-host{box-sizing:border-box;width:min(440px,calc(100vw - 32px));}
-.ph-toast{box-sizing:border-box;width:100%;max-width:100%;min-width:0;min-height:0;height:auto;align-items:flex-start;gap:10px;padding:12px 46px 13px 13px;overflow:hidden;border-left:4px solid #166534;}
-.ph-toast-content{display:flex;flex:1 1 auto;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;max-width:100%;}
-.ph-toast-title,.ph-toast-text{display:block;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:normal;}
-.ph-toast-action{box-sizing:border-box;display:inline-flex;align-self:flex-start;align-items:center;justify-content:center;width:auto;max-width:100%;min-width:0;min-height:34px;height:auto;margin:7px 0 0;padding:7px 12px;border:1px solid var(--ph-border,#d7dee8);border-radius:9px;background:var(--ph-control,#f3f6f9);color:inherit;font:inherit;font-size:.86rem;font-weight:700;line-height:1.2;text-align:center;white-space:normal;overflow-wrap:anywhere;cursor:pointer;}
-.ph-toast-progress{left:0;right:0;bottom:0;width:100%;height:3px;max-width:100%;border-radius:0 0 12px 12px;pointer-events:none;}
-.ph-toast-close{box-sizing:border-box;right:8px;top:8px;flex:0 0 30px;}
-@media(max-width:600px){.ph-toast-host{left:50%;right:auto;width:calc(100vw - 24px);max-width:440px}.ph-toast{padding:11px 42px 12px 11px;gap:9px}.ph-toast-action{max-width:100%;}}
+
+/* Persistent connectivity toast: same visual language as notifications, anchored below the switch. */
+.ph-connectivity-wrap{position:relative;display:flex;align-items:center;flex:0 0 auto;z-index:20001}
+.ph-connectivity-toast{position:absolute;top:calc(100% + 11px);right:0;left:auto;display:flex;align-items:center;gap:12px;box-sizing:border-box;width:min(390px,calc(100vw - 28px));min-height:66px;height:auto;margin:0;padding:13px 16px 16px 15px;overflow:hidden;border:1px solid var(--ph-border,#d7dee8);border-left:4px solid #166534;border-radius:14px;background:var(--ph-panel,#fff);color:var(--ph-text,#172b4d);box-shadow:0 12px 34px var(--ph-shadow,rgba(0,0,0,.2));font-size:.92rem;line-height:1.4;pointer-events:none;animation:ph-toast-in .2s ease-out both}
+.ph-connectivity-toast .ph-toast-icon{flex:0 0 30px;width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:rgba(22,101,52,.1);color:#166534;font-weight:800}
+.ph-connectivity-copy{display:flex;flex:1 1 auto;flex-direction:column;gap:3px;min-width:0}
+.ph-connectivity-copy strong{font-size:.91rem;font-weight:750;line-height:1.25}
+.ph-connectivity-copy span{font-size:.8rem;color:var(--ph-muted,#687d8b);overflow-wrap:anywhere}
+.ph-connectivity-progress{position:absolute;right:0;bottom:0;left:0;height:3px;overflow:hidden;background:color-mix(in srgb,#166534 12%,transparent)}
+.ph-connectivity-progress span{display:block;width:34%;height:100%;border-radius:99px;background:#166534;transform:translateX(-110%);animation:ph-connectivity-travel 2.2s ease-in-out infinite alternate}
+.ph-connectivity-toast.offline .ph-connectivity-progress span{animation-direction:alternate-reverse}
+@keyframes ph-connectivity-travel{from{transform:translateX(0)}to{transform:translateX(194%)}}
+@media(max-width:760px){.ph-connectivity-toast{right:0;width:min(350px,calc(100vw - 24px));}}
+@media(prefers-reduced-motion:reduce){.ph-connectivity-progress span{animation:none;transform:translateX(0);width:100%;opacity:.65}}
