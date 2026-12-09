@@ -5134,6 +5134,7 @@ body .ph-progress-dialog .ph-progress-track > span {
         max-width: 440px !important;
         margin-left: -40px !important;
         margin-right: 40px !important;
+        transform: translateX(-64px) !important;
     }
     .site-header > .ph-brand .ph-brand-lockup {
         display: block !important;
@@ -5164,6 +5165,7 @@ body .ph-progress-dialog .ph-progress-track > span {
         max-width: min(92vw, 440px) !important;
         margin-left: 0 !important;
         margin-right: 0 !important;
+        transform: none !important;
     }
     .site-header > .ph-brand .ph-brand-lockup,
     .site-header > .ph-brand .ph-rocker-wordmark {
