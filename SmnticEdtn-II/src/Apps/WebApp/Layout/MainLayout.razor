@@ -118,7 +118,11 @@
 
     private async Task GoBack()
     {
-        try { await JS.InvokeVoidAsync("professionalHub.navigation.backOrDashboard"); }
+        try
+        {
+            var previous = await JS.InvokeAsync<string>("professionalHub.navigation.backOrDashboard");
+            Navigation.NavigateTo(string.IsNullOrWhiteSpace(previous) ? "/dashboard" : previous);
+        }
         catch { Navigation.NavigateTo("/dashboard"); }
     }
 
@@ -137,6 +141,7 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
+        try { await JS.InvokeVoidAsync("professionalHub.navigation.recordCurrent"); } catch { }
         try { await JS.InvokeVoidAsync("professionalHub.footerMotion.attach"); } catch { }
         try { await JS.InvokeVoidAsync("professionalHub.googleDrive.prepare"); } catch { }
         _ = InitializeBackgroundServicesAsync();
@@ -170,6 +175,7 @@
     {
         var previous = lastNavigationUri;
         lastNavigationUri = args.Location;
+        _ = JS.InvokeVoidAsync("professionalHub.navigation.recordCurrent");
         // Storage status can only be changed on the storage settings screen. Avoid
         // issuing a YAML/IndexedDB status read on every ordinary menu navigation.
         if (!IsStorageSettingsLocation(previous) && !IsStorageSettingsLocation(args.Location)) return;
