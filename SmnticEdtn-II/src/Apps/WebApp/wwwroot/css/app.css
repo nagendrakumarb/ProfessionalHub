@@ -4855,3 +4855,5 @@ html[data-theme] :is(input,textarea,select,.rz-inputtext,.rz-dropdown,.rz-textar
 .ph-purpose-overview-list > a:hover,.ph-purpose-overview-list > a:focus-visible { border-color:var(--ph-accent,#6588c5); outline-offset:2px; }
 .ph-purpose-overview-list > a span,.ph-purpose-overview-list > p { font-size:.82rem; opacity:.75; }
 @media(max-width:600px) { .ph-purpose-summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .ph-purpose-summary-card { min-height:100px; padding:12px; } }
+
+.ph-record-focus{outline:3px solid var(--ph-user-accent,#147d72)!important;outline-offset:3px;border-radius:6px;scroll-margin:120px;transition:outline-color .2s ease}
