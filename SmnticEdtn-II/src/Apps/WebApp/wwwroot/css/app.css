@@ -5435,11 +5435,28 @@ body .ph-progress-dialog .ph-progress-track > span {
     padding-top: 0 !important;
 }
 
-/* Keep the framed brand clear of the Dashboard navigation and fully inside
-   the header's top edge. These are spacing-only adjustments. */
+/* Keep the framed brand inside its own header grid column so it cannot
+   extend beneath the Dashboard pill. Preserve a visible navigation gutter. */
 @media (min-width: 761px) {
+    .site-header {
+        grid-template-columns: minmax(280px, 360px) minmax(0, 1fr) auto !important;
+        column-gap: 22px !important;
+    }
+    .site-header > .ph-brand {
+        flex: 0 0 clamp(280px, 26vw, 360px) !important;
+        width: clamp(280px, 26vw, 360px) !important;
+        max-width: clamp(280px, 26vw, 360px) !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        transform: none !important;
+    }
+    .site-header > .ph-brand .ph-brand-lockup {
+        width: 100% !important;
+        max-width: 100% !important;
+    }
     .site-header > .ph-nav-shell {
-        margin-left: 28px !important;
+        min-width: 0 !important;
+        margin-left: 0 !important;
     }
 }
 .site-header > .ph-brand .ph-brand-lockup {
