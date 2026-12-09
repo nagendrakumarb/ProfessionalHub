@@ -291,12 +291,25 @@
                     }
                 </section>
                 <div class="ph-config-actions">
-                    <button type="button" class="ph-config-primary" @onclick="() => OpenPurposeAsync(item)">Open @item.Workspace <span aria-hidden="true">→</span></button>
+                    <button type="button" class="ph-config-primary" @onclick="() => ShowSpecialistWorkspaceAsync(item)">Open in this workspace <span aria-hidden="true">→</span></button>
+                    <a class="ph-config-secondary" href="@item.Href">Open full screen</a>
                     <a class="ph-config-secondary" href="/storage-settings">Data Source Settings</a>
                 </div>
             </article>
         }
     </section>
+
+    @if (EmbeddedWorkspaceComponent is { } embeddedComponent && Selected is { } embeddedPurpose)
+    {
+        <section class="ph-config-section ph-purpose-embedded" aria-label="@embeddedPurpose.Workspace">
+            <div class="ph-config-section-title">
+                <span class="ph-config-icon">↳</span>
+                <div><h2>@embeddedPurpose.Workspace</h2><p>Using the original specialist workspace, validation, save rules and version history.</p></div>
+                <button type="button" class="ph-config-secondary" @onclick="CloseSpecialistWorkspace">Close workspace</button>
+            </div>
+            <DynamicComponent Type="@embeddedComponent" />
+        </section>
+    }
 
     <p class="ph-purpose-note">Each specialist workspace remains responsible for its own records, validation, permissions and version history. This purpose selector provides one starting point without creating duplicate copies of your data.</p>
 </main>
@@ -321,6 +334,21 @@
         new("payments", "Payments & settlements", "MONEY", "Track payment requests and record the outcome after using your payment app or hosted checkout.", ["Resume pending payment attempts.", "Record the actual amount, date and payment outcome.", "Compare expected and actual amounts without treating abandoned attempts as completed."], "Payments", "/payments"),
         new("reminders", "Reminders & schedules", "PLANNING", "Keep personal reminders and schedules together in your selected data source.", ["Create, edit, color and organize reminders.", "Schedule one-time or repeating reminders.", "Enable optional browser alerts; saved schedules remain available when alerts are off."], "Reminders", "/reminders")
     ];
+
+    private string? embeddedWorkspaceId;
+    private Type? EmbeddedWorkspaceComponent => embeddedWorkspaceId switch
+    {
+        "people" => typeof(Directory),
+        "money" => typeof(IncomeExpenses),
+        "health" => typeof(MedicalRecords),
+        "household" => typeof(Stock),
+        "documents" => typeof(Vault),
+        "notes" => typeof(QuickCapture),
+        "career" => typeof(CareerWorkspace),
+        "payments" => typeof(Payments),
+        "reminders" => typeof(Reminders),
+        _ => null
+    };
 
     private bool overviewLoading = true;
     private string overviewError = "";
@@ -490,11 +518,23 @@
         Navigation.NavigateTo(purpose.Href);
     }
 
+    private async Task ShowSpecialistWorkspaceAsync(Purpose purpose)
+    {
+        if (!Purposes.Any(item => item.Id == purpose.Id)) return;
+        embeddedWorkspaceId = purpose.Id;
+        LastOpened = purpose;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", LastOpenedKey, purpose.Id); }
+        catch (JSException) { }
+    }
+
+    private void CloseSpecialistWorkspace() => embeddedWorkspaceId = null;
+
     private async Task SelectPurposeAsync(string purposeId)
     {
         if (!Purposes.Any(item => item.Id == purposeId)) return;
 
         selectedPurpose = purposeId;
+        embeddedWorkspaceId = null;
         try { await JS.InvokeVoidAsync("localStorage.setItem", PreferenceKey, selectedPurpose); }
         catch (JSException) { }
     }
