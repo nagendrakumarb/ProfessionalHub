@@ -7,6 +7,18 @@
     [Parameter] public string Type { get; set; } = "info";
 
     private bool displayed;
+    private string lastMessage = "";
+    private string lastType = "";
+
+    protected override void OnParametersSet()
+    {
+        if (string.IsNullOrWhiteSpace(Message)) return;
+        if (!string.Equals(Message, lastMessage, StringComparison.Ordinal) ||
+            !string.Equals(Type, lastType, StringComparison.Ordinal))
+            displayed = false;
+        lastMessage = Message;
+        lastType = Type;
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
