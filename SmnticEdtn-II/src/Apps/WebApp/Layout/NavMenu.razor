@@ -154,12 +154,12 @@
         <AuthorizeView>
             <Authorized>
                 <div class="ph-connection-controls">
-                <button type="button" class="ph-google-drive-global @(googleDriveConnected ? "drive-connected" : "drive-disconnected")" title="@(googleDriveConnected ? "Disconnect Google Drive for this browser" : "Connect or reconnect Google Drive without leaving this page")" aria-pressed="@googleDriveConnected" @onclick="ToggleGoogleDriveAsync" disabled="@driveBusy">
-                    <span class="ph-drive-motion" aria-hidden="true">@(driveBusy ? "↻" : "➜")</span>
-                    <span>Google Drive</span>
-                    <small>@(driveBusy ? (googleDriveConnected ? "disconnecting…" : "connecting…") : (googleDriveConnected ? "connected · disconnect" : "disconnected · connect"))</small>
-                </button>
                     <button type="button" class="ph-connectivity-switch @(connectivity.Mode == "online" ? "online" : "offline")" aria-pressed="@(connectivity.Mode == "online")" title="Connectivity mode: @(connectivity.Mode == "online" ? "Online" : "Disconnected"). Physical network: @(connectivity.Connected ? "available" : "unavailable")" @onclick="ToggleConnectivityAsync"><span class="ph-connectivity-orb"></span><span>Network</span><small>@(connectivity.Mode == "online" ? "online" : "disconnected")</small></button>
+                    <button type="button" class="ph-google-drive-global @(googleDriveConnected ? "drive-connected" : "drive-disconnected")" title="@(googleDriveConnected ? "Disconnect Google Drive for this browser" : "Connect or reconnect Google Drive without leaving this page")" aria-pressed="@googleDriveConnected" @onclick="ToggleGoogleDriveAsync" disabled="@driveBusy">
+                        <span class="ph-drive-motion" aria-hidden="true">@(driveBusy ? "↻" : "➜")</span>
+                        <span>Google Drive</span>
+                        <small>@(driveBusy ? (googleDriveConnected ? "disconnecting…" : "connecting…") : (googleDriveConnected ? "connected · disconnect" : "disconnected · connect"))</small>
+                    </button>
                 </div>
                 <span class="ph-nav-user" title="@context.User.Identity?.Name">@context.User.Identity?.Name</span>
                 <button type="button" class="ph-nav-signout" @onclick="SignOutAsync">Sign out</button>
