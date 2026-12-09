@@ -5124,3 +5124,46 @@ body .ph-progress-dialog .ph-progress-track > span {
  .ph-rocker-wordmark{width:min(360px, 88vw)!important;max-width:88vw!important}
  .site-header>.ph-brand .ph-brand-lockup{width:min(360px, 88vw)!important;max-width:88vw!important}
 }
+
+/* Give the Professional Hub brand a genuinely prominent desktop presence.
+   The previous 260px intermediate-width cap and 340-410px sizing made the
+   complete logo appear tiny. The navigation is allowed to wrap below it. */
+@media (min-width: 761px) {
+    .site-header > .ph-brand {
+        flex: 0 0 520px !important;
+        width: 520px !important;
+        max-width: 520px !important;
+    }
+    .site-header > .ph-brand .ph-brand-lockup {
+        display: block !important;
+        width: 520px !important;
+        max-width: 520px !important;
+    }
+    .site-header > .ph-brand .ph-rocker-wordmark {
+        display: block !important;
+        width: 520px !important;
+        max-width: 520px !important;
+        height: auto !important;
+    }
+}
+@media (min-width: 1181px) and (max-width: 1450px) {
+    .site-header > .brand {
+        flex-basis: 520px !important;
+        width: 520px !important;
+        max-width: 520px !important;
+    }
+}
+@media (max-width: 760px) {
+    .site-header > .ph-brand {
+        flex: 0 1 auto !important;
+        width: min(92vw, 440px) !important;
+        max-width: min(92vw, 440px) !important;
+    }
+    .site-header > .ph-brand .ph-brand-lockup,
+    .site-header > .ph-brand .ph-rocker-wordmark {
+        width: 100% !important;
+        max-width: 100% !important;
+        height: auto !important;
+    }
+}
+
