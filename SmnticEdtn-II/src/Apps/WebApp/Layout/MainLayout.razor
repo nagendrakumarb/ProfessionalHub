@@ -20,18 +20,39 @@
 <RadzenContextMenu />
 <div id="ph-toast-host" class="ph-toast-host" aria-live="polite" aria-relevant="additions" aria-atomic="false"></div>
 
-    @if (driveAuthorizationNeeded && !Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("storage-settings", StringComparison.OrdinalIgnoreCase))
+    @{
+        var showDriveBanner = driveAuthorizationNeeded &&
+                              !Navigation.ToBaseRelativePath(Navigation.Uri)
+                                  .StartsWith("storage-settings", StringComparison.OrdinalIgnoreCase);
+    }
+
+    @if (showDriveBanner)
     {
-        <aside class="ph-drive-auth-banner" role="status" aria-live="polite">
-            <span class="ph-drive-auth-copy"><strong>Google Drive access needs to be renewed.</strong> Select Reconnect to continue loading and saving your data.</span>
-            <button type="button" class="ph-drive-auth-action" @onclick="ReconnectGoogleDriveDirectAsync" disabled="@reconnectingDrive">
-                @(reconnectingDrive ? "Reconnecting…" : "Reconnect Google Drive") <span aria-hidden="true">→</span>
+        <aside class="ph-drive-auth-banner"
+               role="status"
+               aria-live="polite">
+
+            <span class="ph-drive-auth-copy">
+                <strong>Google Drive access needs to be renewed.</strong>
+                Select Reconnect to continue loading and saving your data.
+            </span>
+
+            <button type="button"
+                    class="ph-drive-auth-action"
+                    @onclick="ReconnectGoogleDriveDirectAsync"
+                    disabled="@reconnectingDrive">
+
+                @(reconnectingDrive
+                    ? "Reconnecting…"
+                    : "Reconnect Google Drive")
+
+                <span aria-hidden="true">→</span>
             </button>
+
         </aside>
     }
 
-
-<div class="page-shell @(IsDashboardPage ? "ph-dashboard-shell" : "")">
+<div class="page-shell @(IsDashboardPage ? "ph-dashboard-shell" : "") @(showDriveBanner ? "ph-has-drive-banner" : "")">
     @Body
 </div>
 
