@@ -272,7 +272,7 @@ window.professionalHub.sessionFolder = {
     activityFiles: new Set(["site-activity.yaml"]),
     monthlyFiles: new Set(["resume-analysis.yaml", "exam-library.yaml", "exam-attempts.yaml", "exam-certificates.yaml", "applied-jobs.yaml", "finance-records.yaml", "medical-records.yaml"]),
     canonicalCollections: {
-        "people-directory.yaml": ["Directory","People","id"], "personal-vault.yaml": ["Vault","Entries","id"], "vault-audit.yaml": ["Vault","Audit","auditId"], "vault-media.yaml": ["Vault","Media","key"],
+        "career-documents.yaml": ["Career","Documents","key"], "people-directory.yaml": ["Directory","People","id"], "personal-vault.yaml": ["Vault","Entries","id"], "vault-audit.yaml": ["Vault","Audit","auditId"], "vault-media.yaml": ["Vault","Media","key"],
         "quick-capture.yaml": ["Notes","Captures","id"], "prescriptions.yaml": ["Health","Prescriptions","id"], "sticky-reminders.yaml": ["Reminders","Sticky","id"], "scheduled-exams.yaml": ["Exams","Scheduled","id"], "household-stock.yaml": ["Stock","Items","id"],
         "exam-library.yaml": ["Exams","Library","id"], "exam-attempts.yaml": ["Exams","Attempts","id"], "exam-certificates.yaml": ["Exams","Certificates","id"], "applied-jobs.yaml": ["Career","Applications","fingerprint"], "finance-records.yaml": ["Finance","Transactions","id"], "medical-records.yaml": ["Health","MedicalRecords","id"],
         "finance-contributors.yaml": ["Finance","Contributors","id"], "payment-settlements.yaml": ["Finance","Settlements","id"], "medical-family-members.yaml": ["Health","FamilyMembers","id"], "spreadsheet-import-templates.yaml": ["Import","Templates","id"], "spreadsheet-template-mappers.yaml": ["Import","Mappers","id"], "resume-analysis.yaml": ["Career","ResumeAnalysis","createdAt"],
