@@ -398,7 +398,7 @@ public sealed class ExceptionEngine
                 reportedThreshold=query.ThresholdIsPercent?previousValueForFall*query.Threshold/100d:query.Threshold;
                 isMatch=actual>=reportedThreshold;description=$"value fell by {actual}";
             }
-            else if(!family.Contains("Comparison",StringComparison.OrdinalIgnoreCase)) isMatch=Compare(actual,query.Operator,threshold);
+            else if(!(family.Contains("Comparison",StringComparison.OrdinalIgnoreCase)||family.Contains("Stock",StringComparison.OrdinalIgnoreCase)||family.Contains("Activity",StringComparison.OrdinalIgnoreCase))) isMatch=Compare(actual,query.Operator,threshold);
             if(isMatch)results.Add(new ExceptionRecord(code,family,x.EntityKey,$"{description}; observed {actual} ({query.LookbackPeriods} period(s))",severity,actual,reportedThreshold));
         }
         return results;
