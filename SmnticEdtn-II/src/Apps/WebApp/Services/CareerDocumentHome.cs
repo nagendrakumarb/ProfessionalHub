@@ -17,7 +17,7 @@ public sealed class CareerDocumentHome : ICanonicalHome<string,CareerDocument>, 
     public CareerDocumentHome(ICanonicalStorageProvider storage,ICanonicalYamlSerializer serializer)
     {
         this.storage=storage;this.serializer=serializer;
-        home=new(storage,serializer,PathFor,record=>record.Key);
+        home=new(storage,serializer,PathFor,record=>record.Key.StartsWith("career/",StringComparison.OrdinalIgnoreCase)?record.Key[7..]:record.Key);
     }
     private static string PathFor(string key)
     {
