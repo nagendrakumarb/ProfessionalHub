@@ -47,7 +47,14 @@ public sealed class CanonicalShelfHome<T>(
 
     public async ValueTask<ReturnResult> ReturnAsync(CheckoutLease<string, T> lease, T updated, CancellationToken ct = default)
     {
-        if (lease.IsReleased || !leases.TryRemove(lease.LeaseId, out _))
+        ArgumentNullException.ThrowIfNull(lease);
+        if (lease.IsReleased
+            || !leases.TryGetValue(lease.LeaseId, out var registered)
+            || !ReferenceEquals(registered, lease))
+            throw new InvalidOperationException("The canonical checkout lease is no longer active or belongs to another shelf.");
+
+        var registration = new KeyValuePair<Guid, CheckoutLease<string, T>>(lease.LeaseId, registered);
+        if (!((ICollection<KeyValuePair<Guid, CheckoutLease<string, T>>>)leases).Remove(registration))
             throw new InvalidOperationException("The canonical checkout lease is no longer active.");
 
         try
@@ -78,8 +85,17 @@ public sealed class CanonicalShelfHome<T>(
 
     public ValueTask ReleaseWithoutChangesAsync(CheckoutLease<string, T> lease)
     {
+        ArgumentNullException.ThrowIfNull(lease);
+        if (lease.IsReleased
+            || !leases.TryGetValue(lease.LeaseId, out var registered)
+            || !ReferenceEquals(registered, lease))
+            throw new InvalidOperationException("The canonical checkout lease does not belong to this shelf or is no longer active.");
+
+        var registration = new KeyValuePair<Guid, CheckoutLease<string, T>>(lease.LeaseId, registered);
+        if (!((ICollection<KeyValuePair<Guid, CheckoutLease<string, T>>>)leases).Remove(registration))
+            throw new InvalidOperationException("The canonical checkout lease is no longer active.");
+
         lease.Dispose();
-        leases.TryRemove(lease.LeaseId, out _);
         return ValueTask.CompletedTask;
     }
 
