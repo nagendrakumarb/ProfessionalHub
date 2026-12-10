@@ -20,7 +20,6 @@
 <RadzenContextMenu />
 <div id="ph-toast-host" class="ph-toast-host" aria-live="polite" aria-relevant="additions" aria-atomic="false"></div>
 
-<div class="page-shell @(IsDashboardPage ? "ph-dashboard-shell" : "")">
     @if (driveAuthorizationNeeded && !Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("storage-settings", StringComparison.OrdinalIgnoreCase))
     {
         <aside class="ph-drive-auth-banner" role="status" aria-live="polite">
@@ -30,6 +29,9 @@
             </button>
         </aside>
     }
+
+
+<div class="page-shell @(IsDashboardPage ? "ph-dashboard-shell" : "")">
     @Body
 </div>
 
