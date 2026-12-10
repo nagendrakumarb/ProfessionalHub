@@ -5256,32 +5256,34 @@ body .ph-progress-dialog .ph-progress-track > span {
 }
 \n
 
-/* Google Drive renewal notice: preserve its normal height, shrink only its width */
+/* Google Drive renewal notice: right-side panel with readable two-line copy */
 .ph-drive-auth-banner {
     box-sizing: border-box;
-    display: inline-flex;
+    display: flex;
     flex-direction: row;
     align-items: center;
-    justify-content: flex-start;
-    align-self: flex-end;
-    gap: .85rem;
-    width: fit-content;
-    max-width: calc(100% - 2rem);
+    justify-content: space-between;
+    gap: 1.25rem;
+    width: min(970px, calc(100% - 2rem));
+    max-width: 970px;
+    min-height: 104px;
     margin: .5rem 1rem .5rem auto;
-    padding: .85rem 1.1rem;
+    padding: 1rem 1.5rem;
     border: 1px solid #e7c36e;
-    border-radius: 14px;
+    border-radius: 18px;
     background: linear-gradient(110deg, #fff9e8, #fffdf7);
     color: #443719;
     box-shadow: 0 8px 24px rgba(70, 56, 21, .08);
-    font-size: .92rem;
+    font-size: 1.18rem;
     line-height: 1.45;
 }
 .ph-drive-auth-copy {
     display: block;
+    flex: 1 1 auto;
     min-width: 0;
 }
 .ph-drive-auth-copy strong {
+    display: block;
     font-weight: 800;
 }
 .ph-drive-auth-banner .ph-drive-auth-action {
@@ -5290,12 +5292,13 @@ body .ph-progress-dialog .ph-progress-track > span {
     align-items: center;
     justify-content: center;
     gap: .4rem;
-    padding: .55rem .9rem;
+    min-height: 60px;
+    padding: .8rem 1.25rem;
     border: 1px solid #087f75;
-    border-radius: 9px;
+    border-radius: 14px;
     background: #087f75;
     color: #fff !important;
-    font-size: .88rem;
+    font-size: 1rem;
     font-weight: 750;
     text-decoration: none;
     white-space: nowrap;
@@ -5325,18 +5328,20 @@ body .ph-progress-dialog .ph-progress-track > span {
     min-width: 0;
     min-height: 38px;
 }
-@media (max-width: 640px) {
+@media (max-width: 760px) {
     .ph-drive-auth-banner {
-        display: flex;
         flex-direction: column;
         align-items: stretch;
         width: calc(100% - 2rem);
-        max-width: 420px;
+        max-width: 520px;
+        min-height: 0;
         margin: .5rem 1rem .5rem auto;
-        gap: .65rem;
+        padding: .9rem 1rem;
+        gap: .75rem;
     }
     .ph-drive-auth-banner .ph-drive-auth-action {
         width: 100%;
+        min-height: 48px;
     }
 }
 
