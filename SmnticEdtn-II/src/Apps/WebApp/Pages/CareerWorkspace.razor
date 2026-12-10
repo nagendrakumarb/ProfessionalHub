@@ -85,6 +85,7 @@
 </main>
 
 @code {
+    private sealed record CareerVersionHistory(int? CurrentVersion);
     private List<CareerDocument> documents=CareerDocumentCatalog.EmptyData().ToList(); private HashSet<string> savedDocumentKeys=new(StringComparer.OrdinalIgnoreCase); private CheckoutLease<string,CareerDocument>? activeLease; private Guid activeLeaseRegistration;
     private string view="overview", selectedKey="overview", editText="", resumeText="", message="", resumeTemplate="Executive / Classic", profileName="", profileEmail="";
     private string documentSearch="", selectedCategory="All", documentFolderPath="", draggedKey="", draggedGroup=""; private List<int> documentVersions=[]; private int currentDocumentVersion;
