@@ -5290,6 +5290,8 @@ aside.ph-drive-auth-banner {
     right: 0 !important;
     left: auto !important;
     bottom: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
     z-index: 12000 !important;
 
     display: flex !important;
