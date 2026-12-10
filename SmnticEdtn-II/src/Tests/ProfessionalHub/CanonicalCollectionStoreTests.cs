@@ -124,8 +124,8 @@ public sealed class CanonicalCollectionStoreTests
         var other = new CanonicalShelfHome<TestEntity>(storage, serializer, sessionStore, "Finance", "Transactions", "finance.yaml", item => item.Id);
         var lease = await owner.CheckoutAsync("tx-1");
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            other.ReturnAsync(lease, lease.WorkingCopy with { Value = "must-not-save" }));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await other.ReturnAsync(lease, lease.WorkingCopy with { Value = "must-not-save" }));
 
         Assert.False(lease.IsReleased);
         Assert.Equal(1, owner.ActiveLeaseCount);
