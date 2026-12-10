@@ -5256,7 +5256,7 @@ body .ph-progress-dialog .ph-progress-track > span {
 }
 \n
 
-/* Compact Google Drive renewal notice, right-aligned below the header */
+/* Google Drive renewal notice: preserve its normal height, shrink only its width */
 .ph-drive-auth-banner {
     box-sizing: border-box;
     display: inline-flex;
@@ -5264,18 +5264,18 @@ body .ph-progress-dialog .ph-progress-track > span {
     align-items: center;
     justify-content: flex-start;
     align-self: flex-end;
-    gap: .75rem;
+    gap: .85rem;
     width: fit-content;
     max-width: calc(100% - 2rem);
     margin: .5rem 1rem .5rem auto;
-    padding: .6rem .85rem;
+    padding: .85rem 1.1rem;
     border: 1px solid #e7c36e;
-    border-radius: 12px;
+    border-radius: 14px;
     background: linear-gradient(110deg, #fff9e8, #fffdf7);
     color: #443719;
-    box-shadow: 0 5px 16px rgba(70, 56, 21, .07);
-    font-size: .82rem;
-    line-height: 1.35;
+    box-shadow: 0 8px 24px rgba(70, 56, 21, .08);
+    font-size: .92rem;
+    line-height: 1.45;
 }
 .ph-drive-auth-copy {
     display: block;
@@ -5290,12 +5290,12 @@ body .ph-progress-dialog .ph-progress-track > span {
     align-items: center;
     justify-content: center;
     gap: .4rem;
-    padding: .42rem .7rem;
+    padding: .55rem .9rem;
     border: 1px solid #087f75;
     border-radius: 9px;
     background: #087f75;
     color: #fff !important;
-    font-size: .78rem;
+    font-size: .88rem;
     font-weight: 750;
     text-decoration: none;
     white-space: nowrap;
@@ -5333,7 +5333,7 @@ body .ph-progress-dialog .ph-progress-track > span {
         width: calc(100% - 2rem);
         max-width: 420px;
         margin: .5rem 1rem .5rem auto;
-        gap: .55rem;
+        gap: .65rem;
     }
     .ph-drive-auth-banner .ph-drive-auth-action {
         width: 100%;
