@@ -5282,14 +5282,14 @@ body .ph-progress-dialog .ph-progress-track > span {
     margin: 0 !important;
 }
 
-/* Google Drive reconnect area: a full-height white right-side panel below the header. */
+/* Google Drive reconnect area: compact white panel with breathing room below the button. */
 aside.ph-drive-auth-banner {
     box-sizing: border-box !important;
     position: fixed !important;
     top: 108px !important;
     right: 0 !important;
     left: auto !important;
-    bottom: 0 !important;
+    bottom: auto !important;
     z-index: 12000 !important;
 
     display: flex !important;
@@ -5301,7 +5301,7 @@ aside.ph-drive-auth-banner {
     width: 268px !important;
     max-width: calc(100vw - 16px) !important;
     margin: 0 !important;
-    padding: 0.85rem 1rem !important;
+    padding: 0.85rem 1rem 1.25rem !important;
 
     background: #ffffff !important;
     color: #1f2937 !important;
