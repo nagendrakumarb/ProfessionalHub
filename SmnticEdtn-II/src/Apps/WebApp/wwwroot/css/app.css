@@ -5273,6 +5273,18 @@ body .ph-progress-dialog .ph-progress-track > span {
     min-width: 0;
     min-height: 38px;
 }
+/* Reserve vertical space below the fixed floating banner so it does not overlap page content */
+.page-shell.ph-has-drive-banner {
+    padding-top: 88px !important;
+    transition: padding-top 0.15s ease;
+}
+
+@media (max-width: 640px) {
+    .page-shell.ph-has-drive-banner {
+        padding-top: 132px !important;
+    }
+}
+
 /* Floating Google Drive reconnect prompt: shrink the complete card to its content. */
 aside.ph-drive-auth-banner {
     box-sizing: border-box !important;
