@@ -3316,7 +3316,7 @@ html[data-theme] .ph-toast-title,html[data-theme] .ph-toast-text{color:var(--ph-
 .ph-drive-auth-banner .ph-drive-auth-action{flex:none;padding:.55rem .9rem;border:1px solid var(--ph-button,#087f75);border-radius:9px;background:var(--ph-button,#087f75);color:var(--ph-button-text,#fff)!important;font-weight:750;text-decoration:none}
 .ph-drive-auth-banner .ph-drive-auth-action:hover,.ph-drive-auth-banner .ph-drive-auth-action:focus-visible{background:var(--ph-button,#087f75);color:var(--ph-button-text,#fff)!important;filter:brightness(.94)}
 .ph-drive-auth-banner .ph-drive-auth-action *{color:inherit!important}
-@media(max-width:640px){.ph-drive-auth-banner{align-items:flex-start;flex-direction:column}.ph-drive-auth-banner a{width:100%;text-align:center}}
+@media(max-width:640px){.ph-drive-auth-banner{align-items:stretch;flex-direction:column}.ph-drive-auth-banner .ph-drive-auth-action{align-self:flex-end;width:auto;max-width:100%;text-align:center}}
 
 /* Keep styled links readable when global theme link colors are applied. */
 html[data-theme] a.ph-config-primary,
@@ -5270,12 +5270,12 @@ aside.ph-drive-auth-banner {
     flex-direction: row !important;
     align-items: center !important;
     justify-content: flex-start !important;
-    gap: .9rem !important;
-    width: max-content !important;
+    gap: .75rem !important;
+    width: fit-content !important;
     min-width: 0 !important;
-    max-width: min(620px, calc(100vw - 32px)) !important;
+    max-width: min(440px, calc(100vw - 2rem)) !important;
     margin: 0 !important;
-    padding: .8rem 1rem !important;
+    padding: .7rem .85rem !important;
     border: 1px solid #e7c36e;
     border-radius: 14px;
     background: linear-gradient(110deg, #fff9e8, #fffdf7);
@@ -5288,7 +5288,8 @@ aside.ph-drive-auth-banner {
     position: relative !important;
     display: inline-block !important;
     width: fit-content !important;
-    max-width: min(420px, calc(100vw - 180px)) !important;
+    max-width: min(260px, calc(100vw - 220px)) !important;
+    overflow-wrap: anywhere;
     flex: 0 1 auto !important;
     min-width: 0 !important;
     text-align: right !important;
@@ -5298,13 +5299,15 @@ aside.ph-drive-auth-banner {
     font-weight: 800;
 }
 aside.ph-drive-auth-banner .ph-drive-auth-action {
+    box-sizing: border-box;
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: .4rem;
     width: auto !important;
-    padding: .55rem .9rem;
+    max-width: 100%;
+    padding: .5rem .8rem;
     border: 1px solid #087f75;
     border-radius: 9px;
     background: #087f75;
@@ -5341,19 +5344,25 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
 }
 @media (max-width: 640px) {
     aside.ph-drive-auth-banner {
-        top: 76px !important;
-        right: 10px !important;
-        max-width: calc(100vw - 20px) !important;
+        top: 88px !important;
+        right: 16px !important;
+        left: auto !important;
+        width: fit-content !important;
+        max-width: min(440px, calc(100vw - 2rem)) !important;
         flex-direction: column !important;
         align-items: stretch !important;
         gap: .6rem !important;
-        padding: .75rem .85rem !important;
+        padding: .7rem .85rem !important;
     }
     .ph-drive-auth-copy {
+        width: 100% !important;
+        max-width: 100% !important;
+        text-align: right !important;
         overflow-wrap: anywhere;
     }
     aside.ph-drive-auth-banner .ph-drive-auth-action {
         align-self: flex-end;
+        width: auto !important;
         max-width: 100%;
     }
 }
