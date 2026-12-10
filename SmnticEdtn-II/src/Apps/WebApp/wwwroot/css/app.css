@@ -5256,23 +5256,26 @@ body .ph-progress-dialog .ph-progress-track > span {
 }
 \n
 
-/* Floating Google Drive reconnect prompt: independent of page width */
-.ph-drive-auth-banner {
-    box-sizing: border-box;
-    position: fixed;
-    top: 88px;
-    right: 16px;
-    z-index: 1200;
-    display: inline-flex;
-    flex: none;
-    flex-direction: row;
-    align-items: center;
-    justify-content: flex-start;
-    gap: .9rem;
-    width: max-content;
-    max-width: min(620px, calc(100vw - 32px));
-    margin: 0;
-    padding: .8rem 1rem;
+/* Floating Google Drive reconnect prompt: content-sized and viewport-aligned */
+aside.ph-drive-auth-banner {
+    box-sizing: border-box !important;
+    position: fixed !important;
+    top: 88px !important;
+    right: 16px !important;
+    left: auto !important;
+    bottom: auto !important;
+    z-index: 12000 !important;
+    display: inline-flex !important;
+    flex: 0 0 auto !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: .9rem !important;
+    width: max-content !important;
+    min-width: 0 !important;
+    max-width: min(620px, calc(100vw - 32px)) !important;
+    margin: 0 !important;
+    padding: .8rem 1rem !important;
     border: 1px solid #e7c36e;
     border-radius: 14px;
     background: linear-gradient(110deg, #fff9e8, #fffdf7);
@@ -5290,12 +5293,13 @@ body .ph-progress-dialog .ph-progress-track > span {
     display: block;
     font-weight: 800;
 }
-.ph-drive-auth-banner .ph-drive-auth-action {
+aside.ph-drive-auth-banner .ph-drive-auth-action {
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: .4rem;
+    width: auto !important;
     padding: .55rem .9rem;
     border: 1px solid #087f75;
     border-radius: 9px;
@@ -5306,12 +5310,12 @@ body .ph-progress-dialog .ph-progress-track > span {
     text-decoration: none;
     white-space: nowrap;
 }
-.ph-drive-auth-banner .ph-drive-auth-action:hover,
-.ph-drive-auth-banner .ph-drive-auth-action:focus-visible {
+aside.ph-drive-auth-banner .ph-drive-auth-action:hover,
+aside.ph-drive-auth-banner .ph-drive-auth-action:focus-visible {
     background: #066b63;
     color: #fff !important;
 }
-.ph-drive-auth-banner .ph-drive-auth-action * {
+aside.ph-drive-auth-banner .ph-drive-auth-action * {
     color: inherit !important;
 }
 .site-header .ph-connection-controls {
@@ -5332,19 +5336,19 @@ body .ph-progress-dialog .ph-progress-track > span {
     min-height: 38px;
 }
 @media (max-width: 640px) {
-    .ph-drive-auth-banner {
-        top: 76px;
-        right: 10px;
-        max-width: calc(100vw - 20px);
-        flex-direction: column;
-        align-items: stretch;
-        gap: .6rem;
-        padding: .75rem .85rem;
+    aside.ph-drive-auth-banner {
+        top: 76px !important;
+        right: 10px !important;
+        max-width: calc(100vw - 20px) !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: .6rem !important;
+        padding: .75rem .85rem !important;
     }
     .ph-drive-auth-copy {
         overflow-wrap: anywhere;
     }
-    .ph-drive-auth-banner .ph-drive-auth-action {
+    aside.ph-drive-auth-banner .ph-drive-auth-action {
         align-self: flex-end;
         max-width: 100%;
     }
