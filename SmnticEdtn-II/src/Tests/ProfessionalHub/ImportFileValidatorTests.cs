@@ -147,6 +147,14 @@ public sealed class ImportFileValidatorTests
     }
 
     [Fact]
+    public void DoesNotTreatGenericWordTestAsMedicalEvidence()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Medical Records",
+            "This is a test document listing household items, quantities and a general reference number.");
+        Assert.Equal(DocumentPurposeDecision.Review, assessment.Decision);
+    }
+
+    [Fact]
     public void ReviewsLowQualityContentInsteadOfGuessing()
     {
         var assessment = DocumentPurposeValidator.Assess("Medical Records", "scan 123");
