@@ -5333,6 +5333,7 @@ aside.ph-drive-auth-banner .ph-drive-auth-copy {
 }
 
 aside.ph-drive-auth-banner .ph-drive-auth-copy strong {
+    text-align: center !important;
     display: block !important;
     margin-bottom: 0.2rem !important;
     font-weight: 800 !important;
