@@ -5259,8 +5259,9 @@ body .ph-progress-dialog .ph-progress-track > span {
 /* Conditional Google Drive renewal notice. It is shown only when authorization
    callbacks/status checks report that the mapped Drive permission needs renewal. */
 .ph-drive-auth-banner{
- display:flex;align-items:center;justify-content:space-between;gap:1rem;
- margin:.75rem auto;padding:.85rem 1.1rem;width:min(100% - 2rem,1440px);
+ box-sizing:border-box;display:flex;align-items:center;justify-content:flex-start;gap:1rem;
+ width:fit-content;max-width:min(780px,calc(100% - 2rem));
+ margin:.65rem 0 .65rem 1rem;padding:.75rem 1rem;
  border:1px solid #e7c36e;border-radius:14px;
  background:linear-gradient(110deg,#fff9e8,#fffdf7);color:#443719;
  box-shadow:0 8px 24px rgba(70,56,21,.08);font-size:.92rem;line-height:1.45;
