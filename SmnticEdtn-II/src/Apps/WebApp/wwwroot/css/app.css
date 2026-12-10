@@ -5256,41 +5256,89 @@ body .ph-progress-dialog .ph-progress-track > span {
 }
 \n
 
-/* Conditional Google Drive renewal notice. It is shown only when authorization
-   callbacks/status checks report that the mapped Drive permission needs renewal. */
-.ph-drive-auth-banner{
- box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:.55rem;
- width:min(320px,calc(100% - 2rem));max-width:320px;
- margin:.5rem 1rem .5rem auto;padding:.65rem .8rem;
- border:1px solid #e7c36e;border-radius:12px;
- background:linear-gradient(110deg,#fff9e8,#fffdf7);color:#443719;
- box-shadow:0 5px 16px rgba(70,56,21,.07);font-size:.82rem;line-height:1.35;
+/* Compact Google Drive renewal notice, right-aligned below the header */
+.ph-drive-auth-banner {
+    box-sizing: border-box;
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    align-self: flex-end;
+    gap: .75rem;
+    width: fit-content;
+    max-width: calc(100% - 2rem);
+    margin: .5rem 1rem .5rem auto;
+    padding: .6rem .85rem;
+    border: 1px solid #e7c36e;
+    border-radius: 12px;
+    background: linear-gradient(110deg, #fff9e8, #fffdf7);
+    color: #443719;
+    box-shadow: 0 5px 16px rgba(70, 56, 21, .07);
+    font-size: .82rem;
+    line-height: 1.35;
 }
-.ph-drive-auth-copy{display:block;min-width:0}
-.ph-drive-auth-copy strong{font-weight:800}
-.ph-drive-auth-banner .ph-drive-auth-action{
- flex:none;display:inline-flex;align-items:center;justify-content:center;gap:.4rem;
- padding:.42rem .7rem;font-size:.78rem;border:1px solid #087f75;border-radius:9px;
- background:#087f75;color:#fff!important;font-weight:750;text-decoration:none;
- white-space:nowrap;
+.ph-drive-auth-copy {
+    display: block;
+    min-width: 0;
+}
+.ph-drive-auth-copy strong {
+    font-weight: 800;
+}
+.ph-drive-auth-banner .ph-drive-auth-action {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    padding: .42rem .7rem;
+    border: 1px solid #087f75;
+    border-radius: 9px;
+    background: #087f75;
+    color: #fff !important;
+    font-size: .78rem;
+    font-weight: 750;
+    text-decoration: none;
+    white-space: nowrap;
 }
 .ph-drive-auth-banner .ph-drive-auth-action:hover,
-.ph-drive-auth-banner .ph-drive-auth-action:focus-visible{
- background:#066b63;color:#fff!important;filter:brightness(.98);
+.ph-drive-auth-banner .ph-drive-auth-action:focus-visible {
+    background: #066b63;
+    color: #fff !important;
 }
-.ph-drive-auth-banner .ph-drive-auth-action *{color:inherit!important}
-.site-header .ph-connection-controls{
- display:flex;flex:0 0 auto;flex-direction:row;align-items:center;justify-content:center;
- gap:0;width:auto;min-width:0;max-width:none;
+.ph-drive-auth-banner .ph-drive-auth-action * {
+    color: inherit !important;
 }
-.site-header .ph-connection-controls .ph-connectivity-switch{
- box-sizing:border-box;width:auto;min-width:0;min-height:38px;
+.site-header .ph-connection-controls {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
 }
-@media(max-width:640px){
- .ph-drive-auth-banner{align-items:flex-start;flex-direction:column}
- .ph-drive-auth-banner .ph-drive-auth-action{width:100%;text-align:center}
+.site-header .ph-connection-controls .ph-connectivity-switch {
+    box-sizing: border-box;
+    width: auto;
+    min-width: 0;
+    min-height: 38px;
 }
-
+@media (max-width: 640px) {
+    .ph-drive-auth-banner {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        width: calc(100% - 2rem);
+        max-width: 420px;
+        margin: .5rem 1rem .5rem auto;
+        gap: .55rem;
+    }
+    .ph-drive-auth-banner .ph-drive-auth-action {
+        width: 100%;
+    }
+}
 
 /* Unified premium brand panel: keep the illustration, wordmark and both
    caption phrases inside one calm, rounded identity surface. */
