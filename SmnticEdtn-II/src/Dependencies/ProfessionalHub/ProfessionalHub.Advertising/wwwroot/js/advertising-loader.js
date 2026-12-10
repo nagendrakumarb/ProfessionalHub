@@ -23,7 +23,10 @@
             fetch(new URL(CONFIG_URL, document.baseURI), { cache: "no-store" }),
             fetch(new URL(KEY_URL, document.baseURI), { cache: "no-store" })
         ]);
-        if (!configResponse.ok || !keyResponse.ok) throw new Error("Signed advertising settings or public key are missing.");
+        // No signed publication means advertising is intentionally OFF. Treat the
+        // expected 404s as a normal disabled state rather than a console warning.
+        if (configResponse.status === 404 || keyResponse.status === 404) return null;
+        if (!configResponse.ok || !keyResponse.ok) throw new Error("Signed advertising settings could not be loaded.");
         const envelope = await configResponse.json();
         const pem = await keyResponse.text();
         if (envelope.format !== "OpenExamSuite.SignedConfiguration" ||
@@ -108,7 +111,11 @@
     async function reloadPublishedConfiguration() {
         try {
             state.config = await verifyPublishedConfiguration();
-            state.verified = true;
+            state.verified = !!state.config;
+            if (!state.config) {
+                clearPlacements();
+                return true;
+            }
             if (state.config.verificationMode && validPublisherId(state.config.publisherId))
                 setVerificationMeta(state.config.publisherId);
             if (state.config.enabled && state.config.siteApproved && validPublisherId(state.config.publisherId))
