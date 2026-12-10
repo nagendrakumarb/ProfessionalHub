@@ -5273,19 +5273,16 @@ body .ph-progress-dialog .ph-progress-track > span {
     min-width: 0;
     min-height: 38px;
 }
-/* Reserve vertical space below the fixed floating banner so it does not overlap page content */
-.page-shell.ph-has-drive-banner {
-    padding-top: 88px !important;
-    transition: padding-top 0.15s ease;
+
+/* Keep the page shell in normal full-width document flow. */
+.page-shell {
+    display: block !important;
+    clear: both !important;
+    width: 100% !important;
+    margin: 0 !important;
 }
 
-@media (max-width: 640px) {
-    .page-shell.ph-has-drive-banner {
-        padding-top: 132px !important;
-    }
-}
-
-/* Floating Google Drive reconnect prompt — positioned below header with tighter width */
+/* Floating Google Drive reconnect card: compact, aligned below the header. */
 aside.ph-drive-auth-banner {
     box-sizing: border-box !important;
     position: fixed !important;
@@ -5296,58 +5293,66 @@ aside.ph-drive-auth-banner {
     z-index: 12000 !important;
 
     display: inline-flex !important;
-    width: fit-content !important;
-    min-width: 0 !important;
-    max-width: calc(100vw - 40px) !important;
-    margin: 0 !important;
-    padding: 0.55rem 0.8rem !important;
-    gap: 0.65rem !important;
+    flex-flow: row nowrap !important;
     align-items: center !important;
     justify-content: flex-start !important;
+    gap: 0.7rem !important;
+    width: fit-content !important;
+    min-width: 0 !important;
+    max-width: min(380px, calc(100vw - 40px)) !important;
+    margin: 0 !important;
+    padding: 0.65rem 0.85rem !important;
 
-    border: 1px solid #e7c36e;
-    border-radius: 14px;
-    background: linear-gradient(110deg, #fff9e8, #fffdf7);
-    color: #443719;
-    box-shadow: 0 8px 24px rgba(70, 56, 21, .14);
+    border: 1px solid #dfc078 !important;
+    border-radius: 12px !important;
+    background: linear-gradient(135deg, #fffdf7 0%, #fbf3dc 100%) !important;
+    color: #3f3214 !important;
+    box-shadow: 0 10px 24px rgba(45, 35, 12, 0.12) !important;
 }
 
 aside.ph-drive-auth-banner .ph-drive-auth-copy {
     display: inline-block !important;
+    flex: 0 1 auto !important;
     width: auto !important;
-    max-width: 270px !important;
-    font-size: 0.85rem !important;
+    min-width: 0 !important;
+    max-width: 245px !important;
+    font-size: 0.82rem !important;
     line-height: 1.35 !important;
+    color: #3f3214 !important;
     white-space: normal !important;
 }
 
 aside.ph-drive-auth-banner .ph-drive-auth-copy strong {
-    display: block;
-    font-weight: 800;
+    display: block !important;
+    font-weight: 800 !important;
 }
 
 aside.ph-drive-auth-banner .ph-drive-auth-action {
-    box-sizing: border-box;
+    box-sizing: border-box !important;
+    display: inline-flex !important;
     flex: 0 0 auto !important;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: .4rem;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.4rem !important;
     width: auto !important;
+    min-width: max-content !important;
+    margin: 0 !important;
     padding: 0.45rem 0.75rem !important;
-    border: 1px solid #087f75;
-    border-radius: 9px;
-    background: #087f75;
+    border: 1px solid #087f75 !important;
+    border-radius: 8px !important;
+    background: #087f75 !important;
     color: #fff !important;
-    font-size: 0.85rem !important;
-    font-weight: 750;
-    text-decoration: none;
+    font-size: 0.82rem !important;
+    font-weight: 750 !important;
+    line-height: 1.2 !important;
+    text-decoration: none !important;
     white-space: nowrap !important;
 }
 
 aside.ph-drive-auth-banner .ph-drive-auth-action:hover,
 aside.ph-drive-auth-banner .ph-drive-auth-action:focus-visible {
-    background: #066b63;
+    background: #066b63 !important;
+    border-color: #066b63 !important;
     color: #fff !important;
 }
 
@@ -5355,17 +5360,10 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
     color: inherit !important;
 }
 
-/* Keep the page shell in normal full-width block flow below the header. */
-.page-shell {
-    display: block !important;
-    clear: both !important;
-    width: 100% !important;
-    margin-top: 0 !important;
-}
-
-/* Reserve vertical space below the fixed floating card when visible. */
+/* The fixed card ends around 170px from the viewport top. Keep page content
+   below that area while leaving the shell itself in normal block flow. */
 .page-shell.ph-has-drive-banner {
-    padding-top: 76px !important;
+    padding-top: 88px !important;
     transition: padding-top 0.15s ease;
 }
 
@@ -5374,10 +5372,16 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
         top: 108px !important;
         right: 12px !important;
         max-width: calc(100vw - 24px) !important;
+        gap: 0.55rem !important;
+        padding: 0.6rem 0.7rem !important;
+    }
+
+    aside.ph-drive-auth-banner .ph-drive-auth-copy {
+        max-width: min(245px, calc(100vw - 190px)) !important;
     }
 
     .page-shell.ph-has-drive-banner {
-        padding-top: 96px !important;
+        padding-top: 112px !important;
     }
 }
 
