@@ -5256,75 +5256,6 @@ body .ph-progress-dialog .ph-progress-track > span {
 }
 \n
 
-/* Floating Google Drive reconnect prompt: content-sized and viewport-aligned */
-aside.ph-drive-auth-banner {
-    box-sizing: border-box !important;
-    position: fixed !important;
-    top: 88px !important;
-    right: 16px !important;
-    left: auto !important;
-    bottom: auto !important;
-    z-index: 12000 !important;
-    display: inline-flex !important;
-    flex: 0 0 auto !important;
-    flex-direction: row !important;
-    align-items: center !important;
-    justify-content: flex-start !important;
-    gap: .75rem !important;
-    width: fit-content !important;
-    min-width: 0 !important;
-    max-width: min(440px, calc(100vw - 2rem)) !important;
-    margin: 0 !important;
-    padding: .7rem .85rem !important;
-    border: 1px solid #e7c36e;
-    border-radius: 14px;
-    background: linear-gradient(110deg, #fff9e8, #fffdf7);
-    color: #443719;
-    box-shadow: 0 8px 24px rgba(70, 56, 21, .14);
-    font-size: .92rem;
-    line-height: 1.4;
-}
-.ph-drive-auth-copy {
-    position: relative !important;
-    display: inline-block !important;
-    width: fit-content !important;
-    max-width: min(260px, calc(100vw - 220px)) !important;
-    overflow-wrap: anywhere;
-    flex: 0 1 auto !important;
-    min-width: 0 !important;
-    text-align: right !important;
-}
-.ph-drive-auth-copy strong {
-    display: block;
-    font-weight: 800;
-}
-aside.ph-drive-auth-banner .ph-drive-auth-action {
-    box-sizing: border-box;
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: .4rem;
-    width: auto !important;
-    max-width: 100%;
-    padding: .5rem .8rem;
-    border: 1px solid #087f75;
-    border-radius: 9px;
-    background: #087f75;
-    color: #fff !important;
-    font-size: .88rem;
-    font-weight: 750;
-    text-decoration: none;
-    white-space: nowrap;
-}
-aside.ph-drive-auth-banner .ph-drive-auth-action:hover,
-aside.ph-drive-auth-banner .ph-drive-auth-action:focus-visible {
-    background: #066b63;
-    color: #fff !important;
-}
-aside.ph-drive-auth-banner .ph-drive-auth-action * {
-    color: inherit !important;
-}
 .site-header .ph-connection-controls {
     display: flex;
     flex: 0 0 auto;
@@ -5342,29 +5273,40 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
     min-width: 0;
     min-height: 38px;
 }
-@media (max-width: 640px) {
-    aside.ph-drive-auth-banner {
-        top: 88px !important;
-        right: 16px !important;
-        left: auto !important;
-        width: fit-content !important;
-        max-width: min(440px, calc(100vw - 2rem)) !important;
-        flex-direction: column !important;
-        align-items: stretch !important;
-        gap: .6rem !important;
-        padding: .7rem .85rem !important;
-    }
-    .ph-drive-auth-copy {
-        width: 100% !important;
-        max-width: 100% !important;
-        text-align: right !important;
-        overflow-wrap: anywhere;
-    }
-    aside.ph-drive-auth-banner .ph-drive-auth-action {
-        align-self: flex-end;
-        width: auto !important;
-        max-width: 100%;
-    }
+/* Floating Google Drive reconnect prompt: shrink the complete card to its content. */
+aside.ph-drive-auth-banner {
+    box-sizing: border-box !important;
+    position: fixed !important;
+    top: 88px !important;
+    right: 16px !important;
+    left: auto !important;
+    bottom: auto !important;
+    z-index: 12000 !important;
+
+    /* Shrinks the WHOLE yellow box to fit its content */
+    display: inline-flex !important;
+    width: fit-content !important;
+    min-width: 0 !important;
+    max-width: calc(100vw - 32px) !important;
+    margin: 0 !important;
+    padding: 0.65rem 0.9rem !important;
+    gap: 0.75rem !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+}
+
+aside.ph-drive-auth-banner .ph-drive-auth-copy {
+    display: inline-block !important;
+    width: auto !important;
+    max-width: 340px !important;
+    white-space: normal !important;
+    line-height: 1.35 !important;
+}
+
+aside.ph-drive-auth-banner .ph-drive-auth-action {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    white-space: nowrap !important;
 }
 
 /* Unified premium brand panel: keep the illustration, wordmark and both
