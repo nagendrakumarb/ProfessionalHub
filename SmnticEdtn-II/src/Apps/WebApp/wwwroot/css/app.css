@@ -5285,40 +5285,100 @@ body .ph-progress-dialog .ph-progress-track > span {
     }
 }
 
-/* Floating Google Drive reconnect prompt: shrink the complete card to its content. */
+/* Floating Google Drive reconnect prompt — positioned below header with tighter width */
 aside.ph-drive-auth-banner {
     box-sizing: border-box !important;
     position: fixed !important;
-    top: 88px !important;
-    right: 16px !important;
+    top: 112px !important;
+    right: 20px !important;
     left: auto !important;
     bottom: auto !important;
     z-index: 12000 !important;
 
-    /* Shrinks the WHOLE yellow box to fit its content */
     display: inline-flex !important;
     width: fit-content !important;
     min-width: 0 !important;
-    max-width: calc(100vw - 32px) !important;
+    max-width: calc(100vw - 40px) !important;
     margin: 0 !important;
-    padding: 0.65rem 0.9rem !important;
-    gap: 0.75rem !important;
+    padding: 0.55rem 0.8rem !important;
+    gap: 0.65rem !important;
     align-items: center !important;
     justify-content: flex-start !important;
+
+    border: 1px solid #e7c36e;
+    border-radius: 14px;
+    background: linear-gradient(110deg, #fff9e8, #fffdf7);
+    color: #443719;
+    box-shadow: 0 8px 24px rgba(70, 56, 21, .14);
 }
 
 aside.ph-drive-auth-banner .ph-drive-auth-copy {
     display: inline-block !important;
     width: auto !important;
-    max-width: 340px !important;
-    white-space: normal !important;
+    max-width: 270px !important;
+    font-size: 0.85rem !important;
     line-height: 1.35 !important;
+    white-space: normal !important;
+}
+
+aside.ph-drive-auth-banner .ph-drive-auth-copy strong {
+    display: block;
+    font-weight: 800;
 }
 
 aside.ph-drive-auth-banner .ph-drive-auth-action {
+    box-sizing: border-box;
     flex: 0 0 auto !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
     width: auto !important;
+    padding: 0.45rem 0.75rem !important;
+    border: 1px solid #087f75;
+    border-radius: 9px;
+    background: #087f75;
+    color: #fff !important;
+    font-size: 0.85rem !important;
+    font-weight: 750;
+    text-decoration: none;
     white-space: nowrap !important;
+}
+
+aside.ph-drive-auth-banner .ph-drive-auth-action:hover,
+aside.ph-drive-auth-banner .ph-drive-auth-action:focus-visible {
+    background: #066b63;
+    color: #fff !important;
+}
+
+aside.ph-drive-auth-banner .ph-drive-auth-action * {
+    color: inherit !important;
+}
+
+/* Keep the page shell in normal full-width block flow below the header. */
+.page-shell {
+    display: block !important;
+    clear: both !important;
+    width: 100% !important;
+    margin-top: 0 !important;
+}
+
+/* Reserve vertical space below the fixed floating card when visible. */
+.page-shell.ph-has-drive-banner {
+    padding-top: 76px !important;
+    transition: padding-top 0.15s ease;
+}
+
+@media (max-width: 640px) {
+    aside.ph-drive-auth-banner {
+        top: 108px !important;
+        right: 12px !important;
+        max-width: calc(100vw - 24px) !important;
+    }
+
+    .page-shell.ph-has-drive-banner {
+        padding-top: 96px !important;
+    }
 }
 
 /* Unified premium brand panel: keep the illustration, wordmark and both
