@@ -5285,9 +5285,13 @@ aside.ph-drive-auth-banner {
     line-height: 1.4;
 }
 .ph-drive-auth-copy {
-    display: block;
-    flex: 0 1 auto;
-    min-width: 0;
+    position: relative !important;
+    display: inline-block !important;
+    width: fit-content !important;
+    max-width: min(420px, calc(100vw - 180px)) !important;
+    flex: 0 1 auto !important;
+    min-width: 0 !important;
+    text-align: right !important;
 }
 .ph-drive-auth-copy strong {
     display: block;
