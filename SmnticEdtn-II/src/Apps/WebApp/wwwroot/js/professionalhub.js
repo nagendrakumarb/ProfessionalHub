@@ -820,7 +820,7 @@ Object.assign(window.professionalHub, {
         // "bottom-right", "bottom-left", "bottom-center".
         // Keep the value in sync with the supported CSS position classes.
         configuration: {
-            position: "top-right"
+            position: "bottom-center"
         },
         _observer: null,
         _feedbackSelector: ".ph-action-feedback,.ph-payment-feedback,.ph-sticky-status,.ph-task-center-error,.ph-task-inline-feedback,.ph-finance-import-status.error,.alert.alert-danger,.ph-error-banner,.ph-notice-error,#blazor-error-ui",
