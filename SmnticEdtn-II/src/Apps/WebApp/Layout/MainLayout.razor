@@ -21,9 +21,9 @@
 <div id="ph-toast-host" class="ph-toast-host" aria-live="polite" aria-relevant="additions" aria-atomic="false"></div>
 
     @{
-        var showDriveBanner = driveAuthorizationNeeded &&
-                              !Navigation.ToBaseRelativePath(Navigation.Uri)
-                                  .StartsWith("storage-settings", StringComparison.OrdinalIgnoreCase);
+        // The data-source settings tab already owns the connection/reconnect
+        // experience. Keep the global prompt for other pages only.
+        var showDriveBanner = driveAuthorizationNeeded && !IsDataSourcePage(Navigation.Uri);
     }
 
     @if (showDriveBanner)
@@ -82,6 +82,25 @@
             return string.IsNullOrEmpty(path)
                 || path.Equals("dashboard", StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    private static bool IsDataSourcePage(string uri)
+    {
+        if (!Uri.TryCreate(uri, UriKind.Absolute, out var location)) return false;
+
+        var path = location.AbsolutePath.Trim('/');
+        if (path.Equals("storage-settings", StringComparison.OrdinalIgnoreCase)) return true;
+        if (!path.Equals("settings", StringComparison.OrdinalIgnoreCase)) return false;
+
+        return location.Query.TrimStart('?')
+            .Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Any(parameter =>
+            {
+                var parts = parameter.Split('=', 2);
+                return parts.Length == 2
+                    && Uri.UnescapeDataString(parts[0]).Equals("tab", StringComparison.OrdinalIgnoreCase)
+                    && Uri.UnescapeDataString(parts[1]).Equals("data", StringComparison.OrdinalIgnoreCase);
+            });
     }
 
     protected override Task OnInitializedAsync()
