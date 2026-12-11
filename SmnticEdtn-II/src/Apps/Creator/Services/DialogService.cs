@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using OpenExamSuite.Creator.Localization;
+using OpenExamSuite.Creator.Views;
 using OpenExamSuite.Creator.Views.Dialogs;
 
 namespace OpenExamSuite.Creator.Services;
