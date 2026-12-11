@@ -517,18 +517,42 @@
         var valid = financeGridRows.Where(x => x.Amount > 0 && (!string.IsNullOrWhiteSpace(x.Category) || !string.IsNullOrWhiteSpace(x.Merchant))).ToList();
         var rowsToDelete=deletedFinanceGridIds.Concat(financeGridRows.Where(x=>x.Amount<=0||string.IsNullOrWhiteSpace(x.Category)&&string.IsNullOrWhiteSpace(x.Merchant)).Select(x=>x.Id)).Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal);
         foreach (var id in rowsToDelete) if (priorRows.TryGetValue(id, out var deleted)) { var monthRecords = await Records.GetFinanceMonthAsync(deleted.TransactionDate.Year, deleted.TransactionDate.Month); monthRecords.RemoveAll(x => x.Id == id); await Records.SaveFinanceMonthAsync(deleted.TransactionDate.Year, deleted.TransactionDate.Month, monthRecords); await SyncBalanceRemindersAsync(monthRecords, deleted.TransactionDate.Year, deleted.TransactionDate.Month); }
+        var duplicateCount = 0;
         try
         {
             foreach (var group in valid.GroupBy(x => (x.TransactionDate.Year, x.TransactionDate.Month)))
             {
                 var records = await Records.GetFinanceMonthAsync(group.Key.Year, group.Key.Month);
-                foreach (var record in group) { var index = records.FindIndex(x => x.Id == record.Id); if (index >= 0) { var old = records[index]; record.BillItems = old.BillItems; record.BillPrintedTotal = old.BillPrintedTotal; record.Contributions = old.Contributions; record.PastedSourceText = old.PastedSourceText; record.CreatedUtc = old.CreatedUtc; records[index] = record; } else records.Add(record); }
+                foreach (var record in group)
+                {
+                    var index = records.FindIndex(x => x.Id == record.Id);
+                    if (index >= 0)
+                    {
+                        var old = records[index];
+                        record.BillItems = old.BillItems; record.BillPrintedTotal = old.BillPrintedTotal; record.Contributions = old.Contributions; record.PastedSourceText = old.PastedSourceText; record.CreatedUtc = old.CreatedUtc;
+                        records[index] = record;
+                    }
+                    else if (IsDuplicateImportedFinanceRecord(records, record)) duplicateCount++;
+                    else records.Add(record);
+                }
                 await Records.SaveFinanceMonthAsync(group.Key.Year, group.Key.Month, records);
                 await SyncBalanceRemindersAsync(records, group.Key.Year, group.Key.Month);
             }
             if (valid.Count > 0) { year = valid[^1].TransactionDate.Year; month = valid[^1].TransactionDate.Month; await LoadMonthAsync(); }
+            if (duplicateCount > 0) SetMessage($"Saved the financial records. Skipped {duplicateCount} duplicate invoice/receipt record(s) with the same reference.");
         }
         catch { throw new IOException("Could not save the spreadsheet rows. Your entries remain in the grid so you can retry."); }
+    }
+
+    private static bool IsDuplicateImportedFinanceRecord(IReadOnlyCollection<FinanceRecord> existing, FinanceRecord incoming)
+    {
+        if (string.IsNullOrWhiteSpace(incoming.Reference)) return false;
+        return existing.Any(saved =>
+            saved.TransactionDate == incoming.TransactionDate
+            && saved.Type.Equals(incoming.Type, StringComparison.OrdinalIgnoreCase)
+            && saved.Amount == incoming.Amount
+            && saved.Reference.Equals(incoming.Reference, StringComparison.OrdinalIgnoreCase)
+            && saved.Merchant.Equals(incoming.Merchant, StringComparison.OrdinalIgnoreCase));
     }
 
     private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
