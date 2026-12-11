@@ -167,3 +167,11 @@ This first commit records the plan and baseline only. No application source, dat
 - This cleanup removes one obsolete workflow file only; it does not change the application, user data, active publishing workflow or deployment configuration.
 - Commit: `fff973bc6a6d6d31cb64ae17d8c8b3ee59d0a116`.
 - The push-triggered verification workflow has started for this branch head. Its result is pending at the time of this entry.
+
+
+### 6.2 — Second confirmed workflow cleanup
+
+- Removed `.github/workflows/generate-ai-package-edtn1.yml.disabled`.
+- Evidence: it was the Edtn-I copy of the portable AI package generator. The active `generate-ai-package.yml` performs the same manual/scheduled/request-triggered workflow on the same self-hosted runner, invokes the current Edtn-II orchestrator and writes packages to the current WebApp asset path. The old workflow only pointed to the retired Edtn-I orchestrator and output directory; it provided no distinct current-generation capability.
+- The Edtn-I source tree and its separate Pages deployment workflow remain untouched. This keeps the old source available for reference while removing its duplicate package-generation automation.
+- Commit: `282d41735c7b79f91a07ff7f3991a142532c9ffa`.
