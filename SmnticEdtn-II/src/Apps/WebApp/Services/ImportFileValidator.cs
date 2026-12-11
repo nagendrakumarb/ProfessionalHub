@@ -57,7 +57,7 @@ public static class ImportFileValidator
                 return;
             case ".json":
                 if (IsImageSignature(bytes) || !LooksLikeText(bytes)) throw InvalidDocument();
-                try { using var json = System.Text.Json.JsonDocument.Parse(bytes); }
+                try { using var json = System.Text.Json.JsonDocument.Parse(bytes.ToArray()); }
                 catch { throw InvalidDocument(); }
                 return;
             case ".xml":
