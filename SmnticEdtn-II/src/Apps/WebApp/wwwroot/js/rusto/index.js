@@ -57,5 +57,4 @@ export function close() {
 }
 // Named exports
 export { WebOcrEngine, DetectTextBuilder } from './engine/webEngine.js';
-export * from './types/index.js';
 export * from './utils/imageUtils.js';
