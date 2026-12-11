@@ -1,1 +1,0 @@
-export function report_progress(id, message) { self.postMessage({ id, type: "progress", message }); }

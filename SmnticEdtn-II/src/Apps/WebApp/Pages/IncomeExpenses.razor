@@ -517,18 +517,42 @@
         var valid = financeGridRows.Where(x => x.Amount > 0 && (!string.IsNullOrWhiteSpace(x.Category) || !string.IsNullOrWhiteSpace(x.Merchant))).ToList();
         var rowsToDelete=deletedFinanceGridIds.Concat(financeGridRows.Where(x=>x.Amount<=0||string.IsNullOrWhiteSpace(x.Category)&&string.IsNullOrWhiteSpace(x.Merchant)).Select(x=>x.Id)).Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal);
         foreach (var id in rowsToDelete) if (priorRows.TryGetValue(id, out var deleted)) { var monthRecords = await Records.GetFinanceMonthAsync(deleted.TransactionDate.Year, deleted.TransactionDate.Month); monthRecords.RemoveAll(x => x.Id == id); await Records.SaveFinanceMonthAsync(deleted.TransactionDate.Year, deleted.TransactionDate.Month, monthRecords); await SyncBalanceRemindersAsync(monthRecords, deleted.TransactionDate.Year, deleted.TransactionDate.Month); }
+        var duplicateCount = 0;
         try
         {
             foreach (var group in valid.GroupBy(x => (x.TransactionDate.Year, x.TransactionDate.Month)))
             {
                 var records = await Records.GetFinanceMonthAsync(group.Key.Year, group.Key.Month);
-                foreach (var record in group) { var index = records.FindIndex(x => x.Id == record.Id); if (index >= 0) { var old = records[index]; record.BillItems = old.BillItems; record.BillPrintedTotal = old.BillPrintedTotal; record.Contributions = old.Contributions; record.PastedSourceText = old.PastedSourceText; record.CreatedUtc = old.CreatedUtc; records[index] = record; } else records.Add(record); }
+                foreach (var record in group)
+                {
+                    var index = records.FindIndex(x => x.Id == record.Id);
+                    if (index >= 0)
+                    {
+                        var old = records[index];
+                        record.BillItems = old.BillItems; record.BillPrintedTotal = old.BillPrintedTotal; record.Contributions = old.Contributions; record.PastedSourceText = old.PastedSourceText; record.CreatedUtc = old.CreatedUtc;
+                        records[index] = record;
+                    }
+                    else if (IsDuplicateImportedFinanceRecord(records, record)) duplicateCount++;
+                    else records.Add(record);
+                }
                 await Records.SaveFinanceMonthAsync(group.Key.Year, group.Key.Month, records);
                 await SyncBalanceRemindersAsync(records, group.Key.Year, group.Key.Month);
             }
             if (valid.Count > 0) { year = valid[^1].TransactionDate.Year; month = valid[^1].TransactionDate.Month; await LoadMonthAsync(); }
+            if (duplicateCount > 0) SetMessage($"Saved the financial records. Skipped {duplicateCount} duplicate invoice/receipt record(s) with the same reference.");
         }
         catch { throw new IOException("Could not save the spreadsheet rows. Your entries remain in the grid so you can retry."); }
+    }
+
+    private static bool IsDuplicateImportedFinanceRecord(IReadOnlyCollection<FinanceRecord> existing, FinanceRecord incoming)
+    {
+        if (string.IsNullOrWhiteSpace(incoming.Reference)) return false;
+        return existing.Any(saved =>
+            saved.TransactionDate == incoming.TransactionDate
+            && saved.Type.Equals(incoming.Type, StringComparison.OrdinalIgnoreCase)
+            && saved.Amount == incoming.Amount
+            && string.Equals(saved.Reference, incoming.Reference, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(saved.Merchant, incoming.Merchant, StringComparison.OrdinalIgnoreCase));
     }
 
     private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
@@ -592,7 +616,7 @@
         try
         {
             var extension = Path.GetExtension(e.File.Name).ToLowerInvariant();
-            var isImage = extension is ".png" or ".jpg" or ".jpeg" or ".webp";
+            var isImage = extension is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif";
             const long maxImageBytes = 25 * 1024 * 1024;
             const long maxOtherFileBytes = 10 * 1024 * 1024;
             var maxAllowedBytes = isImage ? maxImageBytes : maxOtherFileBytes;
@@ -609,7 +633,11 @@
             }
             if (extension.Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
             {
-                var parsedRows = PersonalRecordsService.ParseFinanceExcel(stream, year, month);
+                using var workbookCopy = new MemoryStream();
+                await stream.CopyToAsync(workbookCopy);
+                var workbookBytes = workbookCopy.ToArray();
+                ImportFileValidator.ValidateDocument(workbookBytes, e.File.Name);
+                var parsedRows = PersonalRecordsService.ParseFinanceExcel(new MemoryStream(workbookBytes), year, month);
                 if (parsedRows.Count > 0 && !await ValidateFinanceDocumentPurposeAsync(string.Join(" ", parsedRows.Select(x => $"{x.Merchant} {x.Category} {x.Reference} {x.Notes} {x.Amount} {x.TransactionDate}")))) return;
                 financeGridRows = parsedRows.Count > 0 ? parsedRows : [new FinanceRecord()];
                 BuildFinanceWorkbook();
@@ -620,26 +648,38 @@
             if (extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) || extension.Equals(".docx", StringComparison.OrdinalIgnoreCase))
             {
                 using var copy = new MemoryStream(); await stream.CopyToAsync(copy); var bytes = copy.ToArray();
-                var parsed = await ResumeParser.ParseAsync(new MemoryStream(bytes), e.File.Name); var extracted = parsed.Text;
-                if (extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(extracted))
+                ImportFileValidator.ValidateDocument(bytes, e.File.Name);
+                string extracted;
+                try
                 {
-                    extracted = await RecognizeWithRustAsync(bytes, extension, e.File.Name);
+                    var parsed = await ResumeParser.ParseAsync(new MemoryStream(bytes), e.File.Name);
+                    extracted = parsed.Text;
                 }
+                catch (Exception ex) when (extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) && ex is not OperationCanceledException)
+                {
+                    extracted = string.Empty;
+                }
+                if (extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(extracted))
+                    extracted = await RecognizeWithRustAsync(bytes, extension, e.File.Name);
                 if (!await ValidateFinanceDocumentPurposeAsync(extracted)) return;
                 HandleBillImportText(extracted, e.File.Name);
                 return;
             }
-            if (extension is ".png" or ".jpg" or ".jpeg" or ".webp")
+            if (extension is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif")
             {
                 using var copy = new MemoryStream(); await stream.CopyToAsync(copy); var bytes = copy.ToArray();
+                ImportFileValidator.ValidateImage(bytes, e.File.Name);
                 var extracted = await RecognizeWithRustAsync(bytes, extension, e.File.Name);
                 if (string.IsNullOrWhiteSpace(extracted)) { SetMessage("No readable text was detected in this image. Try a sharper, well-lit image.", true); return; }
                 if (!await ValidateFinanceDocumentPurposeAsync(extracted)) return;
                 HandleBillImportText(extracted, e.File.Name);
                 return;
             }
-            using var reader = new StreamReader(stream);
-            var text = await reader.ReadToEndAsync();
+            using var textCopy = new MemoryStream();
+            await stream.CopyToAsync(textCopy);
+            var textBytes = textCopy.ToArray();
+            ImportFileValidator.ValidateDocument(textBytes, e.File.Name);
+            var text = new System.Text.UTF8Encoding(false, true).GetString(textBytes);
             var firstLine = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
             if (extension.Equals(".csv", StringComparison.OrdinalIgnoreCase) || firstLine.Contains("Amount", StringComparison.OrdinalIgnoreCase) && firstLine.Contains("Date", StringComparison.OrdinalIgnoreCase))
             {

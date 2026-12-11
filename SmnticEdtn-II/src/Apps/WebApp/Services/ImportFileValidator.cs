@@ -8,11 +8,11 @@ public static class ImportFileValidator
 {
     private static readonly byte[] OleSignature = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
-    public const int MaxImageBytes = 15 * 1024 * 1024;
+    public const int MaxImageBytes = 25 * 1024 * 1024;
 
     public static string ValidateImage(ReadOnlySpan<byte> bytes, string fileName)
     {
-        if (bytes.Length > MaxImageBytes) throw new InvalidDataException("Choose an image no larger than 15 MB. Please use a JPG or PNG image.");
+        if (bytes.Length > MaxImageBytes) throw new InvalidDataException("Choose an image no larger than 25 MB. Please use a JPG or PNG image.");
         if (bytes.IsEmpty) throw new InvalidDataException("The selected image is empty.");
         var extension = DetectImageExtension(bytes);
         if (extension is null)
@@ -48,10 +48,27 @@ public static class ImportFileValidator
                 return;
             case ".csv":
             case ".txt":
+            case ".md":
+            case ".yaml":
+            case ".yml":
+            case ".rtf":
                 if (IsImageSignature(bytes) || !LooksLikeText(bytes)) throw InvalidDocument();
+                if (extension == ".rtf" && !Encoding.UTF8.GetString(bytes[..Math.Min(bytes.Length, 16)]).TrimStart().StartsWith("{\\rtf", StringComparison.OrdinalIgnoreCase))
+                    throw InvalidDocument();
+                return;
+            case ".json":
+                if (IsImageSignature(bytes) || !LooksLikeText(bytes)) throw InvalidDocument();
+                try { using var json = System.Text.Json.JsonDocument.Parse(bytes.ToArray()); }
+                catch { throw InvalidDocument(); }
+                return;
+            case ".xml":
+            case ".rss":
+                if (IsImageSignature(bytes) || !LooksLikeText(bytes)) throw InvalidDocument();
+                try { System.Xml.Linq.XDocument.Parse(Encoding.UTF8.GetString(bytes)); }
+                catch { throw InvalidDocument(); }
                 return;
             default:
-                throw new InvalidDataException("Supported files are PDF, DOC/DOCX, XLS/XLSX, CSV, and TXT.");
+                throw new InvalidDataException("Supported files are PDF, DOC/DOCX, XLS/XLSX, CSV, TXT, JSON, YAML, XML, RSS, and RTF.");
         }
     }
 

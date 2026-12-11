@@ -185,7 +185,7 @@ This requirement is now explicitly tracked. It was not present in the previous p
 | Career Workspace | Existing implementation | End-to-end document edit, preview, save, history and validation |
 | Spreadsheet import/templates | Existing shared import studio | Template download/upload and destination-specific regression |
 | OCR and bill processing | Existing workflow | Browser execution, task completion/result consistency, image edge cases |
-| Task Center | Existing page and progress integration | Retry/review/recovery and real background-task regression |
+| Task Center | Existing page and progress integration; result review and source-feature navigation are present | A true retry action is not implemented; verify source-feature restart flow and real background-task regression |
 | Exception reports | Existing report builder and operations view | Verify end-to-end source data and recovery links |
 | Theme and notifications | Shared bottom-centre toast host; browser notification namespace initialization fixed; transient action/import/error feedback routed centrally; App route errors and not-found notices use toasts | Build plus visual browser checks across screens; verify all notification types and ensure persistent status/field validation remains contextual |
 | AdSense | Readiness/configuration work remains | Publisher ID, site ownership, approval and policy review are external dependencies |
@@ -226,3 +226,64 @@ This requirement is now explicitly tracked. It was not present in the previous p
 - Moved Regional Weather into a labelled Daily Planning / Local Conditions section so it has a clear relationship to daily scheduling.
 - Clarified the header indicator as Network with connected/disconnected state, distinguishing internet connectivity from the Google Drive / Data Source connection. Constrained the account-name width and tightened auth spacing to reduce crowding.
 - Source changes committed; visual verification at desktop/tablet/mobile widths is still pending.
+
+## Batch 4 implementation notes — 2026-12-11
+
+- Task Center: added a source-feature recovery action for failed/interrupted tasks and clarified the result-review action.
+- Task history: clearing history now retains queued, pending and running tasks; the confirmation explicitly describes which task states are cleared and retained.
+- Exception Reports: originating-feature links are now restricted to the supported Medical Records, Stock and Income & Expenses routes rather than constructing a route from arbitrary task data.
+- Exception Reports: successful report-rule and alert-rule saves now produce shared toast confirmations.
+- These are source changes only. Build/CI and browser acceptance have not yet been verified; Task Center retry/review/recovery, exception report data coverage, and notification behaviour remain open until those checks pass.
+
+
+### Batch 4 follow-up — 2026-12-11
+
+- Task Center help and clear-history confirmation now match the implemented task states: queued, pending and running entries are retained; other retained entries are removed. Failed/interrupted tasks are described as requiring review in their source feature; the UI no longer implies that a Task Center retry action exists.
+- Toast path review: `MainLayout` creates the shared toast host and attaches the browser toast observer after first render; `ToastNotice` forwards route-level errors/not-found messages to `GlobalToastService`. This is source inspection only, not browser proof that every notification is visible.
+- The toast observer intentionally handles transient feedback and leaves persistent progress/status and field validation contextual. Its broad legacy alert selector still needs browser regression to ensure it does not remove useful validation or other non-transient content.
+- No build, automated test, or browser run has been verified for this branch head. Keep Batch 4 open until the retry/restart decision, exception-report data coverage, toast regression, and build/browser checks are completed.
+
+
+### Batch 4 implementation close-out — 2026-12-11
+
+- Task Center now exposes saved results only for completed tasks that actually have a saved result. Failed/interrupted tasks have a clearly described restart path back to the owning feature; the user must select the original file again because task history deliberately does not retain source-file bytes. This is a safe restart workflow, not an automatic in-place retry.
+- Task history retention now protects queued, pending and running tasks from expiry as well as from manual history clearing.
+- Task Center recovery guidance has a compact explanatory hint styled alongside its action.
+- Exception Reports now describes the number of failed/interrupted tasks within the currently loaded page separately from the total task records available, avoiding the previous misleading count.
+- GitHub Actions run 48817699833 for source commit `048ecbb65d5dce72a6d4edcdd5f86c9046904952` completed successfully: browser JavaScript syntax verification (including `professionalhub.js`), Creator build, Professional Hub web build, and the configured test-project suite all passed. The Pages publish job was correctly skipped because this is not `main`.
+- Browser acceptance (including Local Folder/Google Drive task persistence, OCR result restoration, toast visibility, and Exception Reports with real records) cannot be certified from source inspection alone and remains a release acceptance check.
+
+
+- Verification note: the successful run above validates the Batch 4 source changes. The only later commit updates this backlog record; it does not change application source.
+
+
+## Batch 5 implementation close-out — 2026-12-11
+
+**Scope:** UI, navigation, Creator, advertising readiness, notifications/help, and automated source verification. Work was performed only on `completion/professionalhub-final`; `main` was not read, changed, merged, or deployed.
+
+### Source implementation completed
+
+- Settings navigation is consolidated into one Settings entry with tab-based destinations.
+- Shared Back and Dashboard navigation is available on feature screens, with Dashboard/authentication routes excluded and Dashboard used as the safe back fallback.
+- Shared toast notifications use the bottom-centre default. The observer no longer treats generic `role="alert"` as transient feedback, preserving persistent field validation in its original form.
+- Screen-level help is now reachable from the main navigation. It uses the route-scoped help catalog for purpose, usage steps, and field guidance. Automatic per-input question marks remain disabled to avoid clutter; explicitly authored `HelpTip` help remains available.
+- Career Workspace source includes document search/category filters, group ordering, attachment upload/replace/remove, preview, editable extracted text, canonical save/version history, and resume generation/preview/save. Provider/browser end-to-end acceptance remains separate.
+- Creator Web Settings includes horizontal tabs and the Advertising configuration surface. Owner-side RSA configuration signing protects configuration integrity without a purchased code-signing certificate; the private signing key is DPAPI-protected for the Creator Windows user and only the public verification key plus signed configuration are published.
+- Advertising loader verifies the signed configuration before mounting approved placements. Verification-only mode does not request the AdSense provider script or mount ad placements. Publisher validation checks the publisher ID, approval flag, verification/advertising mode conflict, and numeric ad-unit IDs before publishing. No live ads are enabled by this source change.
+
+### Automated verification
+
+- Latest branch-head commit at this close-out: `40a682b84b9cc18e7fbe70c9e0bbb2d1db771907`.
+- GitHub Actions run `48822977550` completed successfully for that commit: browser JavaScript syntax check, Creator build, Professional Hub WebApp build, and configured test projects all passed.
+- The Pages publish job was skipped by the workflow because this work is intentionally not being performed on `main`. No deployment was attempted.
+
+### Release acceptance still required (not claimed as passed)
+
+- Run the app in a real browser and visually verify bottom-centre toast appearance and all notification types, including that inline validation and persistent status remain in place.
+- Verify Back/Dashboard navigation and screen-help popovers at desktop and mobile widths.
+- Complete Local Folder and Google Drive browser UAT: persistence, permission renewal, account isolation, concurrent tabs, version restore/conflict, and partial-save recovery.
+- Exercise Career Workspace upload/preview/edit/save/version/replace/remove flows with real files and the configured provider.
+- Exercise Task Center, OCR result restoration, and Exception Reports using real records.
+- AdSense site ownership, provider approval, policy/consent review, and publisher-specific checks are external prerequisites. Creator signing is a signature/integrity mechanism, not encryption of public browser configuration. Secrets must not be placed in static public `appsettings.json`; browser-delivered values are visible to users.
+
+**Batch 5 source implementation and automated CI are complete.** The above real-browser/provider and external-account acceptance items remain release checks and must not be represented as completed by CI alone.

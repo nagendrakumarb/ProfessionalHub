@@ -33,7 +33,7 @@ window.professionalHub.career = {
     return groups[category] || ["Career","Other Records"];
   },
   canonicalRecordPath(key) {
-    const id = String(key || "").replace(/^career\\//i, "");
+    const id = String(key || "").replace(/^career\//i, "");
     if (!/^[A-Za-z0-9._~-]+$/.test(id)) throw new Error("The career document key is invalid.");
     return `Career/Documents/${id}.yaml`;
   },
@@ -82,6 +82,47 @@ window.professionalHub.career = {
     const manifest = { category, fileName: safeName, mimeType: mimeType || "application/octet-stream", size: bytes.byteLength, savedUtc: new Date().toISOString(), relativePath };
     await storage.writeYamlInDirectory(directory, safeName + ".professionalhub.yaml", manifest);
     return relativePath;
+  },
+  async saveAttachment(category, documentKey, fileName, mimeType, base64) {
+    const storage = window.professionalHub?.sessionFolder;
+    if (!storage?.handle || !(await storage.hasPermission(false))) throw new Error("Reconnect your configured data source in Settings before saving this attachment.");
+    const key = String(documentKey || "").replace(/^career\//i, "");
+    if (!/^[A-Za-z0-9._~-]+$/.test(key)) throw new Error("The career document key is invalid.");
+    const userData = await storage.userDataDirectory(false);
+    if (!userData) throw new Error("The configured account data folder is unavailable.");
+    let directory = await storage.childDirectory(userData, "Career", true);
+    directory = await storage.childDirectory(directory, "Attachments", true);
+    directory = await storage.childDirectory(directory, key, true);
+    const safeName = storage.safeFileName(fileName);
+    const extension = safeName.includes(".") ? safeName.slice(safeName.lastIndexOf(".")) : "";
+    const uniqueName = Date.now() + "-" + crypto.randomUUID() + extension;
+    const binary = atob(base64), bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const handle = await directory.getFileHandle(uniqueName, { create: true });
+    const writable = await handle.createWritable();
+    await writable.write(new Blob([bytes], { type: mimeType || "application/octet-stream" }));
+    await writable.close();
+    return "Career/Attachments/" + key + "/" + uniqueName;
+  },
+  async readAttachment(relativePath) {
+    const storage = window.professionalHub?.sessionFolder;
+    if (!storage?.handle || !(await storage.hasPermission(false))) throw new Error("Reconnect your configured data source in Settings before opening this attachment.");
+    const parts = String(relativePath || "").split("/").filter(Boolean);
+    if (parts.length !== 4 || parts[0] !== "Career" || parts[1] !== "Attachments" || !/^[A-Za-z0-9._~-]+$/.test(parts[2]) || !/^[A-Za-z0-9._~-]+$/.test(parts[3])) throw new Error("The saved attachment reference is invalid.");
+    let directory = await storage.userDataDirectory(false);
+    for (const segment of parts.slice(0, -1)) directory = await storage.childDirectory(directory, segment, false);
+    if (!directory) throw new Error("The saved attachment folder could not be found.");
+    return storage.readBinary(directory, parts[3]);
+  },
+  async deleteAttachment(relativePath) {
+    const storage = window.professionalHub?.sessionFolder;
+    if (!storage?.handle || !(await storage.hasPermission(false))) throw new Error("Reconnect your configured data source in Settings before removing this attachment.");
+    const parts = String(relativePath || "").split("/").filter(Boolean);
+    if (parts.length !== 4 || parts[0] !== "Career" || parts[1] !== "Attachments" || !/^[A-Za-z0-9._~-]+$/.test(parts[2]) || !/^[A-Za-z0-9._~-]+$/.test(parts[3])) throw new Error("The saved attachment reference is invalid.");
+    let directory = await storage.userDataDirectory(false);
+    for (const segment of parts.slice(0, -1)) directory = await storage.childDirectory(directory, segment, false);
+    if (!directory) return false;
+    try { await directory.removeEntry(parts[3]); return true; } catch (error) { if (error?.name === "NotFoundError") return false; throw error; }
   },
   async deleteFromConfiguredFolder(category, fileName) {
     const storage = window.professionalHub?.sessionFolder;

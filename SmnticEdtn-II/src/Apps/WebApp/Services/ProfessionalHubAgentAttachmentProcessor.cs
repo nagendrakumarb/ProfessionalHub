@@ -1,12 +1,13 @@
 using DocumentFormat.OpenXml.Packaging;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.JSInterop;
 using OmniFlow.MAF.Agents.Razor.Contracts;
 using UglyToad.PdfPig;
 
 namespace ProfessionalHub.Services;
 
 /// <summary>Professional Hub's bounded browser-upload readers. Parsing stays client-side.</summary>
-public sealed class ProfessionalHubAgentAttachmentProcessor : IAgentAttachmentProcessor
+public sealed class ProfessionalHubAgentAttachmentProcessor(IJSRuntime js) : IAgentAttachmentProcessor
 {
     private const long MaxFileBytes = 5 * 1024 * 1024;
     private const int MaxExtractedCharacters = 100_000;
@@ -28,18 +29,46 @@ public sealed class ProfessionalHubAgentAttachmentProcessor : IAgentAttachmentPr
         await input.CopyToAsync(buffer, cancellationToken);
         buffer.Position = 0;
 
+        var uploadedBytes = buffer.ToArray();
         if (supportedImages.Contains(extension))
         {
-            string mediaType = extension.Equals(".png", StringComparison.OrdinalIgnoreCase) ? "image/png"
-                : extension.Equals(".webp", StringComparison.OrdinalIgnoreCase) ? "image/webp" : "image/jpeg";
-            return new AgentAttachmentContent(file.Name, mediaType, file.Size, null, buffer.ToArray());
+            var detectedImage = ImportFileValidator.ValidateImage(uploadedBytes, file.Name);
+            string mediaType = detectedImage switch
+            {
+                ".png" => "image/png",
+                ".webp" => "image/webp",
+                ".jpg" => "image/jpeg",
+                _ => throw new InvalidDataException("Agent image attachments support PNG, JPG and WEBP content.")
+            };
+            return new AgentAttachmentContent(file.Name, mediaType, file.Size, null, uploadedBytes);
         }
 
+        ImportFileValidator.ValidateDocument(uploadedBytes, file.Name);
+        buffer.Position = 0;
         string text;
         if (extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase))
         {
-            using PdfDocument pdf = PdfDocument.Open(buffer);
-            text = string.Join("\n\n", pdf.GetPages().Select(page => page.Text));
+            try
+            {
+                using PdfDocument pdf = PdfDocument.Open(buffer);
+                text = string.Join("\n\n", pdf.GetPages().Select(page => page.Text));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                text = string.Empty;
+            }
+
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                text = await js.InvokeAsync<string>(
+                    "professionalHub.ocr.recognizeBytes",
+                    uploadedBytes,
+                    ".pdf",
+                    null,
+                    "Agent attachment · document OCR",
+                    file.Name,
+                    new { kind = "Agent attachment PDF OCR" });
+            }
         }
         else if (extension.Equals(".docx", StringComparison.OrdinalIgnoreCase))
         {
@@ -53,7 +82,7 @@ public sealed class ProfessionalHubAgentAttachmentProcessor : IAgentAttachmentPr
         }
 
         if (string.IsNullOrWhiteSpace(text))
-            throw new InvalidDataException("No readable text was found. Scanned PDFs and image-only documents are not OCR processed yet.");
+            throw new InvalidDataException("No readable text was found in this attachment. For scanned PDFs, try a clearer copy or upload the page images directly.");
         if (text.Length > MaxExtractedCharacters)
             text = text[..MaxExtractedCharacters] + "\n[Text preview truncated at 100,000 characters.]";
 

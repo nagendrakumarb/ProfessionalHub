@@ -264,7 +264,7 @@
                     <div><strong>@resume!.FileType</strong><span>File format</span></div>
                 </div>
                 <div class="ph-ats-next-step"><span class="ph-ats-next-icon" aria-hidden="true">✦</span><div><strong>Next step: Check ATS compatibility</strong><span>Review formatting, contact details, sections, skills and measurable achievements. No job description or sign-in is needed.</span></div></div>
-                <button type="button" class="ph-ats-ready-action" @onclick="AnalyzeAtsAsync" disabled="@isBusy">@(isBusy ? "Checking your resume…" : "Check my ATS compatibility")} <span aria-hidden="true">→</span></button>
+                <button type="button" class="ph-ats-ready-action" @onclick="AnalyzeAtsAsync" disabled="@isBusy">@(isBusy ? "Checking your resume…" : "Check my ATS compatibility") <span aria-hidden="true">→</span></button>
             </div>
         }
         else

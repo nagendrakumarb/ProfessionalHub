@@ -49,12 +49,12 @@
                 <span class="ph-nav-dashboard-spark" aria-hidden="true">✦</span>
             </NavLink>
             <div class="ph-nav-categories">
+                <NavLink class="ph-nav-category-btn ph-nav-direct-link" href="/resume-analysis">Resume analysis</NavLink>
                 <div class="ph-nav-category @(activeMenu == "career" ? "open" : "")">
                     <button type="button" class="ph-nav-category-btn" aria-expanded="@(activeMenu == "career")" @onclick='() => ToggleMenu("career")'>Career</button>
                     @if (activeMenu == "career") { <div class="ph-nav-backdrop" @onclick="CloseMenus"></div><div class="ph-nav-category-menu ph-nav-grouped-menu" @onclick="CloseMenus">
                         <div class="ph-nav-menu-group">
                             <h3 class="ph-nav-menu-heading">Career tools</h3>
-                            <NavLink href="/resume-analysis">Resume analysis</NavLink>
                             <NavLink href="/career-workspace">Career &amp; documents</NavLink>
                         </div>
                         <div class="ph-nav-menu-group">
@@ -124,9 +124,7 @@
                         </div>
                         <div class="ph-nav-menu-group">
                             <h3 class="ph-nav-menu-heading">Settings</h3>
-                            <NavLink href="/settings">General settings</NavLink>
-                            <NavLink href="/storage-settings">Data Sources</NavLink>
-                            <NavLink href="/configuration">Configuration</NavLink>
+                            <NavLink href="/settings?tab=general">Settings</NavLink>
                         </div>
                         <div class="ph-nav-menu-group">
                             <h3 class="ph-nav-menu-heading">Professional Hub</h3>
@@ -148,6 +146,7 @@
     </div>
     <div class="ph-nav-auth">
         <div class="ph-nav-shortcuts" aria-label="Quick help and reminder history">
+            <HelpAssistantTooltip />
             <NavLink href="/reminder-history" class="ph-reminder-history-shortcut" aria-label="Missed reminder history" title="Missed reminder history" data-tooltip="Missed reminder history">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8.27M3 3v5.27h5.27M12 7v5l3.25 2" /></svg>
                 <span class="visually-hidden">Missed reminder history</span>

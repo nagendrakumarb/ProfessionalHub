@@ -541,12 +541,23 @@ window.professionalHub.sessionFolder = {
         const number = Number(versionNumber);
         if (!Number.isInteger(number) || number < 1)
             throw new Error("Choose a valid version number.");
+        const current = await this.readCanonicalYaml(relativePath);
         const history = await this.canonicalHistoryDirectory(relativePath, false);
+        let highest = 0;
+        if (history) {
+            for await (const [name, handle] of history.entries()) {
+                const match = /^V([1-9][0-9]*)\.yaml$/i.exec(name);
+                if (match && handle.kind === "file") highest = Math.max(highest, Number(match[1]));
+            }
+        }
+        // The live record is the newest version; only earlier versions are
+        // stored as V1.yaml, V2.yaml, and so on in the history directory.
+        if (current && number === highest + 1)
+            return this.validateCanonicalVersionYaml(relativePath, current.yaml);
         if (!history) throw new Error("No saved version history exists for this record.");
         const handle = await history.getFileHandle(`V${number}.yaml`);
         const file = await handle.getFile();
-        const yaml = await file.text();
-        return this.validateCanonicalVersionYaml(relativePath, yaml);
+        return this.validateCanonicalVersionYaml(relativePath, await file.text());
     },
     async restoreCanonicalVersion(relativePath, versionNumber, expectedCurrentVersion) {
         const number = Number(versionNumber);
@@ -721,26 +732,23 @@ window.professionalHub.sessionFolder = {
                 if (entry.kind === "directory" || !name.toLowerCase().endsWith(".yaml")) continue;
                 entries.push({ path: `${prefix}/${name}`, modified: 0, handle: entry });
             }
-            // File System Access has no directory paging API. Enumerate only the
-            // requested shelf, but never open every YAML file just to sort page one.
-            // The deterministic key order gives stable paging without payload reads.
-            entries.sort((a, b) => a.path.localeCompare(b.path));
+            // Local Folder has no directory page token. Read file metadata only
+            // (never YAML contents) so pages are consistently newest-first.
+            // Bounded batches avoid opening every record payload during paging.
+            for (let offset = 0; offset < entries.length; offset += 12) {
+                const batch = await Promise.all(entries.slice(offset, offset + 12).map(async entry => {
+                    try { const file = await entry.handle.getFile(); entry.modified = file.lastModified || 0; }
+                    catch { entry.modified = 0; }
+                }));
+                await Promise.all(batch);
+            }
+            entries.sort((a, b) => b.modified - a.modified || a.path.localeCompare(b.path));
             metadata = { entries, expiresAt: Date.now() + 15000 };
             this.canonicalLocalMetadataCache.set(prefix, metadata);
         }
         const cutoff = Date.parse(minimumModifiedUtc) || 0;
         let eligible = metadata.entries;
-        if (cutoff) {
-            const dated = [];
-            for (let offset = 0; offset < eligible.length; offset += 12) {
-                const batch = await Promise.all(eligible.slice(offset, offset + 12).map(async entry => {
-                    try { const file = await entry.handle?.getFile?.(); return { ...entry, modified: file?.lastModified || 0 }; }
-                    catch { return { ...entry, modified: 0 }; }
-                }));
-                dated.push(...batch);
-            }
-            eligible = dated.filter(x => x.modified >= cutoff);
-        }
+        if (cutoff) eligible = eligible.filter(entry => entry.modified >= cutoff);
         const selected = eligible.slice(start, start + size), items = [], versions = {};
         for (let offset = 0; offset < selected.length; offset += 8) {
             const batch = await Promise.all(selected.slice(offset, offset + 8).map(async entry => {

@@ -26,8 +26,7 @@ public static class DocumentPurposeValidator
         "medicine", "pharmacy", "laboratory", "lab report", "blood test",
         "urine", "culture", "creatinine", "hba1c", "radiology", "discharge summary",
         "consultation", "medical", "dosage", "clinical", "test result", "laboratory test",
-        "reference range", "referencerange", "facility", "doctororfacility",
-        "recordtype", "clinicalcategory", "testname", "prescribed", "patient name"
+        "reference range", "prescribed", "patient name"
     ];
 
     private static readonly string[] RetailTerms =
@@ -40,7 +39,7 @@ public static class DocumentPurposeValidator
     [
         "invoice", "receipt", "bill no", "bill number", "grand total", "subtotal",
         "total amount", "amount paid", "balance due", "payment", "transaction",
-        "transaction date", "payment date", "merchant", "debit", "credit", "balance", "gst", "tax invoice", "upi", "bank statement", "invoice number", "invoice reference", "grand total", "line total"
+        "transaction date", "payment date", "merchant", "debit", "credit", "balance", "gst", "tax invoice", "upi", "bank statement", "invoice number", "invoice reference", "line total"
     ];
 
     private static readonly string[] StockTerms =
@@ -153,12 +152,22 @@ public static class DocumentPurposeValidator
     private static List<string> FindSignals(string text, IEnumerable<string> terms)
     {
         var padded = $" {text} ";
-        return terms.Where(term =>
-        {
-            var normalized = Normalize(term);
-            return padded.Contains($" {normalized} ", StringComparison.Ordinal)
-                || padded.Contains($" {normalized.Replace(" ", string.Empty)} ", StringComparison.Ordinal);
-        }).ToList();
+        // A duplicated phrase or a short phrase contained in a longer phrase must
+        // not inflate the evidence count. For example, one "invoice number" is one
+        // financial signal, not separate "invoice" and "invoice number" signals.
+        var matched = terms
+            .Select(Normalize)
+            .Where(term => term.Length > 0 &&
+                (padded.Contains($" {term} ", StringComparison.Ordinal)
+                 || padded.Contains($" {term.Replace(" ", string.Empty)} ", StringComparison.Ordinal)))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        return matched
+            .Where(term => !matched.Any(other =>
+                other.Length > term.Length &&
+                other.Replace(" ", string.Empty).Contains(term.Replace(" ", string.Empty), StringComparison.Ordinal)))
+            .ToList();
     }
 
     private static string Normalize(string value)

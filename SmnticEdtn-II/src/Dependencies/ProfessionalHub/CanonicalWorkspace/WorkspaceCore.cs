@@ -449,6 +449,8 @@ public sealed record CareerDocument(string Key,string Title,string Category,stri
     public string Id=>Key;
     public string ModuleName=>"Career";
     public string EntityFolder=>"Documents";
+    // Immutable physical attachment reference; legacy Base64 records remain readable.
+    public string? AttachmentPath { get; init; }
     // Parameterless constructor supports serialization libraries that require one.
     public CareerDocument() : this(string.Empty,string.Empty,string.Empty,string.Empty,null,null,null,DateTimeOffset.UtcNow,null) { }
 }

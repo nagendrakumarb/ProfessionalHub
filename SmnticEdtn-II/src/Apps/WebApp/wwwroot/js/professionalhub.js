@@ -394,7 +394,7 @@ Object.assign(window.professionalHub, {
         async pageSize() { const prefs=await window.professionalHub.browserState.get("preferences"),size=Number(prefs[this.pageSizeKey]);return [10,20,30,50].includes(size)?size:30; },
         async setPageSize(size) { const value=Number(size);if(![10,20,30,50].includes(value))throw new Error("Choose a supported initial task count.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.pageSizeKey]:value}));return value; },
         async setRetentionDays(days) { const value=Number(days);if(![1,3,7,14,30].includes(value))throw new Error("Choose a supported history duration.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.retentionKey]:value}));await this.list();return value; },
-        async _purge(items) { const cutoff=Date.now()-(await this.retentionDays())*86400000;return items.filter(x=>x.status==="Running"||Date.parse(x.updatedUtc||x.startedUtc)>=cutoff); },
+        async _purge(items) { const cutoff=Date.now()-(await this.retentionDays())*86400000;const active=new Set(["Queued","Pending","Running"]);return items.filter(x=>active.has(String(x.status||"").trim())||Date.parse(x.updatedUtc||x.startedUtc)>=cutoff); },
         _changeHandler: null,
         _scrollObserver: null,
         _scrollSentinel: null,
@@ -449,7 +449,7 @@ Object.assign(window.professionalHub, {
         async updateResult(id,resultText) { const task=await this._readOne(id);if(task){task.resultText=String(resultText||"").slice(0,100000);task.updatedUtc=new Date().toISOString();await this._writeOne(task);} },
         async finish(id,status,message,resultText) { const task=await this._readOne(id);if(task){task.status=status;task.progress=status==="Completed"?100:task.progress;task.message=message;if(typeof resultText==="string"&&resultText.trim())task.resultText=resultText.slice(0,100000);task.updatedUtc=new Date().toISOString();await this._writeOne(task);} },
         async get(id) { return await this._readOne(id); },
-        async clearHistory() { await this._write((await this._read()).filter(x=>x.status==="Running")); }
+        async clearHistory() { const active=new Set(["Queued","Pending","Running"]);await this._write((await this._read()).filter(x=>active.has(String(x.status||"").trim()))); }
     },
     reminderHistory: {
         key: "missed",
@@ -820,10 +820,10 @@ Object.assign(window.professionalHub, {
         // "bottom-right", "bottom-left", "bottom-center".
         // Keep the value in sync with the supported CSS position classes.
         configuration: {
-            position: "top-right"
+            position: "bottom-center"
         },
         _observer: null,
-        _feedbackSelector: ".ph-action-feedback,.ph-payment-feedback,.ph-sticky-status,.ph-task-center-error,.ph-task-inline-feedback,.ph-finance-import-status.error,.alert.alert-danger,[role=\"alert\"],.ph-error-banner,.ph-notice-error,#blazor-error-ui",
+        _feedbackSelector: ".ph-action-feedback,.ph-payment-feedback,.ph-sticky-status,.ph-task-center-error,.ph-task-inline-feedback,.ph-finance-import-status.error,.alert.alert-danger,.ph-error-banner,.ph-notice-error,#blazor-error-ui",
         _knownPersistentMessages: [
             "Your overview could not load from the selected data source. Check Data Source Settings, then try again."
         ],

@@ -80,6 +80,33 @@ public sealed class ImportFileValidatorTests
     }
 
     [Fact]
+    public void AcceptsValidStructuredTextFormats()
+    {
+        ImportFileValidator.ValidateDocument("{\"date\":\"2026-12-11\",\"amount\":120}"u8, "statement.json");
+        ImportFileValidator.ValidateDocument("date: 2026-12-11\namount: 120"u8, "statement.yaml");
+        ImportFileValidator.ValidateDocument("<statement><amount>120</amount></statement>"u8, "statement.xml");
+        ImportFileValidator.ValidateDocument("{\\rtf1\\ansi Bill total 120}"u8, "statement.rtf");
+    }
+
+    [Theory]
+    [InlineData("{not-json}", "statement.json")]
+    [InlineData("<statement>", "statement.xml")]
+    [InlineData("plain text", "statement.rss")]
+    [InlineData("not an RTF file", "statement.rtf")]
+    public void RejectsMalformedStructuredTextFiles(string content, string fileName)
+    {
+        Assert.Throws<InvalidDataException>(() =>
+            ImportFileValidator.ValidateDocument(System.Text.Encoding.UTF8.GetBytes(content), fileName));
+    }
+
+    [Fact]
+    public void RejectsUnsupportedFileExtensionsInsteadOfTreatingThemAsText()
+    {
+        Assert.Throws<InvalidDataException>(() =>
+            ImportFileValidator.ValidateDocument("random content"u8, "unknown.bin"));
+    }
+
+    [Fact]
     public void RejectsRetailReceiptForMedicalRecords()
     {
         var assessment = DocumentPurposeValidator.Assess("Medical Records",
@@ -206,6 +233,33 @@ public sealed class ImportFileValidatorTests
         var assessment = DocumentPurposeValidator.Assess("Financial, Income & Tax",
             "City Hospital invoice number 1024. Patient consultation. Grand total INR 2400. Amount paid.");
         Assert.Equal(DocumentPurposeDecision.Accept, assessment.Decision);
+    }
+
+    [Fact]
+    public void DoesNotCountOneGrandTotalPhraseTwiceAsTwoFinancialSignals()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Income & Expenditure",
+            "The grand total shown on this document is INR 100.");
+
+        Assert.Equal(DocumentPurposeDecision.Review, assessment.Decision);
+    }
+
+    [Fact]
+    public void DoesNotTreatExportSchemaPropertyNamesAsMedicalEvidence()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Medical Records",
+            "Facility DoctorOrFacility RecordType ClinicalCategory TestName");
+
+        Assert.Equal(DocumentPurposeDecision.Review, assessment.Decision);
+    }
+
+    [Fact]
+    public void CountsInvoiceNumberAsOneFinancialSignal()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Income & Expenditure",
+            "Invoice number 1024");
+
+        Assert.Equal(DocumentPurposeDecision.Review, assessment.Decision);
     }
 
     private static byte[] CreateZip(string requiredEntry)

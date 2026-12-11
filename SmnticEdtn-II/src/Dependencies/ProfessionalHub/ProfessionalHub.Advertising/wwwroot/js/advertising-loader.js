@@ -76,7 +76,7 @@
     }
     async function mount(element, slotName) {
         const config = state.config;
-        if (!state.verified || !config || !config.enabled || !config.siteApproved) {
+        if (!state.verified || !config || !config.enabled || !config.siteApproved || config.verificationMode) {
             element.hidden = true; element.replaceChildren(); return false;
         }
         const slot = config.ads && config.ads[slotName];
@@ -101,7 +101,7 @@
     }
     async function refresh() {
         await state.ready;
-        if (!state.verified || !state.config || !state.config.enabled || !state.config.siteApproved) {
+        if (!state.verified || !state.config || !state.config.enabled || !state.config.siteApproved || state.config.verificationMode) {
             clearPlacements(); return false;
         }
         await Promise.all(Array.from(document.querySelectorAll("[data-ph-ad-slot]"))
@@ -118,16 +118,19 @@
             }
             if (state.config.verificationMode && validPublisherId(state.config.publisherId))
                 setVerificationMeta(state.config.publisherId);
-            if (state.config.enabled && state.config.siteApproved && validPublisherId(state.config.publisherId))
+            if (state.config.verificationMode) {
+                // Verification mode publishes the ownership meta tag only; never request ads.
+                clearPlacements();
+            } else if (state.config.enabled && state.config.siteApproved && validPublisherId(state.config.publisherId)) {
                 await loadGoogleScript(state.config.publisherId);
-            else clearPlacements();
+            } else clearPlacements();
         } catch (error) {
             state.config = null;
             state.verified = false;
             clearPlacements();
             console.warn("[ProfessionalHub advertising] Disabled:", error.message);
         }
-        if (state.verified && state.config && state.config.enabled && state.config.siteApproved)
+        if (state.verified && state.config && state.config.enabled && state.config.siteApproved && !state.config.verificationMode)
             await Promise.all(Array.from(document.querySelectorAll("[data-ph-ad-slot]"))
                 .map(element => mount(element, element.dataset.phAdSlot)));
         return true;
@@ -144,7 +147,7 @@
         status: async () => {
             await state.ready;
             const c = state.config || {};
-            return { verified: state.verified, enabled: !!(state.verified && c.enabled && c.siteApproved),
+            return { verified: state.verified, enabled: !!(state.verified && c.enabled && c.siteApproved && !c.verificationMode),
                 provider: c.provider || null, siteApproved: !!c.siteApproved,
                 verificationMode: !!c.verificationMode, publisherConfigured: validPublisherId(c.publisherId) };
         }

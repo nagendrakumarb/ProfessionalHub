@@ -59,7 +59,7 @@
             @if (Selected is { } current)
             {
                 <article class="ph-career-card ph-career-selected-record">
-                    <div class="ph-career-card-head"><div><span class="oes-eyebrow">@CategoryGroup(current.Category) · DOCUMENT DETAILS</span><h3>@current.Title</h3></div><div class="ph-career-actions"><button type="button" @onclick="PrintSelected">Print</button>@if(!string.IsNullOrWhiteSpace(current.OriginalFileName)){<button type="button" class="ph-career-delete" @onclick="DeleteSelectedFileAsync">Delete file</button>}<button type="button" @onclick='()=>selectedKey="overview"'>Close viewer</button></div></div>
+                    <div class="ph-career-card-head"><div><span class="oes-eyebrow">@CategoryGroup(current.Category) · DOCUMENT DETAILS</span><h3>@current.Title</h3></div><div class="ph-career-actions"><button type="button" @onclick="PrintSelected">Print</button>@if(!string.IsNullOrWhiteSpace(current.OriginalFileName)){<button type="button" class="ph-career-delete" @onclick="DeleteSelectedFileAsync">Remove attachment</button>}<button type="button" @onclick='()=>selectedKey="overview"'>Close viewer</button></div></div>
                     @if (!string.IsNullOrWhiteSpace(current.FileContentBase64))
                     {
                         var extension = Path.GetExtension(current.OriginalFileName ?? "").ToLowerInvariant();
@@ -71,8 +71,8 @@
                         else { <p>Uploaded file: <strong>@current.OriginalFileName</strong>. View the original file here or edit the extracted record text below.</p> }
                     }
                     else { <div class="ph-career-no-file"><strong>No file uploaded yet</strong><p>Add a document below to keep the original file with this record.</p></div> }
-                    @if(!string.IsNullOrWhiteSpace(current.OriginalFileName)){<p class="ph-career-folder-location"><span>Saved in configured folder</span><code>@(string.IsNullOrWhiteSpace(documentFolderPath) ? "Career document folder" : documentFolderPath)</code></p>}
-                    <section class="ph-career-version-panel"><strong>Version history · Current V@currentDocumentVersion</strong>@if(documentVersions.Count==0){<p>No saved versions yet.</p>}else{<ol>@foreach(var version in documentVersions){<li>V@version <button type="button" @onclick="()=>OpenDocumentVersionAsync(version)">Open version</button></li>}</ol>}</section><details class="ph-career-edit-details"><summary>Edit extracted record text</summary><p>Use this only when you need to correct the searchable text or structured record. Your original uploaded file remains available.</p><MultiTabMonacoEditor Value="@editText" ValueChanged="SetEditText" /></details>
+                    @if(!string.IsNullOrWhiteSpace(current.OriginalFileName)){<p class="ph-career-folder-location"><span>Stored with canonical career record</span><code>@(string.IsNullOrWhiteSpace(documentFolderPath) ? "Career / Documents" : documentFolderPath)</code></p>}
+                    <section class="ph-career-version-panel"><strong>Version history · Latest V@currentDocumentVersion@(viewingDocumentVersion > 0 && viewingDocumentVersion != currentDocumentVersion ? $" · Viewing V{viewingDocumentVersion}" : "")</strong>@if(documentVersions.Count==0){<p>No saved versions yet.</p>}else{<ol>@foreach(var version in documentVersions){<li>V@version <button type="button" @onclick="()=>OpenDocumentVersionAsync(version)">Open version</button></li>}</ol>}</section><details class="ph-career-edit-details"><summary>Edit extracted record text</summary><p>Use this only when you need to correct the searchable text or structured record. Your original uploaded file remains available.</p><MultiTabMonacoEditor Value="@editText" ValueChanged="SetEditText" /></details>
                     <div class="ph-career-actions"><label class="ph-finance-upload">Upload PDF, image, Word, Excel, or CSV<InputFile OnChange="UploadSelected" accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.gif,.doc,.docx,.xls,.xlsx,.csv,text/csv,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/*" /></label><button class="ph-config-primary" type="button" @onclick="SaveSelectedText">Save record</button></div>
                 </article>
             }
@@ -88,7 +88,7 @@
     private sealed record CareerVersionHistory(int? CurrentVersion);
     private List<CareerDocument> documents=CareerDocumentCatalog.EmptyData().ToList(); private HashSet<string> savedDocumentKeys=new(StringComparer.OrdinalIgnoreCase); private CheckoutLease<string,CareerDocument>? activeLease; private Guid activeLeaseRegistration;
     private string view="overview", selectedKey="overview", editText="", resumeText="", message="", resumeTemplate="Executive / Classic", profileName="", profileEmail="";
-    private string documentSearch="", selectedCategory="All", documentFolderPath="", draggedKey="", draggedGroup=""; private List<int> documentVersions=[]; private int currentDocumentVersion;
+    private string documentSearch="", selectedCategory="All", documentFolderPath="", draggedKey="", draggedGroup=""; private List<int> documentVersions=[]; private int currentDocumentVersion, viewingDocumentVersion;
     private readonly Dictionary<string,List<string>> groupDocumentOrder=new(StringComparer.OrdinalIgnoreCase);
     private static readonly string[] CareerGroups=["All","Career","Academic","Identity","Insurance & policies"];
     private IEnumerable<CareerDocument> FilteredDocuments=>documents.Where(d=>(selectedCategory=="All"||CategoryGroup(d.Category)==selectedCategory)&&(string.IsNullOrWhiteSpace(documentSearch)||d.Title.Contains(documentSearch,StringComparison.OrdinalIgnoreCase)||d.Category.Contains(documentSearch,StringComparison.OrdinalIgnoreCase)||d.Text.Contains(documentSearch,StringComparison.OrdinalIgnoreCase)));
@@ -125,7 +125,13 @@
     private CareerDocument? Selected=>documents.FirstOrDefault(x=>x.Key==selectedKey);
     private CareerDocument? Photo=>documents.FirstOrDefault(x=>x.Category=="Photograph");
     private string ResumeTemplateClass=>resumeTemplate switch{"Modern Two-Column"=>"modern","Technical / Compact"=>"technical",_=>"executive"};
-    private static bool HasSavedContent(CareerDocument document)=>!string.IsNullOrWhiteSpace(document.Text)||!string.IsNullOrWhiteSpace(document.FileContentBase64);
+    private static bool HasSavedContent(CareerDocument document)=>!string.IsNullOrWhiteSpace(document.Text)||!string.IsNullOrWhiteSpace(document.FileContentBase64)||!string.IsNullOrWhiteSpace(document.AttachmentPath);
+    private async Task<CareerDocument> LoadAttachmentAsync(CareerDocument document)
+    {
+        if (!string.IsNullOrWhiteSpace(document.FileContentBase64) || string.IsNullOrWhiteSpace(document.AttachmentPath)) return document;
+        var base64 = await JS.InvokeAsync<string>("professionalHub.career.readAttachment", document.AttachmentPath);
+        return document with { FileContentBase64 = base64 };
+    }
     protected override async Task OnInitializedAsync()
     {
         try
@@ -174,13 +180,17 @@
             activeLeaseRegistration = TrackLease(() => DocumentHome.ReleaseWithoutChangesAsync(record));
             var index = documents.FindIndex(x => x.Key == key);
             if (index >= 0) documents[index] = record.WorkingCopy;
-            editText = record.WorkingCopy.Text;
+            var selectedDocument = await LoadAttachmentAsync(record.WorkingCopy);
+            var documentIndex = documents.FindIndex(x => x.Key == key);
+            if (documentIndex >= 0) documents[documentIndex] = selectedDocument;
+            editText = selectedDocument.Text;
             documentVersions = await JS.InvokeAsync<List<int>>("professionalHub.career.listVersions", record.WorkingCopy.Category, record.WorkingCopy.Key);
             currentDocumentVersion = documentVersions.Count == 0 ? 0 : documentVersions.Max();
+            viewingDocumentVersion = currentDocumentVersion;
             documentPreviewHtml = "";
-            if (!string.IsNullOrWhiteSpace(record.WorkingCopy.FileContentBase64))
+            if (!string.IsNullOrWhiteSpace(selectedDocument.FileContentBase64))
             {
-                try { documentPreviewHtml = await BuildDocumentPreviewAsync(record.WorkingCopy); }
+                try { documentPreviewHtml = await BuildDocumentPreviewAsync(selectedDocument); }
                 catch (Exception ex)
                 {
                     Logger.LogWarning(ex, "Could not render career document preview for {DocumentKey}.", key);
@@ -208,6 +218,7 @@
                 if (!savedDocumentKeys.Contains(template.Key)) continue;
                 var record = await DocumentHome.LocateAsync(template.Key);
                 if (record is null) continue;
+                if (template.Category == "Photograph") record = await LoadAttachmentAsync(record);
                 var index = documents.FindIndex(x => x.Key == template.Key);
                 if (index >= 0) documents[index] = record;
             }
@@ -227,30 +238,123 @@
         if(activeLease is null){await NotifyAsync("Reopen this record before saving.","warning");return;}
         await ReturnSelectedAsync(doc with { Text=editText });
     }
-    private async Task ReturnSelectedAsync(CareerDocument updated)
+    private async Task<bool> ReturnSelectedAsync(CareerDocument updated)
     {
-        if(activeLease is null){await NotifyAsync("Reopen this record before saving.","warning");return;}
-        var returning=activeLease;var registration=activeLeaseRegistration;var key=returning.Key;
+        if (activeLease is null)
+        {
+            await NotifyAsync("Reopen this record before saving.", "warning");
+            return false;
+        }
+
+        var returning = activeLease;
+        var registration = activeLeaseRegistration;
+        var key = returning.Key;
+        var conflictDetected = false;
+        var returnSucceeded = false;
+
         try
         {
-            var result=await DocumentHome.ReturnAsync(returning,updated with { Key=key });
-            ForgetLease(registration);activeLease=null;
-            if(result.ConflictDetected){await NotifyAsync("This record changed in another tab. Reopen it before saving.","warning");return;}
-            if(!result.Success)throw new IOException("The selected data source could not save this record.");
-            var history=await JS.InvokeAsync<CareerVersionHistory>("professionalHub.sessionFolder.listCanonicalVersions",$"Career/Documents/{key.Replace("career/","",StringComparison.OrdinalIgnoreCase)}.yaml");
-            currentDocumentVersion=history.CurrentVersion ?? 1;
-            documentVersions=await JS.InvokeAsync<List<int>>("professionalHub.career.listVersions",updated.Category,key);
-            var i=documents.FindIndex(x=>x.Key==key);if(i>=0)documents[i]=updated with { Key=key };
-            savedDocumentKeys.Add(key);await NotifyAsync("Career record saved as version V"+currentDocumentVersion+".","success");
-            var next=await DocumentHome.CheckoutAsync(key,GetType().Name);activeLease=next;activeLeaseRegistration=TrackLease(()=>DocumentHome.ReleaseWithoutChangesAsync(next));
+            // Keep new physical attachment bytes out of canonical YAML. Legacy
+            // Base64 records remain intact until the user replaces/removes them.
+            var canonicalRecord = updated with { Key = key, FileContentBase64 = string.IsNullOrWhiteSpace(updated.AttachmentPath) ? updated.FileContentBase64 : null };
+            var result = await DocumentHome.ReturnAsync(returning, canonicalRecord);
+            conflictDetected = result.ConflictDetected;
+            returnSucceeded = result.Success;
         }
-        catch(Exception ex){try{await DocumentHome.ReleaseWithoutChangesAsync(returning);}catch{}ForgetLease(registration);activeLease=null;Logger.LogError(ex,"Could not save career record.");await NotifyAsync("Could not save this record. Check your Data Source access and try again.","error");}
+        catch (Exception ex)
+        {
+            try { await DocumentHome.ReleaseWithoutChangesAsync(returning); } catch { }
+            ForgetLease(registration);
+            activeLease = null;
+            Logger.LogError(ex, "Could not save career record {DocumentKey}.", key);
+            await NotifyAsync("Could not save this record. Check your Data Source access and try again.", "error");
+            return false;
+        }
+
+        ForgetLease(registration);
+        activeLease = null;
+
+        if (conflictDetected)
+        {
+            await NotifyAsync("This record changed in another tab. Reopen it before saving.", "warning");
+            return false;
+        }
+
+        if (!returnSucceeded)
+        {
+            try { await DocumentHome.ReleaseWithoutChangesAsync(returning); } catch { }
+            Logger.LogWarning("The canonical return did not save career record {DocumentKey}.", key);
+            await NotifyAsync("Could not save this record. Check your Data Source access and try again.", "error");
+            return false;
+        }
+
+        // The canonical return is complete at this point. Refreshing version
+        // metadata or checking out the next edit lease must never report the
+        // already-saved record as a failed save.
+        var saved = updated with { Key = key };
+        var index = documents.FindIndex(x => x.Key == key);
+        if (index >= 0) documents[index] = saved;
+        savedDocumentKeys.Add(key);
+
+        var historyAvailable = false;
+        try
+        {
+            var history = await JS.InvokeAsync<CareerVersionHistory>(
+                "professionalHub.sessionFolder.listCanonicalVersions",
+                $"Career/Documents/{key.Replace("career/", "", StringComparison.OrdinalIgnoreCase)}.yaml");
+            currentDocumentVersion = history.CurrentVersion ?? currentDocumentVersion;
+            viewingDocumentVersion = currentDocumentVersion;
+            documentVersions = await JS.InvokeAsync<List<int>>(
+                "professionalHub.career.listVersions", saved.Category, key);
+            historyAvailable = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Career record {DocumentKey} was saved, but version history could not be refreshed.", key);
+        }
+
+        try
+        {
+            var next = await DocumentHome.CheckoutAsync(key, GetType().Name);
+            activeLease = next;
+            activeLeaseRegistration = TrackLease(() => DocumentHome.ReleaseWithoutChangesAsync(next));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Career record {DocumentKey} was saved, but a new edit lease could not be opened.", key);
+        }
+
+        await NotifyAsync(
+            historyAvailable
+                ? "Career record saved as version V" + currentDocumentVersion + "."
+                : "Career record saved. Version history will refresh when you reopen it.",
+            "success");
+
+        if (activeLease is null)
+            await NotifyAsync("The record is saved. Reopen it before making another change.", "info");
+        return true;
     }
     private async Task OpenDocumentVersionAsync(int version)
     {
-        if(Selected is not { } doc)return;
-        try{var historical=await JS.InvokeAsync<CareerDocument>("professionalHub.career.readVersion",doc.Category,doc.Key,version);editText=historical.Text??"";var i=documents.FindIndex(x=>x.Key==doc.Key);if(i>=0)documents[i]=historical;if(!string.IsNullOrWhiteSpace(historical.FileContentBase64))documentPreviewHtml=await BuildDocumentPreviewAsync(historical);currentDocumentVersion=version;await NotifyAsync("Opened V"+version+". Saving creates a new version.","info");}
-        catch { await NotifyAsync("Could not open this saved version. Reload the record and try again.","error"); }
+        if (Selected is not { } doc) return;
+        try
+        {
+            var historical = await JS.InvokeAsync<CareerDocument>("professionalHub.career.readVersion", doc.Category, doc.Key, version);
+            historical = await LoadAttachmentAsync(historical);
+            editText = historical.Text ?? "";
+            var index = documents.FindIndex(x => x.Key == doc.Key);
+            if (index >= 0) documents[index] = historical;
+            documentPreviewHtml = "";
+            if (!string.IsNullOrWhiteSpace(historical.FileContentBase64))
+                documentPreviewHtml = await BuildDocumentPreviewAsync(historical);
+            viewingDocumentVersion = version;
+            await NotifyAsync("Opened V" + version + ". Saving creates a new version.", "info");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not open career document version {Version} for {DocumentKey}.", version, doc.Key);
+            await NotifyAsync("Could not open this saved version. Reload the record and try again.", "error");
+        }
     }
     private async Task UploadSelected(InputFileChangeEventArgs e)
     {
@@ -259,6 +363,17 @@
         try
         {
             await using var stream=f.OpenReadStream(15728640);using var memory=new MemoryStream();await stream.CopyToAsync(memory);var bytes=memory.ToArray();var ext=Path.GetExtension(f.Name).ToLowerInvariant();var imageExt=ImportFileValidator.DetectImageExtension(bytes);string mime;
+            if (ext == ".doc")
+            {
+                await NotifyAsync("Legacy .DOC files cannot be read in the browser. Save the document as .DOCX and upload it again.", "warning");
+                return;
+            }
+            var incomingBase64 = Convert.ToBase64String(bytes);
+            if (string.Equals(doc.FileContentBase64, incomingBase64, StringComparison.Ordinal))
+            {
+                await NotifyAsync("This exact file is already attached to the selected record. No new version was created.", "info");
+                return;
+            }
             if(ext==".csv")mime="text/csv";
             else if(imageExt is not null){ImportFileValidator.ValidateImage(bytes,f.Name);mime=imageExt switch{".jpg"=>"image/jpeg",_=>$"image/{imageExt.TrimStart('.') }"};}
             else
@@ -278,23 +393,32 @@
                 var confirmed=await JS.InvokeAsync<bool>("confirm",$"{purpose.Message}\\n\\nDocument type: {purpose.DocumentType}\\n\\nDo you still want to attach this file to {doc.Title}?");
                 if(!confirmed)return;
             }
-            var base64=Convert.ToBase64String(bytes);var uploaded=doc with{OriginalFileName=f.Name,FileContentBase64=base64,MimeType=mime,Text=text};
-            var preview=await BuildDocumentPreviewAsync(uploaded);await ReturnSelectedAsync(uploaded);documentPreviewHtml=preview;editText=text;
+            var uploaded=doc with{OriginalFileName=f.Name,FileContentBase64=incomingBase64,MimeType=mime,Text=text};
+            var preview=await BuildDocumentPreviewAsync(uploaded);
+            var attachmentPath = await JS.InvokeAsync<string>("professionalHub.career.saveAttachment", doc.Category, doc.Key, f.Name, mime, incomingBase64);
+            uploaded = uploaded with { AttachmentPath = attachmentPath };
+            if (!await ReturnSelectedAsync(uploaded))
+            {
+                try { await JS.InvokeVoidAsync("professionalHub.career.deleteAttachment", attachmentPath); } catch (Exception cleanupError) { Logger.LogWarning(cleanupError, "Could not clean up an unreferenced new career attachment."); }
+                return;
+            }
+            documentPreviewHtml=preview;editText=text;
         }
         catch(Exception ex){Logger.LogError(ex, "Could not read or preview uploaded career document."); await NotifyAsync("Could not read or preview this document. Check the file format and try again.", "error");}
     }
     private async Task DeleteSelectedFileAsync()
     {
         if (Selected is not { } doc || activeLease is null || string.IsNullOrWhiteSpace(doc.OriginalFileName)) return;
-        var confirmed = await JS.InvokeAsync<bool>("confirm", "Create a new version without the attachment? Previous versions and their original files will be retained.");
+        var confirmed = await JS.InvokeAsync<bool>("confirm", "Remove the attachment from the current record? Previously saved versions will retain their copies.");
         if (!confirmed) return;
         try
         {
-            documentPreviewHtml = ""; documentFolderPath = "";
-            await ReturnSelectedAsync(doc with { OriginalFileName = null, FileContentBase64 = null, MimeType = null });
-            message = "Original document file deleted from the configured folder. Extracted record text was retained.";
+            // Detach only the current record. Historical versions may still reference this file.
+            if (!await ReturnSelectedAsync(doc with { OriginalFileName = null, FileContentBase64 = null, MimeType = null, AttachmentPath = null })) return;
+            documentPreviewHtml = ""; editText = Selected?.Text ?? ""; documentFolderPath = "";
+            await NotifyAsync("Attachment removed from the current record. Previously saved versions are retained.", "success");
         }
-        catch { message = "Could not delete the original document. Check your Data Source access and try again."; }
+        catch (Exception ex) { Logger.LogError(ex, "Could not remove the career document attachment."); await NotifyAsync("Could not remove the attachment. Check your Data Source access and try again.", "error"); }
     }
     private async Task<string> ExtractDocumentText(byte[] bytes,string name,string mime)
     {

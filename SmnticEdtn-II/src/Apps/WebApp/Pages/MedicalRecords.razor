@@ -179,6 +179,7 @@
     private string draggedMedicalRecordId = string.Empty;
     private IEnumerable<MedicalFamilyMember> ActiveFamilyMembers => familyMembers.Where(x => !x.IsArchived).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase);
     private const long MaxUploadBytes = 15 * 1024 * 1024;
+    private const long MaxImageUploadBytes = ImportFileValidator.MaxImageBytes;
 
     protected override async Task OnInitializedAsync()
     {
@@ -547,13 +548,19 @@
         try
         {
             await using var stream = file.OpenReadStream(MaxUploadBytes);
+            using var copy = new MemoryStream();
+            await stream.CopyToAsync(copy);
+            var bytes = copy.ToArray();
+            ImportFileValidator.ValidateDocument(bytes, file.Name);
             List<MedicalRecord> imported;
             if (Path.GetExtension(file.Name).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
-                imported = PersonalRecordsService.ParseMedicalExcel(stream, year, month);
+                imported = PersonalRecordsService.ParseMedicalExcel(new MemoryStream(bytes), year, month);
             else
+                imported = PersonalRecordsService.ParseMedicalCsv(new System.Text.UTF8Encoding(false, true).GetString(bytes), year, month);
+            if (imported.Count > 0)
             {
-                using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, true);
-                imported = PersonalRecordsService.ParseMedicalCsv(await reader.ReadToEndAsync(), year, month);
+                var purposeText = string.Join(" ", imported.Select(x => $"{x.RecordType} {x.ClinicalCategory} {x.DoctorOrFacility} {x.TestName} {x.Value} {x.Unit} {x.ReferenceRange} {x.Notes}"));
+                if (!await ValidateMedicalDocumentPurposeAsync(purposeText)) return;
             }
             spreadsheetRows = imported.Count > 0 ? imported : [new MedicalRecord()];
             BuildMedicalWorkbook();
@@ -571,12 +578,21 @@
         {
             foreach(var cleared in spreadsheetRows.Where(x=>!valid.Any(v=>v.Id==x.Id)))if(priorRows.TryGetValue(cleared.Id,out var old)){var monthRecords=await Records.GetMedicalMonthAsync(old.RecordedDate.Year,old.RecordedDate.Month);monthRecords.RemoveAll(x=>x.Id==old.Id);await Records.SaveMedicalMonthAsync(old.RecordedDate.Year,old.RecordedDate.Month,monthRecords);}
             foreach (var row in valid) UpdateMedicalMemberName(row);
+            var duplicateCount = 0;
             foreach (var group in valid.GroupBy(r => (r.RecordedDate.Year, r.RecordedDate.Month)))
             {
                 var existing = await Records.GetMedicalMonthAsync(group.Key.Year, group.Key.Month);
-                foreach(var row in group){var index=existing.FindIndex(x=>x.Id==row.Id);if(index>=0)existing[index]=row;else existing.Add(row);}await Records.SaveMedicalMonthAsync(group.Key.Year, group.Key.Month, existing);
+                foreach (var row in group)
+                {
+                    var index = existing.FindIndex(x => x.Id == row.Id);
+                    if (index >= 0) existing[index] = row;
+                    else if (existing.Any(saved => IsDuplicateMedicalRecord(saved, row))) duplicateCount++;
+                    else existing.Add(row);
+                }
+                await Records.SaveMedicalMonthAsync(group.Key.Year, group.Key.Month, existing);
             }
             if(valid.Count>0){year = valid[^1].RecordedDate.Year; month = valid[^1].RecordedDate.Month;await LoadMonthAsync();}
+            if (duplicateCount > 0) SetMessage($"Saved the medical records. Skipped {duplicateCount} exact duplicate record(s).");
         }
         catch { throw new IOException("Could not save the spreadsheet rows. Your entries remain available to retry."); }
     }
@@ -626,14 +642,20 @@
     private async Task ReadFileAsync(InputFileChangeEventArgs e)
     {
         var file = e.File;
-        if (file.Size > MaxUploadBytes) { SetMessage("Please select a file smaller than 15 MB.", true); return; }
+        var ext = Path.GetExtension(file.Name).ToLowerInvariant();
+        var isImage = ext is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif";
+        var maxBytes = isImage ? MaxImageUploadBytes : MaxUploadBytes;
+        if (file.Size > maxBytes) { SetMessage(isImage ? "Please select an image no larger than 25 MB." : "Please select a document no larger than 15 MB.", true); return; }
         busy = true; await InvokeAsync(StateHasChanged);
         try
         {
-            var ext = Path.GetExtension(file.Name).ToLowerInvariant();
-            await using var input = file.OpenReadStream(MaxUploadBytes);
+            await using var input = file.OpenReadStream(maxBytes);
             using var memory = new MemoryStream(); await input.CopyToAsync(memory);
             var bytes = memory.ToArray(); string text;
+            if (ext is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif")
+                ImportFileValidator.ValidateImage(bytes, file.Name);
+            else if (ext is not ".doc" and not ".xls")
+                ImportFileValidator.ValidateDocument(bytes, file.Name);
             if (ext == ".csv")
             {
                 using var reader = new StreamReader(new MemoryStream(bytes), System.Text.Encoding.UTF8, true);
@@ -655,11 +677,19 @@
             if (ext is ".doc" or ".xls") throw new InvalidDataException("Legacy .doc and .xls files are not supported. Save them as .docx or .xlsx and upload again.");
             if (ext is ".pdf" or ".docx")
             {
-                var parsed = await ResumeParser.ParseAsync(new MemoryStream(bytes), file.Name); text = parsed.Text;
+                try
+                {
+                    var parsed = await ResumeParser.ParseAsync(new MemoryStream(bytes), file.Name);
+                    text = parsed.Text;
+                }
+                catch (Exception ex) when (ext == ".pdf" && ex is not OperationCanceledException)
+                {
+                    text = string.Empty;
+                }
                 if (ext == ".pdf" && string.IsNullOrWhiteSpace(text))
                     text = await RecognizeMedicalAsync(bytes, ext, file.Name, "Medical records · document OCR");
             }
-            else if (ext is ".png" or ".jpg" or ".jpeg" or ".webp")
+            else if (ext is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif")
                 text = await RecognizeMedicalAsync(bytes, ext, file.Name, "Medical records · image OCR");
             else
             {
@@ -850,13 +880,23 @@
         try
         {
             foreach (var row in parsedRecords) UpdateMedicalMemberName(row);
+            var savedCount = 0;
+            var duplicateCount = 0;
             foreach (var group in parsedRecords.GroupBy(r => (r.RecordedDate.Year, r.RecordedDate.Month)))
             {
                 var records = await Records.GetMedicalMonthAsync(group.Key.Year, group.Key.Month);
-                records.AddRange(group); await Records.SaveMedicalMonthAsync(group.Key.Year, group.Key.Month, records);
+                foreach (var row in group)
+                {
+                    if (records.Any(saved => IsDuplicateMedicalRecord(saved, row))) duplicateCount++;
+                    else { records.Add(row); savedCount++; }
+                }
+                await Records.SaveMedicalMonthAsync(group.Key.Year, group.Key.Month, records);
             }
-            var count = parsedRecords.Count; parsedRecords.Clear(); parsedWorkbook = new Workbook(); showParsed = false; rawImportText = string.Empty;
-            await LoadMonthAsync(); SetMessage($"Saved {count} medical record(s).");
+            parsedRecords.Clear(); parsedWorkbook = new Workbook(); showParsed = false; rawImportText = string.Empty;
+            await LoadMonthAsync();
+            SetMessage(duplicateCount > 0
+                ? $"Saved {savedCount} medical record(s). Skipped {duplicateCount} exact duplicate record(s)."
+                : $"Saved {savedCount} medical record(s).");
         }
         catch { SetMessage("Could not save the imported records. Your preview is still available; retry after reconnecting.", true); }
         finally { busy = false; }
@@ -894,6 +934,21 @@
     }
     public override void Dispose(){prescriptionAutoSave.StatusChanged-=OnAutoSaveStatusChanged;medicalAutoSave.StatusChanged-=OnAutoSaveStatusChanged;prescriptionAutoSave.Dispose();medicalAutoSave.Dispose();
         base.Dispose();
+    }
+
+    private static bool IsDuplicateMedicalRecord(MedicalRecord left, MedicalRecord right)
+    {
+        static string Clean(string? value) => string.Join(' ', (value ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries)).Trim();
+        return left.RecordedDate == right.RecordedDate
+            && string.Equals(Clean(left.FamilyMemberId), Clean(right.FamilyMemberId), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Clean(left.ClinicalCategory), Clean(right.ClinicalCategory), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Clean(left.RecordType), Clean(right.RecordType), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Clean(left.DoctorOrFacility), Clean(right.DoctorOrFacility), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Clean(left.TestName), Clean(right.TestName), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Clean(left.Value), Clean(right.Value), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Clean(left.Unit), Clean(right.Unit), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Clean(left.ReferenceRange), Clean(right.ReferenceRange), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Clean(left.Notes), Clean(right.Notes), StringComparison.OrdinalIgnoreCase);
     }
 
     private static string MonthName(int value) => new DateTime(2000, value, 1).ToString("MMMM");
