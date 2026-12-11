@@ -276,3 +276,17 @@ This first commit records the plan and baseline only. No application source, dat
 - No user data, canonical YAML, test fixtures, or product data were changed.
 - Commit: `cb6458d9fb6c5caff548fcdc30d3d235deb3a29f`.
 - CI verification is pending; if any runtime reference is discovered during verification, restore the file and reassess rather than masking the issue.
+
+
+### 6.8 — Project-reference and starter-artifact audit
+
+- Rechecked the current WebApp project references and the AI PortableRuntime project. PortableRuntime contains public package/inference contracts and a placeholder engine; the README describes intended browser package validation and inference. Its direct WebApp reference is suspicious because the current startup registration does not show a runtime service, but the available repository search is not a complete branch-specific call-site/reflection scan. **Retained it** rather than risk breaking a planned AI package workflow. It remains a focused follow-up audit item.
+- Rechecked the only remaining disabled workflow: `.github/workflows/deploy-pages-edtn1.yml.disabled`. It targets the older Edtn-I app and main-branch deployment. It remains disabled and is retained as historical deployment context; no deployment behavior was changed.
+- Removed the current Edtn-II WebApp's default Blazor `sample-data/weather.json` fixture (five hard-coded 2022 weather rows). The current app tree has no Weather page or WeatherForecast component/service; this is starter-template data, not ProfessionalHub product data. Commit: `cb6458d`.
+- The older Edtn-I Counter page, Edtn-I Bootstrap assets, legacy requirement documents, recovered source, and generated previews remain outside this cleanup action. No broad deletion was made based only on duplicate hashes or absence from navigation.
+
+### Verification checkpoint update
+
+- Run `48856621745` for cleanup head `c60b092` completed successfully (verification job passed; publish skipped as expected on the working branch).
+- Run `48857174469` for the weather-fixture removal commit `cb6458d` is in progress.
+- Run `48857183505` for plan head `3229507` is queued/pending. Do not call the latest cleanup head verified until this run completes successfully.
