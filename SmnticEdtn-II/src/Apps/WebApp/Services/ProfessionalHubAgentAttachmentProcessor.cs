@@ -28,13 +28,17 @@ public sealed class ProfessionalHubAgentAttachmentProcessor : IAgentAttachmentPr
         await input.CopyToAsync(buffer, cancellationToken);
         buffer.Position = 0;
 
+        var uploadedBytes = buffer.ToArray();
         if (supportedImages.Contains(extension))
         {
+            ImportFileValidator.ValidateImage(uploadedBytes, file.Name);
             string mediaType = extension.Equals(".png", StringComparison.OrdinalIgnoreCase) ? "image/png"
                 : extension.Equals(".webp", StringComparison.OrdinalIgnoreCase) ? "image/webp" : "image/jpeg";
-            return new AgentAttachmentContent(file.Name, mediaType, file.Size, null, buffer.ToArray());
+            return new AgentAttachmentContent(file.Name, mediaType, file.Size, null, uploadedBytes);
         }
 
+        ImportFileValidator.ValidateDocument(uploadedBytes, file.Name);
+        buffer.Position = 0;
         string text;
         if (extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase))
         {
