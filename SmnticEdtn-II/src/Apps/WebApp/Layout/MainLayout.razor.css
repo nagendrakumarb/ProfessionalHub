@@ -127,3 +127,30 @@ main {
 .page-shell.ph-dashboard-shell{margin:0!important;padding-top:0!important;align-self:stretch;max-width:none;width:100%}
 .page-shell.ph-dashboard-shell>.ph-drive-reconnect{margin:.25rem 1rem .15rem auto}
 @media(max-width:600px){.page-shell.ph-dashboard-shell>.ph-drive-reconnect{margin:.2rem .65rem .1rem}}
+
+
+/* Shared screen-level navigation: compact, quiet actions below the primary menu. */
+.ph-screen-navigation{
+    display:flex;align-items:center;gap:.5rem;
+    width:min(100% - 2rem,1440px);margin:.18rem auto 0;
+    min-height:34px;padding:.08rem 0;
+}
+.ph-screen-navigation .ph-screen-back,
+.ph-screen-navigation .ph-screen-dashboard{
+    display:inline-flex;align-items:center;justify-content:center;gap:.38rem;
+    min-height:30px;padding:.32rem .68rem;border:1px solid #dce8e7;
+    border-radius:.68rem;background:#fff;color:#31515b;
+    font:600 .76rem/1.2 inherit;text-decoration:none;cursor:pointer;
+    transition:background .15s ease,border-color .15s ease,transform .15s ease;
+}
+.ph-screen-navigation .ph-screen-back:hover,
+.ph-screen-navigation .ph-screen-dashboard:hover{
+    background:#f0f7f5;border-color:#b9d7d1;color:#176b63;
+}
+.ph-screen-navigation .ph-screen-back:focus-visible,
+.ph-screen-navigation .ph-screen-dashboard:focus-visible{
+    outline:3px solid #21877e55;outline-offset:2px;
+}
+@media(max-width:560px){
+    .ph-screen-navigation{width:calc(100% - 1.25rem);margin-top:.12rem}
+}
