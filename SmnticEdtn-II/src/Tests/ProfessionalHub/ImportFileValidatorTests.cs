@@ -80,6 +80,33 @@ public sealed class ImportFileValidatorTests
     }
 
     [Fact]
+    public void AcceptsValidStructuredTextFormats()
+    {
+        ImportFileValidator.ValidateDocument("{\"date\":\"2026-12-11\",\"amount\":120}"u8, "statement.json");
+        ImportFileValidator.ValidateDocument("date: 2026-12-11\namount: 120"u8, "statement.yaml");
+        ImportFileValidator.ValidateDocument("<statement><amount>120</amount></statement>"u8, "statement.xml");
+        ImportFileValidator.ValidateDocument("{\\rtf1\ansi Bill total 120}"u8, "statement.rtf");
+    }
+
+    [Theory]
+    [InlineData("{not-json}", "statement.json")]
+    [InlineData("<statement>", "statement.xml")]
+    [InlineData("plain text", "statement.rss")]
+    [InlineData("not an RTF file", "statement.rtf")]
+    public void RejectsMalformedStructuredTextFiles(string content, string fileName)
+    {
+        Assert.Throws<InvalidDataException>(() =>
+            ImportFileValidator.ValidateDocument(System.Text.Encoding.UTF8.GetBytes(content), fileName));
+    }
+
+    [Fact]
+    public void RejectsUnsupportedFileExtensionsInsteadOfTreatingThemAsText()
+    {
+        Assert.Throws<InvalidDataException>(() =>
+            ImportFileValidator.ValidateDocument("random content"u8, "unknown.bin"));
+    }
+
+    [Fact]
     public void RejectsRetailReceiptForMedicalRecords()
     {
         var assessment = DocumentPurposeValidator.Assess("Medical Records",
