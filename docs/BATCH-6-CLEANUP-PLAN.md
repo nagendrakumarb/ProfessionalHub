@@ -157,3 +157,13 @@ This first commit records the plan and baseline only. No application source, dat
 - Repository code search did not return references for the Edtn-I folder or the temporary preview paths. Search-index absence is not proof of non-use; no legacy project, workflow, preview or source file has been deleted.
 
 **Next 6.1 actions:** finish the AI/OmniFlow/OpenExam project reference map, inspect the disabled workflow differences, and verify whether the 108 generated preview images are referenced by any retained documentation. Then proceed with only evidence-backed 6.2/6.3 removals.
+
+
+### 6.2 — First confirmed workflow cleanup
+
+- Removed `.github/workflows/deploy-pages -WIthout Rust.yml.disabled`.
+- Evidence: it was an inactive duplicate of the current `deploy-pages.yml`, targeting the same publisher repository and using the same static WebAssembly publish path, but it did not verify the active RustO OCR runtime assets or reject the removed alternate OCR worker. It contained no unique release or deployment step that was not already covered by the active workflow.
+- The active `deploy-pages.yml` remains unchanged and continues to perform the RustO asset checks before publishing. The Edtn-I deployment and AI-package workflows remain untouched because they belong to the earlier application generation and need a separate retention decision.
+- This cleanup removes one obsolete workflow file only; it does not change the application, user data, active publishing workflow or deployment configuration.
+- Commit: `fff973bc6a6d6d31cb64ae17d8c8b3ee59d0a116`.
+- The push-triggered verification workflow has started for this branch head. Its result is pending at the time of this entry.
