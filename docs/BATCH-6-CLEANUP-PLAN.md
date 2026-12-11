@@ -142,3 +142,18 @@ This first commit records the plan and baseline only. No application source, dat
   - The publish job was skipped as intended on this cleanup branch; no live deployment occurred.
   - Existing exclusions remain explicit: unfinished OmniFlow live-AI tests, stale OpenExam headless tests, stale OpenExam Simulator.Tests, and one Shared.Tests fixture requiring absent bundled sample files. These were not counted as passed.
 - The successful CI build validates compilation and the enabled test suites. The PWA waiting-worker/reload cycle still needs browser-level verification, including offline launch and confirmation that Local Folder/Drive records remain intact.
+
+
+### 6.1 — Project and repository dependency inventory (continued)
+
+- The current branch tree contains 38 project files: 8 under the earlier `SmnticEdtn-I` generation and 30 under `SmnticEdtn-II/src`. No `.sln` or `.slnx` file is present; the active workflow explicitly builds Creator, WebApp and discovered test projects.
+- The WebApp directly references OmniFlow MAF Agents + Razor, ProfessionalHub Core, Canonical Workspace, Canonical YAML infrastructure, ProfessionalHub AI Portable Runtime, OpenExam Core and ExamIO. These are protected pending source-level usage checks.
+- Creator directly references OpenExam Core, ExamIO, Logging, Storage, Creator Engine and Shared Avalonia. These are protected while Creator build and runtime paths depend on them.
+- The WebApp project has a conditional `GenerateLocalJobCatalog` build target that runs the ProfessionalHub JobCatalogBuilder when `job-providers.json` exists. Do not remove that project or target without tracing the generated catalog and publishing path.
+- Target frameworks are mixed across the current dependency tree (WebApp/Canonical Workspace/Canonical YAML/OmniFlow Razor/OmniFlow Agents: .NET 11; Creator/OpenExam Core: .NET 10; several ProfessionalHub AI utility projects/Core/JobCatalogBuilder: .NET 9). The existing CI builds currently pass. Treat framework alignment as a compatibility/performance investigation, not a bulk retargeting task.
+- The ProfessionalHub AI Contracts, AI Orchestrator, .NET AI Worker and ML.NET Worker projects form a separate .NET 9 worker family and are not direct project references of WebApp or Creator. Their external entry points and deployment use must be checked before any removal. The same applies to the OmniFlow console project.
+- The 133 files under `SmnticEdtn-II/tmp` break down into durable feature PDFs/source text (3), a recovered IncomeExpenses source file (1), bug screenshots (13), helper scripts (4), generated preview PNGs (108), and requirement/FSD/TSD notes (4). Preserve the PDFs, source text, recovery source, bug screenshots, scripts and requirement notes. The 108 preview PNGs are potential repository-size cleanup candidates, but remain pending a reference check before deletion.
+- The three `.disabled` workflows remain candidates only: two are Edtn-I-specific workflows and one is the alternate deploy workflow without RustO. Keep them until their operational history and any unique release steps have been compared with the active workflow.
+- Repository code search did not return references for the Edtn-I folder or the temporary preview paths. Search-index absence is not proof of non-use; no legacy project, workflow, preview or source file has been deleted.
+
+**Next 6.1 actions:** finish the AI/OmniFlow/OpenExam project reference map, inspect the disabled workflow differences, and verify whether the 108 generated preview images are referenced by any retained documentation. Then proceed with only evidence-backed 6.2/6.3 removals.
