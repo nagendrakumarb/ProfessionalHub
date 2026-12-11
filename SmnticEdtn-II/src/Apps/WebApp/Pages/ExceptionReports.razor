@@ -133,7 +133,7 @@
             preferences["exceptionReportRules"]=System.Text.Json.JsonSerializer.Serialize(current.Take(50));
             await YamlStore.WriteAsync("user-preferences.yaml",preferences);
             savedRules=current.Take(50).ToList();selectedRuleId=rule.Id;
-            
+            await Toasts.SuccessAsync($"Report rule ‘{name}’ saved.");
         }
         catch { await Toasts.ErrorAsync("Could not save this report rule. Check your Data Source access and try again."); }
     }
@@ -150,7 +150,7 @@
             alertRules=current.Take(50).ToList();
             preferences["exceptionAlertRules"]=System.Text.Json.JsonSerializer.Serialize(alertRules);
             await YamlStore.WriteAsync("user-preferences.yaml",preferences);
-            
+            await Toasts.SuccessAsync($"Alert rule ‘{name}’ saved.");
         }
         catch { await Toasts.ErrorAsync("Could not save this alert rule. Check your Data Source access and try again."); }
     }
