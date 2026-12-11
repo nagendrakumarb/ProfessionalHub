@@ -48,6 +48,7 @@ public static class ImportFileValidator
                 return;
             case ".csv":
             case ".txt":
+            case ".md":
             case ".yaml":
             case ".yml":
             case ".rtf":
