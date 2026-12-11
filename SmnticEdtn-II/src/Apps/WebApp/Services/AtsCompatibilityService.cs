@@ -135,6 +135,17 @@ public sealed partial class AtsCompatibilityService
                 @"^\s*" + Regex.Escape(x).Replace(@"\ ", @"\s+") + @"\s*(?::|：|[-–—])?\s*(?<inline>.*)$",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) })
             .ToArray();
+        var sectionBoundaryHeadings = new[]
+        {
+            "professional summary", "career summary", "summary", "professional profile", "profile", "career objective", "objective", "about me",
+            "professional experience", "work experience", "employment history", "work history", "career history", "employment", "experience",
+            "technical skills", "core competencies", "key skills", "skills", "areas of expertise",
+            "education and qualifications", "academic qualifications", "educational background", "academic background", "education", "qualifications", "qualification",
+            "certifications", "certificates", "projects", "personal projects", "achievements", "awards", "publications", "languages", "interests", "references"
+        };
+        var boundaryPatterns = sectionBoundaryHeadings.Select(x => new Regex(
+            @"^\\s*" + Regex.Escape(x).Replace(@"\\ ", @"\\s+") + @"\\s*(?::|：|[-–—])?\\s*(?<inline>.*)$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)).ToArray();
 
         for (var i = 0; i < normalizedLines.Length; i++)
         {
@@ -155,7 +166,7 @@ public sealed partial class AtsCompatibilityService
                 {
                     var next = normalizedLines[j].Trim();
                     if (next.Length == 0) continue;
-                    if (headingPatterns.Any(h => h.Pattern.IsMatch(next))) break;
+                    if (boundaryPatterns.Any(pattern => pattern.IsMatch(next))) break;
                     content.Add(next);
                     if (content.Count >= 80) break;
                 }
