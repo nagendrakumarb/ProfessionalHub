@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using OpenExamSuite.Creator.Localization;
+using OpenExamSuite.Creator.Views;
 using OpenExamSuite.Creator.Views.Dialogs;
 
 namespace OpenExamSuite.Creator.Services;
@@ -38,6 +39,26 @@ public sealed class DialogService
             return;
 
         var dialog = new GitHubPublishDialog(new GitHubSettingsStore(), new GitHubPublisher(), file);
+        await dialog.ShowDialog(owner);
+    }
+
+    public async Task ShowConfigurationSigningAsync()
+    {
+        var owner = Owner;
+        if (owner == null)
+            return;
+
+        var dialog = new Window
+        {
+            Title = "Owner signing key",
+            Width = 680,
+            Height = 520,
+            MinWidth = 560,
+            MinHeight = 420,
+            CanResize = true,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new ConfigurationSigningView(showKeyTools: true)
+        };
         await dialog.ShowDialog(owner);
     }
 

@@ -7,6 +7,7 @@
 
     <title>ATS Resume Checker and Job Match | Professional Hub</title>
     <meta name="description" content="Check ATS readability, compare a PDF or DOCX resume with a job description, and review evidence-based improvements in your browser." />
+    <meta name="google-adsense-account" content="ca-pub-8487728962349258" />
     <meta name="theme-color" content="#102a43" />
     <link rel="canonical" href="https://professionalhub.co.in/" />
 
@@ -74,7 +75,7 @@
     <noscript>
         <header class="crawler-header">
             <strong>Professional Hub</strong>
-            <nav><a href="/">Resume tools</a> &middot; <a href="/exams">Open Exam Suite</a> &middot; <a href="/resume-guide.html">Resume guide</a> &middot; <a href="/support.html">Support</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="/terms.html">Terms of Service</a></nav>
+            <nav aria-label="Public site pages"><a href="/">Resume tools</a> &middot; <a href="/resume-guide.html">ATS guide</a> &middot; <a href="/resume-format-guide.html">Resume format guide</a> &middot; <a href="/job-description-guide.html">Job description guide</a> &middot; <a href="/about.html">About</a> &middot; <a href="/support.html">Support</a> &middot; <a href="/feedback">Feedback</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="/cookie-policy.html">Cookie Policy</a> &middot; <a href="/terms.html">Terms of Service</a> &middot; <a href="/disclaimer.html">Disclaimer</a></nav>
         </header>
         <main class="crawler-content">
             <p class="eyebrow">Private resume analysis in your browser</p>
@@ -91,8 +92,7 @@
         An unexpected error occurred. <a href="." class="reload">Reload</a><span class="dismiss">&times;</span>
     </div>
 
-    <!-- Optional advertising adapter: config is disabled by default; provider scripts load only when explicitly enabled. -->
-    <script src="_content/ProfessionalHub.Advertising/js/advertising-loader.js"></script>
+    <!-- AdSense is intentionally not loaded in the Blazor application shell. Google ads must not be integrated into software-application screens. -->
 
     <!-- Application Scripts -->
     <script src="js/yaml-codec.js?v=20261125-5"></script>
@@ -117,7 +117,50 @@
                     .then(registrations => Promise.all(registrations.map(registration => registration.unregister())))
                     .catch(() => { });
             } else {
-                navigator.serviceWorker.register(new URL('service-worker.js', document.baseURI));
+                let updateRequested = false;
+
+                const showUpdateAvailable = registration => {
+                    if (!registration.waiting || document.getElementById('ph-app-update-notice')) return;
+
+                    const notice = document.createElement('aside');
+                    notice.id = 'ph-app-update-notice';
+                    notice.setAttribute('role', 'status');
+                    notice.setAttribute('aria-live', 'polite');
+                    notice.style.cssText = 'position:fixed;z-index:20000;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:14px;max-width:calc(100vw - 28px);padding:12px 16px;border:1px solid #b7d9d2;border-left:4px solid #14796f;border-radius:12px;background:#fff;color:#17324d;box-shadow:0 8px 28px rgba(16,42,67,.18);font:500 14px/1.4 system-ui,sans-serif;';
+                    const message = document.createElement('span');
+                    message.textContent = 'A Professional Hub update is ready.';
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.textContent = 'Reload to update';
+                    button.style.cssText = 'flex:none;border:0;border-radius:8px;padding:9px 12px;background:#126f66;color:#fff;font:600 13px system-ui,sans-serif;cursor:pointer;';
+                    button.addEventListener('click', () => {
+                        updateRequested = true;
+                        button.disabled = true;
+                        button.textContent = 'Updating…';
+                        registration.waiting?.postMessage({ type: 'PROFESSIONALHUB_SKIP_WAITING' });
+                    });
+                    notice.append(message, button);
+                    document.body.appendChild(notice);
+                };
+
+                navigator.serviceWorker.addEventListener('controllerchange', () => {
+                    if (updateRequested) window.location.reload();
+                });
+
+                navigator.serviceWorker.register(new URL('service-worker.js', document.baseURI), { updateViaCache: 'none' })
+                    .then(registration => {
+                        if (registration.waiting && navigator.serviceWorker.controller) showUpdateAvailable(registration);
+                        registration.addEventListener('updatefound', () => {
+                            const installing = registration.installing;
+                            if (!installing) return;
+                            installing.addEventListener('statechange', () => {
+                                if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                                    showUpdateAvailable(registration);
+                                }
+                            });
+                        });
+                    })
+                    .catch(error => console.warn('Professional Hub offline update check failed.', error));
             }
         }
     </script>

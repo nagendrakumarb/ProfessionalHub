@@ -355,9 +355,6 @@ Object.assign(window.professionalHub, {
         }
     },
 
-    // ---------------------------------------------------------------------------
-    // Feedback helpers: opening mail does not send the message automatically.
-    // ---------------------------------------------------------------------------
     feedback: {
         openMailto: function (uri) { window.location.href = uri; return true; },
         copy: async function (text) {
@@ -449,7 +446,41 @@ Object.assign(window.professionalHub, {
         async updateResult(id,resultText) { const task=await this._readOne(id);if(task){task.resultText=String(resultText||"").slice(0,100000);task.updatedUtc=new Date().toISOString();await this._writeOne(task);} },
         async finish(id,status,message,resultText) { const task=await this._readOne(id);if(task){task.status=status;task.progress=status==="Completed"?100:task.progress;task.message=message;if(typeof resultText==="string"&&resultText.trim())task.resultText=resultText.slice(0,100000);task.updatedUtc=new Date().toISOString();await this._writeOne(task);} },
         async get(id) { return await this._readOne(id); },
-        async clearHistory() { const active=new Set(["Queued","Pending","Running"]);await this._write((await this._read()).filter(x=>active.has(String(x.status||"").trim()))); }
+        async clearHistory() {
+            // Task history is canonical YAML in the selected Local Folder / Drive.
+            // The browserState cache is not the source of truth for this collection.
+            const activeStatuses = new Set(["Queued", "Pending", "Running"]);
+            const idsToDelete = [];
+            let offset = 0;
+            const pageSize = 100;
+            while (true) {
+                const page = await window.professionalHub.sessionFolder.readCanonicalCollectionPage(
+                    "background-tasks.yaml", offset, pageSize
+                );
+                const items = page.items || [];
+                for (const task of items) {
+                    const status = String(task.status || "").trim();
+                    const isCurrentRuntimeTask = status === "Running" && task.runtimeId === this.runtimeId;
+                    if (!activeStatuses.has(status) || (status === "Running" && !isCurrentRuntimeTask)) {
+                        idsToDelete.push(task.id);
+                    }
+                }
+                offset += items.length;
+                if (!page.hasMore || items.length === 0) break;
+            }
+
+            for (const id of idsToDelete) {
+                await window.professionalHub.sessionFolder.deleteCanonicalCollectionItem("background-tasks.yaml", id);
+            }
+
+            const cached = await this._read();
+            await window.professionalHub.browserState.set(
+                this.key,
+                cached.filter(task => !idsToDelete.includes(task.id))
+            );
+            window.dispatchEvent(new CustomEvent("ph-task-change"));
+            return { deleted: idsToDelete.length };
+        }
     },
     reminderHistory: {
         key: "missed",

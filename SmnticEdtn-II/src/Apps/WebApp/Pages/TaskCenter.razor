@@ -8,7 +8,7 @@
 <PageTitle>Task Center | Professional Hub</PageTitle>
 <main class="ph-task-center">
     <header class="ph-task-center-hero">
-        <div><span class="oes-eyebrow">BACKGROUND WORKSPACE</span><h1>Task Center</h1><p>Follow imports and document processing while you continue working elsewhere.</p><HelpTip><strong>Task status guide</strong><p>Queued, Pending and Running tasks are still in progress. Completed tasks with saved results can be reviewed. For a failed or interrupted task, reopen its source feature and select the original file again to restart processing. The original file is not retained in task history.</p><p>Refresh reloads the task list. Clear history removes retained task entries from this browser.</p></HelpTip></div>
+        <div><span class="oes-eyebrow">BACKGROUND WORKSPACE</span><h1>Task Center</h1><p>Follow imports and document processing while you continue working elsewhere.</p><HelpTip><strong>Task status guide</strong><p>Queued, Pending and Running tasks are still in progress. Completed tasks with saved results can be reviewed. For a failed or interrupted task, reopen its source feature and select the original file again to restart processing. The original file is not retained in task history.</p><p>Refresh reloads the task list. Clear history removes completed, failed and interrupted entries from the selected Local Folder or Google Drive. Queued, pending and currently running tasks are kept.</p></HelpTip></div>
         <div class="ph-task-center-toolbar">
             <label>Show <select value="@pageSize" @onchange="ChangePageSize"><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option></select></label>
             <button type="button" class="ph-config-secondary" @onclick="RefreshAsync" disabled="@loading">Refresh</button>
@@ -156,7 +156,11 @@
         try
         {
             loading = true;
-            await JS.InvokeVoidAsync("professionalHub.tasks.clearHistory");
+            var result = await JS.InvokeAsync<ClearHistoryResult>("professionalHub.tasks.clearHistory");
+            var deletedCount = result?.Deleted ?? 0;
+            await Toasts.SuccessAsync(deletedCount == 0
+                ? "Task history is already clear. Active tasks were kept."
+                : $"{deletedCount} task history entr{(deletedCount == 1 ? "y" : "ies")} cleared. Active tasks were kept.");
         }
         catch { await Toasts.ErrorAsync("Could not clear task history. Try again."); }
         finally { loading = false; }
@@ -217,6 +221,11 @@
         }
         catch (JSDisconnectedException) { }
         bridge?.Dispose();
+    }
+
+    private sealed class ClearHistoryResult
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("deleted")] public int Deleted { get; set; }
     }
 
     private sealed class TaskPage

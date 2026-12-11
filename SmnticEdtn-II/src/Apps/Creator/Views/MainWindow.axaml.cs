@@ -72,6 +72,8 @@ public partial class MainWindow : Window
                 }
             },
             CreateExportMenu(viewModel),
+            new NativeMenuItem("Website & sign-in settings...") { Command = viewModel.ManageWebsitePublishingCommand },
+            new NativeMenuItem("Owner signing key...") { Command = viewModel.ShowConfigurationSigningCommand },
             new NativeMenuItem(Strings.Get("Menu_Close")) { Command = viewModel.CloseExamCommand }
         };
 

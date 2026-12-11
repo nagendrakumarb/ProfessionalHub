@@ -15,6 +15,14 @@
             {
                 <p class="ph-feedback-message" role="status">@message</p>
             }
+            <label>Feedback type
+                <select @bind="feedbackType">
+                    @foreach (var option in FeedbackTypes)
+                    {
+                        <option value="@option">@option</option>
+                    }
+                </select>
+            </label>
             <label>Feature or page
                 <select @bind="feature">
                     @foreach (var option in FeatureOptions)
@@ -54,18 +62,20 @@
 </main>
 
 @code {
+    private static readonly string[] FeedbackTypes = ["Bug report", "Feature request", "General feedback"];
     private static readonly string[] FeatureOptions = ["Resume tools", "ATS compatibility", "Job match", "Job search", "Applied jobs", "Exam Suite", "Dashboard", "Configuration", "Other"];
     private static readonly string[] SentimentOptions = ["Excellent", "Good", "Needs Improvement", "No Use"];
     private bool isSignedIn;
     private int rating;
     private string sentiment = "";
+    private string feedbackType = "General feedback";
     private string comment = "";
     private string replyEmail = "";
     private string feature = "Other";
     private string? message;
     private string? signedInName;
     private string? signedInEmail;
-    private bool CanSubmit => rating is >= 1 and <= 5 && !string.IsNullOrWhiteSpace(sentiment) && !string.IsNullOrWhiteSpace(comment);
+    private bool CanSubmit => !string.IsNullOrWhiteSpace(comment);
 
     protected override async Task OnInitializedAsync()
     {
@@ -83,17 +93,17 @@
 
     private (string Recipient, string Subject, string Body)? BuildDraft()
     {
-        if (!CanSubmit) { message = "Choose a rating and sentiment, and enter a comment."; return null; }
+        if (!CanSubmit) { message = "Please enter your feedback before continuing."; return null; }
         var recipient = Configuration["Feedback:RecipientEmail"];
         if (string.IsNullOrWhiteSpace(recipient)) recipient = Configuration["ResultSubmission:RecipientEmail"];
         if (!MailAddress.TryCreate(recipient, out _)) { message = "Feedback email is not configured. Please use the Support link."; return null; }
 
         var subjectPrefix = Configuration["Feedback:SubjectPrefix"] ?? "[Professional Hub Feedback]";
-        var subject = $"{subjectPrefix} {sentiment} ({rating}/5 Stars) - {feature}";
+        var subject = $"{subjectPrefix} {feedbackType} - {feature}";
         var user = isSignedIn
             ? $"Signed in: {signedInName ?? "Name not provided"}; {signedInEmail ?? "Email not provided"}"
             : $"Anonymous{(string.IsNullOrWhiteSpace(replyEmail) ? "" : $"; reply email: {replyEmail.Trim()}")}";
-        var body = $"Rating: {rating}/5 stars\nSentiment: {sentiment}\nFeature/Page: {feature}\nUser: {user}\nTimestamp (UTC): {DateTimeOffset.UtcNow:O}\n\nComments:\n{comment.Trim()}";
+        var body = $"Feedback type: {feedbackType}\nRating: {(rating == 0 ? "Not provided" : $"{rating}/5 stars")}\nSentiment: {(string.IsNullOrWhiteSpace(sentiment) ? "Not provided" : sentiment)}\nFeature/Page: {feature}\nUser: {user}\nTimestamp (UTC): {DateTimeOffset.UtcNow:O}\n\nDetails:\n{comment.Trim()}";
         return (recipient.Trim(), subject, body);
     }
 

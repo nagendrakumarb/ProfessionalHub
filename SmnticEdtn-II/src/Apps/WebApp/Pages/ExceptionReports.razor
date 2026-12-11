@@ -38,7 +38,8 @@
             @if(reportRecords.Count>0){<button type="button" class="ph-config-secondary" @onclick='()=>ExportReport("csv")'>Download CSV</button><button type="button" class="ph-config-secondary" @onclick='()=>ExportReport("json")'>Download JSON</button><button type="button" class="ph-config-secondary" @onclick="PrintReport">Print report</button>}
         </div>
         <details class="ph-exception-saved"><summary>Saved reports and alert settings (@savedRules.Count reports · @alertRules.Count alerts)</summary>
-            <div class="ph-exception-saved-grid"><label>Open a saved report<select value="@selectedRuleId" @onchange="ApplySavedRule"><option value="">Choose a saved report</option>@foreach(var rule in savedRules){<option value="@rule.Id">@rule.Name</option>}</select></label><label>Save current report as<input @bind="ruleName" placeholder="e.g. Low household stock" /></label><button class="ph-config-secondary" type="button" @onclick="SaveRuleAsync" disabled="@string.IsNullOrWhiteSpace(ruleName)">Save report</button><label>Alert when severity reaches<select @bind="alertMinimumSeverity"><option>Info</option><option>Warning</option><option>Error</option><option>Critical</option></select></label><button class="ph-config-secondary" type="button" @onclick="SaveAlertRuleAsync" disabled="@string.IsNullOrWhiteSpace(ruleName)">Save alert rule</button></div>
+            <div class="ph-exception-saved-grid"><label>Open a saved report<select value="@selectedRuleId" @onchange="ApplySavedRule"><option value="">Choose a saved report</option>@foreach(var rule in savedRules){<option value="@rule.Id">@rule.Name</option>}</select></label><button class="ph-config-secondary" type="button" @onclick="DeleteSelectedRuleAsync" disabled="@string.IsNullOrWhiteSpace(selectedRuleId)">Delete selected report</button><label>Save current report as<input @bind="ruleName" placeholder="e.g. Low household stock" /></label><button class="ph-config-secondary" type="button" @onclick="SaveRuleAsync" disabled="@string.IsNullOrWhiteSpace(ruleName)">Save report</button><label>Alert when severity reaches<select @bind="alertMinimumSeverity"><option>Info</option><option>Warning</option><option>Error</option><option>Critical</option></select></label><button class="ph-config-secondary" type="button" @onclick="SaveAlertRuleAsync" disabled="@string.IsNullOrWhiteSpace(ruleName)">Save alert rule</button></div>
+            @if(alertRules.Count>0){<div class="ph-exception-alert-list"><strong>Saved alert rules</strong>@foreach(var alert in alertRules){<div class="ph-exception-alert-item"><span>@alert.Name · @alert.Family · @alert.MinimumSeverity</span><button class="ph-config-secondary" type="button" @onclick="() => DeleteAlertRuleAsync(alert.Name)">Delete</button></div>}</div>}
         </details>
         @if(reportRan)
         {
@@ -153,6 +154,38 @@
             await Toasts.SuccessAsync($"Alert rule ‘{name}’ saved.");
         }
         catch { await Toasts.ErrorAsync("Could not save this alert rule. Check your Data Source access and try again."); }
+    }
+    private async Task DeleteSelectedRuleAsync()
+    {
+        if(string.IsNullOrWhiteSpace(selectedRuleId))return;
+        try
+        {
+            var preferences=await YamlStore.ReadAsync<Dictionary<string,string>>("user-preferences.yaml")??[];
+            var currentJson=preferences.GetValueOrDefault("exceptionReportRules");
+            var current=string.IsNullOrWhiteSpace(currentJson)?new List<ExceptionRulePreset>():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionRulePreset>>(currentJson)??new();
+            var selected=current.FirstOrDefault(x=>x.Id==selectedRuleId);
+            current.RemoveAll(x=>x.Id==selectedRuleId);
+            preferences["exceptionReportRules"]=System.Text.Json.JsonSerializer.Serialize(current);
+            await YamlStore.WriteAsync("user-preferences.yaml",preferences);
+            savedRules=current;selectedRuleId="";reportRan=false;reportRecords=[];
+            await Toasts.SuccessAsync($"Saved report ‘{selected?.Name??"Report"}’ deleted.");
+        }
+        catch { await Toasts.ErrorAsync("Could not delete this saved report. Check your Data Source access and try again."); }
+    }
+    private async Task DeleteAlertRuleAsync(string name)
+    {
+        try
+        {
+            var preferences=await YamlStore.ReadAsync<Dictionary<string,string>>("user-preferences.yaml")??[];
+            var json=preferences.GetValueOrDefault("exceptionAlertRules");
+            var current=string.IsNullOrWhiteSpace(json)?new List<ExceptionAlertRule>():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionAlertRule>>(json)??new();
+            current.RemoveAll(x=>x.Name.Equals(name,StringComparison.OrdinalIgnoreCase));
+            preferences["exceptionAlertRules"]=System.Text.Json.JsonSerializer.Serialize(current);
+            await YamlStore.WriteAsync("user-preferences.yaml",preferences);
+            alertRules=current;
+            await Toasts.SuccessAsync($"Alert rule ‘{name}’ deleted.");
+        }
+        catch { await Toasts.ErrorAsync("Could not delete this alert rule. Check your Data Source access and try again."); }
     }
     private async Task Refresh(){try{offset=0;await LoadPageAsync(false);}catch { await Toasts.ErrorAsync("Could not load application activity. Refresh the page and try again."); }}
     private async Task LoadPageAsync(bool append){if(loading)return;loading=true;try{var page=await JS.InvokeAsync<TaskPage>("professionalHub.tasks.listPage",offset,pageSize);if(!append)tasks.Clear();tasks.AddRange(page.Items??[]);offset+=page.Items?.Count??0;total=page.Total;hasMore=page.HasMore;}finally{loading=false;}}
