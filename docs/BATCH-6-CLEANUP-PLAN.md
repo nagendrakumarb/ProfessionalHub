@@ -211,3 +211,12 @@ This first commit records the plan and baseline only. No application source, dat
 - The merged checkpoint `a9ed84f...` had a successful push verification (run `48844389073`).
 - The follow-up commits correcting this plan and removing the temporary audit-branch trigger are now on `completion/professionalhub-final`.
 - Verification for the updated workflow commit `c5ed4278f20d5493f6d75b8a6dd44814a36c848d` is run `48844950833`; it was still pending at the last status check. Do not treat the updated workflow commit as verified until that run completes.
+
+
+### 6.4 — Safe scaffold cleanup and verification checkpoint
+
+- Removed `SmnticEdtn-II/src/Apps/WebApp/Pages/Counter.razor`. It was the untouched Blazor starter counter (local in-memory click count only), with no product function and no navigation entry. It was not a data-owning feature and had no dependencies or persisted state.
+- Kept the root/resume-analysis page: it is the actual resume-analysis experience, not a redundant Home placeholder.
+- No other page, service, project, package, or asset is removed in this checkpoint. The remaining code audit must continue with call-site and dynamic-loading evidence before broader deletion.
+- The previous head `b1930c4...` passed the push workflow successfully (run `48845353820`, conclusion: success).
+- Counter removal commit: `e51c0598bc7b9552e89c30b568f0ef60d618b3a9`. Its workflow must complete before this cleanup checkpoint is called verified.
