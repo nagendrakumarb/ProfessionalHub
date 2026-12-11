@@ -551,8 +551,8 @@
             saved.TransactionDate == incoming.TransactionDate
             && saved.Type.Equals(incoming.Type, StringComparison.OrdinalIgnoreCase)
             && saved.Amount == incoming.Amount
-            && saved.Reference.Equals(incoming.Reference, StringComparison.OrdinalIgnoreCase)
-            && saved.Merchant.Equals(incoming.Merchant, StringComparison.OrdinalIgnoreCase));
+            && string.Equals(saved.Reference, incoming.Reference, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(saved.Merchant, incoming.Merchant, StringComparison.OrdinalIgnoreCase));
     }
 
     private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
