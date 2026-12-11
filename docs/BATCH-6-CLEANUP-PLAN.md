@@ -119,3 +119,26 @@ This first commit records the plan and baseline only. No application source, dat
   - `e6491d4b2aa1e59801c4ea58eb9084f51b03dfb3` — service-worker message/activation handling.
   - `29a0a91772df9dc15da2faf7841fa059f62ed6a3` — update notice and safe registration handling.
 - Source inspection confirms the update message, activation claim and reload listener are present. Automated build, browser update-cycle, offline and data-persistence checks are still pending; do not mark this fix fully verified yet.
+
+
+### 6.3 — Dependency cleanup and security patching (first pass)
+
+- Removed three redundant direct package references from `OmniFlow.MAF.Agents.csproj` after NuGet reported them as automatically available (NU1510). The project and dependent applications compile successfully after removal.
+- CI exposed vulnerable transitive packages:
+  - `Microsoft.Extensions.Validation 10.0.15` — high severity, fixed in `10.0.16`.
+  - `System.Security.Cryptography.Pkcs 8.0.1` — moderate/high advisories, fixed in `8.0.2`.
+- Updated WebApp and OmniFlow Razor framework packages to `10.0.16`; updated central Microsoft package versions and protected-data package to `10.0.16`; pinned Pkcs to `8.0.2`.
+- An intermediate CI run correctly caught a central-package downgrade (10.0.16 requested by Blazor while central versions remained 10.0.15). The central package family was then aligned to 10.0.16. The latest verification run no longer reports NU1902/NU1903 vulnerability warnings or NU1510 redundant-reference warnings.
+- No package was removed based only on a name or guessed usage.
+
+### Verification checkpoint
+
+- First PWA-only checkpoint: GitHub Actions run `48832712661` — succeeded.
+- Latest full checkpoint: GitHub Actions run `48834838127` — succeeded.
+  - JavaScript syntax checks passed.
+  - Creator Release build passed.
+  - WebApp Release build passed.
+  - 251 tests passed across the six enabled test projects (24 + 27 + 29 + 49 + 18 + 104).
+  - The publish job was skipped as intended on this cleanup branch; no live deployment occurred.
+  - Existing exclusions remain explicit: unfinished OmniFlow live-AI tests, stale OpenExam headless tests, stale OpenExam Simulator.Tests, and one Shared.Tests fixture requiring absent bundled sample files. These were not counted as passed.
+- The successful CI build validates compilation and the enabled test suites. The PWA waiting-worker/reload cycle still needs browser-level verification, including offline launch and confirmation that Local Folder/Drive records remain intact.
