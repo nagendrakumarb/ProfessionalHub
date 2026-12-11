@@ -238,11 +238,14 @@
         var returning = activeLease;
         var registration = activeLeaseRegistration;
         var key = returning.Key;
-        CanonicalReturnResult result;
+        var conflictDetected = false;
+        var returnSucceeded = false;
 
         try
         {
-            result = await DocumentHome.ReturnAsync(returning, updated with { Key = key });
+            var result = await DocumentHome.ReturnAsync(returning, updated with { Key = key });
+            conflictDetected = result.ConflictDetected;
+            returnSucceeded = result.Success;
         }
         catch (Exception ex)
         {
@@ -257,13 +260,13 @@
         ForgetLease(registration);
         activeLease = null;
 
-        if (result.ConflictDetected)
+        if (conflictDetected)
         {
             await NotifyAsync("This record changed in another tab. Reopen it before saving.", "warning");
             return;
         }
 
-        if (!result.Success)
+        if (!returnSucceeded)
         {
             try { await DocumentHome.ReleaseWithoutChangesAsync(returning); } catch { }
             Logger.LogWarning("The canonical return did not save career record {DocumentKey}.", key);
