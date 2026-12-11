@@ -257,3 +257,13 @@ This first commit records the plan and baseline only. No application source, dat
 - This removes a redundant vendor asset only; it does not change application styles or behavior.
 - Commit: `9d0c523c7d9ffe5a66b64a087b22a7c662ca9578`.
 - Build/test verification for this deletion is pending.
+
+
+### 6.6 — Remove machine-local .NET CLI sentinel files
+
+- Removed three tracked .NET 11 first-run sentinel files from `SmnticEdtn-II/.dotnet-home/.dotnet/`.
+- These are generated CLI first-use/certificate/tool-path markers, not application source, configuration, or build inputs. They encode machine-local CLI state and should not be versioned.
+- Added `/SmnticEdtn-II/.dotnet-home/` to the repository `.gitignore` so future local CLI state is not reintroduced.
+- No SDK configuration, workloads, project files, or application behavior were changed.
+- Deletion commits: `6c48ced`, `01aca86`, `f087a21`; ignore commit: `99c665d`.
+- CI verification for the resulting branch head is pending.
