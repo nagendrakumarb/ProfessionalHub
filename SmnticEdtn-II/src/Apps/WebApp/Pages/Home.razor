@@ -34,8 +34,8 @@
 
 <main class="workspace">
     <section class="panel">
-        <div class="ph-resume-section-heading"><span class="ph-step-index">01</span><div><label class="field-label" for="resume">Choose your resume</label><p>Upload a PDF or DOCX. Your signed-in resume is saved to your selected Data Source.</p></div></div>
-        <InputFile id="resume" OnChange="ReadResumeAsync" accept=".pdf,.docx" class="form-control ph-resume-upload" disabled="@(!CanUploadResume)" />
+        <div class="ph-resume-section-heading"><span class="ph-step-index">01</span><div><label class="field-label" for="resume">Choose your resume</label><p>Upload a PDF or DOCX to run the free ATS check. Sign-in and Data Source are optional; they are only used for saving your resume and personal history.</p></div></div>
+        <InputFile id="resume" OnChange="ReadResumeAsync" accept=".pdf,.docx" class="form-control ph-resume-upload" disabled="@isBusy" />
         <div class="file-status ph-resume-file-status">@fileStatus</div>
         @if (!string.IsNullOrWhiteSpace(resumeArchivePath))
         {
@@ -546,14 +546,16 @@
     private string headingStyleMode = "solid";
     private string headingStartColor = "#1F4E79";
     private string headingEndColor = "#4F81BD";
-    private bool CanUploadResume => resumeAuthReady && (!signedInForResume || resumeFolderReady);
+    // Resume upload and local ATS analysis are public features. Storage is optional.
+    private bool CanUploadResume => !isBusy;
     private bool ownershipAllowed = true;
     private string? ownershipMessage;
     private bool recommendationsLoading;
     private string? recommendationsMessage;
     private List<ExamRecommendation> examRecommendations = [];
     private bool HasResume => resume is not null && !string.IsNullOrWhiteSpace(resume.Text);
-    private bool ResumeActionsAllowed => !signedInForResume || !HasResume || ownershipAllowed;
+    // Local analysis must never depend on authentication, profile matching, or cloud storage.
+    private bool ResumeActionsAllowed => true;
     private bool CanMatch => HasResume && ResumeActionsAllowed && !string.IsNullOrWhiteSpace(jobDescription);
     private bool CanOpenJobUrl => Uri.TryCreate(jobUrl, UriKind.Absolute, out var uri) &&
                                   uri.Scheme is "http" or "https";
@@ -742,11 +744,6 @@
 
     private async Task ReadResumeAsync(InputFileChangeEventArgs args)
     {
-        if (!CanUploadResume)
-        {
-            error = "Choose or reconnect your Data Source before uploading a resume while signed in.";
-            return;
-        }
         error = null; atsResult = null; matchResult = null; resume = null; ownershipMessage = null; ownershipAllowed = true; examRecommendations.Clear();
         isBusy = true; busyTitle = "Extracting resume"; busyDetail = "Reading text, pages, fonts, and document structure...";
         await InvokeAsync(StateHasChanged); await Task.Yield();
@@ -770,25 +767,38 @@
                         : $"Upload rejected: the detected resume name ({candidateName}) does not match your Google profile name ({profileName ?? "name unavailable"}). The file was not saved and ATS/job actions are unavailable. Sign out to analyze someone else's resume.";
             }
             else { signedInForResume = false; ownershipAllowed = true; }
-            if (signedInForResume)
+            if (signedInForResume && ownershipAllowed)
             {
-                var access = await YamlStore.StatusAsync();
-                resumeFolderReady = access.Mapped && access.PermissionGranted;
-                if (!resumeFolderReady) throw new InvalidOperationException("Choose a Data Source before uploading a resume while signed in.");
-                if (ownershipAllowed)
+                // Saving is an optional convenience. It must not block local parsing or ATS analysis.
+                try
                 {
-                    var saved = await ResumeArchive.SaveAsync(file.Name, resume.OriginalBytes, archiveCurrent: true);
-                    savedResumeName = saved.FileName;
-                    fileStatus += saved.ArchivePath is null
-                        ? " Saved to your Data Source."
-                        : " Saved. Your previous resume was archived safely.";
-                    resumeArchivePath = saved.ArchivePath;
-                    ownershipMessage += " The uploaded resume is saved to your Data Source.";
+                    var access = await YamlStore.StatusAsync();
+                    resumeFolderReady = access.Mapped && access.PermissionGranted;
+                    if (resumeFolderReady)
+                    {
+                        var saved = await ResumeArchive.SaveAsync(file.Name, resume.OriginalBytes, archiveCurrent: true);
+                        savedResumeName = saved.FileName;
+                        fileStatus += saved.ArchivePath is null
+                            ? " Saved to your Data Source."
+                            : " Saved. Your previous resume was archived safely.";
+                        resumeArchivePath = saved.ArchivePath;
+                        ownershipMessage += " The uploaded resume is saved to your Data Source.";
+                    }
+                    else
+                    {
+                        ownershipMessage = "Resume is ready for local analysis. Connect a Data Source only if you want to save it for later.";
+                    }
                 }
-                else
+                catch
                 {
-                    fileStatus = "Resume rejected. Choose a resume whose candidate name matches your signed-in Google profile.";
+                    resumeFolderReady = false;
+                    ownershipMessage = "Resume is ready for local analysis. Saving is unavailable until a Data Source is connected.";
                 }
+            }
+            else if (signedInForResume && !ownershipAllowed)
+            {
+                // Profile ownership applies to personal storage, not to the free local ATS checker.
+                ownershipMessage = "This resume does not match the signed-in profile, so it will not be saved. You can still run the free local ATS check.";
             }
         }
         catch { resume = null; error = "Could not read this resume. Choose a valid PDF or DOCX file and try again."; fileStatus = "Choose a valid PDF or DOCX file"; }
@@ -824,18 +834,31 @@
 
     private async Task AnalyzeAtsAsync()
     {
-        if (resume is null || !ResumeActionsAllowed) return;
+        if (resume is null) return;
         error = null; matchResult = null; atsResult = null;
         isBusy = true; busyTitle = "Calculating ATS compatibility"; busyDetail = "Checking the resume's format, details, content, experience and skills...";
         await InvokeAsync(StateHasChanged); await Task.Delay(150);
         try
         {
+            // Core ATS scoring is entirely local and independent of login or storage.
             atsResult = Ats.Analyze(resume);
-            var principal = (await AuthState.GetAuthenticationStateAsync()).User;
-            var storage = await YamlStore.StatusAsync();
-            if (principal.Identity?.IsAuthenticated == true && storage.Mapped && storage.PermissionGranted)
-                await History.SaveAsync(new AnalysisRecord(DateTimeOffset.UtcNow, atsResult.Score, atsResult.Skills.HardSkills.Concat(atsResult.Skills.SoftSkills).ToArray(), []));
-            await LoadExamRecommendationsAsync(atsResult.Skills.HardSkills.Concat(atsResult.Skills.SoftSkills), []);
+            var skills = atsResult.Skills.HardSkills.Concat(atsResult.Skills.SoftSkills).ToArray();
+
+            // Personal history is an optional signed-in enhancement. Its failure must not turn a successful scan into an error.
+            try
+            {
+                var principal = (await AuthState.GetAuthenticationStateAsync()).User;
+                if (principal.Identity?.IsAuthenticated == true)
+                {
+                    var storage = await YamlStore.StatusAsync();
+                    if (storage.Mapped && storage.PermissionGranted)
+                        await History.SaveAsync(new AnalysisRecord(DateTimeOffset.UtcNow, atsResult.Score, skills, []));
+                }
+            }
+            catch { /* The free ATS result remains available when optional history storage is unavailable. */ }
+
+            try { await LoadExamRecommendationsAsync(skills, []); }
+            catch { /* Recommendations are optional and cannot invalidate the ATS result. */ }
         }
         catch { error = "Could not check this resume. Check the file and try again."; }
         finally { isBusy = false; }
