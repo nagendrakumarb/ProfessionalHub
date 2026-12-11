@@ -872,15 +872,23 @@
         try
         {
             foreach (var row in parsedRecords) UpdateMedicalMemberName(row);
+            var savedCount = 0;
+            var duplicateCount = 0;
             foreach (var group in parsedRecords.GroupBy(r => (r.RecordedDate.Year, r.RecordedDate.Month)))
             {
                 var records = await Records.GetMedicalMonthAsync(group.Key.Year, group.Key.Month);
                 foreach (var row in group)
-                    if (!records.Any(saved => IsDuplicateMedicalRecord(saved, row))) records.Add(row);
+                {
+                    if (records.Any(saved => IsDuplicateMedicalRecord(saved, row))) duplicateCount++;
+                    else { records.Add(row); savedCount++; }
+                }
                 await Records.SaveMedicalMonthAsync(group.Key.Year, group.Key.Month, records);
             }
-            var count = parsedRecords.Count; parsedRecords.Clear(); parsedWorkbook = new Workbook(); showParsed = false; rawImportText = string.Empty;
-            await LoadMonthAsync(); SetMessage($"Saved {count} medical record(s).");
+            parsedRecords.Clear(); parsedWorkbook = new Workbook(); showParsed = false; rawImportText = string.Empty;
+            await LoadMonthAsync();
+            SetMessage(duplicateCount > 0
+                ? $"Saved {savedCount} medical record(s). Skipped {duplicateCount} exact duplicate record(s)."
+                : $"Saved {savedCount} medical record(s).");
         }
         catch { SetMessage("Could not save the imported records. Your preview is still available; retry after reconnecting.", true); }
         finally { busy = false; }
