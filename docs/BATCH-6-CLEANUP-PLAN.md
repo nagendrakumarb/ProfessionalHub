@@ -195,3 +195,19 @@ This first commit records the plan and baseline only. No application source, dat
 - Continue from `completion/professionalhub-final`. Do not create another branch and do not push cleanup changes to `main`.
 - The old `cleanup/batch-6-audit` branch still exists remotely as of the handoff check. Its deletion is administrative cleanup only; no further work should be committed there.
 - The active deployment workflow had a temporary audit-branch trigger/condition. Remove that stale branch reference so only `completion/professionalhub-final` runs verification and only `main` can publish.
+
+
+### 6.3 — First code-reference audit (no removal approved)
+
+- Rechecked the WebApp project references and its startup registrations on `completion/professionalhub-final`.
+- `ProfessionalHub.AI.PortableRuntime` is a very small .NET 9 project containing portable inference contracts and a placeholder inference implementation. The WebApp references the project, but its `Program.cs` does not register the portable runtime. This is not enough evidence to remove it: component call sites, reflection, package loading and indirect consumers still need a complete branch-head search. Keep the project and reference for now.
+- The current AI Orchestrator remains part of the active package-generation workflow and calls the gRPC worker. The worker/contracts/orchestrator family is not an unused-project candidate.
+- Rechecked `SmnticEdtn-II/tmp`: all 133 tracked files remain present. The 108 page/contact-sheet PNGs are preview outputs, while the PDFs and extracted source text are retained. The helper scripts generate the PDFs, not these PNG previews; therefore the preview images are not yet proven safely reproducible from the checked-in scripts. No temporary files were deleted.
+- The four requirement/FSD/TSD notes, three feature inventory/source documents, recovered IncomeExpenses source, 13 bug screenshots and helper scripts remain preserved.
+- This audit found no source file or project that can yet be removed safely. Continue tracing actual call sites and asset references rather than deleting by project-reference count or search-index absence.
+
+### Verification after branch handoff
+
+- The merged checkpoint `a9ed84f...` had a successful push verification (run `48844389073`).
+- The follow-up commits correcting this plan and removing the temporary audit-branch trigger are now on `completion/professionalhub-final`.
+- Verification for the updated workflow commit `c5ed4278f20d5493f6d75b8a6dd44814a36c848d` is run `48844950833`; it was still pending at the last status check. Do not treat the updated workflow commit as verified until that run completes.
