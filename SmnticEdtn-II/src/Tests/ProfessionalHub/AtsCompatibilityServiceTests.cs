@@ -43,7 +43,8 @@ public sealed class AtsCompatibilityServiceTests
 
             Professional Experience
             Software Engineer | Example Company | 2021 - Present
-            Developed services, improved performance and delivered application features.
+            Developed and maintained customer-facing services, improved application performance, delivered
+            new business features, automated routine deployment activities and resolved production issues.
 
             Educational Background
             Bachelor of Commerce, Example College, 1997.
