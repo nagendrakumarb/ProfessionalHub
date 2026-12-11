@@ -161,3 +161,6 @@ $RECYCLE.BIN/
 
 # Exclude changelog and unused OpenExam projects from Git changes/staging
 CHANGELOG.md
+
+# Local .NET CLI home created during builds; never version machine-specific state
+/SmnticEdtn-II/.dotnet-home/
