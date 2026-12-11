@@ -57,7 +57,10 @@
         }
     </section>
     @if (Rows.Count == 0) { <section class="ph-config-section ph-task-empty"><h2>@(hasMore ? "No recent operations need review" : "No operations need review")</h2><p>Processing issues are listed newest first. Scroll to load older task records.</p></section> }
-    else { <section class="ph-config-section"><p>@TaskCountSummary</p>@foreach(var row in Rows){<article class="ph-exception-row"><div><strong>@row.Title</strong><small>@row.FileName · @FormatTime(row.StartedUtc)</small></div><span class="ph-exception-severity @row.Status.ToLowerInvariant()">@row.Status</span><p>@row.Message</p><a href="@($"/{row.Destination}")">Open originating feature</a></article>}</section> }
+    else { <section class="ph-config-section"><p>@TaskCountSummary</p>@foreach(var row in Rows){<article class="ph-exception-row"><div><strong>@row.Title</strong><small>@row.FileName · @FormatTime(row.StartedUtc)</small></div><span class="ph-exception-severity @row.Status.ToLowerInvariant()">@row.Status</span><p>@row.Message</p>@if (TryGetDestinationPath(row.Destination) is string destinationPath)
+                {
+                    <a href="@destinationPath">Open originating feature</a>
+                }</article>}</section> }
     @if(hasMore){<div @ref="sentinel" class="ph-task-page-sentinel"><span>Scroll to inspect older task records</span><button class="ph-config-secondary" type="button" @onclick="LoadMoreAsync">Load older records</button></div>}
 </main>
 
@@ -155,6 +158,13 @@
     private async Task LoadPageAsync(bool append){if(loading)return;loading=true;try{var page=await JS.InvokeAsync<TaskPage>("professionalHub.tasks.listPage",offset,pageSize);if(!append)tasks.Clear();tasks.AddRange(page.Items??[]);offset+=page.Items?.Count??0;total=page.Total;hasMore=page.HasMore;}finally{loading=false;}}
     [JSInvokable] public async Task LoadMoreAsync(){try{await LoadPageAsync(true);await InvokeAsync(StateHasChanged);}catch{await Toasts.ErrorAsync("Could not load older task records. Refresh to try again.");}}
     protected override async Task OnAfterRenderAsync(bool firstRender){if(hasMore&&!attached){try{bridge??=DotNetObjectReference.Create(this);attached=await JS.InvokeAsync<bool>("professionalHub.viewerPaging.attach",sentinel,bridge,"LoadMoreAsync");}catch{attached=false;}}else if(!hasMore&&attached){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",sentinel);}catch{}attached=false;}}
+    private static string? TryGetDestinationPath(string? destination) => destination?.Trim().ToLowerInvariant() switch
+    {
+        "medical-records" => "/medical-records",
+        "stock" => "/stock",
+        "income-expenses" => "/income-expenses",
+        _ => null
+    };
     private static string FormatTime(string value)=>DateTimeOffset.TryParse(value,out var date)?date.ToLocalTime().ToString("dd MMM yyyy, HH:mm"):"Time unavailable";
     private async Task RunReportAsync()
     {
