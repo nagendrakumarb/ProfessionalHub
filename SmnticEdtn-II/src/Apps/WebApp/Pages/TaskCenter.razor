@@ -3,6 +3,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
+@inject ProfessionalHub.Services.GlobalToastService Toasts
 
 <PageTitle>Task Center | Professional Hub</PageTitle>
 <main class="ph-task-center">
@@ -14,7 +15,6 @@
             <button type="button" class="ph-config-secondary" @onclick="ClearHistoryAsync" disabled="@loading">Clear history</button>
         </div>
     </header>
-    @if (!string.IsNullOrWhiteSpace(errorMessage)) { <p class="ph-task-center-error" role="alert">@errorMessage</p> }
     <section class="ph-task-center-summary" aria-label="Task summary">
         <article><span>Visible tasks</span><strong>@tasks.Count</strong></article>
         <article><span>Running</span><strong>@tasks.Count(x => x.status == "Running")</strong></article>
@@ -62,7 +62,6 @@
     private DotNetObjectReference<TaskCenter>? bridge;
     private bool loading, hasMore, refreshPending, scrollObserverAttached;
     private int pageSize = 30; private int? total;
-    private string errorMessage = "";
     private bool disposed;
 
     protected override Task OnInitializedAsync()
@@ -78,7 +77,7 @@
         {
             bridge = DotNetObjectReference.Create(this);
             try { await JS.InvokeVoidAsync("professionalHub.tasks.attach", bridge); }
-            catch { errorMessage = "Live task updates are unavailable. You can still refresh the task list manually."; }
+            catch { await Toasts.WarningAsync("Live task updates are unavailable. You can still refresh the task list manually."); }
             _ = InitializeTasksAsync();
         }
 
@@ -97,7 +96,7 @@
             loading = false;
             await LoadPageAsync(0, true);
         }
-        catch { loading = false; errorMessage = "Task Center could not load your tasks. Refresh the page and try again."; }
+        catch { loading = false; await Toasts.ErrorAsync("Task Center could not load your tasks. Refresh the page and try again."); }
         await InvokeAsync(StateHasChanged);
     }
 
@@ -118,7 +117,7 @@
     {
         if (disposed) return;
         if (loading) { if (replace) refreshPending = true; return; }
-        loading = true; errorMessage = "";
+        loading = true;
         try
         {
             var page = await JS.InvokeAsync<TaskPage>("professionalHub.tasks.listPage", offset, pageSize);
@@ -126,7 +125,7 @@
             if (page.items is not null) tasks.AddRange(page.items);
             total = page.total; hasMore = page.hasMore;
         }
-        catch { errorMessage = "Could not refresh your tasks. Try again."; }
+        catch { await Toasts.ErrorAsync("Could not refresh your tasks. Try again."); }
         finally
         {
             loading = false;
@@ -138,7 +137,7 @@
     {
         if (!int.TryParse(args.Value?.ToString(), out var value)) return;
         try { pageSize = await JS.InvokeAsync<int>("professionalHub.tasks.setPageSize", value); await LoadPageAsync(0, true); }
-        catch { errorMessage = "Could not change the number of tasks shown. Try again."; }
+        catch { await Toasts.ErrorAsync("Could not change the number of tasks shown. Try again."); }
     }
 
     private async Task ClearHistoryAsync()
@@ -152,7 +151,7 @@
             loading = true;
             await JS.InvokeVoidAsync("professionalHub.tasks.clearHistory");
         }
-        catch { errorMessage = "Could not clear task history. Try again."; }
+        catch { await Toasts.ErrorAsync("Could not clear task history. Try again."); }
         finally { loading = false; }
         await LoadPageAsync(0, true);
     }
@@ -168,8 +167,7 @@
         };
         if (destination is null)
         {
-            errorMessage = "This task has an unsupported destination. Its result is still saved; open the matching feature and review it there.";
-            await InvokeAsync(StateHasChanged);
+            await Toasts.WarningAsync("This task has an unsupported destination. Its result is still saved; open the matching feature and review it there.");
             return;
         }
         Navigation.NavigateTo(destination + "?ocrTask=" + Uri.EscapeDataString(task.id));
