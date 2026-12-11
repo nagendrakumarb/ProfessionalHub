@@ -250,5 +250,8 @@ This requirement is now explicitly tracked. It was not present in the previous p
 - Task history retention now protects queued, pending and running tasks from expiry as well as from manual history clearing.
 - Task Center recovery guidance has a compact explanatory hint styled alongside its action.
 - Exception Reports now describes the number of failed/interrupted tasks within the currently loaded page separately from the total task records available, avoiding the previous misleading count.
-- The branch's Publish Professional Hub workflow was triggered by the latest source commit. At this check it is still pending and has not exposed job results. No build/test pass is claimed until GitHub Actions completes.
+- GitHub Actions run 48817699833 for source commit `048ecbb65d5dce72a6d4edcdd5f86c9046904952` completed successfully: browser JavaScript syntax verification (including `professionalhub.js`), Creator build, Professional Hub web build, and the configured test-project suite all passed. The Pages publish job was correctly skipped because this is not `main`.
 - Browser acceptance (including Local Folder/Google Drive task persistence, OCR result restoration, toast visibility, and Exception Reports with real records) cannot be certified from source inspection alone and remains a release acceptance check.
+
+
+- Verification note: the successful run above validates the Batch 4 source changes. The only later commit updates this backlog record; it does not change application source.
