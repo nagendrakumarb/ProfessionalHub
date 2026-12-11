@@ -331,3 +331,13 @@ This first commit records the plan and baseline only. No application source, dat
 - **OmniFlow.MAF.Agents.Console retained:** it contains executable verification modes for chunking, grounded RAG prompts, retrieval evaluation, and OEF export round-tripping, plus the OEF exporter adapter. It is not merely a sample shell.
 - **OpenExam Creator.Engine retained:** Creator directly references it; the project contains document loading, validation, and recent-exam services. The Creator app also directly references the associated OpenExam core, ExamIO, logging, storage, and Avalonia projects.
 - No project or source files were deleted in this review. This avoids breaking the planned browser AI package flow, developer verification, or Creator app.
+
+
+### 6.13 — Remaining temporary artifacts and RustO WebAssembly asset trace
+
+- Re-inventoried the remaining `SmnticEdtn-II/tmp` contents (25 tracked files): retained PDFs and extracted source text, recovery/build scripts, four requirement-update notes, the recovered `IncomeExpenses.razor`, and the original bug screenshots. These are source/recovery/evidence materials, not disposable generated previews; no further tmp files were removed.
+- Inspected `build-rusto-web.ps1`: it explicitly consumes the retained `tools/rustors-web-0.4.1.tgz`, produces the root-level bundled `rusto-web.js` and `rusto-worker.js`, and copies the package WASM binary to `wwwroot/js/rusto/rusto_nn_bg.wasm`.
+- Inspected the source runtime loader: it imports the checked-in generated WASM bindings from `wwwroot/js/rusto/wasm/`. The root-level and `wasm/` copies therefore serve different build/runtime paths; although the binaries are byte-identical, neither is safe to delete on duplicate-hash evidence alone. Both copies retained.
+- `SmnticEdtn-II/src.zip` (31,530,715 bytes) remains untouched. Its role/content has not been verified sufficiently to classify it as disposable; no archive deletion is justified yet.
+- CI: workflow runs `48858405402` (source-map cleanup head `ca4519b`) and `48858725445` (project-reference audit head `1dbb874`) both completed with conclusion `success`. Publish was skipped by design for the working branch. The run-jobs endpoint returned no job records, so no additional per-job detail is claimed here.
+- No product/runtime code or user data changed in this audit; this is a retention decision only.
