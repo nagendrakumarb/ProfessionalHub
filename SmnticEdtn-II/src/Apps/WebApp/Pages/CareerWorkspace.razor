@@ -393,7 +393,6 @@
         if (!confirmed) return;
         try
         {
-            documentPreviewHtml = ""; documentFolderPath = "";
             if (!await ReturnSelectedAsync(doc with { OriginalFileName = null, FileContentBase64 = null, MimeType = null })) return;
             documentPreviewHtml = ""; editText = Selected?.Text ?? ""; documentFolderPath = "";
             await NotifyAsync("Attachment removed from the current record. Previously saved versions are retained.", "success");
