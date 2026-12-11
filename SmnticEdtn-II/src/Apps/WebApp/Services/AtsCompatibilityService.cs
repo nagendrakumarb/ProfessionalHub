@@ -51,10 +51,10 @@ public sealed partial class AtsCompatibilityService
             ContactCheck("Email address", emailCount, "professional email address", 0.75),
             ContactCheck("Phone number", phoneCount, "reachable phone number with country or area code", 0.75),
             Simple("Identity", "LinkedIn URL", linkedin ? 100 : 0, linkedin ? "LinkedIn profile URL detected" : "No LinkedIn profile URL detected", linkedin ? "The professional profile is accessible to recruiters." : "No professional profile link was identified.", "Add a concise linkedin.com/in/... URL if the profile is current.", 0.5),
-            SectionCheck("Professional summary", lower, ["summary", "profile", "objective"], "summary/profile heading", "Add a concise 3–5 line professional summary using role-relevant strengths.", 1.0),
-            SectionCheck("Work experience", lower, ["experience", "employment", "work history"], "experience heading", "Add a clearly labelled Experience section with employer, role, dates, and achievements.", 1.5),
-            SectionCheck("Skills section", lower, ["skills", "technical skills", "core competencies"], "skills heading", "Add a plainly labelled Skills section containing only skills you can demonstrate.", 1.25),
-            SectionCheck("Education section", lower, ["education", "academic", "qualification"], "education heading", "Add a clearly labelled Education section with qualification and institution.", 0.75),
+            SectionCheck("Professional summary", text, ["professional summary", "career summary", "summary", "professional profile", "profile", "career objective", "objective", "about me"], "summary/profile heading", "Add a concise 3–5 line professional summary using role-relevant strengths.", 1.0, 12),
+            SectionCheck("Work experience", text, ["professional experience", "work experience", "employment history", "work history", "career history", "employment", "experience"], "experience heading", "Add a clearly labelled Experience section with employer, role, dates, and achievements.", 1.5, 20),
+            SectionCheck("Skills section", text, ["technical skills", "core competencies", "key skills", "skills", "areas of expertise"], "skills heading", "Add a plainly labelled Skills section containing only skills you can demonstrate.", 1.25, 2),
+            SectionCheck("Education section", text, ["education and qualifications", "academic qualifications", "educational background", "academic background", "education", "qualifications", "qualification"], "education heading", "Add a clearly labelled Education section with qualification and institution.", 0.75, 5),
             Simple("Structure", "Date formatting", dateCount >= 2 ? 100 : dateCount == 1 ? 60 : 0, $"{dateCount} conventionally formatted date expressions detected", dateCount >= 2 ? "Employment or education dates appear machine-readable." : "Date coverage or formatting may be inconsistent.", "Use consistent formats such as Jan 2022 - Mar 2024.", 0.75),
             LengthCheck(wordCount),
             MetricCheck(metricCount),
@@ -123,15 +123,71 @@ public sealed partial class AtsCompatibilityService
         return Math.Max(20, 100 - (count - 10) * 8);
     }
 
-    private static AtsCheck SectionCheck(string name, string text, string[] headings, string label, string improvement, double weight)
+    private static AtsCheck SectionCheck(string name, string text, string[] headings, string label, string improvement, double weight, int minimumContentWords)
     {
-        var matches = headings.Where(heading => Regex.IsMatch(text,
-            $@"(?im)^\s*{Regex.Escape(heading).Replace("\\ ", "\\s+")}\s*:?\s*$"))
+        // Match headings at the beginning of a line, while allowing common resume
+        // variants such as "Professional Summary: ..." and "WORK EXPERIENCE".
+        // A line that merely mentions "experience" in a bullet is not a heading.
+        var normalizedLines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var headingPatterns = headings
+            .OrderByDescending(x => x.Length)
+            .Select(x => new { Name = x, Pattern = new Regex(
+                @"^\s*" + Regex.Escape(x).Replace(@"\ ", @"\s+") + @"\s*(?::|：|[-–—])?\s*(?<inline>.*)$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) })
             .ToArray();
-        var score = matches.Length > 0 ? 100 : 0;
-        return new AtsCheck("Structure", name, score, matches.Length > 0 ? $"Detected: {string.Join(", ", matches)}" : $"No recognized {label} detected",
-            score == 100 ? "Fully covered: a conventional heading should be recognizable by most ATS parsers." : "Not covered: the content may exist, but a standard section heading was not recognized.",
-            score == 100 ? "No structural improvement required; keep the heading simple." : improvement, weight);
+        var sectionBoundaryHeadings = new[]
+        {
+            "professional summary", "career summary", "summary", "professional profile", "profile", "career objective", "objective", "about me",
+            "professional experience", "work experience", "employment history", "work history", "career history", "employment", "experience",
+            "technical skills", "core competencies", "key skills", "skills", "areas of expertise",
+            "education and qualifications", "academic qualifications", "educational background", "academic background", "education", "qualifications", "qualification",
+            "certifications", "certificates", "projects", "personal projects", "achievements", "awards", "publications", "languages", "interests", "references"
+        };
+        var boundaryPatterns = sectionBoundaryHeadings.Select(x => new Regex(
+            @"^\s*" + Regex.Escape(x).Replace(@"\ ", @"\s+") + @"\s*(?::|：|[-–—])?\s*(?<inline>.*)$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)).ToArray();
+
+        for (var i = 0; i < normalizedLines.Length; i++)
+        {
+            foreach (var heading in headingPatterns)
+            {
+                var match = heading.Pattern.Match(normalizedLines[i]);
+                if (!match.Success) continue;
+                var inlineContent = match.Groups["inline"].Value.Trim();
+                // Avoid interpreting a full sentence beginning with a common word
+                // (e.g. "Experience developing APIs...") as a section heading.
+                if (inlineContent.Length > 0 && !normalizedLines[i].Contains(':') &&
+                    !normalizedLines[i].Contains('：') && !normalizedLines[i].TrimEnd().EndsWith("—") &&
+                    !normalizedLines[i].TrimEnd().EndsWith("-")) continue;
+
+                var content = new List<string>();
+                if (!string.IsNullOrWhiteSpace(inlineContent)) content.Add(inlineContent);
+                for (var j = i + 1; j < normalizedLines.Length; j++)
+                {
+                    var next = normalizedLines[j].Trim();
+                    if (next.Length == 0) continue;
+                    if (boundaryPatterns.Any(pattern => pattern.IsMatch(next))) break;
+                    content.Add(next);
+                    if (content.Count >= 80) break;
+                }
+
+                var words = WordRegex().Matches(string.Join(" ", content)).Count;
+                var contentPresent = words >= minimumContentWords;
+                var score = contentPresent ? 100d : words > 0 ? Math.Min(60, words * 60d / minimumContentWords) : 0d;
+                var evidence = $"Heading detected: {heading.Name}; {words} content words found";
+                var assessment = contentPresent
+                    ? "Section heading and meaningful content were detected. The analyzer checks both the label and the text beneath it."
+                    : "A possible section heading was detected, but there is not enough readable content beneath it to confirm a complete section.";
+                var nextStep = contentPresent
+                    ? "Keep the heading simple and place the relevant details directly below it."
+                    : improvement;
+                return new AtsCheck("Structure", name, Math.Round(score), evidence, assessment, nextStep, weight);
+            }
+        }
+
+        return new AtsCheck("Structure", name, 0, $"No recognized {label} detected",
+            "No matching section heading was found at the start of a line. Content may still exist under an unrecognized heading.",
+            improvement, weight);
     }
 
     private static AtsCheck LengthCheck(int words)

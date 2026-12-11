@@ -238,7 +238,25 @@
 <section class="panel result-panel" aria-live="polite">
     @if (atsResult is null && matchResult is null)
     {
-        <div class="empty-result"><div class="score-ring muted">—</div><h2>@(mode == ToolMode.Ats ? "Your ATS score will appear here" : "Your job-match score will appear here")</h2><p>@(mode == ToolMode.Ats ? "Run the resume scan without supplying a job description." : "Import a posting URL or paste its description to compare relevant terms.")</p></div>
+        @if (HasResume)
+        {
+            <div class="uploaded-resume-summary" role="status">
+                <div class="uploaded-resume-icon" aria-hidden="true">CV</div>
+                <p class="eyebrow">RESUME LOADED · READY FOR ANALYSIS</p>
+                <h2>@resume!.OriginalFileName</h2>
+                <div class="uploaded-resume-facts">
+                    <span><strong>@resume.FileType</strong><small>File format</small></span>
+                    <span><strong>@resume.PageCount</strong><small>Pages</small></span>
+                    <span><strong>@resume.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length.ToString("N0")</strong><small>Words extracted</small></span>
+                </div>
+                <p>Your document has been read successfully. Select <strong>Check ATS compatibility</strong> to see the score, section checks and recommendations.</p>
+                <div class="uploaded-resume-ready"><span aria-hidden="true">✓</span> Text extraction complete</div>
+            </div>
+        }
+        else
+        {
+            <div class="empty-result"><div class="score-ring muted">—</div><h2>@(mode == ToolMode.Ats ? "Your ATS score will appear here" : "Your job-match score will appear here")</h2><p>@(mode == ToolMode.Ats ? "Run the resume scan without supplying a job description." : "Import a posting URL or paste its description to compare relevant terms.")</p></div>
+        }
     }
     else if (atsResult is not null)
     {
