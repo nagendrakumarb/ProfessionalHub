@@ -357,3 +357,12 @@ This first commit records the plan and baseline only. No application source, dat
 - The active Edtn-II implementation remains present at `SmnticEdtn-II/src/Apps/WebApp/Pages/IncomeExpenses.razor` with its stylesheet. The removed file was the separate archive-recovery copy, not the active page.
 - These removals are recorded as the branch owner's commit, not as deletions made by the cleanup audit. No restoration was performed.
 - Commit: `c990d75942a541cc0f7277513af20c342119399c`.
+
+
+### 6.16 — Duplicate-content audit across the current repository tree
+
+- Recomputed exact Git blob duplicates across the current branch (670 tracked files). Identical hashes appear mainly because Edtn-I and Edtn-II carry their own app-local copies of shared data, components, worker contracts, docs, icons, and runtime assets.
+- Retained identical `jobs.json`, job-search options, PWA icons/manifests, Bootstrap base CSS, AI worker/contracts files, and other Edtn-I/Edtn-II copies: each app generation has its own relative asset/project path and independent build/deployment boundary.
+- Retained both `Dp-420.oef` copies (source collection and WebApp published exam asset), both Creator SVG paths pending consumer trace, and both RustO NN WASM paths because the build script and runtime loader consume different locations.
+- Four 11-byte RustO type modules share the same minimal stub content but have distinct import names; not consolidated without proving module-resolution and package-build behavior.
+- No files were deleted in this duplicate-content audit. Hash equality alone is not sufficient evidence that a file is redundant.
