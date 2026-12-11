@@ -267,3 +267,12 @@ This first commit records the plan and baseline only. No application source, dat
 - No SDK configuration, workloads, project files, or application behavior were changed.
 - Deletion commits: `6c48ced`, `01aca86`, `f087a21`; ignore commit: `99c665d`.
 - CI verification for the resulting branch head is pending.
+
+
+### 6.7 — Remove unused Blazor starter sample data
+
+- Removed `SmnticEdtn-II/src/Apps/WebApp/wwwroot/sample-data/weather.json`, which contains only the default Blazor weather forecast fixture (five hard-coded 2022 weather entries).
+- The current WebApp tree contains no Weather page or WeatherForecast component/service; the file is a leftover starter asset, not ProfessionalHub product data. The directory is now empty and is not retained in Git.
+- No user data, canonical YAML, test fixtures, or product data were changed.
+- Commit: `cb6458d9fb6c5caff548fcdc30d3d235deb3a29f`.
+- CI verification is pending; if any runtime reference is discovered during verification, restore the file and reassess rather than masking the issue.
