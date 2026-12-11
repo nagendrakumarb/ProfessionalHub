@@ -546,7 +546,7 @@ window.professionalHub.sessionFolder = {
         let highest = 0;
         if (history) {
             for await (const [name, handle] of history.entries()) {
-                const match = /^V([1-9][0-9]*)\\.yaml$/i.exec(name);
+                const match = /^V([1-9][0-9]*)\.yaml$/i.exec(name);
                 if (match && handle.kind === "file") highest = Math.max(highest, Number(match[1]));
             }
         }
