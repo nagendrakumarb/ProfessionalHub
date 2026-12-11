@@ -363,7 +363,7 @@ window.professionalHub.googleDrive = (() => {
                 const params = new URLSearchParams({
                     q: clauses.join(" and "),
                     pageSize: String(Math.max(1, size - items.length)),
-                    orderBy: "name",
+                    orderBy: "modifiedTime desc,name",
                     fields: "files(id,name,mimeType,size,modifiedTime),nextPageToken"
                 });
                 if (nextPageToken) params.set("pageToken", nextPageToken);
