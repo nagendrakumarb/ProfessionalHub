@@ -204,6 +204,7 @@
         ? (fileTextReady && !string.IsNullOrWhiteSpace(pastedText)) || _selectedFileBytes is { Length: > 0 }
         : !string.IsNullOrWhiteSpace(pastedText);
     private const long MaxUploadBytes = 15 * 1024 * 1024;
+    private const long MaxImageUploadBytes = ImportFileValidator.MaxImageBytes;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -416,9 +417,9 @@
     private async Task SelectTextImageAsync(InputFileChangeEventArgs args)
     {
         var file = args.File;
-        if (file.Size <= 0 || file.Size > MaxUploadBytes)
+        if (file.Size <= 0 || file.Size > MaxImageUploadBytes)
         {
-            Fail("Choose a non-empty image no larger than 15 MB.");
+            Fail("Choose a non-empty image no larger than 25 MB.");
             return;
         }
 
@@ -428,7 +429,7 @@
         await InvokeAsync(StateHasChanged);
         try
         {
-            await using var stream = file.OpenReadStream(MaxUploadBytes);
+            await using var stream = file.OpenReadStream(MaxImageUploadBytes);
             using var memory = new MemoryStream();
             await stream.CopyToAsync(memory);
             var bytes = memory.ToArray();
