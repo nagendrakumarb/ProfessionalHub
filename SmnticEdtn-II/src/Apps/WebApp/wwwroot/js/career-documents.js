@@ -33,7 +33,7 @@ window.professionalHub.career = {
     return groups[category] || ["Career","Other Records"];
   },
   canonicalRecordPath(key) {
-    const id = String(key || "").replace(/^career\\//i, "");
+    const id = String(key || "").replace(/^career\//i, "");
     if (!/^[A-Za-z0-9._~-]+$/.test(id)) throw new Error("The career document key is invalid.");
     return `Career/Documents/${id}.yaml`;
   },
