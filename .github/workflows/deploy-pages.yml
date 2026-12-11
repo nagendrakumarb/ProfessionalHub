@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - completion/professionalhub-final
+      - cleanup/batch-6-audit
   workflow_dispatch:
 
 permissions:
@@ -17,7 +18,7 @@ concurrency:
 
 jobs:
   verify-canonical-return:
-    if: github.ref == 'refs/heads/completion/professionalhub-final'
+    if: github.ref == 'refs/heads/completion/professionalhub-final' || github.ref == 'refs/heads/cleanup/batch-6-audit'
     runs-on: ubuntu-latest
     defaults:
       run:
