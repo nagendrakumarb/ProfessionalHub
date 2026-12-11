@@ -629,7 +629,7 @@
     {
         var file = e.File;
         var ext = Path.GetExtension(file.Name).ToLowerInvariant();
-        var isImage = ext is ".png" or ".jpg" or ".jpeg" or ".webp";
+        var isImage = ext is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif";
         var maxBytes = isImage ? MaxImageUploadBytes : MaxUploadBytes;
         if (file.Size > maxBytes) { SetMessage(isImage ? "Please select an image no larger than 25 MB." : "Please select a document no larger than 15 MB.", true); return; }
         busy = true; await InvokeAsync(StateHasChanged);
@@ -638,7 +638,7 @@
             await using var input = file.OpenReadStream(maxBytes);
             using var memory = new MemoryStream(); await input.CopyToAsync(memory);
             var bytes = memory.ToArray(); string text;
-            if (ext is ".png" or ".jpg" or ".jpeg" or ".webp")
+            if (ext is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif")
                 ImportFileValidator.ValidateImage(bytes, file.Name);
             else if (ext is not ".doc" and not ".xls")
                 ImportFileValidator.ValidateDocument(bytes, file.Name);
@@ -667,7 +667,7 @@
                 if (ext == ".pdf" && string.IsNullOrWhiteSpace(text))
                     text = await RecognizeMedicalAsync(bytes, ext, file.Name, "Medical records · document OCR");
             }
-            else if (ext is ".png" or ".jpg" or ".jpeg" or ".webp")
+            else if (ext is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif")
                 text = await RecognizeMedicalAsync(bytes, ext, file.Name, "Medical records · image OCR");
             else
             {
