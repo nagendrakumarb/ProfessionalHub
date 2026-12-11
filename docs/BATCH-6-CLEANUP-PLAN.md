@@ -248,3 +248,12 @@ This first commit records the plan and baseline only. No application source, dat
 
 - Feedback restoration checkpoint: GitHub Actions run `48848813058` — succeeded.
 - Bootstrap JavaScript deletion and this plan update are newer than that successful run. Their push-triggered workflow result is pending; do not mark the latest cleanup head verified until it succeeds.
+
+
+### 6.5 — Remove the remaining unused Bootstrap grid stylesheet
+
+- Removed `SmnticEdtn-II/src/Apps/WebApp/wwwroot/lib/bootstrap/dist/css/bootstrap-grid.css`.
+- Evidence: the earlier complete scan of all ten static HTML pages and WebApp components/styles/scripts found that the app loads only `bootstrap.min.css`; no page or component referenced the standalone grid distribution. The required full Bootstrap stylesheet remains in place.
+- This removes a redundant vendor asset only; it does not change application styles or behavior.
+- Commit: `9d0c523c7d9ffe5a66b64a087b22a7c662ca9578`.
+- Build/test verification for this deletion is pending.
