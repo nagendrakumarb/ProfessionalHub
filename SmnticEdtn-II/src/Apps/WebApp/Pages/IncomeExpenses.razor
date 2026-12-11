@@ -592,7 +592,7 @@
         try
         {
             var extension = Path.GetExtension(e.File.Name).ToLowerInvariant();
-            var isImage = extension is ".png" or ".jpg" or ".jpeg" or ".webp";
+            var isImage = extension is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif";
             const long maxImageBytes = 25 * 1024 * 1024;
             const long maxOtherFileBytes = 10 * 1024 * 1024;
             var maxAllowedBytes = isImage ? maxImageBytes : maxOtherFileBytes;
@@ -634,7 +634,7 @@
                 HandleBillImportText(extracted, e.File.Name);
                 return;
             }
-            if (extension is ".png" or ".jpg" or ".jpeg" or ".webp")
+            if (extension is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif")
             {
                 using var copy = new MemoryStream(); await stream.CopyToAsync(copy); var bytes = copy.ToArray();
                 ImportFileValidator.ValidateImage(bytes, e.File.Name);
