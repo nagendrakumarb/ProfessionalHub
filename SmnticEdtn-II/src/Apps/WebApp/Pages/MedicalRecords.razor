@@ -557,6 +557,11 @@
                 imported = PersonalRecordsService.ParseMedicalExcel(new MemoryStream(bytes), year, month);
             else
                 imported = PersonalRecordsService.ParseMedicalCsv(new System.Text.UTF8Encoding(false, true).GetString(bytes), year, month);
+            if (imported.Count > 0)
+            {
+                var purposeText = string.Join(" ", imported.Select(x => $"{x.RecordType} {x.ClinicalCategory} {x.DoctorOrFacility} {x.TestName} {x.Value} {x.Unit} {x.ReferenceRange} {x.Notes}"));
+                if (!await ValidateMedicalDocumentPurposeAsync(purposeText)) return;
+            }
             spreadsheetRows = imported.Count > 0 ? imported : [new MedicalRecord()];
             BuildMedicalWorkbook();
             if(imported.Count>0){medicalAutoSave.Queue(SaveMedicalGridAsync);message=$"Loaded {imported.Count} row(s) into the template; saving automatically.";}else SetMessage("No valid rows were found in this template.",true);
@@ -573,12 +578,21 @@
         {
             foreach(var cleared in spreadsheetRows.Where(x=>!valid.Any(v=>v.Id==x.Id)))if(priorRows.TryGetValue(cleared.Id,out var old)){var monthRecords=await Records.GetMedicalMonthAsync(old.RecordedDate.Year,old.RecordedDate.Month);monthRecords.RemoveAll(x=>x.Id==old.Id);await Records.SaveMedicalMonthAsync(old.RecordedDate.Year,old.RecordedDate.Month,monthRecords);}
             foreach (var row in valid) UpdateMedicalMemberName(row);
+            var duplicateCount = 0;
             foreach (var group in valid.GroupBy(r => (r.RecordedDate.Year, r.RecordedDate.Month)))
             {
                 var existing = await Records.GetMedicalMonthAsync(group.Key.Year, group.Key.Month);
-                foreach(var row in group){var index=existing.FindIndex(x=>x.Id==row.Id);if(index>=0)existing[index]=row;else existing.Add(row);}await Records.SaveMedicalMonthAsync(group.Key.Year, group.Key.Month, existing);
+                foreach (var row in group)
+                {
+                    var index = existing.FindIndex(x => x.Id == row.Id);
+                    if (index >= 0) existing[index] = row;
+                    else if (existing.Any(saved => IsDuplicateMedicalRecord(saved, row))) duplicateCount++;
+                    else existing.Add(row);
+                }
+                await Records.SaveMedicalMonthAsync(group.Key.Year, group.Key.Month, existing);
             }
             if(valid.Count>0){year = valid[^1].RecordedDate.Year; month = valid[^1].RecordedDate.Month;await LoadMonthAsync();}
+            if (duplicateCount > 0) SetMessage($"Saved the medical records. Skipped {duplicateCount} exact duplicate record(s).");
         }
         catch { throw new IOException("Could not save the spreadsheet rows. Your entries remain available to retry."); }
     }
@@ -861,7 +875,9 @@
             foreach (var group in parsedRecords.GroupBy(r => (r.RecordedDate.Year, r.RecordedDate.Month)))
             {
                 var records = await Records.GetMedicalMonthAsync(group.Key.Year, group.Key.Month);
-                records.AddRange(group); await Records.SaveMedicalMonthAsync(group.Key.Year, group.Key.Month, records);
+                foreach (var row in group)
+                    if (!records.Any(saved => IsDuplicateMedicalRecord(saved, row))) records.Add(row);
+                await Records.SaveMedicalMonthAsync(group.Key.Year, group.Key.Month, records);
             }
             var count = parsedRecords.Count; parsedRecords.Clear(); parsedWorkbook = new Workbook(); showParsed = false; rawImportText = string.Empty;
             await LoadMonthAsync(); SetMessage($"Saved {count} medical record(s).");
@@ -902,6 +918,21 @@
     }
     public override void Dispose(){prescriptionAutoSave.StatusChanged-=OnAutoSaveStatusChanged;medicalAutoSave.StatusChanged-=OnAutoSaveStatusChanged;prescriptionAutoSave.Dispose();medicalAutoSave.Dispose();
         base.Dispose();
+    }
+
+    private static bool IsDuplicateMedicalRecord(MedicalRecord left, MedicalRecord right)
+    {
+        static string Clean(string? value) => string.Join(' ', (value ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries)).Trim();
+        return left.RecordedDate == right.RecordedDate
+            && string.Equals(Clean(left.FamilyMemberId), Clean(right.FamilyMemberId), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Clean(left.ClinicalCategory), Clean(right.ClinicalCategory), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Clean(left.RecordType), Clean(right.RecordType), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Clean(left.DoctorOrFacility), Clean(right.DoctorOrFacility), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Clean(left.TestName), Clean(right.TestName), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Clean(left.Value), Clean(right.Value), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Clean(left.Unit), Clean(right.Unit), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Clean(left.ReferenceRange), Clean(right.ReferenceRange), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Clean(left.Notes), Clean(right.Notes), StringComparison.OrdinalIgnoreCase);
     }
 
     private static string MonthName(int value) => new DateTime(2000, value, 1).ToString("MMMM");
