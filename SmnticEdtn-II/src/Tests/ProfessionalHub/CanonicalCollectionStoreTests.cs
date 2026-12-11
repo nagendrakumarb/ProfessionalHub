@@ -84,6 +84,72 @@ public sealed class CanonicalCollectionStoreTests
         Assert.Equal("before", storage.ReadDocument<TestEntity>("Finance/Transactions/tx-1.yaml").Record.Value);
     }
 
+
+    [Fact]
+    public async Task ShelfCannotReleaseLeaseOwnedByAnotherShelf()
+    {
+        var storage = new CollectionStorage();
+        storage.Seed("Finance/Transactions/tx-1.yaml", new CanonicalCollectionDocument<TestEntity>
+        {
+            Canonical = new CanonicalCollectionMetadata { ModuleName = "Finance", EntityFolder = "Transactions", EntityId = "tx-1" },
+            Record = new TestEntity("tx-1", "Finance", "Transactions", "before")
+        });
+        var sessionStore = new SessionYamlStore(new EnabledFeatureRuntime());
+        var serializer = new JsonSerializerAdapter();
+        var owner = new CanonicalShelfHome<TestEntity>(storage, serializer, sessionStore, "Finance", "Transactions", "finance.yaml", item => item.Id);
+        var other = new CanonicalShelfHome<TestEntity>(storage, serializer, sessionStore, "Finance", "Transactions", "finance.yaml", item => item.Id);
+        var lease = await owner.CheckoutAsync("tx-1");
+
+        Assert.Throws<InvalidOperationException>(() => other.ReleaseWithoutChangesAsync(lease));
+
+        Assert.False(lease.IsReleased);
+        Assert.Equal(1, owner.ActiveLeaseCount);
+        Assert.Equal(0, other.ActiveLeaseCount);
+        await owner.ReleaseWithoutChangesAsync(lease);
+        Assert.True(lease.IsReleased);
+    }
+
+    [Fact]
+    public async Task ShelfCannotReturnLeaseOwnedByAnotherShelf()
+    {
+        var storage = new CollectionStorage();
+        storage.Seed("Finance/Transactions/tx-1.yaml", new CanonicalCollectionDocument<TestEntity>
+        {
+            Canonical = new CanonicalCollectionMetadata { ModuleName = "Finance", EntityFolder = "Transactions", EntityId = "tx-1" },
+            Record = new TestEntity("tx-1", "Finance", "Transactions", "before")
+        });
+        var sessionStore = new SessionYamlStore(new EnabledFeatureRuntime());
+        var serializer = new JsonSerializerAdapter();
+        var owner = new CanonicalShelfHome<TestEntity>(storage, serializer, sessionStore, "Finance", "Transactions", "finance.yaml", item => item.Id);
+        var other = new CanonicalShelfHome<TestEntity>(storage, serializer, sessionStore, "Finance", "Transactions", "finance.yaml", item => item.Id);
+        var lease = await owner.CheckoutAsync("tx-1");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await other.ReturnAsync(lease, lease.WorkingCopy with { Value = "must-not-save" }));
+
+        Assert.False(lease.IsReleased);
+        Assert.Equal(1, owner.ActiveLeaseCount);
+        Assert.Equal(0, other.ActiveLeaseCount);
+        Assert.Equal(0, storage.WriteCount);
+        await owner.ReleaseWithoutChangesAsync(lease);
+    }
+
+    [Fact]
+    public async Task SaveRejectsCrossShelfOwnershipBeforeWriting()
+    {
+        var storage = new CollectionStorage();
+        var store = new CanonicalCollectionStore(
+            new SessionYamlStore(new EnabledFeatureRuntime()),
+            storage,
+            new JsonSerializerAdapter());
+        var wrongOwner = new TestEntity("tx-1", "Health", "MedicalRecords", "must-not-save");
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            store.SaveAsync("Finance", "Transactions", wrongOwner, "tx-1", null));
+
+        Assert.Equal(0, storage.WriteCount);
+    }
+
     private sealed record TestEntity(string Id, string ModuleName, string EntityFolder, string Value) : ICanonicalEntity<string>
     {
         public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;

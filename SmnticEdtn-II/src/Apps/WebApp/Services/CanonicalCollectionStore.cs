@@ -188,13 +188,22 @@ public sealed class CanonicalCollectionStore(
         var versions = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var item in page.Items)
         {
+            ArgumentNullException.ThrowIfNull(item);
             var id = idSelector(item);
             if (string.IsNullOrWhiteSpace(id))
                 throw new InvalidDataException($"Canonical collection '{module}/{entityFolder}' contains an item without a stable ID.");
             var expectedPath = BuildPath(module, entityFolder, id);
-            versions[id] = page.Versions.GetValueOrDefault(id);
-            if (versions[id] is null)
+            ValidateOwnership(item, module, entityFolder, id);
+
+            // A page must represent each canonical entity exactly once. Duplicate
+            // IDs make row selection, version tokens and subsequent writes ambiguous.
+            if (versions.ContainsKey(id))
+                throw new InvalidDataException($"Canonical page contains duplicate entity ID '{id}' in '{module}/{entityFolder}'.");
+
+            var versionToken = page.Versions.GetValueOrDefault(id);
+            if (string.IsNullOrWhiteSpace(versionToken))
                 throw new InvalidDataException($"Canonical page did not return a version token for '{expectedPath}'.");
+            versions.Add(id, versionToken);
         }
         return new CanonicalCollectionPage<T>(page.Items, page.Total, page.HasMore, versions);
     }
@@ -271,6 +280,7 @@ public sealed class CanonicalCollectionStore(
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A stable record ID is required.", nameof(id));
+        ArgumentNullException.ThrowIfNull(item);
         ValidateOwnership(item, module, entityFolder, id);
         await EnsureFeatureEnabledAsync(module, entityFolder);
         var result = await storage.WriteAsync(BuildPath(module, entityFolder, id), serializer.Serialize(CreateDocument(module, entityFolder, id, item)), expectedVersionToken, cancellationToken);
@@ -342,14 +352,5 @@ public sealed class CanonicalCollectionStore(
     };
 
     private static string BuildPath(string module, string entityFolder, string id)
-    {
-        _ = CanonicalRecordPath.Build(module, entityFolder, "validation");
-        var segment = Uri.EscapeDataString(id)
-            .Replace("!", "%21", StringComparison.Ordinal)
-            .Replace("'", "%27", StringComparison.Ordinal)
-            .Replace("(", "%28", StringComparison.Ordinal)
-            .Replace(")", "%29", StringComparison.Ordinal)
-            .Replace("*", "%2A", StringComparison.Ordinal);
-        return $"{module}/{entityFolder}/{segment}.yaml";
-    }
+        => CanonicalRecordPath.Build(module, entityFolder, id);
 }

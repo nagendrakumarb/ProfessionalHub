@@ -85,6 +85,7 @@
 </main>
 
 @code {
+    private sealed record CareerVersionHistory(int? CurrentVersion);
     private List<CareerDocument> documents=CareerDocumentCatalog.EmptyData().ToList(); private HashSet<string> savedDocumentKeys=new(StringComparer.OrdinalIgnoreCase); private CheckoutLease<string,CareerDocument>? activeLease; private Guid activeLeaseRegistration;
     private string view="overview", selectedKey="overview", editText="", resumeText="", message="", resumeTemplate="Executive / Classic", profileName="", profileEmail="";
     private string documentSearch="", selectedCategory="All", documentFolderPath="", draggedKey="", draggedGroup=""; private List<int> documentVersions=[]; private int currentDocumentVersion;
@@ -236,10 +237,8 @@
             ForgetLease(registration);activeLease=null;
             if(result.ConflictDetected){await NotifyAsync("This record changed in another tab. Reopen it before saving.","warning");return;}
             if(!result.Success)throw new IOException("The selected data source could not save this record.");
-            // Create the history snapshot only after the canonical write succeeds.
-            // A version folder must never be left behind for a conflicted or rejected save.
-            var prepared=await JS.InvokeAsync<object>("professionalHub.career.prepareVersion",updated.Category,key,updated);
-            currentDocumentVersion=await JS.InvokeAsync<int>("professionalHub.career.commitVersion",prepared);
+            var history=await JS.InvokeAsync<CareerVersionHistory>("professionalHub.sessionFolder.listCanonicalVersions",$"Career/Documents/{key.Replace("career/","",StringComparison.OrdinalIgnoreCase)}.yaml");
+            currentDocumentVersion=history.CurrentVersion ?? 1;
             documentVersions=await JS.InvokeAsync<List<int>>("professionalHub.career.listVersions",updated.Category,key);
             var i=documents.FindIndex(x=>x.Key==key);if(i>=0)documents[i]=updated with { Key=key };
             savedDocumentKeys.Add(key);await NotifyAsync("Career record saved as version V"+currentDocumentVersion+".","success");
@@ -461,12 +460,12 @@
             lease=await DocumentHome.CheckoutAsync(existing.Key,GetType().Name);
             var owned=lease; registration=TrackLease(()=>DocumentHome.ReleaseWithoutChangesAsync(owned));
             var updated=existing with { Text=resumeText, LastModifiedUtc=DateTimeOffset.UtcNow };
-            var prepared=await JS.InvokeAsync<object>("professionalHub.career.prepareVersion",updated.Category,updated.Key,updated);
             var result=await DocumentHome.ReturnAsync(lease,updated);
             ForgetLease(registration); registration=Guid.Empty; lease=null;
             if(result.ConflictDetected){await NotifyAsync("The resume changed in another tab. Reopen it before saving.","warning");return;}
             if(!result.Success)throw new IOException("The selected data source could not save the resume.");
-            var version=await JS.InvokeAsync<int>("professionalHub.career.commitVersion",prepared);
+            var history=await JS.InvokeAsync<CareerVersionHistory>("professionalHub.sessionFolder.listCanonicalVersions",$"Career/Documents/{updated.Key.Replace("career/","",StringComparison.OrdinalIgnoreCase)}.yaml");
+            var version=history.CurrentVersion ?? 1;
             var index=documents.FindIndex(x=>x.Key==existing.Key); documents[index]=updated;
             savedDocumentKeys.Add(existing.Key); await NotifyAsync("Resume saved as version V"+version+".","success");
         }

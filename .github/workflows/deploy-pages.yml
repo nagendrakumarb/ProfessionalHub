@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - completion/professionalhub-final
   workflow_dispatch:
 
 permissions:

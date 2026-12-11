@@ -25,8 +25,8 @@ public static class DocumentPurposeValidator
         "patient", "hospital", "clinic", "doctor", "diagnosis", "prescription",
         "medicine", "pharmacy", "laboratory", "lab report", "blood test",
         "urine", "culture", "creatinine", "hba1c", "radiology", "discharge summary",
-        "consultation", "medical", "dosage", "mg", "test", "clinical", "record type",
-        "reference range", "referencerange", "doctor", "facility", "doctororfacility",
+        "consultation", "medical", "dosage", "clinical", "test result", "laboratory test",
+        "reference range", "referencerange", "facility", "doctororfacility",
         "recordtype", "clinicalcategory", "testname", "prescribed", "patient name"
     ];
 

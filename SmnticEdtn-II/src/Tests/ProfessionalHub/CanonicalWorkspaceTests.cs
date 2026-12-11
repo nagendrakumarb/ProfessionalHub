@@ -174,6 +174,31 @@ public class CanonicalWorkspaceTests(ITestOutputHelper output)
         Assert.Equal(0,storage.ListCount);
     }
 
+    [Fact] public async Task CanonicalShelfPageRejectsDuplicateEntityIds()
+    {
+        var storage = new MemoryCanonicalStorage();
+        var duplicate = new ShelfTestEntity("same-id", "Notes", "Captures", DateTimeOffset.UtcNow);
+        foreach (var file in new[] { "capture-a.yaml", "capture-b.yaml" })
+        {
+            var document = new CanonicalCollectionDocument<ShelfTestEntity>
+            {
+                Canonical = new CanonicalCollectionMetadata
+                {
+                    ModuleName = "Notes", EntityFolder = "Captures", EntityId = duplicate.Id,
+                    LastModifiedUtc = DateTimeOffset.UtcNow.ToString("O")
+                },
+                Record = duplicate
+            };
+            await storage.WriteAsync($"Notes/Captures/{file}", Yaml.Serialize(document), null);
+        }
+
+        var home = new CanonicalShelfHome<ShelfTestEntity>(
+            storage, Yaml, new SessionYamlStore(new TestYamlRuntime("[]")),
+            "Notes", "Captures", "quick-capture.yaml", item => item.Id);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => home.ReadPageAsync().AsTask());
+    }
+
     [Fact] public async Task CanonicalPageLoadReturnsOnlyRequestedRecordsAndTheirVersions()
     {
         var storage=new MemoryCanonicalStorage();
@@ -357,6 +382,23 @@ public class CanonicalWorkspaceTests(ITestOutputHelper output)
             ValueTask.FromResult(Result<TValue>(identifier, json));
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
             ValueTask.FromResult(Result<TValue>(identifier, json));
+    }
+    public sealed class ShelfTestEntity : ICanonicalEntity<string>
+    {
+        public ShelfTestEntity() { }
+        public ShelfTestEntity(string id, string moduleName, string entityFolder, DateTimeOffset lastModifiedUtc)
+        {
+            Id = id;
+            ModuleName = moduleName;
+            EntityFolder = entityFolder;
+            LastModifiedUtc = lastModifiedUtc;
+        }
+
+        public string Id { get; init; } = string.Empty;
+        public string ModuleName { get; init; } = string.Empty;
+        public string EntityFolder { get; init; } = string.Empty;
+        public DateTimeOffset LastModifiedUtc { get; init; }
+        public string? VersionToken { get; init; }
     }
     private sealed class MemoryCanonicalStorage : ICanonicalPagedStorageProvider
     {

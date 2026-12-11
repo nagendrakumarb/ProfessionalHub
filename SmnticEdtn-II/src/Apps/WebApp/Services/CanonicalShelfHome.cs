@@ -47,7 +47,14 @@ public sealed class CanonicalShelfHome<T>(
 
     public async ValueTask<ReturnResult> ReturnAsync(CheckoutLease<string, T> lease, T updated, CancellationToken ct = default)
     {
-        if (lease.IsReleased || !leases.TryRemove(lease.LeaseId, out _))
+        ArgumentNullException.ThrowIfNull(lease);
+        if (lease.IsReleased
+            || !leases.TryGetValue(lease.LeaseId, out var registered)
+            || !ReferenceEquals(registered, lease))
+            throw new InvalidOperationException("The canonical checkout lease is no longer active or belongs to another shelf.");
+
+        var registration = new KeyValuePair<Guid, CheckoutLease<string, T>>(lease.LeaseId, registered);
+        if (!((ICollection<KeyValuePair<Guid, CheckoutLease<string, T>>>)leases).Remove(registration))
             throw new InvalidOperationException("The canonical checkout lease is no longer active.");
 
         try
@@ -78,8 +85,17 @@ public sealed class CanonicalShelfHome<T>(
 
     public ValueTask ReleaseWithoutChangesAsync(CheckoutLease<string, T> lease)
     {
+        ArgumentNullException.ThrowIfNull(lease);
+        if (lease.IsReleased
+            || !leases.TryGetValue(lease.LeaseId, out var registered)
+            || !ReferenceEquals(registered, lease))
+            throw new InvalidOperationException("The canonical checkout lease does not belong to this shelf or is no longer active.");
+
+        var registration = new KeyValuePair<Guid, CheckoutLease<string, T>>(lease.LeaseId, registered);
+        if (!((ICollection<KeyValuePair<Guid, CheckoutLease<string, T>>>)leases).Remove(registration))
+            throw new InvalidOperationException("The canonical checkout lease is no longer active.");
+
         lease.Dispose();
-        leases.TryRemove(lease.LeaseId, out _);
         return ValueTask.CompletedTask;
     }
 
@@ -122,12 +138,16 @@ public sealed class CanonicalShelfHome<T>(
             throw new NotSupportedException("The selected canonical provider does not support bounded shelf paging.");
 
         var page = await paged.ReadCollectionPageAsync<T>(featureFile, Math.Max(0, offset), Math.Clamp(limit, 1, 100), null, ct);
+        var seenIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in page.Items)
         {
+            ArgumentNullException.ThrowIfNull(item);
             var id = idSelector(item);
             if (string.IsNullOrWhiteSpace(id))
                 throw new InvalidDataException($"The {moduleName}/{entityFolder} shelf contains a record without a stable ID.");
             ValidateEntity(item, id);
+            if (!seenIds.Add(id))
+                throw new InvalidDataException($"The {moduleName}/{entityFolder} shelf page contains duplicate entity ID '{id}'.");
             if (!page.Versions.TryGetValue(id, out var version) || string.IsNullOrWhiteSpace(version))
                 throw new InvalidDataException($"The canonical page did not return a version token for '{id}'.");
         }
