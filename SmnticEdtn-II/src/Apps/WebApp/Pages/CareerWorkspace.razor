@@ -72,7 +72,7 @@
                     }
                     else { <div class="ph-career-no-file"><strong>No file uploaded yet</strong><p>Add a document below to keep the original file with this record.</p></div> }
                     @if(!string.IsNullOrWhiteSpace(current.OriginalFileName)){<p class="ph-career-folder-location"><span>Stored with canonical career record</span><code>@(string.IsNullOrWhiteSpace(documentFolderPath) ? "Career / Documents" : documentFolderPath)</code></p>}
-                    <section class="ph-career-version-panel"><strong>Version history · Current V@currentDocumentVersion</strong>@if(documentVersions.Count==0){<p>No saved versions yet.</p>}else{<ol>@foreach(var version in documentVersions){<li>V@version <button type="button" @onclick="()=>OpenDocumentVersionAsync(version)">Open version</button></li>}</ol>}</section><details class="ph-career-edit-details"><summary>Edit extracted record text</summary><p>Use this only when you need to correct the searchable text or structured record. Your original uploaded file remains available.</p><MultiTabMonacoEditor Value="@editText" ValueChanged="SetEditText" /></details>
+                    <section class="ph-career-version-panel"><strong>Version history · Latest V@currentDocumentVersion@(viewingDocumentVersion > 0 && viewingDocumentVersion != currentDocumentVersion ? $" · Viewing V{viewingDocumentVersion}" : "")</strong>@if(documentVersions.Count==0){<p>No saved versions yet.</p>}else{<ol>@foreach(var version in documentVersions){<li>V@version <button type="button" @onclick="()=>OpenDocumentVersionAsync(version)">Open version</button></li>}</ol>}</section><details class="ph-career-edit-details"><summary>Edit extracted record text</summary><p>Use this only when you need to correct the searchable text or structured record. Your original uploaded file remains available.</p><MultiTabMonacoEditor Value="@editText" ValueChanged="SetEditText" /></details>
                     <div class="ph-career-actions"><label class="ph-finance-upload">Upload PDF, image, Word, Excel, or CSV<InputFile OnChange="UploadSelected" accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.gif,.doc,.docx,.xls,.xlsx,.csv,text/csv,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/*" /></label><button class="ph-config-primary" type="button" @onclick="SaveSelectedText">Save record</button></div>
                 </article>
             }
@@ -88,7 +88,7 @@
     private sealed record CareerVersionHistory(int? CurrentVersion);
     private List<CareerDocument> documents=CareerDocumentCatalog.EmptyData().ToList(); private HashSet<string> savedDocumentKeys=new(StringComparer.OrdinalIgnoreCase); private CheckoutLease<string,CareerDocument>? activeLease; private Guid activeLeaseRegistration;
     private string view="overview", selectedKey="overview", editText="", resumeText="", message="", resumeTemplate="Executive / Classic", profileName="", profileEmail="";
-    private string documentSearch="", selectedCategory="All", documentFolderPath="", draggedKey="", draggedGroup=""; private List<int> documentVersions=[]; private int currentDocumentVersion;
+    private string documentSearch="", selectedCategory="All", documentFolderPath="", draggedKey="", draggedGroup=""; private List<int> documentVersions=[]; private int currentDocumentVersion, viewingDocumentVersion;
     private readonly Dictionary<string,List<string>> groupDocumentOrder=new(StringComparer.OrdinalIgnoreCase);
     private static readonly string[] CareerGroups=["All","Career","Academic","Identity","Insurance & policies"];
     private IEnumerable<CareerDocument> FilteredDocuments=>documents.Where(d=>(selectedCategory=="All"||CategoryGroup(d.Category)==selectedCategory)&&(string.IsNullOrWhiteSpace(documentSearch)||d.Title.Contains(documentSearch,StringComparison.OrdinalIgnoreCase)||d.Category.Contains(documentSearch,StringComparison.OrdinalIgnoreCase)||d.Text.Contains(documentSearch,StringComparison.OrdinalIgnoreCase)));
@@ -177,6 +177,7 @@
             editText = record.WorkingCopy.Text;
             documentVersions = await JS.InvokeAsync<List<int>>("professionalHub.career.listVersions", record.WorkingCopy.Category, record.WorkingCopy.Key);
             currentDocumentVersion = documentVersions.Count == 0 ? 0 : documentVersions.Max();
+            viewingDocumentVersion = currentDocumentVersion;
             documentPreviewHtml = "";
             if (!string.IsNullOrWhiteSpace(record.WorkingCopy.FileContentBase64))
             {
@@ -289,6 +290,7 @@
                 "professionalHub.sessionFolder.listCanonicalVersions",
                 $"Career/Documents/{key.Replace("career/", "", StringComparison.OrdinalIgnoreCase)}.yaml");
             currentDocumentVersion = history.CurrentVersion ?? currentDocumentVersion;
+            viewingDocumentVersion = currentDocumentVersion;
             documentVersions = await JS.InvokeAsync<List<int>>(
                 "professionalHub.career.listVersions", saved.Category, key);
             historyAvailable = true;
@@ -320,9 +322,24 @@
     }
     private async Task OpenDocumentVersionAsync(int version)
     {
-        if(Selected is not { } doc)return;
-        try{var historical=await JS.InvokeAsync<CareerDocument>("professionalHub.career.readVersion",doc.Category,doc.Key,version);editText=historical.Text??"";var i=documents.FindIndex(x=>x.Key==doc.Key);if(i>=0)documents[i]=historical;if(!string.IsNullOrWhiteSpace(historical.FileContentBase64))documentPreviewHtml=await BuildDocumentPreviewAsync(historical);currentDocumentVersion=version;await NotifyAsync("Opened V"+version+". Saving creates a new version.","info");}
-        catch { await NotifyAsync("Could not open this saved version. Reload the record and try again.","error"); }
+        if (Selected is not { } doc) return;
+        try
+        {
+            var historical = await JS.InvokeAsync<CareerDocument>("professionalHub.career.readVersion", doc.Category, doc.Key, version);
+            editText = historical.Text ?? "";
+            var index = documents.FindIndex(x => x.Key == doc.Key);
+            if (index >= 0) documents[index] = historical;
+            documentPreviewHtml = "";
+            if (!string.IsNullOrWhiteSpace(historical.FileContentBase64))
+                documentPreviewHtml = await BuildDocumentPreviewAsync(historical);
+            viewingDocumentVersion = version;
+            await NotifyAsync("Opened V" + version + ". Saving creates a new version.", "info");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not open career document version {Version} for {DocumentKey}.", version, doc.Key);
+            await NotifyAsync("Could not open this saved version. Reload the record and try again.", "error");
+        }
     }
     private async Task UploadSelected(InputFileChangeEventArgs e)
     {
