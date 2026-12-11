@@ -49,12 +49,12 @@
                 <span class="ph-nav-dashboard-spark" aria-hidden="true">✦</span>
             </NavLink>
             <div class="ph-nav-categories">
+                <NavLink class="ph-nav-category-btn ph-nav-direct-link" href="/resume-analysis">Resume analysis</NavLink>
                 <div class="ph-nav-category @(activeMenu == "career" ? "open" : "")">
                     <button type="button" class="ph-nav-category-btn" aria-expanded="@(activeMenu == "career")" @onclick='() => ToggleMenu("career")'>Career</button>
                     @if (activeMenu == "career") { <div class="ph-nav-backdrop" @onclick="CloseMenus"></div><div class="ph-nav-category-menu ph-nav-grouped-menu" @onclick="CloseMenus">
                         <div class="ph-nav-menu-group">
                             <h3 class="ph-nav-menu-heading">Career tools</h3>
-                            <NavLink href="/resume-analysis">Resume analysis</NavLink>
                             <NavLink href="/career-workspace">Career &amp; documents</NavLink>
                         </div>
                         <div class="ph-nav-menu-group">
