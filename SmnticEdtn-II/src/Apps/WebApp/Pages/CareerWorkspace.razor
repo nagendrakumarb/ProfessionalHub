@@ -259,6 +259,17 @@
         try
         {
             await using var stream=f.OpenReadStream(15728640);using var memory=new MemoryStream();await stream.CopyToAsync(memory);var bytes=memory.ToArray();var ext=Path.GetExtension(f.Name).ToLowerInvariant();var imageExt=ImportFileValidator.DetectImageExtension(bytes);string mime;
+            if (ext == ".doc")
+            {
+                await NotifyAsync("Legacy .DOC files cannot be read in the browser. Save the document as .DOCX and upload it again.", "warning");
+                return;
+            }
+            var incomingBase64 = Convert.ToBase64String(bytes);
+            if (string.Equals(doc.FileContentBase64, incomingBase64, StringComparison.Ordinal))
+            {
+                await NotifyAsync("This exact file is already attached to the selected record. No new version was created.", "info");
+                return;
+            }
             if(ext==".csv")mime="text/csv";
             else if(imageExt is not null){ImportFileValidator.ValidateImage(bytes,f.Name);mime=imageExt switch{".jpg"=>"image/jpeg",_=>$"image/{imageExt.TrimStart('.') }"};}
             else
@@ -278,7 +289,7 @@
                 var confirmed=await JS.InvokeAsync<bool>("confirm",$"{purpose.Message}\\n\\nDocument type: {purpose.DocumentType}\\n\\nDo you still want to attach this file to {doc.Title}?");
                 if(!confirmed)return;
             }
-            var base64=Convert.ToBase64String(bytes);var uploaded=doc with{OriginalFileName=f.Name,FileContentBase64=base64,MimeType=mime,Text=text};
+            var uploaded=doc with{OriginalFileName=f.Name,FileContentBase64=incomingBase64,MimeType=mime,Text=text};
             var preview=await BuildDocumentPreviewAsync(uploaded);await ReturnSelectedAsync(uploaded);documentPreviewHtml=preview;editText=text;
         }
         catch(Exception ex){Logger.LogError(ex, "Could not read or preview uploaded career document."); await NotifyAsync("Could not read or preview this document. Check the file format and try again.", "error");}
