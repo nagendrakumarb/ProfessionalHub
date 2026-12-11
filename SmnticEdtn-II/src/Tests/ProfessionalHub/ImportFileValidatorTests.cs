@@ -85,7 +85,7 @@ public sealed class ImportFileValidatorTests
         ImportFileValidator.ValidateDocument("{\"date\":\"2026-12-11\",\"amount\":120}"u8, "statement.json");
         ImportFileValidator.ValidateDocument("date: 2026-12-11\namount: 120"u8, "statement.yaml");
         ImportFileValidator.ValidateDocument("<statement><amount>120</amount></statement>"u8, "statement.xml");
-        ImportFileValidator.ValidateDocument("{\\rtf1\ansi Bill total 120}"u8, "statement.rtf");
+        ImportFileValidator.ValidateDocument("{\\rtf1\\ansi Bill total 120}"u8, "statement.rtf");
     }
 
     [Theory]
