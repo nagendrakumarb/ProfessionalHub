@@ -175,3 +175,13 @@ This first commit records the plan and baseline only. No application source, dat
 - Evidence: it was the Edtn-I copy of the portable AI package generator. The active `generate-ai-package.yml` performs the same manual/scheduled/request-triggered workflow on the same self-hosted runner, invokes the current Edtn-II orchestrator and writes packages to the current WebApp asset path. The old workflow only pointed to the retired Edtn-I orchestrator and output directory; it provided no distinct current-generation capability.
 - The Edtn-I source tree and its separate Pages deployment workflow remain untouched. This keeps the old source available for reference while removing its duplicate package-generation automation.
 - Commit: `282d41735c7b79f91a07ff7f3991a142532c9ffa`.
+
+
+### 6.1 — Shared project graph findings
+
+- OpenExam `ExamIO` depends on `Core` and `Logging`; `Creator.Engine` depends on `Core`, `ExamIO` and `Storage`; `Simulator.Engine` depends on `Core`, `ExamIO` and `Storage`. Creator references its own desktop support projects, including `Shared.Avalonia`. These are valid dependency chains, not duplicate projects.
+- `Simulator.Engine.Tests` directly references `Simulator.Engine` and is part of the enabled CI test set. Keep both even though the separate old headless/simulator test projects are currently excluded.
+- The AI package workflow for the current generation invokes `ProfessionalHub.AI.Orchestrator`, which calls the gRPC worker endpoint and exports a portable package. Therefore the AI Contracts, Orchestrator and worker projects are part of a real package-generation workflow and are not cleanup targets.
+- `ProfessionalHub.AI.PortableRuntime` currently contains a small contracts surface and a placeholder inference implementation. WebApp has a direct project reference, but Program.cs does not register it. This is a **trace-before-removal** item: search component/service call sites, reflection and package-loading paths before deciding whether the reference and project are dead.
+- `MAF.Agents.Console` is a standalone executable referencing OmniFlow Agents and OpenExam ExamIO; it is not a WebApp/Creator project reference. Keep it pending confirmation that its OEF export/sample-document utility is no longer used by development or support workflows.
+- No additional project or package has been removed from this graph review. The current project graph and the successful CI build remain the reference baseline.
