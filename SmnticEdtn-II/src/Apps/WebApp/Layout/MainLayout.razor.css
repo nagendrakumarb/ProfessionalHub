@@ -140,7 +140,7 @@ main {
     display:inline-flex;align-items:center;justify-content:center;gap:.38rem;
     min-height:30px;padding:.32rem .68rem;border:1px solid #dce8e7;
     border-radius:.68rem;background:#fff;color:#31515b;
-    font:600 .76rem/1.2 inherit;text-decoration:none;cursor:pointer;
+    font-family:inherit;font-size:.76rem;font-weight:600;line-height:1.2;text-decoration:none;cursor:pointer;
     transition:background .15s ease,border-color .15s ease,transform .15s ease;
 }
 .ph-screen-navigation .ph-screen-back:hover,
