@@ -92,3 +92,30 @@ These counts are a first-pass Git tree inventory, not proof that any file is unu
 ## Execution rule
 
 This first commit records the plan and baseline only. No application source, data model, feature, workflow, package or asset is deleted in this stage. Each cleanup batch must be small enough to build and verify, with a commit and recorded result before proceeding.
+
+
+## Execution log
+
+### 6.1 — Inventory (in progress)
+
+- Re-read the current WebApp project, startup page, service-worker source and published service-worker implementation.
+- Confirmed the published app uses an offline cache named from the asset-manifest version and retains old cache entries until the replacement worker activates.
+- Confirmed the page registers the worker but had no user-facing path to approve and activate a waiting update. This can leave an already-open PWA on an older app bundle after a successful deployment.
+- Confirmed the current WebApp project references OmniFlow agents, ProfessionalHub Core/Canonical/AI projects and OpenExam Core/ExamIO. These remain protected until code and runtime usage are traced.
+- Confirmed the WebApp targets `net11.0` while its direct Blazor packages are `10.0.15`. This is an investigation item, not an automatic version error or change.
+- Recounted the current branch tree: 1,085 entries and 38 project files. The extra entry is the Batch 6 plan file.
+- The three `.disabled` workflows and 133 files under `SmnticEdtn-II/tmp` remain review candidates only. No deletion approved from names or location alone.
+
+### 6.5 — PWA update handling (first focused fix; verification pending)
+
+- Added a non-blocking “A Professional Hub update is ready” notice with a user-controlled **Reload to update** action.
+- A waiting service worker now activates only after the user clicks the action. The page reloads after the new worker takes control.
+- Added `updateViaCache: 'none'` for the service-worker registration so the browser checks the worker script without relying on a stale HTTP cache.
+- No automatic reload, IndexedDB deletion, localStorage clearing or sessionStorage clearing was added.
+- Changed files:
+  - `SmnticEdtn-II/src/Apps/WebApp/wwwroot/index.html`
+  - `SmnticEdtn-II/src/Apps/WebApp/wwwroot/service-worker.published.js`
+- Commits:
+  - `e6491d4b2aa1e59801c4ea58eb9084f51b03dfb3` — service-worker message/activation handling.
+  - `29a0a91772df9dc15da2faf7841fa059f62ed6a3` — update notice and safe registration handling.
+- Source inspection confirms the update message, activation claim and reload listener are present. Automated build, browser update-cycle, offline and data-persistence checks are still pending; do not mark this fix fully verified yet.
