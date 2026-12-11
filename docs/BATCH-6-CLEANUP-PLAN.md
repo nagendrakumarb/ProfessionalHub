@@ -313,3 +313,12 @@ This first commit records the plan and baseline only. No application source, dat
 - `build-rusto-web.ps1` explicitly loads the archive from the `tools/` subfolder, so the root-level duplicate was not used by the build. The required tools copy remains.
 - Commit: `18ff5c19b5357282ffb56356cab7279786973c8c`.
 - CI verification is pending.
+
+
+### 6.11 — Remove legacy Bootstrap source maps in one batch
+
+- Removed 22 optional Bootstrap `.map` files from the older Edtn-I static asset folder (`SmnticEdtn-I/src/App/wwwroot/lib/bootstrap/dist/`).
+- Removed 6,278,251 bytes (approximately 5.99 MiB).
+- Kept the actual CSS and JavaScript distributions unchanged. Source maps are developer-debugging metadata referenced only by sourceMappingURL comments; they are not loaded as application runtime assets. The older Edtn-I source and deploy workflow remain otherwise untouched.
+- Commit: `ca4519b9d72c2a733740cd8cfcba5072392d13fc`.
+- CI verification is pending.
