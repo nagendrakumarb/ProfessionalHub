@@ -242,3 +242,13 @@ This requirement is now explicitly tracked. It was not present in the previous p
 - Toast path review: `MainLayout` creates the shared toast host and attaches the browser toast observer after first render; `ToastNotice` forwards route-level errors/not-found messages to `GlobalToastService`. This is source inspection only, not browser proof that every notification is visible.
 - The toast observer intentionally handles transient feedback and leaves persistent progress/status and field validation contextual. Its broad legacy alert selector still needs browser regression to ensure it does not remove useful validation or other non-transient content.
 - No build, automated test, or browser run has been verified for this branch head. Keep Batch 4 open until the retry/restart decision, exception-report data coverage, toast regression, and build/browser checks are completed.
+
+
+### Batch 4 implementation close-out — 2026-12-11
+
+- Task Center now exposes saved results only for completed tasks that actually have a saved result. Failed/interrupted tasks have a clearly described restart path back to the owning feature; the user must select the original file again because task history deliberately does not retain source-file bytes. This is a safe restart workflow, not an automatic in-place retry.
+- Task history retention now protects queued, pending and running tasks from expiry as well as from manual history clearing.
+- Task Center recovery guidance has a compact explanatory hint styled alongside its action.
+- Exception Reports now describes the number of failed/interrupted tasks within the currently loaded page separately from the total task records available, avoiding the previous misleading count.
+- The branch's Publish Professional Hub workflow was triggered by the latest source commit. At this check it is still pending and has not exposed job results. No build/test pass is claimed until GitHub Actions completes.
+- Browser acceptance (including Local Folder/Google Drive task persistence, OCR result restoration, toast visibility, and Exception Reports with real records) cannot be certified from source inspection alone and remains a release acceptance check.
