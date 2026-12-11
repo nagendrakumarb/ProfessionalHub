@@ -125,7 +125,13 @@
     private CareerDocument? Selected=>documents.FirstOrDefault(x=>x.Key==selectedKey);
     private CareerDocument? Photo=>documents.FirstOrDefault(x=>x.Category=="Photograph");
     private string ResumeTemplateClass=>resumeTemplate switch{"Modern Two-Column"=>"modern","Technical / Compact"=>"technical",_=>"executive"};
-    private static bool HasSavedContent(CareerDocument document)=>!string.IsNullOrWhiteSpace(document.Text)||!string.IsNullOrWhiteSpace(document.FileContentBase64);
+    private static bool HasSavedContent(CareerDocument document)=>!string.IsNullOrWhiteSpace(document.Text)||!string.IsNullOrWhiteSpace(document.FileContentBase64)||!string.IsNullOrWhiteSpace(document.AttachmentPath);
+    private async Task<CareerDocument> LoadAttachmentAsync(CareerDocument document)
+    {
+        if (!string.IsNullOrWhiteSpace(document.FileContentBase64) || string.IsNullOrWhiteSpace(document.AttachmentPath)) return document;
+        var base64 = await JS.InvokeAsync<string>("professionalHub.career.readAttachment", document.AttachmentPath);
+        return document with { FileContentBase64 = base64 };
+    }
     protected override async Task OnInitializedAsync()
     {
         try
@@ -174,14 +180,17 @@
             activeLeaseRegistration = TrackLease(() => DocumentHome.ReleaseWithoutChangesAsync(record));
             var index = documents.FindIndex(x => x.Key == key);
             if (index >= 0) documents[index] = record.WorkingCopy;
-            editText = record.WorkingCopy.Text;
+            var selectedDocument = await LoadAttachmentAsync(record.WorkingCopy);
+            var documentIndex = documents.FindIndex(x => x.Key == key);
+            if (documentIndex >= 0) documents[documentIndex] = selectedDocument;
+            editText = selectedDocument.Text;
             documentVersions = await JS.InvokeAsync<List<int>>("professionalHub.career.listVersions", record.WorkingCopy.Category, record.WorkingCopy.Key);
             currentDocumentVersion = documentVersions.Count == 0 ? 0 : documentVersions.Max();
             viewingDocumentVersion = currentDocumentVersion;
             documentPreviewHtml = "";
-            if (!string.IsNullOrWhiteSpace(record.WorkingCopy.FileContentBase64))
+            if (!string.IsNullOrWhiteSpace(selectedDocument.FileContentBase64))
             {
-                try { documentPreviewHtml = await BuildDocumentPreviewAsync(record.WorkingCopy); }
+                try { documentPreviewHtml = await BuildDocumentPreviewAsync(selectedDocument); }
                 catch (Exception ex)
                 {
                     Logger.LogWarning(ex, "Could not render career document preview for {DocumentKey}.", key);
@@ -209,6 +218,7 @@
                 if (!savedDocumentKeys.Contains(template.Key)) continue;
                 var record = await DocumentHome.LocateAsync(template.Key);
                 if (record is null) continue;
+                if (template.Category == "Photograph") record = await LoadAttachmentAsync(record);
                 var index = documents.FindIndex(x => x.Key == template.Key);
                 if (index >= 0) documents[index] = record;
             }
@@ -244,7 +254,10 @@
 
         try
         {
-            var result = await DocumentHome.ReturnAsync(returning, updated with { Key = key });
+            // Keep new physical attachment bytes out of canonical YAML. Legacy
+            // Base64 records remain intact until the user replaces/removes them.
+            var canonicalRecord = updated with { Key = key, FileContentBase64 = string.IsNullOrWhiteSpace(updated.AttachmentPath) ? updated.FileContentBase64 : null };
+            var result = await DocumentHome.ReturnAsync(returning, canonicalRecord);
             conflictDetected = result.ConflictDetected;
             returnSucceeded = result.Success;
         }
@@ -327,6 +340,7 @@
         try
         {
             var historical = await JS.InvokeAsync<CareerDocument>("professionalHub.career.readVersion", doc.Category, doc.Key, version);
+            historical = await LoadAttachmentAsync(historical);
             editText = historical.Text ?? "";
             var index = documents.FindIndex(x => x.Key == doc.Key);
             if (index >= 0) documents[index] = historical;
@@ -381,7 +395,13 @@
             }
             var uploaded=doc with{OriginalFileName=f.Name,FileContentBase64=incomingBase64,MimeType=mime,Text=text};
             var preview=await BuildDocumentPreviewAsync(uploaded);
-            if (!await ReturnSelectedAsync(uploaded)) return;
+            var attachmentPath = await JS.InvokeAsync<string>("professionalHub.career.saveAttachment", doc.Category, doc.Key, f.Name, mime, incomingBase64);
+            uploaded = uploaded with { AttachmentPath = attachmentPath };
+            if (!await ReturnSelectedAsync(uploaded))
+            {
+                try { await JS.InvokeVoidAsync("professionalHub.career.deleteAttachment", attachmentPath); } catch (Exception cleanupError) { Logger.LogWarning(cleanupError, "Could not clean up an unreferenced new career attachment."); }
+                return;
+            }
             documentPreviewHtml=preview;editText=text;
         }
         catch(Exception ex){Logger.LogError(ex, "Could not read or preview uploaded career document."); await NotifyAsync("Could not read or preview this document. Check the file format and try again.", "error");}
@@ -393,7 +413,8 @@
         if (!confirmed) return;
         try
         {
-            if (!await ReturnSelectedAsync(doc with { OriginalFileName = null, FileContentBase64 = null, MimeType = null })) return;
+            // Detach only the current record. Historical versions may still reference this file.
+            if (!await ReturnSelectedAsync(doc with { OriginalFileName = null, FileContentBase64 = null, MimeType = null, AttachmentPath = null })) return;
             documentPreviewHtml = ""; editText = Selected?.Text ?? ""; documentFolderPath = "";
             await NotifyAsync("Attachment removed from the current record. Previously saved versions are retained.", "success");
         }
