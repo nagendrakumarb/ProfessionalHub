@@ -304,3 +304,12 @@ This first commit records the plan and baseline only. No application source, dat
 - This was one atomic Git tree commit, not 108 separate commits.
 - Commit: `1fc1072c5ef7778141994a7b60bbe39c72529193`.
 - CI verification is pending.
+
+
+### 6.10 — Remove duplicate RustO package archive
+
+- Removed `SmnticEdtn-II/src/Apps/WebApp/rustors-web-0.4.1.tgz` (3,572,184 bytes).
+- The removed archive had the exact same Git blob SHA as `SmnticEdtn-II/src/Apps/WebApp/tools/rustors-web-0.4.1.tgz`; they were byte-for-byte identical.
+- `build-rusto-web.ps1` explicitly loads the archive from the `tools/` subfolder, so the root-level duplicate was not used by the build. The required tools copy remains.
+- Commit: `18ff5c19b5357282ffb56356cab7279786973c8c`.
+- CI verification is pending.
