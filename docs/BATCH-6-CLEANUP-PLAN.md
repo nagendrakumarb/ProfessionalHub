@@ -1,0 +1,94 @@
+# Batch 6 — Cleanup, Slimming and Refactoring Plan
+
+## Baseline
+
+- Baseline commit: `b6ca08d1c71adc6f0814182b4de7fdb0c150b696` (Batch 5 merged to `main`).
+- Working branch: `cleanup/batch-6-audit`, created from that exact commit.
+- `main` is not being edited directly.
+- Batch 5 remains the protected functional baseline. Browser/provider acceptance is still a separate outstanding verification item.
+
+## First-pass repository inventory
+
+Repository tree at the baseline contains 1,084 tracked entries:
+- `SmnticEdtn-I`: 198 entries — earlier application generation; classify as investigate, not automatic deletion.
+- `SmnticEdtn-II`: 871 entries.
+- `SmnticEdtn-II/src`: 555 files, including 259 C# files, 63 Razor files, 41 JavaScript files and 36 CSS files.
+- There are 38 project files in the repository tree; 30 are under the current `SmnticEdtn-II/src` tree.
+- `SmnticEdtn-II/tmp`: 133 tracked files, approximately 12.7 MB. It contains historical PDFs/text, bug screenshots, recovery material, generated page previews and helper scripts.
+- Three workflow files are retained with a `.disabled` suffix.
+
+These counts are a first-pass Git tree inventory, not proof that any file is unused.
+
+## Goals
+
+1. Reduce unnecessary source, assets, dependencies and published payload without removing working features.
+2. Reduce startup work and unnecessary data loading; preserve responsive navigation and screen-level loading.
+3. Remove duplicate implementations only after tracing callers, DI registration, routes, reflection, JS interop, configuration, build targets and publishing.
+4. Keep the application easy to maintain and keep the canonical data ownership model consistent.
+
+## Protected behavior and constraints
+
+- Static Blazor WebAssembly / GitHub Pages deployment; no hosted .NET application service.
+- Canonical YAML records and Canonical Return Architecture.
+- Local Folder and Google Drive storage, source separation, user ownership/isolation, version history and import/export.
+- RustO OCR path; no Python OCR runtime and no Ollama dependency for OCR.
+- Creator, Web Settings/signing, optional AdSense integration, Career Workspace and Resume Analysis.
+- Open Exam Suite, Task Center, reminders/scheduler, personal modules, Insights, Exception Reports, toast notifications, contextual help and navigation.
+- No sample data and no data loss.
+- No database-schema conversion or data-conversion work; do not introduce any migration code.
+- Do not remove features simply because they are not currently linked in the menu. Verify routes, deep links, registrations, background work and external entry points first.
+
+## Work stages
+
+### 6.1 — Complete inventory and dependency map (current stage)
+
+- Enumerate projects, solution/build entry points, project references, package references and central package/version settings.
+- Trace routes, navigation entries, DI registrations, reflection-based activation, JS interop names, static assets, build targets and workflow references.
+- Classify each candidate: **KEEP**, **KEEP + OPTIMIZE**, **CONSOLIDATE**, **REMOVE (PROVEN UNUSED)** or **INVESTIGATE**.
+- Record evidence and risk for every proposed removal.
+- Capture baseline build/test/publish results and publish-size measurements before changing runtime code.
+
+### 6.2 — Repository and asset cleanup
+
+- Review `SmnticEdtn-I`, `SmnticEdtn-II/tmp`, disabled workflows, duplicate documents/previews, screenshots, archives and generated artifacts.
+- Separate durable requirements/specifications and recovery source from disposable generated output.
+- Remove only items proven not to be required by build, release, support, tests or future traceability.
+- Review .gitignore so future temporary outputs do not return.
+
+### 6.3 — Code and dependency cleanup
+
+- Find unreferenced classes, components, pages, methods, services, interfaces, project references and packages.
+- Consolidate duplicate CRUD/data-ownership helpers while keeping domain-specific rules in their owning modules.
+- Preserve Canonical Return Architecture and avoid speculative framework rewrites.
+- Check trimming/reflection/serialization/JS interop implications before removing or changing code.
+
+### 6.4 — Startup, data access and performance
+
+- Measure initial load, route transition, dashboard and settings loading, storage initialization, Drive status checks, IndexedDB access and large collection reads.
+- Load only the data needed by the current screen; avoid full-collection work and repeated reconnect prompts.
+- Optimize only measured bottlenecks; do not trade away ownership, persistence or correctness.
+
+### 6.5 — UI, JavaScript, CSS and project structure
+
+- Remove confirmed duplicate handlers, listeners, selectors, obsolete styles and unused assets.
+- Consolidate repeated UI behavior without changing the approved visual design or navigation.
+- Review project boundaries and build targets for unnecessary work.
+
+### 6.6 — Regression and release verification
+
+- Build Creator and WebApp; run all currently supported tests and explicitly report any skipped/stale suites.
+- Verify key routes and user workflows, Local Folder/Drive persistence, record ownership, OCR, Career Workspace, Task Center, reports, notifications and optional AdSense safeguards.
+- Compare source counts, dependencies, publish size and measured load times against the baseline.
+- Merge only through a reviewed PR after verification. Never push cleanup directly to `main`.
+
+## First-pass findings — candidates, not approved deletions
+
+1. `SmnticEdtn-II/tmp` is the largest obvious repository-cleanup candidate (133 files / about 12.7 MB). Historical feature PDFs/text and archive-recovery material must be distinguished from disposable screenshots/page previews and scripts.
+2. `SmnticEdtn-I` appears to be an earlier source generation. It must be checked for unique content, build references, documentation links and recovery value before any removal.
+3. Three `.disabled` workflows may be obsolete, but workflow history and any unique operational steps must be checked first.
+4. The current WebApp project references OmniFlow, ProfessionalHub canonical/AI projects and selected OpenExam libraries. Their actual usage and transitive dependency graph must be traced before package/project removal.
+5. The current source tree contains many JavaScript and CSS files; no asset or handler is classified unused based on filename or search count alone.
+
+## Execution rule
+
+This first commit records the plan and baseline only. No application source, data model, feature, workflow, package or asset is deleted in this stage. Each cleanup batch must be small enough to build and verify, with a commit and recorded result before proceeding.
