@@ -366,3 +366,12 @@ This first commit records the plan and baseline only. No application source, dat
 - Retained both `Dp-420.oef` copies (source collection and WebApp published exam asset), both Creator SVG paths pending consumer trace, and both RustO NN WASM paths because the build script and runtime loader consume different locations.
 - Four 11-byte RustO type modules share the same minimal stub content but have distinct import names; not consolidated without proving module-resolution and package-build behavior.
 - No files were deleted in this duplicate-content audit. Hash equality alone is not sufficient evidence that a file is redundant.
+
+
+### 6.17 — Remove empty RustO JavaScript type placeholders
+
+- Inspected all tracked JavaScript files under the RustO browser runtime. Four files under `wwwroot/js/rusto/types/` contained only `export {};`; the barrel file only re-exported those four empty modules.
+- No application/runtime module consumed the type barrel except `rusto/index.js`. Removed the four empty modules and the now-orphaned barrel, and removed the empty star-export from `rusto/index.js`.
+- This removes five non-functional module requests and avoids resolving empty public modules. OCR implementation, WASM bindings, workers, model loading, and generated RustO bundles were not changed.
+- Commits: `42f01132fdd73f1509481244a74f43f36533d2f3` and `4b8f8dc6333557527054a2c4da1a202d62efa9c1`.
+- CI verification pending.
