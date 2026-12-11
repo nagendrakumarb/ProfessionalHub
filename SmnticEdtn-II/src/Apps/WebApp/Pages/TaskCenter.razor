@@ -45,10 +45,16 @@
                         <div class="ph-task-progress" role="progressbar" aria-label="Task progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@task.progress"><span style="width:@ProgressWidth(task.progress)"></span></div>
                     }
                     <div class="ph-task-center-meta"><span>Started @FormatDate(task.startedUtc)</span><span>Updated @FormatDate(task.updatedUtc)</span></div>
-                    @if (task.hasResult)
-                    {
-                        <div class="ph-task-center-actions"><button type="button" class="ph-config-primary" @onclick="() => ShowResult(task)">Show results</button></div>
-                    }
+                    <div class="ph-task-center-actions">
+                        @if (task.hasResult)
+                        {
+                            <button type="button" class="ph-config-primary" @onclick="() => ShowResult(task)">Review result</button>
+                        }
+                        @if (task.status is "Failed" or "Interrupted")
+                        {
+                            <button type="button" class="ph-config-secondary" @onclick="() => OpenSource(task)">Open source feature</button>
+                        }
+                    </div>
                 </article>
             }
         </section>
@@ -171,6 +177,24 @@
             return;
         }
         Navigation.NavigateTo(destination + "?ocrTask=" + Uri.EscapeDataString(task.id));
+    }
+
+    private async Task OpenSource(TaskItem task)
+    {
+        var destination = task.destination switch
+        {
+            "medical-records" => "/medical-records",
+            "stock" => "/stock",
+            "income-expenses" => "/income-expenses",
+            _ => null
+        };
+        if (destination is null)
+        {
+            await Toasts.WarningAsync("This task's source feature is not available as a direct link. Use the application menu to reopen the relevant workflow.");
+            return;
+        }
+
+        Navigation.NavigateTo(destination);
     }
 
     private static string ProgressWidth(int value) => $"{Math.Clamp(value, 0, 100)}%";
