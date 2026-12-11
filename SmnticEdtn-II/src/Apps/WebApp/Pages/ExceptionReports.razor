@@ -4,6 +4,7 @@
 @using System.Globalization
 @using ProfessionalHub.CanonicalWorkspace
 @inject IJSRuntime JS
+@inject ProfessionalHub.Services.GlobalToastService Toasts
 @inject SessionYamlStore YamlStore
 @inject AnalysisHistoryService AnalysisHistory
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
@@ -39,7 +40,6 @@
         <details class="ph-exception-saved"><summary>Saved reports and alert settings (@savedRules.Count reports · @alertRules.Count alerts)</summary>
             <div class="ph-exception-saved-grid"><label>Open a saved report<select value="@selectedRuleId" @onchange="ApplySavedRule"><option value="">Choose a saved report</option>@foreach(var rule in savedRules){<option value="@rule.Id">@rule.Name</option>}</select></label><label>Save current report as<input @bind="ruleName" placeholder="e.g. Low household stock" /></label><button class="ph-config-secondary" type="button" @onclick="SaveRuleAsync" disabled="@string.IsNullOrWhiteSpace(ruleName)">Save report</button><label>Alert when severity reaches<select @bind="alertMinimumSeverity"><option>Info</option><option>Warning</option><option>Error</option><option>Critical</option></select></label><button class="ph-config-secondary" type="button" @onclick="SaveAlertRuleAsync" disabled="@string.IsNullOrWhiteSpace(ruleName)">Save alert rule</button></div>
         </details>
-        @if (!string.IsNullOrWhiteSpace(reportError)) { <p role="alert" class="ph-finance-import-status error">@reportError</p> }
         @if(reportRan)
         {
             <details class="ph-exception-advanced ph-exception-filter-details"><summary>Refine results</summary><div class="ph-exception-builder ph-exception-report-filters">
@@ -56,7 +56,6 @@
             }
         }
     </section>
-    @if (!string.IsNullOrEmpty(error)) { <p class="ph-finance-import-status error" role="alert">@error</p> }
     @if (Rows.Count == 0) { <section class="ph-config-section ph-task-empty"><h2>@(hasMore ? "No recent operations need review" : "No operations need review")</h2><p>Processing issues are listed newest first. Scroll to load older task records.</p></section> }
     else { <section class="ph-config-section"><p>@TaskCountSummary</p>@foreach(var row in Rows){<article class="ph-exception-row"><div><strong>@row.Title</strong><small>@row.FileName · @FormatTime(row.StartedUtc)</small></div><span class="ph-exception-severity @row.Status.ToLowerInvariant()">@row.Status</span><p>@row.Message</p><a href="@($"/{row.Destination}")">Open originating feature</a></article>}</section> }
     @if(hasMore){<div @ref="sentinel" class="ph-task-page-sentinel"><span>Scroll to inspect older task records</span><button class="ph-config-secondary" type="button" @onclick="LoadMoreAsync">Load older records</button></div>}
@@ -64,9 +63,9 @@
 
 @code {
     private List<ExceptionTask> tasks=[];
-    private string statusFilter="", error="";
+    private string statusFilter="";
     private int offset,pageSize=30; private int? total; private bool hasMore, loading; private ElementReference sentinel; private DotNetObjectReference<ExceptionReports>? bridge; private bool attached;
-    private string dataSet="Stock", family="Threshold", metric="Quantity", comparisonOperator=">", comparisonMode="Average", rankingMode="Top", reportError="", selectedRuleId="", ruleName="";
+    private string dataSet="Stock", family="Threshold", metric="Quantity", comparisonOperator=">", comparisonMode="Average", rankingMode="Top", selectedRuleId="", ruleName="";
     private double threshold=0; private int lookback=1,topBottomCount=10,observationsRead; private bool runningReport,reportRan;
     private List<ExceptionRulePreset> savedRules=[];
     private List<ExceptionAlertRule> alertRules=[];
@@ -131,9 +130,9 @@
             preferences["exceptionReportRules"]=System.Text.Json.JsonSerializer.Serialize(current.Take(50));
             await YamlStore.WriteAsync("user-preferences.yaml",preferences);
             savedRules=current.Take(50).ToList();selectedRuleId=rule.Id;
-            reportError="";
+            
         }
-        catch { reportError="Could not save this report rule. Check your Data Source access and try again."; }
+        catch { await Toasts.ErrorAsync("Could not save this report rule. Check your Data Source access and try again."); }
     }
     private async Task SaveAlertRuleAsync()
     {
@@ -148,18 +147,18 @@
             alertRules=current.Take(50).ToList();
             preferences["exceptionAlertRules"]=System.Text.Json.JsonSerializer.Serialize(alertRules);
             await YamlStore.WriteAsync("user-preferences.yaml",preferences);
-            reportError="";
+            
         }
-        catch { reportError="Could not save this alert rule. Check your Data Source access and try again."; }
+        catch { await Toasts.ErrorAsync("Could not save this alert rule. Check your Data Source access and try again."); }
     }
-    private async Task Refresh(){try{offset=0;await LoadPageAsync(false);error="";}catch { error="Could not load application activity. Refresh the page and try again."; }}
+    private async Task Refresh(){try{offset=0;await LoadPageAsync(false);}catch { await Toasts.ErrorAsync("Could not load application activity. Refresh the page and try again."); }}
     private async Task LoadPageAsync(bool append){if(loading)return;loading=true;try{var page=await JS.InvokeAsync<TaskPage>("professionalHub.tasks.listPage",offset,pageSize);if(!append)tasks.Clear();tasks.AddRange(page.Items??[]);offset+=page.Items?.Count??0;total=page.Total;hasMore=page.HasMore;}finally{loading=false;}}
-    [JSInvokable] public async Task LoadMoreAsync(){try{await LoadPageAsync(true);await InvokeAsync(StateHasChanged);}catch{error="Could not load older task records. Refresh to try again.";}}
+    [JSInvokable] public async Task LoadMoreAsync(){try{await LoadPageAsync(true);await InvokeAsync(StateHasChanged);}catch{await Toasts.ErrorAsync("Could not load older task records. Refresh to try again.");}}
     protected override async Task OnAfterRenderAsync(bool firstRender){if(hasMore&&!attached){try{bridge??=DotNetObjectReference.Create(this);attached=await JS.InvokeAsync<bool>("professionalHub.viewerPaging.attach",sentinel,bridge,"LoadMoreAsync");}catch{attached=false;}}else if(!hasMore&&attached){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",sentinel);}catch{}attached=false;}}
     private static string FormatTime(string value)=>DateTimeOffset.TryParse(value,out var date)?date.ToLocalTime().ToString("dd MMM yyyy, HH:mm"):"Time unavailable";
     private async Task RunReportAsync()
     {
-        runningReport=true;reportError="";reportRecords=[];reportSummary=null;
+        runningReport=true;reportRecords=[];reportSummary=null;
         try
         {
             if(dataSet=="Operations")
@@ -181,7 +180,7 @@
                     .ToList();
                 observationsRead=allTasks.Count;
                 var operationAlerts=exceptionEngine.MatchAlerts(reportRecords,alertRules);
-                if(operationAlerts.Count>0)reportError=$"{operationAlerts.Count} failed or interrupted task(s) matched saved alert rules.";
+                if(operationAlerts.Count>0)await Toasts.WarningAsync($"{operationAlerts.Count} failed or interrupted task(s) matched saved alert rules.");
                 reportRan=true;ApplyReportView();return;
             }
 
@@ -223,10 +222,10 @@
             var query=new ExceptionQuery(family,metric,comparisonOperator,threshold,LookbackPeriods:Math.Clamp(lookback,1,120),RankingMode:family=="Ranking"?rankingMode:"",TopBottomCount:Math.Clamp(topBottomCount,1,100),ReferenceValue:threshold,ComparisonMode:comparisonMode);
             reportRecords=exceptionEngine.EvaluateObservations(observations,query).ToList();
             var triggeredAlerts=exceptionEngine.MatchAlerts(reportRecords,alertRules);
-            if(triggeredAlerts.Count>0)reportError=$"{triggeredAlerts.Count} record(s) matched your saved alert rules.";
+            if(triggeredAlerts.Count>0)await Toasts.WarningAsync($"{triggeredAlerts.Count} record(s) matched your saved alert rules.");
             reportRan=true;ApplyReportView();
         }
-        catch { reportError="Could not run this report against the selected records. Check your Data Source access and try again."; reportRan=false; }
+        catch { await Toasts.ErrorAsync("Could not run this report against the selected records. Check your Data Source access and try again."); reportRan=false; }
         finally{runningReport=false;}
     }
 
@@ -252,8 +251,8 @@
         reportSummary=exceptionEngine.BuildReport(reportRecords,new ExceptionReportOptions(Family:dataSet=="Operations"?reportFamilyFilter:null,EntityKey:reportEntityFilter,Severity:reportSeverity,GroupBy:reportGroupBy,SortBy:reportSortBy,Descending:reportDescending));
     }
     private static int PeriodOffset(int year,int month)=>Math.Max(0,(DateTime.Today.Year-year)*12+DateTime.Today.Month-month);
-    private async Task ExportReport(string format){try{var payload=exceptionEngine.Export(reportSummary?.Items??reportRecords,format);await JS.InvokeVoidAsync("professionalHub.files.downloadBase64",payload.FileName,payload.ContentType,Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(payload.Content)));}catch { reportError="Could not export this report. Try again."; }}
-    private void PrintReport(){try{_ = JS.InvokeVoidAsync("professionalHub.files.printText",string.Join(Environment.NewLine,(reportSummary?.Items??reportRecords).Select(x=>$"{x.Code} [{x.Severity}] {x.EntityKey}: {x.Message}")));}catch{reportError="Could not open the print view.";}}
+    private async Task ExportReport(string format){try{var payload=exceptionEngine.Export(reportSummary?.Items??reportRecords,format);await JS.InvokeVoidAsync("professionalHub.files.downloadBase64",payload.FileName,payload.ContentType,Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(payload.Content)));}catch { await Toasts.ErrorAsync("Could not export this report. Try again."); }}
+    private void PrintReport(){try{_ = JS.InvokeVoidAsync("professionalHub.files.printText",string.Join(Environment.NewLine,(reportSummary?.Items??reportRecords).Select(x=>$"{x.Code} [{x.Severity}] {x.EntityKey}: {x.Message}")));}catch{_ = Toasts.ErrorAsync("Could not open the print view.");}}
     public async ValueTask DisposeAsync(){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",sentinel);}catch{}bridge?.Dispose();}
     private sealed class ExceptionRulePreset
     {
