@@ -398,6 +398,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private void SetTheme(ThemeMode mode) => _theme.Set(mode);
 
     [RelayCommand]
+    private async Task ShowConfigurationSigningAsync() => await _shell.Dialogs.ShowConfigurationSigningAsync();
+
+    [RelayCommand]
     private async Task ShowAboutAsync() => await _shell.Dialogs.ShowAboutAsync();
 
     [RelayCommand]
