@@ -185,7 +185,7 @@ This requirement is now explicitly tracked. It was not present in the previous p
 | Career Workspace | Existing implementation | End-to-end document edit, preview, save, history and validation |
 | Spreadsheet import/templates | Existing shared import studio | Template download/upload and destination-specific regression |
 | OCR and bill processing | Existing workflow | Browser execution, task completion/result consistency, image edge cases |
-| Task Center | Existing page and progress integration | Retry/review/recovery and real background-task regression |
+| Task Center | Existing page and progress integration; result review and source-feature navigation are present | A true retry action is not implemented; verify source-feature restart flow and real background-task regression |
 | Exception reports | Existing report builder and operations view | Verify end-to-end source data and recovery links |
 | Theme and notifications | Shared bottom-centre toast host; browser notification namespace initialization fixed; transient action/import/error feedback routed centrally; App route errors and not-found notices use toasts | Build plus visual browser checks across screens; verify all notification types and ensure persistent status/field validation remains contextual |
 | AdSense | Readiness/configuration work remains | Publisher ID, site ownership, approval and policy review are external dependencies |
@@ -234,3 +234,11 @@ This requirement is now explicitly tracked. It was not present in the previous p
 - Exception Reports: originating-feature links are now restricted to the supported Medical Records, Stock and Income & Expenses routes rather than constructing a route from arbitrary task data.
 - Exception Reports: successful report-rule and alert-rule saves now produce shared toast confirmations.
 - These are source changes only. Build/CI and browser acceptance have not yet been verified; Task Center retry/review/recovery, exception report data coverage, and notification behaviour remain open until those checks pass.
+
+
+### Batch 4 follow-up — 2026-12-11
+
+- Task Center help and clear-history confirmation now match the implemented task states: queued, pending and running entries are retained; other retained entries are removed. Failed/interrupted tasks are described as requiring review in their source feature; the UI no longer implies that a Task Center retry action exists.
+- Toast path review: `MainLayout` creates the shared toast host and attaches the browser toast observer after first render; `ToastNotice` forwards route-level errors/not-found messages to `GlobalToastService`. This is source inspection only, not browser proof that every notification is visible.
+- The toast observer intentionally handles transient feedback and leaves persistent progress/status and field validation contextual. Its broad legacy alert selector still needs browser regression to ensure it does not remove useful validation or other non-transient content.
+- No build, automated test, or browser run has been verified for this branch head. Keep Batch 4 open until the retry/restart decision, exception-report data coverage, toast regression, and build/browser checks are completed.
