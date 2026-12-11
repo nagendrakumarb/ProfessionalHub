@@ -188,14 +188,22 @@ public sealed class CanonicalCollectionStore(
         var versions = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var item in page.Items)
         {
+            ArgumentNullException.ThrowIfNull(item);
             var id = idSelector(item);
             if (string.IsNullOrWhiteSpace(id))
                 throw new InvalidDataException($"Canonical collection '{module}/{entityFolder}' contains an item without a stable ID.");
             var expectedPath = BuildPath(module, entityFolder, id);
             ValidateOwnership(item, module, entityFolder, id);
-            versions[id] = page.Versions.GetValueOrDefault(id);
-            if (string.IsNullOrWhiteSpace(versions[id]))
+
+            // A page must represent each canonical entity exactly once. Duplicate
+            // IDs make row selection, version tokens and subsequent writes ambiguous.
+            if (versions.ContainsKey(id))
+                throw new InvalidDataException($"Canonical page contains duplicate entity ID '{id}' in '{module}/{entityFolder}'.");
+
+            var versionToken = page.Versions.GetValueOrDefault(id);
+            if (string.IsNullOrWhiteSpace(versionToken))
                 throw new InvalidDataException($"Canonical page did not return a version token for '{expectedPath}'.");
+            versions.Add(id, versionToken);
         }
         return new CanonicalCollectionPage<T>(page.Items, page.Total, page.HasMore, versions);
     }
