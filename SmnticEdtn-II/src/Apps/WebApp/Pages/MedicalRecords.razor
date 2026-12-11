@@ -547,14 +547,15 @@
         try
         {
             await using var stream = file.OpenReadStream(MaxUploadBytes);
+            using var copy = new MemoryStream();
+            await stream.CopyToAsync(copy);
+            var bytes = copy.ToArray();
+            ImportFileValidator.ValidateDocument(bytes, file.Name);
             List<MedicalRecord> imported;
             if (Path.GetExtension(file.Name).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
-                imported = PersonalRecordsService.ParseMedicalExcel(stream, year, month);
+                imported = PersonalRecordsService.ParseMedicalExcel(new MemoryStream(bytes), year, month);
             else
-            {
-                using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, true);
-                imported = PersonalRecordsService.ParseMedicalCsv(await reader.ReadToEndAsync(), year, month);
-            }
+                imported = PersonalRecordsService.ParseMedicalCsv(new System.Text.UTF8Encoding(false, true).GetString(bytes), year, month);
             spreadsheetRows = imported.Count > 0 ? imported : [new MedicalRecord()];
             BuildMedicalWorkbook();
             if(imported.Count>0){medicalAutoSave.Queue(SaveMedicalGridAsync);message=$"Loaded {imported.Count} row(s) into the template; saving automatically.";}else SetMessage("No valid rows were found in this template.",true);
@@ -634,6 +635,10 @@
             await using var input = file.OpenReadStream(MaxUploadBytes);
             using var memory = new MemoryStream(); await input.CopyToAsync(memory);
             var bytes = memory.ToArray(); string text;
+            if (ext is ".png" or ".jpg" or ".jpeg" or ".webp")
+                ImportFileValidator.ValidateImage(bytes, file.Name);
+            else if (ext is not ".doc" and not ".xls")
+                ImportFileValidator.ValidateDocument(bytes, file.Name);
             if (ext == ".csv")
             {
                 using var reader = new StreamReader(new MemoryStream(bytes), System.Text.Encoding.UTF8, true);
