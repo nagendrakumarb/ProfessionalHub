@@ -823,7 +823,7 @@ Object.assign(window.professionalHub, {
             position: "top-right"
         },
         _observer: null,
-        _feedbackSelector: ".ph-action-feedback,.ph-payment-feedback,.ph-sticky-status,.ph-task-center-error,.ph-task-inline-feedback,.ph-finance-import-status.error,.alert.alert-danger,[role=\"alert\"],.ph-error-banner,.ph-notice-error,#blazor-error-ui",
+        _feedbackSelector: ".ph-action-feedback,.ph-payment-feedback,.ph-sticky-status,.ph-task-center-error,.ph-task-inline-feedback,.ph-finance-import-status.error,.alert.alert-danger,.ph-error-banner,.ph-notice-error,#blazor-error-ui",
         _knownPersistentMessages: [
             "Your overview could not load from the selected data source. Check Data Source Settings, then try again."
         ],
