@@ -18,7 +18,7 @@
 .ph-task-center-message{margin:.7rem 0;color:#38566a;overflow-wrap:anywhere}
 .ph-task-progress{height:7px;background:#e8eff3;border-radius:999px;overflow:hidden}.ph-task-progress span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#138b83,#62bca4);transition:width .25s ease}
 .ph-task-center-meta{display:flex;gap:1rem;flex-wrap:wrap;margin-top:.65rem;font-size:.76rem;color:#7a8d9b}
-.ph-task-center-actions{display:flex;justify-content:flex-end;margin-top:.7rem}
+.ph-task-center-actions{display:flex;justify-content:flex-end;margin-top:.7rem}.ph-task-center-recovery-hint{margin-right:auto;align-self:center;font-size:.76rem;color:#718596;max-width:28rem}
 .ph-task-center-empty{display:grid;justify-items:center;gap:.5rem;text-align:center;padding:3rem 1rem;border:1px dashed #cbd9e2;border-radius:1rem;background:#fbfdfe;color:#5f7788}
 .ph-task-center-empty>span:first-child{font-size:1.8rem;color:#17857d}.ph-task-center-empty strong{font-size:1.05rem;color:#24495d}.ph-task-center-empty p{margin:0;max-width:34rem}
 .ph-task-center-spinner{width:26px;height:26px;border:3px solid #dbe7ed;border-top-color:#16877d;border-radius:50%;animation:ph-task-spin .8s linear infinite}
