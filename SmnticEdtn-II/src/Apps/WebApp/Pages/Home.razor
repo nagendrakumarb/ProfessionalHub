@@ -247,7 +247,30 @@
 <section class="panel result-panel" aria-live="polite">
     @if (atsResult is null && matchResult is null)
     {
-        <div class="empty-result"><div class="score-ring muted">—</div><h2>@(mode == ToolMode.Ats ? "Your ATS score will appear here" : "Your job-match score will appear here")</h2><p>@(mode == ToolMode.Ats ? "Run the resume scan without supplying a job description." : "Import a posting URL or paste its description to compare relevant terms.")</p></div>
+        @if (mode == ToolMode.Ats && HasResume)
+        {
+            <div class="ph-ats-ready-card" role="status">
+                <div class="ph-ats-ready-top"><span class="ph-ats-ready-check" aria-hidden="true">✓</span><span>RESUME LOADED SUCCESSFULLY</span><span class="ph-ats-ready-badge">Ready to scan</span></div>
+                <div class="ph-ats-ready-document" aria-hidden="true">
+                    <div class="ph-ats-paper"><span class="ph-ats-paper-head"></span><span class="ph-ats-paper-line wide"></span><span class="ph-ats-paper-line"></span><span class="ph-ats-paper-gap"></span><span class="ph-ats-paper-head short"></span><span class="ph-ats-paper-line wide"></span><span class="ph-ats-paper-line"></span><span class="ph-ats-paper-line medium"></span><span class="ph-ats-paper-gap"></span><span class="ph-ats-paper-head short"></span><span class="ph-ats-paper-line wide"></span><span class="ph-ats-paper-line medium"></span></div>
+                    <span class="ph-ats-scan-orbit"></span>
+                    <span class="ph-ats-file-type">@resume!.FileType</span>
+                </div>
+                <h2>Your resume is ready for its ATS check</h2>
+                <p>We've extracted the text from <strong>@resume!.OriginalFileName</strong>. Now let's see how clearly applicant tracking systems can read and understand it.</p>
+                <div class="ph-ats-file-facts">
+                    <div><strong>@resume!.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length.ToString("N0")</strong><span>Words found</span></div>
+                    <div><strong>@resume!.PageCount</strong><span>Pages</span></div>
+                    <div><strong>@resume!.FileType</strong><span>File format</span></div>
+                </div>
+                <div class="ph-ats-next-step"><span class="ph-ats-next-icon" aria-hidden="true">✦</span><div><strong>Next step: Check ATS compatibility</strong><span>Review formatting, contact details, sections, skills and measurable achievements. No job description or sign-in is needed.</span></div></div>
+                <button type="button" class="ph-ats-ready-action" @onclick="AnalyzeAtsAsync" disabled="@isBusy">@(isBusy ? "Checking your resume…" : "Check my ATS compatibility")} <span aria-hidden="true">→</span></button>
+            </div>
+        }
+        else
+        {
+            <div class="empty-result"><div class="score-ring muted">—</div><h2>@(mode == ToolMode.Ats ? "Your ATS score will appear here" : "Your job-match score will appear here")</h2><p>@(mode == ToolMode.Ats ? "Upload a PDF or Word resume. Once it is ready, you can start the free ATS check here." : "Import a posting URL or paste its description to compare relevant terms.")</p></div>
+        }
     }
     else if (atsResult is not null)
     {
