@@ -677,7 +677,15 @@
             if (ext is ".doc" or ".xls") throw new InvalidDataException("Legacy .doc and .xls files are not supported. Save them as .docx or .xlsx and upload again.");
             if (ext is ".pdf" or ".docx")
             {
-                var parsed = await ResumeParser.ParseAsync(new MemoryStream(bytes), file.Name); text = parsed.Text;
+                try
+                {
+                    var parsed = await ResumeParser.ParseAsync(new MemoryStream(bytes), file.Name);
+                    text = parsed.Text;
+                }
+                catch (Exception ex) when (ext == ".pdf" && ex is not OperationCanceledException)
+                {
+                    text = string.Empty;
+                }
                 if (ext == ".pdf" && string.IsNullOrWhiteSpace(text))
                     text = await RecognizeMedicalAsync(bytes, ext, file.Name, "Medical records · document OCR");
             }
