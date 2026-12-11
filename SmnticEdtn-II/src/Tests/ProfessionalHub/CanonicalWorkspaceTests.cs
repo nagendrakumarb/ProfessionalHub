@@ -383,9 +383,22 @@ public class CanonicalWorkspaceTests(ITestOutputHelper output)
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
             ValueTask.FromResult(Result<TValue>(identifier, json));
     }
-    private sealed record ShelfTestEntity(string Id, string ModuleName, string EntityFolder, DateTimeOffset LastModifiedUtc) : ICanonicalEntity<string>
+    public sealed class ShelfTestEntity : ICanonicalEntity<string>
     {
-        public string? VersionToken { get; init; }
+        public ShelfTestEntity() { }
+        public ShelfTestEntity(string id, string moduleName, string entityFolder, DateTimeOffset lastModifiedUtc)
+        {
+            Id = id;
+            ModuleName = moduleName;
+            EntityFolder = entityFolder;
+            LastModifiedUtc = lastModifiedUtc;
+        }
+
+        public string Id { get; set; } = string.Empty;
+        public string ModuleName { get; set; } = string.Empty;
+        public string EntityFolder { get; set; } = string.Empty;
+        public DateTimeOffset LastModifiedUtc { get; set; }
+        public string? VersionToken { get; set; }
     }
     private sealed class MemoryCanonicalStorage : ICanonicalPagedStorageProvider
     {
