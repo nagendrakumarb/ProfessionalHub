@@ -226,3 +226,11 @@ This requirement is now explicitly tracked. It was not present in the previous p
 - Moved Regional Weather into a labelled Daily Planning / Local Conditions section so it has a clear relationship to daily scheduling.
 - Clarified the header indicator as Network with connected/disconnected state, distinguishing internet connectivity from the Google Drive / Data Source connection. Constrained the account-name width and tightened auth spacing to reduce crowding.
 - Source changes committed; visual verification at desktop/tablet/mobile widths is still pending.
+
+## Batch 4 implementation notes — 2026-12-11
+
+- Task Center: added a source-feature recovery action for failed/interrupted tasks and clarified the result-review action.
+- Task history: clearing history now retains queued, pending and running tasks; the confirmation explicitly describes which task states are cleared and retained.
+- Exception Reports: originating-feature links are now restricted to the supported Medical Records, Stock and Income & Expenses routes rather than constructing a route from arbitrary task data.
+- Exception Reports: successful report-rule and alert-rule saves now produce shared toast confirmations.
+- These are source changes only. Build/CI and browser acceptance have not yet been verified; Task Center retry/review/recovery, exception report data coverage, and notification behaviour remain open until those checks pass.
