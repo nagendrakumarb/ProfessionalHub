@@ -156,7 +156,10 @@
         try
         {
             loading = true;
-            await JS.InvokeVoidAsync("professionalHub.tasks.clearHistory");
+            var deletedCount = await JS.InvokeAsync<int>("professionalHub.tasks.clearHistory");
+            await Toasts.SuccessAsync(deletedCount == 0
+                ? "Task history is already clear. Active tasks were kept."
+                : $"{deletedCount} task history entr{(deletedCount == 1 ? "y" : "ies")} cleared. Active tasks were kept.");
         }
         catch { await Toasts.ErrorAsync("Could not clear task history. Try again."); }
         finally { loading = false; }
