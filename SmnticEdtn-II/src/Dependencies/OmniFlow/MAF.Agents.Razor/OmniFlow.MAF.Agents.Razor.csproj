@@ -7,7 +7,7 @@
     <RootNamespace>OmniFlow.MAF.Agents.Razor</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MAF.Agents\OmniFlow.MAF.Agents.csproj" />
