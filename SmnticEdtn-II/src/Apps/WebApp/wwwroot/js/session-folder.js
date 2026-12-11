@@ -541,12 +541,23 @@ window.professionalHub.sessionFolder = {
         const number = Number(versionNumber);
         if (!Number.isInteger(number) || number < 1)
             throw new Error("Choose a valid version number.");
+        const current = await this.readCanonicalYaml(relativePath);
         const history = await this.canonicalHistoryDirectory(relativePath, false);
+        let highest = 0;
+        if (history) {
+            for await (const [name, handle] of history.entries()) {
+                const match = /^V([1-9][0-9]*)\\.yaml$/i.exec(name);
+                if (match && handle.kind === "file") highest = Math.max(highest, Number(match[1]));
+            }
+        }
+        // The live record is the newest version; only earlier versions are
+        // stored as V1.yaml, V2.yaml, and so on in the history directory.
+        if (current && number === highest + 1)
+            return this.validateCanonicalVersionYaml(relativePath, current.yaml);
         if (!history) throw new Error("No saved version history exists for this record.");
         const handle = await history.getFileHandle(`V${number}.yaml`);
         const file = await handle.getFile();
-        const yaml = await file.text();
-        return this.validateCanonicalVersionYaml(relativePath, yaml);
+        return this.validateCanonicalVersionYaml(relativePath, await file.text());
     },
     async restoreCanonicalVersion(relativePath, versionNumber, expectedCurrentVersion) {
         const number = Number(versionNumber);
