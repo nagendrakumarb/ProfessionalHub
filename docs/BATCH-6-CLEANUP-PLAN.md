@@ -290,3 +290,17 @@ This first commit records the plan and baseline only. No application source, dat
 - Run `48856621745` for cleanup head `c60b092` completed successfully (verification job passed; publish skipped as expected on the working branch).
 - Run `48857174469` for the weather-fixture removal commit `cb6458d` is in progress.
 - Run `48857183505` for plan head `3229507` is queued/pending. Do not call the latest cleanup head verified until this run completes successfully.
+
+
+### 6.9 — Batch removal of generated PDF preview renders
+
+- Removed all 108 generated PNG preview renders across four folders in one Git tree commit:
+  - `tmp/formatted-legacy-preview/` — 38 files
+  - `tmp/old-reconstructed-preview/` — 52 files
+  - `tmp/pdf-source-preview/` — 5 files
+  - `tmp/pdf-updated-preview/` — 13 files
+- Removed 7,910,740 bytes (approximately 7.54 MiB) of derived preview images.
+- Retained both source/reconstructed/updated PDF documents, extracted source text, scripts, requirement notes, bug screenshots, and the recovered `IncomeExpenses.razor` file. The deleted PNGs are page/contact-sheet renders of the retained PDFs, not application runtime assets or unique source documents; they can be regenerated from the retained PDFs when visual review is needed.
+- This was one atomic Git tree commit, not 108 separate commits.
+- Commit: `1fc1072c5ef7778141994a7b60bbe39c72529193`.
+- CI verification is pending.
