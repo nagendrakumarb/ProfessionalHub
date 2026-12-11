@@ -128,11 +128,11 @@ public sealed partial class AtsCompatibilityService
         // Match headings at the beginning of a line, while allowing common resume
         // variants such as "Professional Summary: ..." and "WORK EXPERIENCE".
         // A line that merely mentions "experience" in a bullet is not a heading.
-        var normalizedLines = text.Replace("\\r\\n", "\\n").Replace('\\r', '\\n').Split('\\n');
+        var normalizedLines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
         var headingPatterns = headings
             .OrderByDescending(x => x.Length)
             .Select(x => new { Name = x, Pattern = new Regex(
-                @"^\\s*" + Regex.Escape(x).Replace(@"\\ ", @"\\s+") + @"\\s*(?::|：|[-–—])?\\s*(?<inline>.*)$",
+                @"^\s*" + Regex.Escape(x).Replace(@"\ ", @"\s+") + @"\s*(?::|：|[-–—])?\s*(?<inline>.*)$",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) })
             .ToArray();
 
