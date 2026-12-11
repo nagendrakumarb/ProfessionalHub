@@ -31,9 +31,14 @@ public sealed class ProfessionalHubAgentAttachmentProcessor : IAgentAttachmentPr
         var uploadedBytes = buffer.ToArray();
         if (supportedImages.Contains(extension))
         {
-            ImportFileValidator.ValidateImage(uploadedBytes, file.Name);
-            string mediaType = extension.Equals(".png", StringComparison.OrdinalIgnoreCase) ? "image/png"
-                : extension.Equals(".webp", StringComparison.OrdinalIgnoreCase) ? "image/webp" : "image/jpeg";
+            var detectedImage = ImportFileValidator.ValidateImage(uploadedBytes, file.Name);
+            string mediaType = detectedImage switch
+            {
+                ".png" => "image/png",
+                ".webp" => "image/webp",
+                ".jpg" => "image/jpeg",
+                _ => throw new InvalidDataException("Agent image attachments support PNG, JPG and WEBP content.")
+            };
             return new AgentAttachmentContent(file.Name, mediaType, file.Size, null, uploadedBytes);
         }
 
