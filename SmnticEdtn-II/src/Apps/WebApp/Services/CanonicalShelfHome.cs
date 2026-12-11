@@ -138,12 +138,16 @@ public sealed class CanonicalShelfHome<T>(
             throw new NotSupportedException("The selected canonical provider does not support bounded shelf paging.");
 
         var page = await paged.ReadCollectionPageAsync<T>(featureFile, Math.Max(0, offset), Math.Clamp(limit, 1, 100), null, ct);
+        var seenIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in page.Items)
         {
+            ArgumentNullException.ThrowIfNull(item);
             var id = idSelector(item);
             if (string.IsNullOrWhiteSpace(id))
                 throw new InvalidDataException($"The {moduleName}/{entityFolder} shelf contains a record without a stable ID.");
             ValidateEntity(item, id);
+            if (!seenIds.Add(id))
+                throw new InvalidDataException($"The {moduleName}/{entityFolder} shelf page contains duplicate entity ID '{id}'.");
             if (!page.Versions.TryGetValue(id, out var version) || string.IsNullOrWhiteSpace(version))
                 throw new InvalidDataException($"The canonical page did not return a version token for '{id}'.");
         }
