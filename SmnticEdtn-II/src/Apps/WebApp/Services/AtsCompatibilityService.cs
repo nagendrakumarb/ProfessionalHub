@@ -144,7 +144,7 @@ public sealed partial class AtsCompatibilityService
             "certifications", "certificates", "projects", "personal projects", "achievements", "awards", "publications", "languages", "interests", "references"
         };
         var boundaryPatterns = sectionBoundaryHeadings.Select(x => new Regex(
-            @"^\\s*" + Regex.Escape(x).Replace(@"\\ ", @"\\s+") + @"\\s*(?::|：|[-–—])?\\s*(?<inline>.*)$",
+            @"^\s*" + Regex.Escape(x).Replace(@"\ ", @"\s+") + @"\s*(?::|：|[-–—])?\s*(?<inline>.*)$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)).ToArray();
 
         for (var i = 0; i < normalizedLines.Length; i++)
