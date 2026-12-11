@@ -8,7 +8,7 @@
 <PageTitle>Task Center | Professional Hub</PageTitle>
 <main class="ph-task-center">
     <header class="ph-task-center-hero">
-        <div><span class="oes-eyebrow">BACKGROUND WORKSPACE</span><h1>Task Center</h1><p>Follow imports and document processing while you continue working elsewhere.</p><HelpTip><strong>Task status guide</strong><p>Queued, Pending and Running tasks are still in progress. Completed tasks can be opened for their results. Failed or Interrupted tasks can be reviewed in the source feature. If processing needs to be repeated, start it again from that feature.</p><p>Refresh reloads the task list. Clear history removes retained task entries from this browser.</p></HelpTip></div>
+        <div><span class="oes-eyebrow">BACKGROUND WORKSPACE</span><h1>Task Center</h1><p>Follow imports and document processing while you continue working elsewhere.</p><HelpTip><strong>Task status guide</strong><p>Queued, Pending and Running tasks are still in progress. Completed tasks with saved results can be reviewed. For a failed or interrupted task, reopen its source feature and select the original file again to restart processing. The original file is not retained in task history.</p><p>Refresh reloads the task list. Clear history removes retained task entries from this browser.</p></HelpTip></div>
         <div class="ph-task-center-toolbar">
             <label>Show <select value="@pageSize" @onchange="ChangePageSize"><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option></select></label>
             <button type="button" class="ph-config-secondary" @onclick="RefreshAsync" disabled="@loading">Refresh</button>
@@ -46,13 +46,14 @@
                     }
                     <div class="ph-task-center-meta"><span>Started @FormatDate(task.startedUtc)</span><span>Updated @FormatDate(task.updatedUtc)</span></div>
                     <div class="ph-task-center-actions">
-                        @if (task.hasResult)
+                        @if (task.status == "Completed" && task.hasResult)
                         {
                             <button type="button" class="ph-config-primary" @onclick="() => ShowResult(task)">Review result</button>
                         }
                         @if (task.status is "Failed" or "Interrupted")
                         {
-                            <button type="button" class="ph-config-secondary" @onclick="() => OpenSource(task)">Open source feature</button>
+                            <button type="button" class="ph-config-secondary" title="Reopen this feature and select the original file again to restart processing." @onclick="() => OpenSource(task)">Reopen source feature</button>
+                            <span class="ph-task-center-recovery-hint">Select the original file again to restart. Task history does not keep a copy of the file.</span>
                         }
                     </div>
                 </article>
