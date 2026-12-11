@@ -3,7 +3,8 @@
 ## Baseline
 
 - Baseline commit: `b6ca08d1c71adc6f0814182b4de7fdb0c150b696` (Batch 5 merged to `main`).
-- Working branch: `cleanup/batch-6-audit`, created from that exact commit.
+- Active working branch: `completion/professionalhub-final`.
+- The initial Batch 6 audit work was completed on `cleanup/batch-6-audit` and merged into `completion/professionalhub-final` through PR #10 (merge commit `a9ed84fdcfc433646bd49088d86eec29c1aa6336`). Continue all Batch 6 work directly on `completion/professionalhub-final`; do not create another branch.
 - `main` is not being edited directly.
 - Batch 5 remains the protected functional baseline. Browser/provider acceptance is still a separate outstanding verification item.
 
@@ -96,7 +97,7 @@ This first commit records the plan and baseline only. No application source, dat
 
 ## Execution log
 
-### 6.1 — Inventory (in progress)
+### 6.1 — Inventory (first pass recorded; deeper tracing remains)
 
 - Re-read the current WebApp project, startup page, service-worker source and published service-worker implementation.
 - Confirmed the published app uses an offline cache named from the asset-manifest version and retains old cache entries until the replacement worker activates.
@@ -185,3 +186,12 @@ This first commit records the plan and baseline only. No application source, dat
 - `ProfessionalHub.AI.PortableRuntime` currently contains a small contracts surface and a placeholder inference implementation. WebApp has a direct project reference, but Program.cs does not register it. This is a **trace-before-removal** item: search component/service call sites, reflection and package-loading paths before deciding whether the reference and project are dead.
 - `MAF.Agents.Console` is a standalone executable referencing OmniFlow Agents and OpenExam ExamIO; it is not a WebApp/Creator project reference. Keep it pending confirmation that its OEF export/sample-document utility is no longer used by development or support workflows.
 - No additional project or package has been removed from this graph review. The current project graph and the successful CI build remain the reference baseline.
+
+
+### Branch handoff and current checkpoint
+
+- Batch 6 audit changes were merged into `completion/professionalhub-final` by PR #10. Merge commit: `a9ed84fdcfc433646bd49088d86eec29c1aa6336`.
+- The successful push verification for that merge commit is GitHub Actions run `48844389073` (run 816). This is the latest verified CI result for the merged Batch 6 checkpoint.
+- Continue from `completion/professionalhub-final`. Do not create another branch and do not push cleanup changes to `main`.
+- The old `cleanup/batch-6-audit` branch still exists remotely as of the handoff check. Its deletion is administrative cleanup only; no further work should be committed there.
+- The active deployment workflow had a temporary audit-branch trigger/condition. Remove that stale branch reference so only `completion/professionalhub-final` runs verification and only `main` can publish.
