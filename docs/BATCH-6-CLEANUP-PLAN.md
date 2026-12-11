@@ -272,7 +272,7 @@ This first commit records the plan and baseline only. No application source, dat
 ### 6.7 — Remove unused Blazor starter sample data
 
 - Removed `SmnticEdtn-II/src/Apps/WebApp/wwwroot/sample-data/weather.json`, which contains only the default Blazor weather forecast fixture (five hard-coded 2022 weather entries).
-- The current WebApp tree contains no Weather page or WeatherForecast component/service; the file is a leftover starter asset, not ProfessionalHub product data. The directory is now empty and is not retained in Git.
+- The Edtn-II WebApp does contain a separate live Weather page and dashboard summary; inspection shows they fetch/cache weather through Open-Meteo and do not reference this starter fixture. The removed Edtn-II JSON was therefore unused. The older Edtn-I Weather page and its separate sample-data fixture remain intact. The directory is now empty and is not retained in Git.
 - No user data, canonical YAML, test fixtures, or product data were changed.
 - Commit: `cb6458d9fb6c5caff548fcdc30d3d235deb3a29f`.
 - CI verification is pending; if any runtime reference is discovered during verification, restore the file and reassess rather than masking the issue.
@@ -282,7 +282,7 @@ This first commit records the plan and baseline only. No application source, dat
 
 - Rechecked the current WebApp project references and the AI PortableRuntime project. PortableRuntime contains public package/inference contracts and a placeholder engine; the README describes intended browser package validation and inference. Its direct WebApp reference is suspicious because the current startup registration does not show a runtime service, but the available repository search is not a complete branch-specific call-site/reflection scan. **Retained it** rather than risk breaking a planned AI package workflow. It remains a focused follow-up audit item.
 - Rechecked the only remaining disabled workflow: `.github/workflows/deploy-pages-edtn1.yml.disabled`. It targets the older Edtn-I app and main-branch deployment. It remains disabled and is retained as historical deployment context; no deployment behavior was changed.
-- Removed the current Edtn-II WebApp's default Blazor `sample-data/weather.json` fixture (five hard-coded 2022 weather rows). The current app tree has no Weather page or WeatherForecast component/service; this is starter-template data, not ProfessionalHub product data. Commit: `cb6458d`.
+- Removed the current Edtn-II WebApp's default Blazor `sample-data/weather.json` fixture (five hard-coded 2022 weather rows). The Edtn-II app has a live Weather page and dashboard summary that use Open-Meteo and browser-cached data; neither references the removed Edtn-II starter JSON. The older Edtn-I Weather page and its separate sample-data fixture remain intact. Commit: `cb6458d`.
 - The older Edtn-I Counter page, Edtn-I Bootstrap assets, legacy requirement documents, recovered source, and generated previews remain outside this cleanup action. No broad deletion was made based only on duplicate hashes or absence from navigation.
 
 ### Verification checkpoint update
