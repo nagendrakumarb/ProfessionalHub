@@ -222,11 +222,26 @@ This first commit records the plan and baseline only. No application source, dat
 - Counter removal commit: `e51c0598bc7b9552e89c30b568f0ef60d618b3a9`. Its workflow must complete before this cleanup checkpoint is called verified.
 
 
-### 6.5 — Remove the orphaned feedback feature
+### 6.5 — Feedback feature retention correction
 
-- Traced the WebApp Razor component references across all 56 Razor files. The reusable components reviewed in this pass are actively used: weather summary, correction verification, page help, help tips, reminder cue, standard spreadsheet tools, term list, progress host/dialog, canonical version history, record focus, spreadsheet import studio, resume correction options, facet groups, and Monaco editor.
-- `FeedbackWidget.razor` was different: it declared a standalone `/feedback` route, but had no in-app navigation link or support-page link. The visible Help & Support page directs issue reports and feature requests to the public issue tracker instead. No other Razor page referenced this component.
-- Removed the orphaned feedback route, its component stylesheet, its dedicated `professionalHub.feedback` mailto/clipboard helpers, and its unused `Feedback` appsettings section. Kept `ResultSubmission` configuration because it is separate and may serve other submission flows.
-- This removes dead UI and its dedicated JavaScript/configuration without changing resume, storage, reminder, exam, finance, spreadsheet, or canonical-record workflows.
-- Commits: `9e2f6d8` (page), `2cb061b` (styles), `5bb6037` (JS helpers), `0d3596a` (appsettings).
-- Build and test verification for this batch is pending; do not call it verified until the branch workflow succeeds.
+- The earlier decision to remove Feedback was reversed. Feedback is a required product capability even though it had no in-app navigation entry; lack of a menu link was not sufficient evidence that the feature was unwanted.
+- Restored `FeedbackWidget.razor`, its stylesheet, the dedicated `professionalHub.feedback` mailto/clipboard helpers and the `Feedback` configuration block.
+- Added a **Send Feedback** navigation entry under Help & Support and a direct link from `support.html`.
+- Improved the form with Bug report, Feature request and General feedback categories. Rating and sentiment are optional; a written comment is required. Email remains user-controlled: the form opens a draft or copies details and does not send automatically.
+- The feedback feature is retained and must not be removed in future cleanup without explicit product approval.
+- Restoration commits: `72d2bbc` (component), `df7f7e2` (styles), `b8f3934` (JavaScript helpers), `46e7f0d` (configuration), `b4b230e` (navigation), `432098d` (Support link), `febf09f` (form field correction).
+- GitHub Actions run `48848813058` for restoration head `febf09f` succeeded.
+
+### 6.5 — Bootstrap JavaScript distribution cleanup
+
+- Inspected the WebApp startup document and all current WebApp Razor components, services, and application JavaScript modules for Bootstrap JavaScript usage.
+- `index.html` loads Bootstrap CSS, but does not load a Bootstrap JavaScript bundle. The scanned Razor, service and app-JavaScript sources contained no Bootstrap JavaScript calls or dynamic imports. The static HTML pages inspected also did not reference the JavaScript distribution.
+- Removed only the six unused vendor JavaScript distribution files under `wwwroot/lib/bootstrap/dist/js`: regular and minified bundles, regular and minified standalone scripts, and regular and minified ES modules.
+- Kept all Bootstrap CSS files because the application startup and static support pages reference Bootstrap styles. No CSS or application behavior was changed.
+- This is a source-reference audit, not a browser-level proof; verify the WebApp build and enabled tests before considering the cleanup checkpoint verified.
+- Deletion commits: `eb7bc1e`, `e3662c1`, `87693ce`, `4536d7b`, `270d696`, `cb0c38a`.
+
+### Current verification status
+
+- Feedback restoration checkpoint: GitHub Actions run `48848813058` — succeeded.
+- Bootstrap JavaScript deletion and this plan update are newer than that successful run. Their push-triggered workflow result is pending; do not mark the latest cleanup head verified until it succeeds.
