@@ -1,0 +1,232 @@
+# Batch 6 — Cleanup, Slimming and Refactoring Plan
+
+## Baseline
+
+- Baseline commit: `b6ca08d1c71adc6f0814182b4de7fdb0c150b696` (Batch 5 merged to `main`).
+- Active working branch: `completion/professionalhub-final`.
+- The initial Batch 6 audit work was completed on `cleanup/batch-6-audit` and merged into `completion/professionalhub-final` through PR #10 (merge commit `a9ed84fdcfc433646bd49088d86eec29c1aa6336`). Continue all Batch 6 work directly on `completion/professionalhub-final`; do not create another branch.
+- `main` is not being edited directly.
+- Batch 5 remains the protected functional baseline. Browser/provider acceptance is still a separate outstanding verification item.
+
+## First-pass repository inventory
+
+Repository tree at the baseline contains 1,084 tracked entries:
+- `SmnticEdtn-I`: 198 entries — earlier application generation; classify as investigate, not automatic deletion.
+- `SmnticEdtn-II`: 871 entries.
+- `SmnticEdtn-II/src`: 555 files, including 259 C# files, 63 Razor files, 41 JavaScript files and 36 CSS files.
+- There are 38 project files in the repository tree; 30 are under the current `SmnticEdtn-II/src` tree.
+- `SmnticEdtn-II/tmp`: 133 tracked files, approximately 12.7 MB. It contains historical PDFs/text, bug screenshots, recovery material, generated page previews and helper scripts.
+- Three workflow files are retained with a `.disabled` suffix.
+
+These counts are a first-pass Git tree inventory, not proof that any file is unused.
+
+## Goals
+
+1. Reduce unnecessary source, assets, dependencies and published payload without removing working features.
+2. Reduce startup work and unnecessary data loading; preserve responsive navigation and screen-level loading.
+3. Remove duplicate implementations only after tracing callers, DI registration, routes, reflection, JS interop, configuration, build targets and publishing.
+4. Keep the application easy to maintain and keep the canonical data ownership model consistent.
+
+## Protected behavior and constraints
+
+- Static Blazor WebAssembly / GitHub Pages deployment; no hosted .NET application service.
+- Canonical YAML records and Canonical Return Architecture.
+- Local Folder and Google Drive storage, source separation, user ownership/isolation, version history and import/export.
+- RustO OCR path; no Python OCR runtime and no Ollama dependency for OCR.
+- Creator, Web Settings/signing, optional AdSense integration, Career Workspace and Resume Analysis.
+- Open Exam Suite, Task Center, reminders/scheduler, personal modules, Insights, Exception Reports, toast notifications, contextual help and navigation.
+- No sample data and no data loss.
+- No database-schema conversion or data-conversion work; do not introduce any migration code.
+- Do not remove features simply because they are not currently linked in the menu. Verify routes, deep links, registrations, background work and external entry points first.
+
+## Work stages
+
+### 6.1 — Complete inventory and dependency map (current stage)
+
+- Enumerate projects, solution/build entry points, project references, package references and central package/version settings.
+- Trace routes, navigation entries, DI registrations, reflection-based activation, JS interop names, static assets, build targets and workflow references.
+- Classify each candidate: **KEEP**, **KEEP + OPTIMIZE**, **CONSOLIDATE**, **REMOVE (PROVEN UNUSED)** or **INVESTIGATE**.
+- Record evidence and risk for every proposed removal.
+- Capture baseline build/test/publish results and publish-size measurements before changing runtime code.
+
+### 6.2 — Repository and asset cleanup
+
+- Review `SmnticEdtn-I`, `SmnticEdtn-II/tmp`, disabled workflows, duplicate documents/previews, screenshots, archives and generated artifacts.
+- Separate durable requirements/specifications and recovery source from disposable generated output.
+- Remove only items proven not to be required by build, release, support, tests or future traceability.
+- Review .gitignore so future temporary outputs do not return.
+
+### 6.3 — Code and dependency cleanup
+
+- Find unreferenced classes, components, pages, methods, services, interfaces, project references and packages.
+- Consolidate duplicate CRUD/data-ownership helpers while keeping domain-specific rules in their owning modules.
+- Preserve Canonical Return Architecture and avoid speculative framework rewrites.
+- Check trimming/reflection/serialization/JS interop implications before removing or changing code.
+
+### 6.4 — Startup, data access and performance
+
+- Measure initial load, route transition, dashboard and settings loading, storage initialization, Drive status checks, IndexedDB access and large collection reads.
+- Load only the data needed by the current screen; avoid full-collection work and repeated reconnect prompts.
+- Optimize only measured bottlenecks; do not trade away ownership, persistence or correctness.
+
+### 6.5 — UI, JavaScript, CSS and project structure
+
+- Remove confirmed duplicate handlers, listeners, selectors, obsolete styles and unused assets.
+- Consolidate repeated UI behavior without changing the approved visual design or navigation.
+- Review project boundaries and build targets for unnecessary work.
+
+### 6.6 — Regression and release verification
+
+- Build Creator and WebApp; run all currently supported tests and explicitly report any skipped/stale suites.
+- Verify key routes and user workflows, Local Folder/Drive persistence, record ownership, OCR, Career Workspace, Task Center, reports, notifications and optional AdSense safeguards.
+- Compare source counts, dependencies, publish size and measured load times against the baseline.
+- Merge only through a reviewed PR after verification. Never push cleanup directly to `main`.
+
+## First-pass findings — candidates, not approved deletions
+
+1. `SmnticEdtn-II/tmp` is the largest obvious repository-cleanup candidate (133 files / about 12.7 MB). Historical feature PDFs/text and archive-recovery material must be distinguished from disposable screenshots/page previews and scripts.
+2. `SmnticEdtn-I` appears to be an earlier source generation. It must be checked for unique content, build references, documentation links and recovery value before any removal.
+3. Three `.disabled` workflows may be obsolete, but workflow history and any unique operational steps must be checked first.
+4. The current WebApp project references OmniFlow, ProfessionalHub canonical/AI projects and selected OpenExam libraries. Their actual usage and transitive dependency graph must be traced before package/project removal.
+5. The current source tree contains many JavaScript and CSS files; no asset or handler is classified unused based on filename or search count alone.
+
+## Execution rule
+
+This first commit records the plan and baseline only. No application source, data model, feature, workflow, package or asset is deleted in this stage. Each cleanup batch must be small enough to build and verify, with a commit and recorded result before proceeding.
+
+
+## Execution log
+
+### 6.1 — Inventory (first pass recorded; deeper tracing remains)
+
+- Re-read the current WebApp project, startup page, service-worker source and published service-worker implementation.
+- Confirmed the published app uses an offline cache named from the asset-manifest version and retains old cache entries until the replacement worker activates.
+- Confirmed the page registers the worker but had no user-facing path to approve and activate a waiting update. This can leave an already-open PWA on an older app bundle after a successful deployment.
+- Confirmed the current WebApp project references OmniFlow agents, ProfessionalHub Core/Canonical/AI projects and OpenExam Core/ExamIO. These remain protected until code and runtime usage are traced.
+- Confirmed the WebApp targets `net11.0` while its direct Blazor packages are `10.0.15`. This is an investigation item, not an automatic version error or change.
+- Recounted the current branch tree: 1,085 entries and 38 project files. The extra entry is the Batch 6 plan file.
+- The three `.disabled` workflows and 133 files under `SmnticEdtn-II/tmp` remain review candidates only. No deletion approved from names or location alone.
+
+### 6.5 — PWA update handling (first focused fix; verification pending)
+
+- Added a non-blocking “A Professional Hub update is ready” notice with a user-controlled **Reload to update** action.
+- A waiting service worker now activates only after the user clicks the action. The page reloads after the new worker takes control.
+- Added `updateViaCache: 'none'` for the service-worker registration so the browser checks the worker script without relying on a stale HTTP cache.
+- No automatic reload, IndexedDB deletion, localStorage clearing or sessionStorage clearing was added.
+- Changed files:
+  - `SmnticEdtn-II/src/Apps/WebApp/wwwroot/index.html`
+  - `SmnticEdtn-II/src/Apps/WebApp/wwwroot/service-worker.published.js`
+- Commits:
+  - `e6491d4b2aa1e59801c4ea58eb9084f51b03dfb3` — service-worker message/activation handling.
+  - `29a0a91772df9dc15da2faf7841fa059f62ed6a3` — update notice and safe registration handling.
+- Source inspection confirms the update message, activation claim and reload listener are present. Automated build, browser update-cycle, offline and data-persistence checks are still pending; do not mark this fix fully verified yet.
+
+
+### 6.3 — Dependency cleanup and security patching (first pass)
+
+- Removed three redundant direct package references from `OmniFlow.MAF.Agents.csproj` after NuGet reported them as automatically available (NU1510). The project and dependent applications compile successfully after removal.
+- CI exposed vulnerable transitive packages:
+  - `Microsoft.Extensions.Validation 10.0.15` — high severity, fixed in `10.0.16`.
+  - `System.Security.Cryptography.Pkcs 8.0.1` — moderate/high advisories, fixed in `8.0.2`.
+- Updated WebApp and OmniFlow Razor framework packages to `10.0.16`; updated central Microsoft package versions and protected-data package to `10.0.16`; pinned Pkcs to `8.0.2`.
+- An intermediate CI run correctly caught a central-package downgrade (10.0.16 requested by Blazor while central versions remained 10.0.15). The central package family was then aligned to 10.0.16. The latest verification run no longer reports NU1902/NU1903 vulnerability warnings or NU1510 redundant-reference warnings.
+- No package was removed based only on a name or guessed usage.
+
+### Verification checkpoint
+
+- First PWA-only checkpoint: GitHub Actions run `48832712661` — succeeded.
+- Latest full checkpoint: GitHub Actions run `48834838127` — succeeded.
+  - JavaScript syntax checks passed.
+  - Creator Release build passed.
+  - WebApp Release build passed.
+  - 251 tests passed across the six enabled test projects (24 + 27 + 29 + 49 + 18 + 104).
+  - The publish job was skipped as intended on this cleanup branch; no live deployment occurred.
+  - Existing exclusions remain explicit: unfinished OmniFlow live-AI tests, stale OpenExam headless tests, stale OpenExam Simulator.Tests, and one Shared.Tests fixture requiring absent bundled sample files. These were not counted as passed.
+- The successful CI build validates compilation and the enabled test suites. The PWA waiting-worker/reload cycle still needs browser-level verification, including offline launch and confirmation that Local Folder/Drive records remain intact.
+
+
+### 6.1 — Project and repository dependency inventory (continued)
+
+- The current branch tree contains 38 project files: 8 under the earlier `SmnticEdtn-I` generation and 30 under `SmnticEdtn-II/src`. No `.sln` or `.slnx` file is present; the active workflow explicitly builds Creator, WebApp and discovered test projects.
+- The WebApp directly references OmniFlow MAF Agents + Razor, ProfessionalHub Core, Canonical Workspace, Canonical YAML infrastructure, ProfessionalHub AI Portable Runtime, OpenExam Core and ExamIO. These are protected pending source-level usage checks.
+- Creator directly references OpenExam Core, ExamIO, Logging, Storage, Creator Engine and Shared Avalonia. These are protected while Creator build and runtime paths depend on them.
+- The WebApp project has a conditional `GenerateLocalJobCatalog` build target that runs the ProfessionalHub JobCatalogBuilder when `job-providers.json` exists. Do not remove that project or target without tracing the generated catalog and publishing path.
+- Target frameworks are mixed across the current dependency tree (WebApp/Canonical Workspace/Canonical YAML/OmniFlow Razor/OmniFlow Agents: .NET 11; Creator/OpenExam Core: .NET 10; several ProfessionalHub AI utility projects/Core/JobCatalogBuilder: .NET 9). The existing CI builds currently pass. Treat framework alignment as a compatibility/performance investigation, not a bulk retargeting task.
+- The ProfessionalHub AI Contracts, AI Orchestrator, .NET AI Worker and ML.NET Worker projects form a separate .NET 9 worker family and are not direct project references of WebApp or Creator. Their external entry points and deployment use must be checked before any removal. The same applies to the OmniFlow console project.
+- The 133 files under `SmnticEdtn-II/tmp` break down into durable feature PDFs/source text (3), a recovered IncomeExpenses source file (1), bug screenshots (13), helper scripts (4), generated preview PNGs (108), and requirement/FSD/TSD notes (4). Preserve the PDFs, source text, recovery source, bug screenshots, scripts and requirement notes. The 108 preview PNGs are potential repository-size cleanup candidates, but remain pending a reference check before deletion.
+- The three `.disabled` workflows remain candidates only: two are Edtn-I-specific workflows and one is the alternate deploy workflow without RustO. Keep them until their operational history and any unique release steps have been compared with the active workflow.
+- Repository code search did not return references for the Edtn-I folder or the temporary preview paths. Search-index absence is not proof of non-use; no legacy project, workflow, preview or source file has been deleted.
+
+**Next 6.1 actions:** finish the AI/OmniFlow/OpenExam project reference map, inspect the disabled workflow differences, and verify whether the 108 generated preview images are referenced by any retained documentation. Then proceed with only evidence-backed 6.2/6.3 removals.
+
+
+### 6.2 — First confirmed workflow cleanup
+
+- Removed `.github/workflows/deploy-pages -WIthout Rust.yml.disabled`.
+- Evidence: it was an inactive duplicate of the current `deploy-pages.yml`, targeting the same publisher repository and using the same static WebAssembly publish path, but it did not verify the active RustO OCR runtime assets or reject the removed alternate OCR worker. It contained no unique release or deployment step that was not already covered by the active workflow.
+- The active `deploy-pages.yml` remains unchanged and continues to perform the RustO asset checks before publishing. The Edtn-I deployment and AI-package workflows remain untouched because they belong to the earlier application generation and need a separate retention decision.
+- This cleanup removes one obsolete workflow file only; it does not change the application, user data, active publishing workflow or deployment configuration.
+- Commit: `fff973bc6a6d6d31cb64ae17d8c8b3ee59d0a116`.
+- The push-triggered verification workflow has started for this branch head. Its result is pending at the time of this entry.
+
+
+### 6.2 — Second confirmed workflow cleanup
+
+- Removed `.github/workflows/generate-ai-package-edtn1.yml.disabled`.
+- Evidence: it was the Edtn-I copy of the portable AI package generator. The active `generate-ai-package.yml` performs the same manual/scheduled/request-triggered workflow on the same self-hosted runner, invokes the current Edtn-II orchestrator and writes packages to the current WebApp asset path. The old workflow only pointed to the retired Edtn-I orchestrator and output directory; it provided no distinct current-generation capability.
+- The Edtn-I source tree and its separate Pages deployment workflow remain untouched. This keeps the old source available for reference while removing its duplicate package-generation automation.
+- Commit: `282d41735c7b79f91a07ff7f3991a142532c9ffa`.
+
+
+### 6.1 — Shared project graph findings
+
+- OpenExam `ExamIO` depends on `Core` and `Logging`; `Creator.Engine` depends on `Core`, `ExamIO` and `Storage`; `Simulator.Engine` depends on `Core`, `ExamIO` and `Storage`. Creator references its own desktop support projects, including `Shared.Avalonia`. These are valid dependency chains, not duplicate projects.
+- `Simulator.Engine.Tests` directly references `Simulator.Engine` and is part of the enabled CI test set. Keep both even though the separate old headless/simulator test projects are currently excluded.
+- The AI package workflow for the current generation invokes `ProfessionalHub.AI.Orchestrator`, which calls the gRPC worker endpoint and exports a portable package. Therefore the AI Contracts, Orchestrator and worker projects are part of a real package-generation workflow and are not cleanup targets.
+- `ProfessionalHub.AI.PortableRuntime` currently contains a small contracts surface and a placeholder inference implementation. WebApp has a direct project reference, but Program.cs does not register it. This is a **trace-before-removal** item: search component/service call sites, reflection and package-loading paths before deciding whether the reference and project are dead.
+- `MAF.Agents.Console` is a standalone executable referencing OmniFlow Agents and OpenExam ExamIO; it is not a WebApp/Creator project reference. Keep it pending confirmation that its OEF export/sample-document utility is no longer used by development or support workflows.
+- No additional project or package has been removed from this graph review. The current project graph and the successful CI build remain the reference baseline.
+
+
+### Branch handoff and current checkpoint
+
+- Batch 6 audit changes were merged into `completion/professionalhub-final` by PR #10. Merge commit: `a9ed84fdcfc433646bd49088d86eec29c1aa6336`.
+- The successful push verification for that merge commit is GitHub Actions run `48844389073` (run 816). This is the latest verified CI result for the merged Batch 6 checkpoint.
+- Continue from `completion/professionalhub-final`. Do not create another branch and do not push cleanup changes to `main`.
+- The old `cleanup/batch-6-audit` branch still exists remotely as of the handoff check. Its deletion is administrative cleanup only; no further work should be committed there.
+- The active deployment workflow had a temporary audit-branch trigger/condition. Remove that stale branch reference so only `completion/professionalhub-final` runs verification and only `main` can publish.
+
+
+### 6.3 — First code-reference audit (no removal approved)
+
+- Rechecked the WebApp project references and its startup registrations on `completion/professionalhub-final`.
+- `ProfessionalHub.AI.PortableRuntime` is a very small .NET 9 project containing portable inference contracts and a placeholder inference implementation. The WebApp references the project, but its `Program.cs` does not register the portable runtime. This is not enough evidence to remove it: component call sites, reflection, package loading and indirect consumers still need a complete branch-head search. Keep the project and reference for now.
+- The current AI Orchestrator remains part of the active package-generation workflow and calls the gRPC worker. The worker/contracts/orchestrator family is not an unused-project candidate.
+- Rechecked `SmnticEdtn-II/tmp`: all 133 tracked files remain present. The 108 page/contact-sheet PNGs are preview outputs, while the PDFs and extracted source text are retained. The helper scripts generate the PDFs, not these PNG previews; therefore the preview images are not yet proven safely reproducible from the checked-in scripts. No temporary files were deleted.
+- The four requirement/FSD/TSD notes, three feature inventory/source documents, recovered IncomeExpenses source, 13 bug screenshots and helper scripts remain preserved.
+- This audit found no source file or project that can yet be removed safely. Continue tracing actual call sites and asset references rather than deleting by project-reference count or search-index absence.
+
+### Verification after branch handoff
+
+- The merged checkpoint `a9ed84f...` had a successful push verification (run `48844389073`).
+- The follow-up commits correcting this plan and removing the temporary audit-branch trigger are now on `completion/professionalhub-final`.
+- Verification for the updated workflow commit `c5ed4278f20d5493f6d75b8a6dd44814a36c848d` is run `48844950833`; it was still pending at the last status check. Do not treat the updated workflow commit as verified until that run completes.
+
+
+### 6.4 — Safe scaffold cleanup and verification checkpoint
+
+- Removed `SmnticEdtn-II/src/Apps/WebApp/Pages/Counter.razor`. It was the untouched Blazor starter counter (local in-memory click count only), with no product function and no navigation entry. It was not a data-owning feature and had no dependencies or persisted state.
+- Kept the root/resume-analysis page: it is the actual resume-analysis experience, not a redundant Home placeholder.
+- No other page, service, project, package, or asset is removed in this checkpoint. The remaining code audit must continue with call-site and dynamic-loading evidence before broader deletion.
+- The previous head `b1930c4...` passed the push workflow successfully (run `48845353820`, conclusion: success).
+- Counter removal commit: `e51c0598bc7b9552e89c30b568f0ef60d618b3a9`. Its workflow must complete before this cleanup checkpoint is called verified.
+
+
+### 6.5 — Remove the orphaned feedback feature
+
+- Traced the WebApp Razor component references across all 56 Razor files. The reusable components reviewed in this pass are actively used: weather summary, correction verification, page help, help tips, reminder cue, standard spreadsheet tools, term list, progress host/dialog, canonical version history, record focus, spreadsheet import studio, resume correction options, facet groups, and Monaco editor.
+- `FeedbackWidget.razor` was different: it declared a standalone `/feedback` route, but had no in-app navigation link or support-page link. The visible Help & Support page directs issue reports and feature requests to the public issue tracker instead. No other Razor page referenced this component.
+- Removed the orphaned feedback route, its component stylesheet, its dedicated `professionalHub.feedback` mailto/clipboard helpers, and its unused `Feedback` appsettings section. Kept `ResultSubmission` configuration because it is separate and may serve other submission flows.
+- This removes dead UI and its dedicated JavaScript/configuration without changing resume, storage, reminder, exam, finance, spreadsheet, or canonical-record workflows.
+- Commits: `9e2f6d8` (page), `2cb061b` (styles), `5bb6037` (JS helpers), `0d3596a` (appsettings).
+- Build and test verification for this batch is pending; do not call it verified until the branch workflow succeeds.

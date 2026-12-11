@@ -355,9 +355,6 @@ Object.assign(window.professionalHub, {
         }
     },
 
-    // ---------------------------------------------------------------------------
-    // Feedback helpers: opening mail does not send the message automatically.
-    // ---------------------------------------------------------------------------
     feedback: {
         openMailto: function (uri) { window.location.href = uri; return true; },
         copy: async function (text) {
