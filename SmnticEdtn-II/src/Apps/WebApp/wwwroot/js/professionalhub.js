@@ -355,6 +355,18 @@ Object.assign(window.professionalHub, {
         }
     },
 
+    feedback: {
+        openMailto: function (uri) { window.location.href = uri; return true; },
+        copy: async function (text) {
+            try { await navigator.clipboard.writeText(text); return true; }
+            catch {
+                const box = document.createElement("textarea");
+                box.value = text; box.style.position = "fixed"; box.style.opacity = "0";
+                document.body.appendChild(box); box.select();
+                const copied = document.execCommand("copy"); box.remove(); return copied;
+            }
+        }
+    },
     tasks: {
         key: "tasks",
         retentionKey: "taskRetentionDays",
