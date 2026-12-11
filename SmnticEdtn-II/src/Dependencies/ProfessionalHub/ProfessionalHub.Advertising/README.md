@@ -1,47 +1,44 @@
 # ProfessionalHub.Advertising
 
-A static-only Google AdSense adapter. It adds no .NET service, assembly, NuGet package, backend, or database.
+This project contains a static AdSense adapter prototype. **It is intentionally not loaded by the current Professional Hub website.** The published site remains ad-free until Google approves the site and the publisher has completed the required policy, privacy, and consent work.
 
-## Plug in
+## Policy boundary
 
-The WebApp project imports `build/ProfessionalHub.Advertising.targets` and its `index.html` loads the adapter script. The MSBuild target copies these static assets into the published site under `_content/ProfessionalHub.Advertising/`.
+Google's AdSense programme policies prohibit placing AdSense code in software applications and on non-content-based pages. Professional Hub is primarily an interactive Blazor application. Therefore:
 
-Add placements only in suitable public-facing locations:
-```html
-<div class="ph-ad-slot" data-ph-ad-slot="dashboard" aria-label="Advertisement" hidden></div>
-<div class="ph-ad-slot" data-ph-ad-slot="learning" aria-label="Advertisement" hidden></div>
-<div class="ph-ad-slot" data-ph-ad-slot="practice" aria-label="Advertisement" hidden></div>
-```
-A placement remains hidden unless a valid signed configuration enables it and supplies its slot ID.
+- Do not load the AdSense adapter from the Blazor application shell (`index.html`).
+- Do not add ad placements to Dashboard, navigation, forms, personal records, job-application workflows, exam screens, alerts, or other application UI.
+- Do not enable ads on application routes just because they have URLs.
+- Any future AdSense use must be separately assessed and limited to eligible, standalone public editorial pages with meaningful publisher content, and only after Google approval and applicable consent controls are in place.
+- Do not set `siteApproved=true` or enable the provider merely to test production ads.
 
-## Creator-controlled ON/OFF
+Official policy references:
+- [AdSense programme policies](https://support.google.com/adsense/answer/48182?hl=en-GB)
+- [Google Publisher Policies](https://support.google.com/adsense/answer/10502938?hl=en-GB)
+- [Make sure your site's pages are ready for AdSense](https://support.google.com/adsense/answer/7299563?hl=en-GB)
 
-1. In Creator, open **File > Owner signing key…** and create the Owner key once. The Owner key window also lets you export the public verification key.
-2. Open Creator > Advertising.
-3. Keep the master switch OFF until AdSense approves the site. Enter the public publisher ID and optional ad unit IDs.
-4. Save settings, then select **Publish signed advertising settings**.
-5. Creator signs the configuration with the private Owner key protected by Windows DPAPI. The private key is never published. Creator uploads only the public key and signed configuration.
-6. To turn ads OFF, clear the master switch and publish again.
+## Current state
 
-The browser loads ads only after Web Crypto verifies the RSA-PSS/SHA-256 signature and the signed configuration says both `enabled` and `siteApproved` are true. Missing files, invalid signatures, unsupported providers, or verification errors fail closed (OFF). There are no localStorage overrides or public enable/save methods for visitors. The loader rechecks the published switch every 60 seconds and on page load.
+- The configuration template is disabled by default (`enabled=false`, `siteApproved=false`).
+- The WebApp no longer loads `advertising-loader.js` from its Blazor application shell.
+- No public application screen contains an active AdSense placement.
+- The AdSense ownership meta tag is published in the homepage `<head>`.
+- The authorized seller declaration is published at the website root as `/ads.txt`.
+- The loader and signature-verification code remain in this repository as an inactive prototype. The Creator-side Advertising configuration and publication workflow is **not yet implemented end to end**. Owner signing-key tools alone do not mean that workflow is available.
 
-A published OFF configuration clears adapter-managed placements. A third-party script already executed by the browser cannot be guaranteed to unload or cancel in-flight requests. Existing open tabs therefore stop creating placements after the next refresh check; new visits see the published state immediately after deployment/cache propagation.
+## Future implementation requirements
 
-## Settings
+Before any future public-content-page monetization is enabled:
 
-- `enabled`: Creator master switch.
-- `provider`: currently `GoogleAdSense`.
-- `siteApproved`: confirmation set by the Creator operator only after Google approval.
-- `verificationMode`: enables the AdSense site-verification meta tag without serving ads.
-- `publisherId`: public AdSense publisher ID (never a secret).
-- `ads`: optional ad unit IDs for dashboard, learning, and practice placements.
-
-Google approval and account setup remain in AdSense. This adapter does not bypass Google's eligibility, policy, consent, or serving controls. Keep the site's privacy/cookie disclosures accurate and review Google's current publisher requirements before enabling.
+1. Confirm with the current Google policies that the selected page is eligible publisher content and not part of the software application UI.
+2. Complete Google's site review and account setup.
+3. Implement and verify any required regional consent and preference controls, including a Google-certified CMP where required.
+4. Use the exact publisher and ad-unit details supplied by AdSense.
+5. Keep advertisements visually distinct from editorial content and away from navigation or action controls.
+6. Verify that no ads appear on application routes, private-data screens, or other prohibited inventory.
+7. Test the published output and confirm the signed configuration fails closed when missing or invalid.
 
 ## Unplug
 
-Remove the MSBuild import from the WebApp project, remove the script tag from `index.html`, and remove optional placement elements. The host has no compile-time dependency on this plug-in.
+The adapter is currently not loaded by the website. To remove the prototype entirely, remove the MSBuild import from `ProfessionalHub.csproj`, remove this project, and remove any Creator references after checking for dependencies.
 
-## .NET 11 note
-
-This traditional Blazor project uses the MSBuild `.targets` import for static assets. It does not use the .NET 11 file-based app `#:include` directive.
