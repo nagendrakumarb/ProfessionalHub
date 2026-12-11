@@ -12,7 +12,7 @@ public sealed class ProfessionalHubFileExtractor(string extension,ResumeParserSe
     public ValueTask<FileExtraction> ExtractAsync(string fileName,ReadOnlyMemory<byte> bytes,CancellationToken cancellationToken=default)=>ExtractAsync(fileName,bytes,null,cancellationToken);
     public async ValueTask<FileExtraction> ExtractAsync(string fileName,ReadOnlyMemory<byte> memory,FileIngestionContext? context,CancellationToken cancellationToken=default)
     {
-        cancellationToken.ThrowIfCancellationRequested();var bytes=memory.ToArray();if(bytes.Length==0)throw new InvalidDataException("The selected file is empty.");if(bytes.Length>15*1024*1024)throw new InvalidDataException("Choose a file no larger than 15 MB.");
+        cancellationToken.ThrowIfCancellationRequested();var bytes=memory.ToArray();if(bytes.Length==0)throw new InvalidDataException("The selected file is empty.");var imageFile=Extension is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif";var maxBytes=imageFile?ImportFileValidator.MaxImageBytes:15*1024*1024;if(bytes.Length>maxBytes)throw new InvalidDataException(imageFile?"Choose an image no larger than 25 MB.":"Choose a document no larger than 15 MB.");
         if(Extension is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif")
         {
             var detected=ImportFileValidator.ValidateImage(bytes,fileName);var ocr=await Recognize(bytes,detected,fileName,context);return Result(fileName,ocr,.8);
