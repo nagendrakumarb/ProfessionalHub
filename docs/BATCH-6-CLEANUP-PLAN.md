@@ -375,3 +375,13 @@ This first commit records the plan and baseline only. No application source, dat
 - This removes five non-functional module requests and avoids resolving empty public modules. OCR implementation, WASM bindings, workers, model loading, and generated RustO bundles were not changed.
 - Commits: `42f01132fdd73f1509481244a74f43f36533d2f3` and `4b8f8dc6333557527054a2c4da1a202d62efa9c1`.
 - CI verification pending.
+
+
+### 6.18 — Batch 6 close-out and final verification
+
+- Closed the duplicate-content follow-up for the four RustO type placeholders: all four files and their now-orphaned barrel were removed in 6.17 after confirming that the only remaining import was the RustO entry-point star-export. The earlier 6.16 retention note describes the state before this focused follow-up; these stubs are no longer present.
+- Final tree review found no disposable build outputs, logs, caches, backup files, or generated test results tracked in the current branch. Remaining tiny files are GitHub Pages `.nojekyll`/ `CNAME` markers and were retained. The remaining example/template configuration files and disabled Edtn-I deployment workflow are intentional reference/configuration artifacts, not runtime junk.
+- Uncertain duplicate assets, separate Edtn-I/Edtn-II copies, planned AI/runtime components, Creator dependencies, and standalone verification tooling were retained rather than deleted without proof of non-use. No mass deletion based solely on names or matching hashes.
+- Cleanup changes are limited to the working branch `completion/professionalhub-final`; `main` was not modified. No data-format change, migration, or deployment was performed.
+- Final verification for head `cb8c83d701bf42d8ab60e4f92467fd06011f08dc`: GitHub Actions run `48862103662` completed successfully. Browser JavaScript syntax check, Creator Release build, WebApp Release build, and the workflow's enabled test-project suite all passed. The publish job was skipped as expected; this was verification only, not deployment.
+- **Batch 6 status: COMPLETE.** Further removal should be handled only when a new, specific unused-code candidate is proven by reference/runtime evidence.
