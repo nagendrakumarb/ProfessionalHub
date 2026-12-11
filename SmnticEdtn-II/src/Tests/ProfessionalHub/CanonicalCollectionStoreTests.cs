@@ -134,6 +134,22 @@ public sealed class CanonicalCollectionStoreTests
         await owner.ReleaseWithoutChangesAsync(lease);
     }
 
+    [Fact]
+    public async Task SaveRejectsCrossShelfOwnershipBeforeWriting()
+    {
+        var storage = new CollectionStorage();
+        var store = new CanonicalCollectionStore(
+            new SessionYamlStore(new EnabledFeatureRuntime()),
+            storage,
+            new JsonSerializerAdapter());
+        var wrongOwner = new TestEntity("tx-1", "Health", "MedicalRecords", "must-not-save");
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            store.SaveAsync("Finance", "Transactions", wrongOwner, "tx-1", null));
+
+        Assert.Equal(0, storage.WriteCount);
+    }
+
     private sealed record TestEntity(string Id, string ModuleName, string EntityFolder, string Value) : ICanonicalEntity<string>
     {
         public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
