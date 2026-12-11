@@ -222,11 +222,122 @@ This first commit records the plan and baseline only. No application source, dat
 - Counter removal commit: `e51c0598bc7b9552e89c30b568f0ef60d618b3a9`. Its workflow must complete before this cleanup checkpoint is called verified.
 
 
-### 6.5 — Remove the orphaned feedback feature
+### 6.5 — Feedback feature retention correction
 
-- Traced the WebApp Razor component references across all 56 Razor files. The reusable components reviewed in this pass are actively used: weather summary, correction verification, page help, help tips, reminder cue, standard spreadsheet tools, term list, progress host/dialog, canonical version history, record focus, spreadsheet import studio, resume correction options, facet groups, and Monaco editor.
-- `FeedbackWidget.razor` was different: it declared a standalone `/feedback` route, but had no in-app navigation link or support-page link. The visible Help & Support page directs issue reports and feature requests to the public issue tracker instead. No other Razor page referenced this component.
-- Removed the orphaned feedback route, its component stylesheet, its dedicated `professionalHub.feedback` mailto/clipboard helpers, and its unused `Feedback` appsettings section. Kept `ResultSubmission` configuration because it is separate and may serve other submission flows.
-- This removes dead UI and its dedicated JavaScript/configuration without changing resume, storage, reminder, exam, finance, spreadsheet, or canonical-record workflows.
-- Commits: `9e2f6d8` (page), `2cb061b` (styles), `5bb6037` (JS helpers), `0d3596a` (appsettings).
-- Build and test verification for this batch is pending; do not call it verified until the branch workflow succeeds.
+- The earlier decision to remove Feedback was reversed. Feedback is a required product capability even though it had no in-app navigation entry; lack of a menu link was not sufficient evidence that the feature was unwanted.
+- Restored `FeedbackWidget.razor`, its stylesheet, the dedicated `professionalHub.feedback` mailto/clipboard helpers and the `Feedback` configuration block.
+- Added a **Send Feedback** navigation entry under Help & Support and a direct link from `support.html`.
+- Improved the form with Bug report, Feature request and General feedback categories. Rating and sentiment are optional; a written comment is required. Email remains user-controlled: the form opens a draft or copies details and does not send automatically.
+- The feedback feature is retained and must not be removed in future cleanup without explicit product approval.
+- Restoration commits: `72d2bbc` (component), `df7f7e2` (styles), `b8f3934` (JavaScript helpers), `46e7f0d` (configuration), `b4b230e` (navigation), `432098d` (Support link), `febf09f` (form field correction).
+- GitHub Actions run `48848813058` for restoration head `febf09f` succeeded.
+
+### 6.5 — Bootstrap JavaScript distribution cleanup
+
+- Inspected the WebApp startup document and all current WebApp Razor components, services, and application JavaScript modules for Bootstrap JavaScript usage.
+- `index.html` loads Bootstrap CSS, but does not load a Bootstrap JavaScript bundle. The scanned Razor, service and app-JavaScript sources contained no Bootstrap JavaScript calls or dynamic imports. The static HTML pages inspected also did not reference the JavaScript distribution.
+- Removed only the six unused vendor JavaScript distribution files under `wwwroot/lib/bootstrap/dist/js`: regular and minified bundles, regular and minified standalone scripts, and regular and minified ES modules.
+- Also removed the six matching `.js.map` source maps. They existed only to support the deleted JavaScript files and were not referenced by the app.
+- Inspected all ten static HTML pages. Only `index.html` references Bootstrap CSS, and it references `bootstrap.min.css`; the other static pages use `app.css`. Removed the 16 optional Bootstrap CSS source maps (about 4.45 MB) while retaining every CSS file. Source maps are developer-debugging aids and are not required for runtime styling.
+- Follow-up distribution audit: `index.html` loads only `bootstrap.min.css`. Removed the unused standalone grid, reboot, utilities, unminified full Bootstrap, and RTL CSS distributions where deletion succeeded. A final tree check showed `bootstrap-grid.css` still present alongside the required `bootstrap.min.css`; the remaining grid file is not referenced by the app and is a pending cleanup candidate, not reported as removed.
+- Kept all Bootstrap CSS files because the application startup and static support pages reference Bootstrap styles. No CSS or application behavior was changed.
+- This is a source-reference audit, not a browser-level proof; verify the WebApp build and enabled tests before considering the cleanup checkpoint verified.
+- Deletion commits: `eb7bc1e`, `e3662c1`, `87693ce`, `4536d7b`, `270d696`, `cb0c38a`.
+
+### Current verification status
+
+- Feedback restoration checkpoint: GitHub Actions run `48848813058` — succeeded.
+- Bootstrap JavaScript deletion and this plan update are newer than that successful run. Their push-triggered workflow result is pending; do not mark the latest cleanup head verified until it succeeds.
+
+
+### 6.5 — Remove the remaining unused Bootstrap grid stylesheet
+
+- Removed `SmnticEdtn-II/src/Apps/WebApp/wwwroot/lib/bootstrap/dist/css/bootstrap-grid.css`.
+- Evidence: the earlier complete scan of all ten static HTML pages and WebApp components/styles/scripts found that the app loads only `bootstrap.min.css`; no page or component referenced the standalone grid distribution. The required full Bootstrap stylesheet remains in place.
+- This removes a redundant vendor asset only; it does not change application styles or behavior.
+- Commit: `9d0c523c7d9ffe5a66b64a087b22a7c662ca9578`.
+- Build/test verification for this deletion is pending.
+
+
+### 6.6 — Remove machine-local .NET CLI sentinel files
+
+- Removed three tracked .NET 11 first-run sentinel files from `SmnticEdtn-II/.dotnet-home/.dotnet/`.
+- These are generated CLI first-use/certificate/tool-path markers, not application source, configuration, or build inputs. They encode machine-local CLI state and should not be versioned.
+- Added `/SmnticEdtn-II/.dotnet-home/` to the repository `.gitignore` so future local CLI state is not reintroduced.
+- No SDK configuration, workloads, project files, or application behavior were changed.
+- Deletion commits: `6c48ced`, `01aca86`, `f087a21`; ignore commit: `99c665d`.
+- CI verification for the resulting branch head is pending.
+
+
+### 6.7 — Remove unused Blazor starter sample data
+
+- Removed `SmnticEdtn-II/src/Apps/WebApp/wwwroot/sample-data/weather.json`, which contains only the default Blazor weather forecast fixture (five hard-coded 2022 weather entries).
+- The Edtn-II WebApp does contain a separate live Weather page and dashboard summary; inspection shows they fetch/cache weather through Open-Meteo and do not reference this starter fixture. The removed Edtn-II JSON was therefore unused. The older Edtn-I Weather page and its separate sample-data fixture remain intact. The directory is now empty and is not retained in Git.
+- No user data, canonical YAML, test fixtures, or product data were changed.
+- Commit: `cb6458d9fb6c5caff548fcdc30d3d235deb3a29f`.
+- CI verification is pending; if any runtime reference is discovered during verification, restore the file and reassess rather than masking the issue.
+
+
+### 6.8 — Project-reference and starter-artifact audit
+
+- Rechecked the current WebApp project references and the AI PortableRuntime project. PortableRuntime contains public package/inference contracts and a placeholder engine; the README describes intended browser package validation and inference. Its direct WebApp reference is suspicious because the current startup registration does not show a runtime service, but the available repository search is not a complete branch-specific call-site/reflection scan. **Retained it** rather than risk breaking a planned AI package workflow. It remains a focused follow-up audit item.
+- Rechecked the only remaining disabled workflow: `.github/workflows/deploy-pages-edtn1.yml.disabled`. It targets the older Edtn-I app and main-branch deployment. It remains disabled and is retained as historical deployment context; no deployment behavior was changed.
+- Removed the current Edtn-II WebApp's default Blazor `sample-data/weather.json` fixture (five hard-coded 2022 weather rows). The Edtn-II app has a live Weather page and dashboard summary that use Open-Meteo and browser-cached data; neither references the removed Edtn-II starter JSON. The older Edtn-I Weather page and its separate sample-data fixture remain intact. Commit: `cb6458d`.
+- The older Edtn-I Counter page, Edtn-I Bootstrap assets, legacy requirement documents, recovered source, and generated previews remain outside this cleanup action. No broad deletion was made based only on duplicate hashes or absence from navigation.
+
+### Verification checkpoint update
+
+- Run `48856621745` for cleanup head `c60b092` completed successfully (verification job passed; publish skipped as expected on the working branch).
+- Run `48857174469` for the weather-fixture removal commit `cb6458d` is in progress.
+- Run `48857183505` for plan head `3229507` is queued/pending. Do not call the latest cleanup head verified until this run completes successfully.
+
+
+### 6.9 — Batch removal of generated PDF preview renders
+
+- Removed all 108 generated PNG preview renders across four folders in one Git tree commit:
+  - `tmp/formatted-legacy-preview/` — 38 files
+  - `tmp/old-reconstructed-preview/` — 52 files
+  - `tmp/pdf-source-preview/` — 5 files
+  - `tmp/pdf-updated-preview/` — 13 files
+- Removed 7,910,740 bytes (approximately 7.54 MiB) of derived preview images.
+- Retained both source/reconstructed/updated PDF documents, extracted source text, scripts, requirement notes, bug screenshots, and the recovered `IncomeExpenses.razor` file. The deleted PNGs are page/contact-sheet renders of the retained PDFs, not application runtime assets or unique source documents; they can be regenerated from the retained PDFs when visual review is needed.
+- This was one atomic Git tree commit, not 108 separate commits.
+- Commit: `1fc1072c5ef7778141994a7b60bbe39c72529193`.
+- CI verification is pending.
+
+
+### 6.10 — Remove duplicate RustO package archive
+
+- Removed `SmnticEdtn-II/src/Apps/WebApp/rustors-web-0.4.1.tgz` (3,572,184 bytes).
+- The removed archive had the exact same Git blob SHA as `SmnticEdtn-II/src/Apps/WebApp/tools/rustors-web-0.4.1.tgz`; they were byte-for-byte identical.
+- `build-rusto-web.ps1` explicitly loads the archive from the `tools/` subfolder, so the root-level duplicate was not used by the build. The required tools copy remains.
+- Commit: `18ff5c19b5357282ffb56356cab7279786973c8c`.
+- CI verification is pending.
+
+
+### 6.11 — Remove legacy Bootstrap source maps in one batch
+
+- Removed 22 optional Bootstrap `.map` files from the older Edtn-I static asset folder (`SmnticEdtn-I/src/App/wwwroot/lib/bootstrap/dist/`).
+- Removed 6,278,251 bytes (approximately 5.99 MiB).
+- Kept the actual CSS and JavaScript distributions unchanged. Source maps are developer-debugging metadata referenced only by sourceMappingURL comments; they are not loaded as application runtime assets. The older Edtn-I source and deploy workflow remain otherwise untouched.
+- Commit: `ca4519b9d72c2a733740cd8cfcba5072392d13fc`.
+- CI verification is pending.
+
+
+### 6.12 — Batched project-reference review (retention decisions)
+
+- Reviewed the WebApp direct project references and inspected the AI PortableRuntime and OmniFlow console projects rather than deleting projects based only on their names or limited startup registration.
+- **PortableRuntime retained:** its contracts and README describe the planned offline browser package workflow (manifest/version/checksum validation and later browser-compatible inference). The current engine is explicitly a placeholder, so this is unfinished product capability, not proven dead code. Follow-up implementation/reference audit remains open.
+- **OmniFlow.MAF.Agents.Console retained:** it contains executable verification modes for chunking, grounded RAG prompts, retrieval evaluation, and OEF export round-tripping, plus the OEF exporter adapter. It is not merely a sample shell.
+- **OpenExam Creator.Engine retained:** Creator directly references it; the project contains document loading, validation, and recent-exam services. The Creator app also directly references the associated OpenExam core, ExamIO, logging, storage, and Avalonia projects.
+- No project or source files were deleted in this review. This avoids breaking the planned browser AI package flow, developer verification, or Creator app.
+
+
+### 6.13 — Remaining temporary artifacts and RustO WebAssembly asset trace
+
+- Re-inventoried the remaining `SmnticEdtn-II/tmp` contents (25 tracked files): retained PDFs and extracted source text, recovery/build scripts, four requirement-update notes, the recovered `IncomeExpenses.razor`, and the original bug screenshots. These are source/recovery/evidence materials, not disposable generated previews; no further tmp files were removed.
+- Inspected `build-rusto-web.ps1`: it explicitly consumes the retained `tools/rustors-web-0.4.1.tgz`, produces the root-level bundled `rusto-web.js` and `rusto-worker.js`, and copies the package WASM binary to `wwwroot/js/rusto/rusto_nn_bg.wasm`.
+- Inspected the source runtime loader: it imports the checked-in generated WASM bindings from `wwwroot/js/rusto/wasm/`. The root-level and `wasm/` copies therefore serve different build/runtime paths; although the binaries are byte-identical, neither is safe to delete on duplicate-hash evidence alone. Both copies retained.
+- `SmnticEdtn-II/src.zip` (31,530,715 bytes) remains untouched. Its role/content has not been verified sufficiently to classify it as disposable; no archive deletion is justified yet.
+- CI: workflow runs `48858405402` (source-map cleanup head `ca4519b`) and `48858725445` (project-reference audit head `1dbb874`) both completed with conclusion `success`. Publish was skipped by design for the working branch. The run-jobs endpoint returned no job records, so no additional per-job detail is claimed here.
+- No product/runtime code or user data changed in this audit; this is a retention decision only.
