@@ -73,7 +73,7 @@
         @if (mode == ToolMode.Ats)
         {
             <div class="feature-copy"><h2>ATS compatibility scan</h2><p>Checks contact details, standard sections, measurable achievements, resume length, and text readability. No job description is required.</p></div>
-            <button class="score-button" @onclick="AnalyzeAtsAsync" disabled="@(!HasResume || isBusy || !ResumeActionsAllowed)">Check ATS compatibility</button>
+            <button class="score-button" @onclick="AnalyzeAtsAsync" disabled="@(!HasResume || isBusy)">Check ATS compatibility</button>
             @if (!HasResume && string.IsNullOrWhiteSpace(error))
             {
                 <p class="action-hint">Choose a PDF or DOCX resume to begin.</p>
@@ -555,7 +555,7 @@
     private List<ExamRecommendation> examRecommendations = [];
     private bool HasResume => resume is not null && !string.IsNullOrWhiteSpace(resume.Text);
     // Local analysis must never depend on authentication, profile matching, or cloud storage.
-    private bool ResumeActionsAllowed => true;
+    private bool ResumeActionsAllowed => !signedInForResume || !HasResume || ownershipAllowed;
     private bool CanMatch => HasResume && ResumeActionsAllowed && !string.IsNullOrWhiteSpace(jobDescription);
     private bool CanOpenJobUrl => Uri.TryCreate(jobUrl, UriKind.Absolute, out var uri) &&
                                   uri.Scheme is "http" or "https";
@@ -597,7 +597,7 @@
             resumeFolderReady = folderAccess.Mapped && folderAccess.PermissionGranted;
             if (!resumeFolderReady)
             {
-                fileStatus = "Choose a Data Source to save and use your signed-in resume.";
+                fileStatus = "Ready for local analysis. A Data Source is optional and only needed to save your resume.";
                 if (folderAccess.Mapped) fileStatus = "Reconnect your Data Source in Settings to continue.";
             }
             else
