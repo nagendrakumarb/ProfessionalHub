@@ -394,11 +394,11 @@ public class CanonicalWorkspaceTests(ITestOutputHelper output)
             LastModifiedUtc = lastModifiedUtc;
         }
 
-        public string Id { get; set; } = string.Empty;
-        public string ModuleName { get; set; } = string.Empty;
-        public string EntityFolder { get; set; } = string.Empty;
-        public DateTimeOffset LastModifiedUtc { get; set; }
-        public string? VersionToken { get; set; }
+        public string Id { get; init; } = string.Empty;
+        public string ModuleName { get; init; } = string.Empty;
+        public string EntityFolder { get; init; } = string.Empty;
+        public DateTimeOffset LastModifiedUtc { get; init; }
+        public string? VersionToken { get; init; }
     }
     private sealed class MemoryCanonicalStorage : ICanonicalPagedStorageProvider
     {
