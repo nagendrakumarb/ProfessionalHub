@@ -228,12 +228,12 @@
         if(activeLease is null){await NotifyAsync("Reopen this record before saving.","warning");return;}
         await ReturnSelectedAsync(doc with { Text=editText });
     }
-    private async Task ReturnSelectedAsync(CareerDocument updated)
+    private async Task<bool> ReturnSelectedAsync(CareerDocument updated)
     {
         if (activeLease is null)
         {
             await NotifyAsync("Reopen this record before saving.", "warning");
-            return;
+            return false;
         }
 
         var returning = activeLease;
@@ -255,7 +255,7 @@
             activeLease = null;
             Logger.LogError(ex, "Could not save career record {DocumentKey}.", key);
             await NotifyAsync("Could not save this record. Check your Data Source access and try again.", "error");
-            return;
+            return false;
         }
 
         ForgetLease(registration);
@@ -264,7 +264,7 @@
         if (conflictDetected)
         {
             await NotifyAsync("This record changed in another tab. Reopen it before saving.", "warning");
-            return;
+            return false;
         }
 
         if (!returnSucceeded)
@@ -272,7 +272,7 @@
             try { await DocumentHome.ReleaseWithoutChangesAsync(returning); } catch { }
             Logger.LogWarning("The canonical return did not save career record {DocumentKey}.", key);
             await NotifyAsync("Could not save this record. Check your Data Source access and try again.", "error");
-            return;
+            return false;
         }
 
         // The canonical return is complete at this point. Refreshing version
@@ -319,6 +319,7 @@
 
         if (activeLease is null)
             await NotifyAsync("The record is saved. Reopen it before making another change.", "info");
+        return true;
     }
     private async Task OpenDocumentVersionAsync(int version)
     {
@@ -379,7 +380,9 @@
                 if(!confirmed)return;
             }
             var uploaded=doc with{OriginalFileName=f.Name,FileContentBase64=incomingBase64,MimeType=mime,Text=text};
-            var preview=await BuildDocumentPreviewAsync(uploaded);await ReturnSelectedAsync(uploaded);documentPreviewHtml=preview;editText=text;
+            var preview=await BuildDocumentPreviewAsync(uploaded);
+            if (!await ReturnSelectedAsync(uploaded)) return;
+            documentPreviewHtml=preview;editText=text;
         }
         catch(Exception ex){Logger.LogError(ex, "Could not read or preview uploaded career document."); await NotifyAsync("Could not read or preview this document. Check the file format and try again.", "error");}
     }
@@ -391,7 +394,8 @@
         try
         {
             documentPreviewHtml = ""; documentFolderPath = "";
-            await ReturnSelectedAsync(doc with { OriginalFileName = null, FileContentBase64 = null, MimeType = null });
+            if (!await ReturnSelectedAsync(doc with { OriginalFileName = null, FileContentBase64 = null, MimeType = null })) return;
+            documentPreviewHtml = ""; editText = Selected?.Text ?? ""; documentFolderPath = "";
             await NotifyAsync("Attachment removed from the current record. Previously saved versions are retained.", "success");
         }
         catch (Exception ex) { Logger.LogError(ex, "Could not remove the career document attachment."); await NotifyAsync("Could not remove the attachment. Check your Data Source access and try again.", "error"); }
