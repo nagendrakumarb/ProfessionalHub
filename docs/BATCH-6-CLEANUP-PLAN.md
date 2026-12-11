@@ -322,3 +322,12 @@ This first commit records the plan and baseline only. No application source, dat
 - Kept the actual CSS and JavaScript distributions unchanged. Source maps are developer-debugging metadata referenced only by sourceMappingURL comments; they are not loaded as application runtime assets. The older Edtn-I source and deploy workflow remain otherwise untouched.
 - Commit: `ca4519b9d72c2a733740cd8cfcba5072392d13fc`.
 - CI verification is pending.
+
+
+### 6.12 — Batched project-reference review (retention decisions)
+
+- Reviewed the WebApp direct project references and inspected the AI PortableRuntime and OmniFlow console projects rather than deleting projects based only on their names or limited startup registration.
+- **PortableRuntime retained:** its contracts and README describe the planned offline browser package workflow (manifest/version/checksum validation and later browser-compatible inference). The current engine is explicitly a placeholder, so this is unfinished product capability, not proven dead code. Follow-up implementation/reference audit remains open.
+- **OmniFlow.MAF.Agents.Console retained:** it contains executable verification modes for chunking, grounded RAG prompts, retrieval evaluation, and OEF export round-tripping, plus the OEF exporter adapter. It is not merely a sample shell.
+- **OpenExam Creator.Engine retained:** Creator directly references it; the project contains document loading, validation, and recent-exam services. The Creator app also directly references the associated OpenExam core, ExamIO, logging, storage, and Avalonia projects.
+- No project or source files were deleted in this review. This avoids breaking the planned browser AI package flow, developer verification, or Creator app.
