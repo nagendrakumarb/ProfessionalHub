@@ -34,7 +34,7 @@ public sealed class ProfessionalHubFileExtractor(string extension,ResumeParserSe
                 }
                 return Result(fileName,parsed.Text);
             }
-            catch when(Extension==".pdf")
+            catch (Exception ex) when (Extension == ".pdf" && ex is not OperationCanceledException)
             {
                 var ocr=await Recognize(bytes,Extension,fileName,context);
                 return Result(fileName,ocr,.8);
