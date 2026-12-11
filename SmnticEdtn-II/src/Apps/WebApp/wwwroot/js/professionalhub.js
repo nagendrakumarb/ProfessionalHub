@@ -394,7 +394,7 @@ Object.assign(window.professionalHub, {
         async pageSize() { const prefs=await window.professionalHub.browserState.get("preferences"),size=Number(prefs[this.pageSizeKey]);return [10,20,30,50].includes(size)?size:30; },
         async setPageSize(size) { const value=Number(size);if(![10,20,30,50].includes(value))throw new Error("Choose a supported initial task count.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.pageSizeKey]:value}));return value; },
         async setRetentionDays(days) { const value=Number(days);if(![1,3,7,14,30].includes(value))throw new Error("Choose a supported history duration.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.retentionKey]:value}));await this.list();return value; },
-        async _purge(items) { const cutoff=Date.now()-(await this.retentionDays())*86400000;return items.filter(x=>x.status==="Running"||Date.parse(x.updatedUtc||x.startedUtc)>=cutoff); },
+        async _purge(items) { const cutoff=Date.now()-(await this.retentionDays())*86400000;const active=new Set(["Queued","Pending","Running"]);return items.filter(x=>active.has(String(x.status||"").trim())||Date.parse(x.updatedUtc||x.startedUtc)>=cutoff); },
         _changeHandler: null,
         _scrollObserver: null,
         _scrollSentinel: null,
