@@ -341,3 +341,19 @@ This first commit records the plan and baseline only. No application source, dat
 - `SmnticEdtn-II/src.zip` (31,530,715 bytes) remains untouched. Its role/content has not been verified sufficiently to classify it as disposable; no archive deletion is justified yet.
 - CI: workflow runs `48858405402` (source-map cleanup head `ca4519b`) and `48858725445` (project-reference audit head `1dbb874`) both completed with conclusion `success`. Publish was skipped by design for the working branch. The run-jobs endpoint returned no job records, so no additional per-job detail is claimed here.
 - No product/runtime code or user data changed in this audit; this is a retention decision only.
+
+
+### 6.14 — Remove unreferenced legacy Bootstrap distributions
+
+- Audited the Edtn-I app entry point and all its static HTML pages. The app entry point loads only `lib/bootstrap/dist/css/bootstrap.min.css`; it does not load any Bootstrap JavaScript bundle or separate grid, reboot, utilities, unminified, or RTL stylesheet.
+- Removed the 21 unreferenced Bootstrap distribution files under `SmnticEdtn-I/src/App/wwwroot/lib/bootstrap/dist/`, retaining the one referenced `css/bootstrap.min.css` file.
+- Removed 2,173,547 bytes (approximately 2.07 MiB). No app markup, CSS, scripts, or component code was changed.
+- Commit: `4ea95e618626023292c6175c025c83f4cc93b0c1`.
+- CI verification is pending for this commit.
+
+### 6.15 — User-committed temporary archive cleanup
+
+- The branch owner committed `c990d75942a541cc0f7277513af20c342119399c`, removing the remaining temporary feature-catalog PDFs/text, catalog/recovery scripts, bug screenshots, requirement-update notes, the recovered archive copy of `IncomeExpenses.razor`, and `SmnticEdtn-II/src.zip`.
+- The active Edtn-II implementation remains present at `SmnticEdtn-II/src/Apps/WebApp/Pages/IncomeExpenses.razor` with its stylesheet. The removed file was the separate archive-recovery copy, not the active page.
+- These removals are recorded as the branch owner's commit, not as deletions made by the cleanup audit. No restoration was performed.
+- Commit: `c990d75942a541cc0f7277513af20c342119399c`.
