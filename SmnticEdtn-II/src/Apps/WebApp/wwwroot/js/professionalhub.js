@@ -449,7 +449,7 @@ Object.assign(window.professionalHub, {
         async updateResult(id,resultText) { const task=await this._readOne(id);if(task){task.resultText=String(resultText||"").slice(0,100000);task.updatedUtc=new Date().toISOString();await this._writeOne(task);} },
         async finish(id,status,message,resultText) { const task=await this._readOne(id);if(task){task.status=status;task.progress=status==="Completed"?100:task.progress;task.message=message;if(typeof resultText==="string"&&resultText.trim())task.resultText=resultText.slice(0,100000);task.updatedUtc=new Date().toISOString();await this._writeOne(task);} },
         async get(id) { return await this._readOne(id); },
-        async clearHistory() { await this._write((await this._read()).filter(x=>x.status==="Running")); }
+        async clearHistory() { const active=new Set(["Queued","Pending","Running"]);await this._write((await this._read()).filter(x=>active.has(String(x.status||"").trim()))); }
     },
     reminderHistory: {
         key: "missed",
