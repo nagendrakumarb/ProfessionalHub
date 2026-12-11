@@ -156,7 +156,8 @@
         try
         {
             loading = true;
-            var deletedCount = await JS.InvokeAsync<int>("professionalHub.tasks.clearHistory");
+            var result = await JS.InvokeAsync<ClearHistoryResult>("professionalHub.tasks.clearHistory");
+            var deletedCount = result?.Deleted ?? 0;
             await Toasts.SuccessAsync(deletedCount == 0
                 ? "Task history is already clear. Active tasks were kept."
                 : $"{deletedCount} task history entr{(deletedCount == 1 ? "y" : "ies")} cleared. Active tasks were kept.");
@@ -220,6 +221,11 @@
         }
         catch (JSDisconnectedException) { }
         bridge?.Dispose();
+    }
+
+    private sealed class ClearHistoryResult
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("deleted")] public int Deleted { get; set; }
     }
 
     private sealed class TaskPage
