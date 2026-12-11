@@ -79,7 +79,7 @@
     private bool reportDescending=true;
     private readonly ExceptionEngine exceptionEngine=new();
     private List<ExceptionTask> Rows=>tasks.Where(x=>x.Status is "Failed" or "Interrupted").Where(x=>string.IsNullOrEmpty(statusFilter)||x.Status==statusFilter).ToList();
-    private string TaskCountSummary => total.HasValue ? $"{Rows.Count} of {total.Value} task(s) loaded need review" : $"{Rows.Count} task(s) loaded need review";
+    private string TaskCountSummary => total.HasValue ? $"{Rows.Count} failed or interrupted task(s) in the {tasks.Count} task(s) currently loaded ({total.Value} total task records available)" : $"{Rows.Count} failed or interrupted task(s) in the {tasks.Count} task(s) currently loaded";
     protected override async Task OnInitializedAsync()
     {
         try { pageSize = await JS.InvokeAsync<int>("professionalHub.tasks.pageSize"); }
