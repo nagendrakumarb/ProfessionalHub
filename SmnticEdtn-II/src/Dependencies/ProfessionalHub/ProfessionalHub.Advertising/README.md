@@ -16,7 +16,7 @@ A placement remains hidden unless a valid signed configuration enables it and su
 
 ## Creator-controlled ON/OFF
 
-1. In Creator > Website & sign-in > Owner key, create the Owner key once.
+1. In Creator, open **File > Owner signing key…** and create the Owner key once. The Owner key window also lets you export the public verification key.
 2. Open Creator > Advertising.
 3. Keep the master switch OFF until AdSense approves the site. Enter the public publisher ID and optional ad unit IDs.
 4. Save settings, then select **Publish signed advertising settings**.
