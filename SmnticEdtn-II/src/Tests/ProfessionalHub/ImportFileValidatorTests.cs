@@ -208,6 +208,33 @@ public sealed class ImportFileValidatorTests
         Assert.Equal(DocumentPurposeDecision.Accept, assessment.Decision);
     }
 
+    [Fact]
+    public void DoesNotCountOneGrandTotalPhraseTwiceAsTwoFinancialSignals()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Income & Expenditure",
+            "The grand total shown on this document is INR 100.");
+
+        Assert.Equal(DocumentPurposeDecision.Review, assessment.Decision);
+    }
+
+    [Fact]
+    public void DoesNotTreatExportSchemaPropertyNamesAsMedicalEvidence()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Medical Records",
+            "Facility DoctorOrFacility RecordType ClinicalCategory TestName");
+
+        Assert.Equal(DocumentPurposeDecision.Review, assessment.Decision);
+    }
+
+    [Fact]
+    public void CountsInvoiceNumberAsOneFinancialSignal()
+    {
+        var assessment = DocumentPurposeValidator.Assess("Income & Expenditure",
+            "Invoice number 1024");
+
+        Assert.Equal(DocumentPurposeDecision.Review, assessment.Decision);
+    }
+
     private static byte[] CreateZip(string requiredEntry)
     {
         using var stream = new MemoryStream();
