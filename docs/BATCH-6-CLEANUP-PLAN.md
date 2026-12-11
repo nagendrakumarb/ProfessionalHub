@@ -220,3 +220,13 @@ This first commit records the plan and baseline only. No application source, dat
 - No other page, service, project, package, or asset is removed in this checkpoint. The remaining code audit must continue with call-site and dynamic-loading evidence before broader deletion.
 - The previous head `b1930c4...` passed the push workflow successfully (run `48845353820`, conclusion: success).
 - Counter removal commit: `e51c0598bc7b9552e89c30b568f0ef60d618b3a9`. Its workflow must complete before this cleanup checkpoint is called verified.
+
+
+### 6.5 — Remove the orphaned feedback feature
+
+- Traced the WebApp Razor component references across all 56 Razor files. The reusable components reviewed in this pass are actively used: weather summary, correction verification, page help, help tips, reminder cue, standard spreadsheet tools, term list, progress host/dialog, canonical version history, record focus, spreadsheet import studio, resume correction options, facet groups, and Monaco editor.
+- `FeedbackWidget.razor` was different: it declared a standalone `/feedback` route, but had no in-app navigation link or support-page link. The visible Help & Support page directs issue reports and feature requests to the public issue tracker instead. No other Razor page referenced this component.
+- Removed the orphaned feedback route, its component stylesheet, its dedicated `professionalHub.feedback` mailto/clipboard helpers, and its unused `Feedback` appsettings section. Kept `ResultSubmission` configuration because it is separate and may serve other submission flows.
+- This removes dead UI and its dedicated JavaScript/configuration without changing resume, storage, reminder, exam, finance, spreadsheet, or canonical-record workflows.
+- Commits: `9e2f6d8` (page), `2cb061b` (styles), `5bb6037` (JS helpers), `0d3596a` (appsettings).
+- Build and test verification for this batch is pending; do not call it verified until the branch workflow succeeds.
