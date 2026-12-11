@@ -8,7 +8,7 @@
 <PageTitle>Task Center | Professional Hub</PageTitle>
 <main class="ph-task-center">
     <header class="ph-task-center-hero">
-        <div><span class="oes-eyebrow">BACKGROUND WORKSPACE</span><h1>Task Center</h1><p>Follow imports and document processing while you continue working elsewhere.</p><HelpTip><strong>Task status guide</strong><p>Queued and Running tasks are still in progress. Completed tasks can be opened for their results. Failed or Interrupted tasks need review; use the task action to retry or return to the source feature when available.</p><p>Refresh reloads the task list. Clear history removes retained task entries from this browser.</p></HelpTip></div>
+        <div><span class="oes-eyebrow">BACKGROUND WORKSPACE</span><h1>Task Center</h1><p>Follow imports and document processing while you continue working elsewhere.</p><HelpTip><strong>Task status guide</strong><p>Queued, Pending and Running tasks are still in progress. Completed tasks can be opened for their results. Failed or Interrupted tasks can be reviewed in the source feature. If processing needs to be repeated, start it again from that feature.</p><p>Refresh reloads the task list. Clear history removes retained task entries from this browser.</p></HelpTip></div>
         <div class="ph-task-center-toolbar">
             <label>Show <select value="@pageSize" @onchange="ChangePageSize"><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option></select></label>
             <button type="button" class="ph-config-secondary" @onclick="RefreshAsync" disabled="@loading">Refresh</button>
@@ -149,7 +149,7 @@
     private async Task ClearHistoryAsync()
     {
         if (loading) return;
-        if (!await JS.InvokeAsync<bool>("confirm", "Clear completed, failed and interrupted task history? Queued and running tasks will be kept."))
+        if (!await JS.InvokeAsync<bool>("confirm", "Clear task history? Queued, pending and running tasks will be kept; other retained task entries will be removed."))
             return;
 
         try
