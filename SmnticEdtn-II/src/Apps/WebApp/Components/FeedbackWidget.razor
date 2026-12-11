@@ -1,0 +1,131 @@
+@page "/feedback"
+@using System.Net.Mail
+@inject IConfiguration Configuration
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<main class="ph-feedback-page">
+    <header class="ph-feedback-page-heading"><span>PROFESSIONAL HUB · YOUR VOICE</span><h1>Share feedback</h1><p>Tell us what worked and what needs improvement. Your email app opens with a draft; nothing is sent automatically.</p></header>
+        <section class="ph-feedback-panel" aria-label="Send feedback">
+            <div class="ph-feedback-heading">
+                <div><strong>Feedback form</strong><small>Fields marked required must be completed.</small></div>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(message))
+            {
+                <p class="ph-feedback-message" role="status">@message</p>
+            }
+            <label>Feedback type
+                <select @bind="feedbackType">
+                    @foreach (var option in FeedbackTypes)
+                    {
+                        <option value="@option">@option</option>
+                    }
+                </select>
+            </label>
+            <label>Feature or page
+                <select @bind="feature">
+                    @foreach (var option in FeatureOptions)
+                    {
+                        <option value="@option">@option</option>
+                    }
+                </select>
+            </label>
+            <fieldset class="ph-feedback-rating">
+                <legend>Rating <span aria-hidden="true">(required)</span></legend>
+                @for (var star = 1; star <= 5; star++)
+                {
+                    var value = star;
+                    <button type="button" class="@(rating >= value ? "selected" : "")" aria-label="@value stars" aria-pressed="@(rating == value)" @onclick="() => rating = value"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.3 2.9 6 6.6.9-4.8 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.8-4.6 6.6-.9z" /></svg></button>
+                }
+                <span>@(rating == 0 ? "Choose 1 to 5" : $"{rating} of 5")</span>
+            </fieldset>
+            <fieldset class="ph-feedback-sentiments"><legend>How was your experience? <span>(required)</span></legend>
+                @foreach (var option in SentimentOptions)
+                {
+                    <button type="button" class="ph-feedback-chip @(sentiment == option ? "active" : "")" aria-pressed="@(sentiment == option)" @onclick="() => sentiment = option">@option</button>
+                }
+            </fieldset>
+            <label>Comments
+                <textarea @bind="comment" rows="4" maxlength="2000" placeholder="What worked or needs improvement?"></textarea>
+            </label>
+            @if (!isSignedIn)
+            {
+                <label>Reply email <span>(optional)</span><input type="email" @bind="replyEmail" maxlength="254" /></label>
+            }
+            <div class="ph-feedback-actions">
+                <button type="button" class="ph-config-primary" @onclick="SubmitAsync">Open email draft</button>
+                <button type="button" class="ph-config-secondary" @onclick="CopyAsync" disabled="@(!CanSubmit)">Copy details</button>
+            </div>
+            <small class="ph-feedback-note">Email is not sent automatically. Press Send in your email app.</small>
+        </section>
+</main>
+
+@code {
+    private static readonly string[] FeedbackTypes = ["Bug report", "Feature request", "General feedback"];
+    private static readonly string[] FeatureOptions = ["Resume tools", "ATS compatibility", "Job match", "Job search", "Applied jobs", "Exam Suite", "Dashboard", "Configuration", "Other"];
+    private static readonly string[] SentimentOptions = ["Excellent", "Good", "Needs Improvement", "No Use"];
+    private bool isSignedIn;
+    private int rating;
+    private string sentiment = "";\n    private string feedbackType = "General feedback";
+    private string comment = "";
+    private string replyEmail = "";
+    private string feature = "Other";
+    private string? message;
+    private string? signedInName;
+    private string? signedInEmail;
+    private bool CanSubmit => !string.IsNullOrWhiteSpace(comment);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
+        feature = path.ToLowerInvariant() switch
+        {
+            "" => "Resume tools", "exams" => "Exam Suite", "dashboard" => "Dashboard",
+            "applications" => "Applied jobs", "configuration" => "Configuration", _ => "Other"
+        };
+        var principal = (await AuthState.GetAuthenticationStateAsync()).User;
+        isSignedIn = principal.Identity?.IsAuthenticated == true;
+        signedInName = principal.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value;
+        signedInEmail = principal.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value;
+    }
+
+    private (string Recipient, string Subject, string Body)? BuildDraft()
+    {
+        if (!CanSubmit) { message = "Please enter your feedback before continuing."; return null; }
+        var recipient = Configuration["Feedback:RecipientEmail"];
+        if (string.IsNullOrWhiteSpace(recipient)) recipient = Configuration["ResultSubmission:RecipientEmail"];
+        if (!MailAddress.TryCreate(recipient, out _)) { message = "Feedback email is not configured. Please use the Support link."; return null; }
+
+        var subjectPrefix = Configuration["Feedback:SubjectPrefix"] ?? "[Professional Hub Feedback]";
+        var subject = $"{subjectPrefix} {feedbackType} - {feature}";
+        var user = isSignedIn
+            ? $"Signed in: {signedInName ?? "Name not provided"}; {signedInEmail ?? "Email not provided"}"
+            : $"Anonymous{(string.IsNullOrWhiteSpace(replyEmail) ? "" : $"; reply email: {replyEmail.Trim()}")}";
+        var body = $"Feedback type: {feedbackType}\nRating: {(rating == 0 ? "Not provided" : $"{rating}/5 stars")}\nSentiment: {(string.IsNullOrWhiteSpace(sentiment) ? "Not provided" : sentiment)}\nFeature/Page: {feature}\nUser: {user}\nTimestamp (UTC): {DateTimeOffset.UtcNow:O}\n\nDetails:\n{comment.Trim()}";
+        return (recipient.Trim(), subject, body);
+    }
+
+    private async Task SubmitAsync()
+    {
+        var draft = BuildDraft();
+        if (draft is null) return;
+        var uri = $"mailto:{draft.Value.Recipient}?subject={Uri.EscapeDataString(draft.Value.Subject)}&body={Uri.EscapeDataString(draft.Value.Body)}";
+        if (uri.Length > 6000) { message = "This email draft is too long for a mail link. Copy the details instead."; return; }
+        try
+        {
+            await JS.InvokeVoidAsync("professionalHub.feedback.openMailto", uri);
+            message = "Your email app should open with the draft. Press Send there to submit your feedback; use Copy details if it did not open.";
+        }
+        catch { message = "Could not open an email app. Choose Copy details and send the feedback manually."; }
+    }
+
+    private async Task CopyAsync()
+    {
+        var draft = BuildDraft();
+        if (draft is null) return;
+        var details = $"To: {draft.Value.Recipient}\nSubject: {draft.Value.Subject}\n\n{draft.Value.Body}";
+        try { message = await JS.InvokeAsync<bool>("professionalHub.feedback.copy", details) ? "Feedback details copied. Paste them into an email and press Send." : "Clipboard access was unavailable. Please select and copy your feedback manually."; }
+        catch { message = "Clipboard access was unavailable. Please try again or use the Support link."; }
+    }
+}
