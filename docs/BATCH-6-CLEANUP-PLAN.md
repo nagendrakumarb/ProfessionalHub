@@ -238,6 +238,7 @@ This first commit records the plan and baseline only. No application source, dat
 - `index.html` loads Bootstrap CSS, but does not load a Bootstrap JavaScript bundle. The scanned Razor, service and app-JavaScript sources contained no Bootstrap JavaScript calls or dynamic imports. The static HTML pages inspected also did not reference the JavaScript distribution.
 - Removed only the six unused vendor JavaScript distribution files under `wwwroot/lib/bootstrap/dist/js`: regular and minified bundles, regular and minified standalone scripts, and regular and minified ES modules.
 - Also removed the six matching `.js.map` source maps. They existed only to support the deleted JavaScript files and were not referenced by the app.
+- Inspected all ten static HTML pages. Only `index.html` references Bootstrap CSS, and it references `bootstrap.min.css`; the other static pages use `app.css`. Removed the 16 optional Bootstrap CSS source maps (about 4.45 MB) while retaining every CSS file. Source maps are developer-debugging aids and are not required for runtime styling.
 - Kept all Bootstrap CSS files because the application startup and static support pages reference Bootstrap styles. No CSS or application behavior was changed.
 - This is a source-reference audit, not a browser-level proof; verify the WebApp build and enabled tests before considering the cleanup checkpoint verified.
 - Deletion commits: `eb7bc1e`, `e3662c1`, `87693ce`, `4536d7b`, `270d696`, `cb0c38a`.
