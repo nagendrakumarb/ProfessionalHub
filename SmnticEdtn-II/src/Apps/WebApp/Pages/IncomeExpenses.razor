@@ -649,11 +649,18 @@
             {
                 using var copy = new MemoryStream(); await stream.CopyToAsync(copy); var bytes = copy.ToArray();
                 ImportFileValidator.ValidateDocument(bytes, e.File.Name);
-                var parsed = await ResumeParser.ParseAsync(new MemoryStream(bytes), e.File.Name); var extracted = parsed.Text;
-                if (extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(extracted))
+                string extracted;
+                try
                 {
-                    extracted = await RecognizeWithRustAsync(bytes, extension, e.File.Name);
+                    var parsed = await ResumeParser.ParseAsync(new MemoryStream(bytes), e.File.Name);
+                    extracted = parsed.Text;
                 }
+                catch (Exception ex) when (extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) && ex is not OperationCanceledException)
+                {
+                    extracted = string.Empty;
+                }
+                if (extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(extracted))
+                    extracted = await RecognizeWithRustAsync(bytes, extension, e.File.Name);
                 if (!await ValidateFinanceDocumentPurposeAsync(extracted)) return;
                 HandleBillImportText(extracted, e.File.Name);
                 return;
