@@ -5282,6 +5282,23 @@ body .ph-progress-dialog .ph-progress-track > span {
     margin: 0 !important;
 }
 
+
+/* Align the fixed Google Drive reconnect panel with the bottom edge of the
+   expanded application header (rather than letting it start beside the header). */
+aside.ph-drive-auth-banner {
+    top: 148px !important;
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+    aside.ph-drive-auth-banner {
+        top: 198px !important;
+    }
+}
+@media (max-width: 760px) {
+    aside.ph-drive-auth-banner {
+        top: 108px !important;
+    }
+}
+
 /* Google Drive reconnect area: compact white panel with breathing room below the button. */
 aside.ph-drive-auth-banner {
     box-sizing: border-box !important;
