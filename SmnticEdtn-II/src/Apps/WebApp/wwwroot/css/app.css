@@ -6092,7 +6092,7 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
     .site-header {
         box-sizing: border-box !important;
         display: grid !important;
-        grid-template-columns: minmax(220px, 270px) minmax(0, 1fr) max-content !important;
+        grid-template-columns: minmax(210px, 250px) minmax(0, 1fr) max-content !important;
         grid-template-rows: auto !important;
         align-items: center !important;
         justify-content: stretch !important;
@@ -6109,7 +6109,7 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
         grid-row: 1 !important;
         justify-self: start !important;
         width: 100% !important;
-        max-width: 270px !important;
+        max-width: 250px !important;
         min-width: 0 !important;
         margin: 0 !important;
     }
@@ -6145,15 +6145,23 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
 
     .site-header > .ph-nav-shell > nav > .ph-nav-categories {
         display: flex !important;
-        flex: 0 1 auto !important;
+        flex: 0 0 auto !important;
         flex-direction: row !important;
-        flex-wrap: wrap !important;
+        flex-wrap: nowrap !important;
         align-items: center !important;
         justify-content: flex-start !important;
-        gap: 4px clamp(9px, 1vw, 15px) !important;
-        width: 100% !important;
-        min-width: 0 !important;
+        gap: 4px clamp(6px, .65vw, 9px) !important;
+        width: max-content !important;
+        max-width: none !important;
+        min-width: max-content !important;
         margin: 0 !important;
+        white-space: nowrap !important;
+    }
+
+    .site-header > .ph-nav-shell > nav > .ph-nav-categories > *,
+    .site-header > .ph-nav-shell > nav > .ph-nav-categories .ph-nav-category-btn {
+        flex: 0 0 auto !important;
+        white-space: nowrap !important;
     }
 
     .site-header > .ph-nav-auth {
@@ -6167,6 +6175,6 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
 
     /* Match the fixed renewal card to the compact header's lower edge. */
     aside.ph-drive-auth-banner {
-        top: 126px !important;
+        top: 136px !important;
     }
 }
