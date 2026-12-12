@@ -7252,3 +7252,12 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
         font-size: .76rem !important;
     }
 }
+
+
+/* Logo artwork only: enlarge the existing image without changing header track positions. */
+@media (min-width: 1101px) {
+    .site-header > .ph-brand .ph-rocker-wordmark {
+        transform: scale(1.53) !important;
+        transform-origin: left center !important;
+    }
+}
