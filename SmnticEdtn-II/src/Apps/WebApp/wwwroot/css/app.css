@@ -7684,3 +7684,47 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
 @media (max-width: 899.98px) {
     .site-header > .ph-header-main { display: contents !important; }
 }
+
+
+/* Progress overlay brand lockup: logo artwork with readable brand text. */
+.ph-progress-dialog .ph-progress-brand-lockup{display:flex;align-items:center;justify-content:center;gap:.8rem;width:100%;min-width:0}
+.ph-progress-dialog .ph-progress-brand-lockup .ph-progress-chair-svg{width:3.6rem;height:3.6rem;flex:0 0 3.6rem}
+.ph-progress-brand-text{display:flex;flex-direction:column;align-items:flex-start;gap:.18rem;min-width:0;text-align:left}
+.ph-progress-brand-text strong{font-size:1.05rem!important;font-weight:850;letter-spacing:.055em;line-height:1.15;color:var(--ph-text,#172b4d)}
+.ph-progress-brand-text small{font-size:.66rem;line-height:1.3;letter-spacing:.01em;color:var(--ph-muted,#64748b)}
+.ph-progress-dialog .ph-progress-message{font-size:.92rem!important;text-align:center}
+
+/* Final alignment correction for the progress animation brand lockup.
+   Give the panel more room on its left edge and keep the logo + wordmark
+   safely inside the coloured panel instead of letting the text overflow. */
+body .ph-progress-dialog {
+    width: min(500px, calc(100vw - 32px)) !important;
+    padding-left: 1.1rem !important;
+    padding-right: 1.6rem !important;
+}
+body .ph-progress-dialog .ph-progress-brand-lockup {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    justify-content: flex-start !important;
+    align-self: stretch !important;
+    gap: .65rem !important;
+    padding-left: .15rem !important;
+    padding-right: .15rem !important;
+    transform: translateX(-.35rem) !important;
+}
+body .ph-progress-dialog .ph-progress-brand-lockup .ph-progress-chair-svg {
+    width: 3.35rem !important;
+    height: 3.35rem !important;
+    flex: 0 0 3.35rem !important;
+}
+body .ph-progress-dialog .ph-progress-brand-text {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+}
+body .ph-progress-dialog .ph-progress-brand-text strong,
+body .ph-progress-dialog .ph-progress-brand-text small {
+    max-width: 100% !important;
+    overflow-wrap: anywhere !important;
+}
