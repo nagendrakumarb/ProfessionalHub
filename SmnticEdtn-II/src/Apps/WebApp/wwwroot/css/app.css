@@ -6764,3 +6764,96 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
         transform: translateY(7px) !important;
     }
 }
+
+
+/* Restore comfortable desktop sizing: a wider brand column, centered
+   navigation in the middle track, and normal-sized account controls at right. */
+@media (min-width: 1101px) {
+    .site-header {
+        grid-template-columns: minmax(250px, 290px) minmax(0, 1fr) max-content !important;
+        column-gap: clamp(14px, 1.35vw, 22px) !important;
+        padding-left: clamp(14px, 1.5vw, 24px) !important;
+        padding-right: clamp(14px, 1.5vw, 24px) !important;
+    }
+
+    .site-header > .ph-brand {
+        width: 100% !important;
+        max-width: 290px !important;
+    }
+
+    .site-header > .ph-brand .ph-brand-lockup,
+    .site-header .ph-rocker-wordmark {
+        width: 100% !important;
+        max-width: 290px !important;
+        height: auto !important;
+    }
+
+    .site-header > .ph-nav-shell {
+        width: 100% !important;
+        justify-self: stretch !important;
+        margin-top: 7px !important;
+        transform: translateY(0) !important;
+    }
+
+    .site-header > .ph-nav-shell > nav {
+        width: 100% !important;
+        justify-content: center !important;
+        gap: clamp(7px, .8vw, 13px) !important;
+        font-size: clamp(.78rem, .82vw, .92rem) !important;
+        line-height: 1.2 !important;
+    }
+
+    .site-header > .ph-nav-shell > nav > .ph-nav-categories {
+        gap: clamp(7px, .8vw, 13px) !important;
+    }
+
+    .site-header > .ph-nav-shell .ph-nav-category,
+    .site-header > .ph-nav-shell .ph-nav-category-btn,
+    .site-header > .ph-nav-shell .ph-nav-direct-link {
+        padding-left: 5px !important;
+        padding-right: 5px !important;
+        font-size: inherit !important;
+    }
+
+    .site-header > .ph-nav-auth {
+        margin-top: 7px !important;
+        gap: clamp(7px, .7vw, 11px) !important;
+        font-size: .86rem !important;
+    }
+
+    .site-header .ph-nav-auth .ph-nav-user {
+        max-width: none !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        font-size: inherit !important;
+    }
+
+    .site-header .ph-nav-auth .ph-nav-signout,
+    .site-header .ph-nav-auth .ph-nav-signin,
+    .site-header .ph-nav-auth .ph-connectivity-switch {
+        font-size: inherit !important;
+    }
+}
+
+/* Keep the same visual balance on compact desktop screens without shrinking
+   the logo or account controls to the earlier miniature sizing. */
+@media (min-width: 1101px) and (max-width: 1350px) {
+    .site-header {
+        grid-template-columns: minmax(220px, 245px) minmax(0, 1fr) max-content !important;
+        column-gap: 10px !important;
+        padding-left: 12px !important;
+        padding-right: 12px !important;
+    }
+
+    .site-header > .ph-brand,
+    .site-header > .ph-brand .ph-brand-lockup,
+    .site-header .ph-rocker-wordmark {
+        max-width: 245px !important;
+    }
+
+    .site-header > .ph-nav-shell > nav,
+    .site-header > .ph-nav-shell > nav > .ph-nav-categories {
+        gap: 5px !important;
+        font-size: .74rem !important;
+    }
+}
