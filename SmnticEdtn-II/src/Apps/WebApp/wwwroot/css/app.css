@@ -6335,3 +6335,30 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
         max-width: min(100%, 520px) !important;
     }
 }
+
+
+/* Keep the navigation and account controls in distinct columns on the
+   second header row; this avoids the two controls sharing the same grid cell. */
+@media (min-width: 1101px) {
+    .site-header {
+        grid-template-columns: minmax(0, 1fr) max-content !important;
+        grid-template-rows: auto auto !important;
+    }
+    .site-header > .ph-nav-shell {
+        grid-column: 1 !important;
+        grid-row: 2 !important;
+    }
+    .site-header > .ph-nav-shell > nav {
+        padding-right: 0 !important;
+    }
+    .site-header > .ph-nav-auth {
+        grid-column: 2 !important;
+        grid-row: 2 !important;
+        max-width: min(100%, 520px) !important;
+    }
+}
+@media (min-width: 1101px) and (max-width: 1450px) {
+    .site-header > .ph-nav-auth {
+        max-width: min(100%, 460px) !important;
+    }
+}
