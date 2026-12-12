@@ -6219,3 +6219,119 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
     .site-header{grid-template-columns:minmax(0,1fr) auto!important}
     .site-header>.brand,.site-header>.brand .ph-brand-lockup,.site-header .ph-rocker-wordmark{max-width:min(100%,420px)!important}
 }
+
+
+/* ProfessionalHub brand-led header layout.
+   Give the complete lockup its own prominent row; keep every navigation and
+   account control on the row below so the enlarged logo cannot cover them. */
+@media (min-width: 1101px) {
+    .site-header {
+        grid-template-columns: minmax(0, 1fr) !important;
+        grid-template-rows: auto auto !important;
+        row-gap: 8px !important;
+        align-items: center !important;
+        padding: 10px clamp(18px, 2.4vw, 38px) 12px !important;
+    }
+
+    .site-header > .ph-brand {
+        grid-column: 1 !important;
+        grid-row: 1 !important;
+        justify-self: start !important;
+        display: block !important;
+        width: min(100%, 760px) !important;
+        max-width: 760px !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .site-header > .ph-brand .ph-brand-lockup {
+        display: block !important;
+        width: 100% !important;
+        max-width: 760px !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+    }
+
+    .site-header .ph-rocker-wordmark {
+        display: block !important;
+        width: 100% !important;
+        max-width: 760px !important;
+        height: auto !important;
+        aspect-ratio: 650 / 156 !important;
+        object-fit: contain !important;
+    }
+
+    .site-header > .ph-nav-shell {
+        grid-column: 1 !important;
+        grid-row: 2 !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .site-header > .ph-nav-shell > nav {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        gap: 6px clamp(10px, 1.1vw, 18px) !important;
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .site-header > .ph-nav-auth {
+        grid-column: 1 !important;
+        grid-row: 2 !important;
+        justify-self: end !important;
+        align-self: center !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        justify-content: flex-end !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+        padding: 0 0 0 12px !important;
+        border-left: 0 !important;
+        background: #fff !important;
+        z-index: 2 !important;
+    }
+
+    /* Keep the menu and right-side controls in separate non-overlapping
+       tracks when their combined intrinsic width exceeds the viewport. */
+    .site-header > .ph-nav-shell > nav {
+        padding-right: min(39vw, 520px) !important;
+    }
+}
+
+@media (min-width: 1101px) and (max-width: 1450px) {
+    .site-header > .ph-brand,
+    .site-header > .ph-brand .ph-brand-lockup,
+    .site-header .ph-rocker-wordmark {
+        max-width: 680px !important;
+    }
+    .site-header > .ph-nav-shell > nav {
+        padding-right: min(42vw, 480px) !important;
+    }
+}
+
+@media (min-width: 761px) and (max-width: 1100px) {
+    .site-header > .ph-brand,
+    .site-header > .ph-brand .ph-brand-lockup,
+    .site-header .ph-rocker-wordmark {
+        width: min(100%, 600px) !important;
+        max-width: 600px !important;
+    }
+}
+
+@media (max-width: 760px) {
+    .site-header > .ph-brand,
+    .site-header > .ph-brand .ph-brand-lockup,
+    .site-header .ph-rocker-wordmark {
+        width: 100% !important;
+        max-width: min(100%, 520px) !important;
+    }
+}
