@@ -5282,6 +5282,23 @@ body .ph-progress-dialog .ph-progress-track > span {
     margin: 0 !important;
 }
 
+
+/* Align the fixed Google Drive reconnect panel with the bottom edge of the
+   expanded application header (rather than letting it start beside the header). */
+aside.ph-drive-auth-banner {
+    top: 148px !important;
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+    aside.ph-drive-auth-banner {
+        top: 198px !important;
+    }
+}
+@media (max-width: 760px) {
+    aside.ph-drive-auth-banner {
+        top: 108px !important;
+    }
+}
+
 /* Google Drive reconnect area: compact white panel with breathing room below the button. */
 aside.ph-drive-auth-banner {
     box-sizing: border-box !important;
@@ -5779,4 +5796,385 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
 @media (prefers-reduced-motion: reduce) {
     .ph-ats-scan-orbit { animation: none; }
     .ph-ats-ready-action { transition: none; }
+}
+
+
+/* Header layout correction: keep account/connectivity controls on their own
+   top-row track and give the complete primary navigation a full-width row.
+   This prevents the Reports menu, connection badge and account actions from
+   competing for the same horizontal space on desktop and laptop screens. */
+@media (min-width: 761px) {
+    .site-header {
+        box-sizing: border-box !important;
+        display: grid !important;
+        grid-template-columns: minmax(260px, 1fr) auto !important;
+        grid-template-rows: auto auto !important;
+        align-items: center !important;
+        justify-content: stretch !important;
+        column-gap: clamp(16px, 2vw, 28px) !important;
+        row-gap: 10px !important;
+        min-width: 0 !important;
+        height: auto !important;
+        min-height: 0 !important;
+        padding: 12px clamp(18px, 3vw, 48px) 10px !important;
+        overflow: visible !important;
+    }
+
+    .site-header > .ph-brand {
+        grid-column: 1 !important;
+        grid-row: 1 !important;
+        justify-self: start !important;
+        min-width: 0 !important;
+        width: min(100%, 360px) !important;
+        max-width: 360px !important;
+        flex: 0 1 auto !important;
+    }
+
+    .site-header > .ph-nav-auth {
+        grid-column: 2 !important;
+        grid-row: 1 !important;
+        justify-self: end !important;
+        display: flex !important;
+        flex: 0 1 auto !important;
+        align-items: center !important;
+        justify-content: flex-end !important;
+        flex-wrap: wrap !important;
+        gap: 10px 16px !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 0 0 16px !important;
+        border-left: 1px solid #d9e2ec !important;
+        white-space: normal !important;
+    }
+
+    .site-header .ph-connection-controls {
+        display: flex !important;
+        flex: 0 1 auto !important;
+        align-items: center !important;
+        justify-content: flex-end !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        gap: 8px !important;
+    }
+
+    .site-header .ph-connectivity-switch {
+        flex: 0 1 auto !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        white-space: nowrap !important;
+    }
+
+    .site-header .ph-nav-auth .ph-nav-user {
+        max-width: clamp(90px, 12vw, 170px) !important;
+        min-width: 0 !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+    }
+
+    .site-header > .ph-nav-shell {
+        grid-column: 1 / -1 !important;
+        grid-row: 2 !important;
+        order: initial !important;
+        display: flex !important;
+        flex: 1 1 100% !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+
+    .site-header > .ph-nav-shell > nav {
+        display: flex !important;
+        flex: 1 1 auto !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        flex-wrap: wrap !important;
+        gap: 4px clamp(14px, 1.8vw, 26px) !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        overflow: visible !important;
+        white-space: normal !important;
+    }
+
+    .site-header > .ph-nav-shell > nav > a,
+    .site-header > .ph-nav-shell .ph-nav-more-btn {
+        flex: 0 0 auto !important;
+        white-space: nowrap !important;
+    }
+}
+
+/* At tighter laptop widths, let the brand and account controls stack cleanly;
+   navigation remains a separate full-width row rather than being squeezed. */
+@media (min-width: 761px) and (max-width: 1100px) {
+    .site-header {
+        grid-template-columns: minmax(0, 1fr) !important;
+        grid-template-rows: auto auto auto !important;
+        row-gap: 9px !important;
+    }
+
+    .site-header > .ph-brand {
+        grid-column: 1 !important;
+        grid-row: 1 !important;
+        width: min(100%, 340px) !important;
+        max-width: 340px !important;
+    }
+
+    .site-header > .ph-nav-auth {
+        grid-column: 1 !important;
+        grid-row: 2 !important;
+        justify-self: start !important;
+        border-left: 0 !important;
+        padding-left: 0 !important;
+    }
+
+    .site-header > .ph-nav-shell {
+        grid-column: 1 !important;
+        grid-row: 3 !important;
+    }
+
+    .site-header > .ph-nav-shell > nav {
+        gap: 4px 16px !important;
+    }
+}
+
+/* Preserve the full Dashboard pill and allow the navigation row to grow
+   instead of clipping its contents at the viewport edge. */
+.site-header,
+.site-header > .ph-nav-shell,
+.site-header > .ph-nav-shell > nav {
+    overflow: visible !important;
+    min-width: 0 !important;
+}
+.site-header > .ph-nav-shell > nav > a,
+.site-header > .ph-nav-shell > nav > button,
+.site-header .ph-nav-more-btn {
+    max-width: 100% !important;
+}
+
+/* Compact desktop header: keep the brand, primary navigation and account
+   controls on one balanced row. Smaller screens retain the stacked layout. */
+@media (min-width: 1281px) {
+    .site-header {
+        grid-template-columns: minmax(220px, 270px) minmax(0, 1fr) minmax(0, max-content) !important;
+        grid-template-rows: auto !important;
+        column-gap: clamp(12px, 1.35vw, 20px) !important;
+        row-gap: 0 !important;
+        padding: 7px clamp(18px, 3vw, 42px) !important;
+        align-items: center !important;
+    }
+
+    .site-header > .ph-brand {
+        grid-column: 1 !important;
+        grid-row: 1 !important;
+        width: 100% !important;
+        max-width: 270px !important;
+        margin-top: 0 !important;
+    }
+
+    .site-header > .ph-brand .ph-brand-lockup {
+        margin-top: 0 !important;
+    }
+
+    .site-header > .ph-nav-shell {
+        grid-column: 2 !important;
+        grid-row: 1 !important;
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .site-header > .ph-nav-shell > nav {
+        flex-wrap: wrap !important;
+        gap: 3px clamp(9px, 1vw, 15px) !important;
+        font-size: .86rem !important;
+        line-height: 1.25 !important;
+    }
+
+    .site-header > .ph-nav-auth {
+        grid-column: 3 !important;
+        grid-row: 1 !important;
+        gap: 7px 10px !important;
+        padding-left: 12px !important;
+    }
+}
+
+/* Reduce the vertical footprint of the stacked laptop header without
+   changing its order or removing any navigation/account controls. */
+@media (min-width: 761px) and (max-width: 1280px) {
+    .site-header {
+        row-gap: 6px !important;
+        padding-top: 8px !important;
+        padding-bottom: 7px !important;
+    }
+
+    .site-header > .ph-brand .ph-brand-lockup {
+        margin-top: 0 !important;
+    }
+
+    .site-header > .ph-nav-shell > nav {
+        row-gap: 3px !important;
+    }
+}
+
+/* Keep the Google Drive renewal card immediately below the compact header.
+   The stacked laptop layout needs a larger offset; mobile keeps its existing
+   placement and presentation. */
+@media (min-width: 1281px) {
+    aside.ph-drive-auth-banner {
+        top: 116px !important;
+    }
+}
+
+@media (min-width: 761px) and (max-width: 1280px) {
+    aside.ph-drive-auth-banner {
+        top: 188px !important;
+    }
+}
+
+/* Give the compact header a little more vertical breathing room and separate
+   the right-side account/connectivity controls so they never look crowded. */
+@media (min-width: 1281px) {
+    .site-header {
+        padding-top: 12px !important;
+        padding-bottom: 12px !important;
+    }
+
+    .site-header > .ph-nav-auth {
+        align-items: center !important;
+        column-gap: 16px !important;
+        row-gap: 10px !important;
+        padding-left: 16px !important;
+    }
+
+    .site-header .ph-connection-controls {
+        align-items: center !important;
+        gap: 12px !important;
+    }
+
+    .site-header .ph-nav-auth > * {
+        margin-top: 2px !important;
+        margin-bottom: 2px !important;
+    }
+
+    aside.ph-drive-auth-banner {
+        top: 126px !important;
+    }
+}
+
+
+/* Small final alignment: add breathing room below the Dashboard pill and
+   bring the Drive renewal card closer to the header's lower edge. */
+@media (min-width: 761px) {
+    .site-header > .ph-nav-shell {
+        margin-top: 6px !important;
+    }
+}
+
+@media (min-width: 1281px) {
+    aside.ph-drive-auth-banner {
+        top: 116px !important;
+    }
+}
+
+
+
+
+/* Final compact header layout: the brand, navigation block and account
+   controls occupy one horizontal row. The Dashboard and category links are
+   stacked only inside the navigation block. */
+@media (min-width: 1101px) {
+    .site-header {
+        box-sizing: border-box !important;
+        display: grid !important;
+        grid-template-columns: minmax(210px, 250px) minmax(0, 1fr) max-content !important;
+        grid-template-rows: auto !important;
+        align-items: center !important;
+        justify-content: stretch !important;
+        column-gap: clamp(12px, 1.35vw, 20px) !important;
+        row-gap: 0 !important;
+        padding: 12px clamp(18px, 3vw, 42px) !important;
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+    }
+
+    .site-header > .ph-brand {
+        grid-column: 1 !important;
+        grid-row: 1 !important;
+        justify-self: start !important;
+        width: 100% !important;
+        max-width: 250px !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+    }
+
+    .site-header > .ph-nav-shell {
+        grid-column: 2 !important;
+        grid-row: 1 !important;
+        align-self: center !important;
+        display: flex !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .site-header > .ph-nav-shell > nav {
+        display: flex !important;
+        flex: 1 1 auto !important;
+        flex-direction: column !important;
+        flex-wrap: nowrap !important;
+        align-items: flex-start !important;
+        justify-content: center !important;
+        gap: 11px !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        white-space: normal !important;
+    }
+
+    .site-header > .ph-nav-shell > nav > .ph-nav-dashboard {
+        align-self: flex-start !important;
+        margin: 0 !important;
+    }
+
+    .site-header > .ph-nav-shell > nav > .ph-nav-categories {
+        display: flex !important;
+        flex: 0 0 auto !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        gap: 4px clamp(6px, .65vw, 9px) !important;
+        width: max-content !important;
+        max-width: none !important;
+        min-width: max-content !important;
+        margin: 0 !important;
+        white-space: nowrap !important;
+    }
+
+    .site-header > .ph-nav-shell > nav > .ph-nav-categories > *,
+    .site-header > .ph-nav-shell > nav > .ph-nav-categories .ph-nav-category-btn {
+        flex: 0 0 auto !important;
+        white-space: nowrap !important;
+    }
+
+    .site-header > .ph-nav-auth {
+        grid-column: 3 !important;
+        grid-row: 1 !important;
+        justify-self: end !important;
+        align-self: center !important;
+        min-width: max-content !important;
+        margin: 0 !important;
+    }
+
+    /* Match the fixed renewal card to the compact header's lower edge. */
+    aside.ph-drive-auth-banner {
+        top: 136px !important;
+    }
 }
