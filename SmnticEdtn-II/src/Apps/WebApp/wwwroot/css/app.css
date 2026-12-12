@@ -7490,8 +7490,9 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
 
 
 
-/* Final header alignment: keep logo, Dashboard and primary menus on one
-   horizontal line. Menus sit low within that line, close to the logo baseline. */
+/* Header composition: Dashboard sits slightly above the menu baseline.
+   The menu row starts at the same horizontal point as the Dashboard button;
+   both share the space immediately to the right of the logo. */
 @media (min-width: 900px) {
     .site-header {
         display: grid !important;
@@ -7507,12 +7508,13 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
     .site-header > .ph-header-main {
         grid-area: main !important;
         display: grid !important;
-        grid-template-columns: minmax(220px, clamp(250px, 22vw, 330px)) max-content minmax(0, 1fr) !important;
+        grid-template-columns: minmax(220px, clamp(250px, 22vw, 330px)) minmax(0, 1fr) !important;
         grid-template-rows: minmax(82px, auto) !important;
-        grid-template-areas: "brand dashboard menus" !important;
-        align-items: end !important;
+        grid-template-areas: "brand menus" !important;
+        align-items: stretch !important;
         min-width: 0 !important;
         column-gap: clamp(10px, 1.2vw, 18px) !important;
+        position: relative !important;
     }
 
     .site-header > .ph-header-main > .ph-brand {
@@ -7533,20 +7535,20 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
         transform: none !important;
     }
 
+    /* Keep Dashboard above the menu baseline, not in a separate column/row. */
     .site-header > .ph-header-main > .ph-nav-dashboard {
-        grid-area: dashboard !important;
-        align-self: end !important;
-        justify-self: start !important;
+        position: absolute !important;
+        left: calc(min(22vw, 330px) + clamp(10px, 1.2vw, 18px)) !important;
+        top: 0 !important;
+        z-index: 3 !important;
         display: inline-flex !important;
-        flex: 0 0 auto !important;
         align-items: center !important;
         justify-content: center !important;
         gap: .55rem !important;
-        min-height: 43px !important;
-        margin: 0 0 5px !important;
-        padding: .58rem 1rem !important;
+        min-height: 41px !important;
+        margin: 0 !important;
+        padding: .54rem 1rem !important;
         white-space: nowrap !important;
-        position: relative !important;
         isolation: isolate !important;
         border: 1px solid #087f73 !important;
         border-radius: 999px !important;
@@ -7614,12 +7616,12 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
 
     .site-header > .ph-header-main > .ph-nav-shell {
         grid-area: menus !important;
-        align-self: end !important;
+        align-self: stretch !important;
         justify-self: stretch !important;
         width: 100% !important;
         min-width: 0 !important;
-        margin: 0 0 3px !important;
-        padding: 0 !important;
+        margin: 0 !important;
+        padding: 47px 0 0 !important;
         border: 0 !important;
         position: relative !important;
         top: auto !important;
@@ -7631,11 +7633,11 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
         min-width: 0 !important;
         align-items: flex-end !important;
         justify-content: flex-start !important;
-        flex-wrap: wrap !important;
+        flex-wrap: nowrap !important;
         gap: 3px clamp(7px, .8vw, 12px) !important;
         font-size: clamp(.72rem, .78vw, .9rem) !important;
         line-height: 1.2 !important;
-        white-space: normal !important;
+        white-space: nowrap !important;
     }
 
     .site-header > .ph-header-main > .ph-nav-shell > nav > .ph-nav-categories {
@@ -7644,7 +7646,7 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
         min-width: 0 !important;
         align-items: flex-end !important;
         justify-content: flex-start !important;
-        flex-wrap: wrap !important;
+        flex-wrap: nowrap !important;
         gap: 3px clamp(7px, .8vw, 12px) !important;
     }
 
@@ -7665,10 +7667,13 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
 
 @media (min-width: 1100px) and (max-width: 1299px) {
     .site-header > .ph-header-main {
-        grid-template-columns: minmax(205px, 220px) max-content minmax(0, 1fr) !important;
+        grid-template-columns: minmax(205px, 220px) minmax(0, 1fr) !important;
         column-gap: 8px !important;
     }
     .site-header > .ph-header-main > .ph-brand { max-width: 220px !important; }
+    .site-header > .ph-header-main > .ph-nav-dashboard {
+        left: 228px !important;
+    }
     .site-header > .ph-header-main > .ph-nav-shell > nav,
     .site-header > .ph-header-main > .ph-nav-shell > nav > .ph-nav-categories {
         gap: 2px 6px !important;
