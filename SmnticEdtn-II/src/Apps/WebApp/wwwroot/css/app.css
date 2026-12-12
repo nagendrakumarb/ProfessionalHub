@@ -6857,3 +6857,135 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
         font-size: .74rem !important;
     }
 }
+
+
+/* Desktop navigation fit: reserve sufficient width for the logo and right
+   controls, then let the seven primary links use the full middle track.
+   No link may be hidden beneath the help (?) or account controls. */
+@media (min-width: 1101px) {
+    .site-header {
+        grid-template-columns: minmax(215px, 255px) minmax(0, 1fr) max-content !important;
+        column-gap: 10px !important;
+        padding-left: 12px !important;
+        padding-right: 12px !important;
+        box-sizing: border-box !important;
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    .site-header > .ph-brand {
+        grid-column: 1 !important;
+        width: 100% !important;
+        max-width: 255px !important;
+        min-width: 0 !important;
+    }
+
+    .site-header > .ph-brand .ph-brand-lockup,
+    .site-header .ph-rocker-wordmark {
+        width: 100% !important;
+        max-width: 255px !important;
+        height: auto !important;
+    }
+
+    .site-header > .ph-nav-shell {
+        grid-column: 2 !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        margin-top: 7px !important;
+        transform: none !important;
+        overflow: visible !important;
+    }
+
+    .site-header > .ph-nav-shell > nav {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: clamp(3px, .35vw, 6px) !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        white-space: nowrap !important;
+        font-size: clamp(.70rem, .74vw, .84rem) !important;
+        line-height: 1.15 !important;
+    }
+
+    .site-header > .ph-nav-shell > nav > .ph-nav-dashboard {
+        flex: 0 0 auto !important;
+        white-space: nowrap !important;
+    }
+
+    .site-header > .ph-nav-shell > nav > .ph-nav-categories {
+        display: flex !important;
+        flex: 0 1 auto !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: clamp(2px, .3vw, 5px) !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        white-space: nowrap !important;
+    }
+
+    .site-header > .ph-nav-shell .ph-nav-category,
+    .site-header > .ph-nav-shell .ph-nav-category-btn,
+    .site-header > .ph-nav-shell .ph-nav-direct-link {
+        flex: 0 0 auto !important;
+        min-width: max-content !important;
+        white-space: nowrap !important;
+        padding-left: 3px !important;
+        padding-right: 3px !important;
+        font-size: inherit !important;
+    }
+
+    .site-header > .ph-nav-auth {
+        grid-column: 3 !important;
+        width: max-content !important;
+        min-width: max-content !important;
+        max-width: none !important;
+        flex-wrap: nowrap !important;
+        gap: 6px !important;
+        margin-top: 7px !important;
+        white-space: nowrap !important;
+    }
+
+    .site-header .ph-nav-auth .ph-nav-shortcuts {
+        flex: 0 0 auto !important;
+        white-space: nowrap !important;
+    }
+}
+
+/* At smaller desktop widths, shave only spacing and modestly adjust type;
+   preserve the full logo artwork and keep the help/account area separate. */
+@media (min-width: 1101px) and (max-width: 1350px) {
+    .site-header {
+        grid-template-columns: minmax(195px, 225px) minmax(0, 1fr) max-content !important;
+        column-gap: 6px !important;
+        padding-left: 8px !important;
+        padding-right: 8px !important;
+    }
+
+    .site-header > .ph-brand,
+    .site-header > .ph-brand .ph-brand-lockup,
+    .site-header .ph-rocker-wordmark {
+        max-width: 225px !important;
+    }
+
+    .site-header > .ph-nav-shell > nav {
+        font-size: .68rem !important;
+        gap: 2px !important;
+    }
+
+    .site-header > .ph-nav-shell > nav > .ph-nav-categories {
+        gap: 1px !important;
+    }
+
+    .site-header > .ph-nav-shell .ph-nav-category-btn,
+    .site-header > .ph-nav-shell .ph-nav-direct-link {
+        padding-left: 2px !important;
+        padding-right: 2px !important;
+    }
+}
