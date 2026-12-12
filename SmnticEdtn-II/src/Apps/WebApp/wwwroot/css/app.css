@@ -6067,3 +6067,18 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
     }
 }
 
+
+/* Small final alignment: add breathing room below the Dashboard pill and
+   bring the Drive renewal card closer to the header's lower edge. */
+@media (min-width: 761px) {
+    .site-header > .ph-nav-shell {
+        margin-top: 6px !important;
+    }
+}
+
+@media (min-width: 1281px) {
+    aside.ph-drive-auth-banner {
+        top: 116px !important;
+    }
+}
+
