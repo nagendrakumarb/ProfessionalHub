@@ -6989,3 +6989,173 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
         padding-right: 2px !important;
     }
 }
+
+
+/* Final single-row fit: allocate explicit, non-overlapping tracks for brand,
+   navigation and account controls. Navigation gets the flexible middle track;
+   the help (?) icon and account controls can never sit over the last links. */
+@media (min-width: 1101px) {
+    .site-header {
+        display: grid !important;
+        grid-template-columns: minmax(180px, 215px) minmax(0, 1fr) max-content !important;
+        grid-template-rows: auto !important;
+        column-gap: 8px !important;
+        align-items: center !important;
+        box-sizing: border-box !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 8px 10px !important;
+        overflow: visible !important;
+    }
+
+    .site-header > .ph-brand {
+        grid-column: 1 !important;
+        grid-row: 1 !important;
+        width: 100% !important;
+        max-width: 215px !important;
+        min-width: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+
+    .site-header > .ph-brand .ph-brand-lockup,
+    .site-header .ph-rocker-wordmark {
+        display: block !important;
+        width: 100% !important;
+        max-width: 215px !important;
+        min-width: 0 !important;
+        height: auto !important;
+    }
+
+    .site-header > .ph-nav-shell {
+        grid-column: 2 !important;
+        grid-row: 1 !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        margin: 7px 0 0 !important;
+        padding: 0 !important;
+        transform: none !important;
+        overflow: visible !important;
+    }
+
+    .site-header > .ph-nav-shell > nav {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 3px !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        white-space: nowrap !important;
+        font-size: clamp(.68rem, .72vw, .82rem) !important;
+        line-height: 1.15 !important;
+        overflow: visible !important;
+    }
+
+    .site-header > .ph-nav-shell > nav > .ph-nav-dashboard,
+    .site-header > .ph-nav-shell > nav > .ph-nav-categories,
+    .site-header > .ph-nav-shell .ph-nav-category,
+    .site-header > .ph-nav-shell .ph-nav-category-btn,
+    .site-header > .ph-nav-shell .ph-nav-direct-link {
+        flex: 0 0 auto !important;
+        white-space: nowrap !important;
+    }
+
+    .site-header > .ph-nav-shell > nav > .ph-nav-categories {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 2px !important;
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .site-header > .ph-nav-shell .ph-nav-category-btn,
+    .site-header > .ph-nav-shell .ph-nav-direct-link {
+        padding-left: 3px !important;
+        padding-right: 3px !important;
+        font-size: inherit !important;
+    }
+
+    .site-header > .ph-nav-auth {
+        grid-column: 3 !important;
+        grid-row: 1 !important;
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: flex-end !important;
+        gap: 5px !important;
+        width: max-content !important;
+        min-width: max-content !important;
+        max-width: none !important;
+        margin: 7px 0 0 !important;
+        padding: 0 !important;
+        white-space: nowrap !important;
+        overflow: visible !important;
+    }
+
+    .site-header .ph-nav-auth .ph-nav-shortcuts,
+    .site-header .ph-nav-auth .ph-connection-controls,
+    .site-header .ph-nav-auth .ph-nav-signout,
+    .site-header .ph-nav-auth .ph-nav-signin {
+        flex: 0 0 auto !important;
+        white-space: nowrap !important;
+    }
+
+    .site-header .ph-nav-auth .ph-nav-user {
+        max-width: 64px !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+    }
+}
+
+/* On narrower desktop screens, reserve a smaller but still readable brand
+   track and compact only the gaps. The account/help track remains separate. */
+@media (min-width: 1101px) and (max-width: 1279px) {
+    .site-header {
+        grid-template-columns: minmax(165px, 185px) minmax(0, 1fr) max-content !important;
+        column-gap: 5px !important;
+        padding-left: 7px !important;
+        padding-right: 7px !important;
+    }
+
+    .site-header > .ph-brand,
+    .site-header > .ph-brand .ph-brand-lockup,
+    .site-header .ph-rocker-wordmark {
+        max-width: 185px !important;
+    }
+
+    .site-header > .ph-nav-shell > nav {
+        font-size: .66rem !important;
+        gap: 1px !important;
+    }
+
+    .site-header > .ph-nav-shell > nav > .ph-nav-categories {
+        gap: 0 !important;
+    }
+
+    .site-header > .ph-nav-shell .ph-nav-category-btn,
+    .site-header > .ph-nav-shell .ph-nav-direct-link {
+        padding-left: 2px !important;
+        padding-right: 2px !important;
+    }
+
+    .site-header .ph-nav-auth .ph-nav-user {
+        display: none !important;
+    }
+
+    .site-header > .ph-nav-auth {
+        gap: 4px !important;
+    }
+}
