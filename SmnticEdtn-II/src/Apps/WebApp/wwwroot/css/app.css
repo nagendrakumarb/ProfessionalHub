@@ -6082,3 +6082,12 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
     }
 }
 
+
+/* Increase the separation between the upper header controls and the
+   lower primary-navigation row. Keep the Google Drive banner offset unchanged. */
+@media (min-width: 761px) {
+    .site-header > .ph-nav-shell {
+        margin-top: 14px !important;
+    }
+}
+
