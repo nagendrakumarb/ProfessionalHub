@@ -7159,3 +7159,96 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
         gap: 4px !important;
     }
 }
+
+
+/* Header scale refinement: preserve the approved layout and visual treatment. */
+@media (min-width: 1101px) {
+    .site-header {
+        min-height: 88px !important;
+        padding-top: 11px !important;
+        padding-bottom: 11px !important;
+    }
+
+    .site-header > .ph-brand,
+    .site-header > .ph-brand .ph-brand-lockup,
+    .site-header .ph-rocker-wordmark {
+        max-width: 250px !important;
+    }
+
+    .site-header > .ph-brand .ph-rocker-wordmark {
+        width: 100% !important;
+        height: auto !important;
+    }
+
+    .site-header > .ph-nav-shell > nav {
+        font-size: clamp(.78rem, .78vw, .94rem) !important;
+        line-height: 1.25 !important;
+        gap: 4px !important;
+    }
+
+    .site-header > .ph-nav-shell > nav > .ph-nav-categories {
+        gap: 3px !important;
+    }
+
+    .site-header > .ph-nav-shell .ph-nav-category-btn,
+    .site-header > .ph-nav-shell .ph-nav-direct-link {
+        font-size: inherit !important;
+        line-height: 1.25 !important;
+        padding-top: 7px !important;
+        padding-bottom: 7px !important;
+        padding-left: 4px !important;
+        padding-right: 4px !important;
+    }
+
+    .site-header > .ph-nav-shell .ph-nav-dashboard {
+        font-size: inherit !important;
+        line-height: 1.25 !important;
+    }
+
+    .site-header > .ph-nav-auth {
+        font-size: .82rem !important;
+        line-height: 1.25 !important;
+        margin-top: 0 !important;
+    }
+
+    .site-header .ph-nav-auth .ph-nav-user,
+    .site-header .ph-nav-auth .ph-nav-signout,
+    .site-header .ph-nav-auth .ph-nav-signin,
+    .site-header .ph-nav-auth .ph-connectivity-switch {
+        font-size: .82rem !important;
+    }
+}
+
+/* Keep the same one-row alignment on compact desktop widths while scaling
+   the logo and text more gently so the navigation remains readable. */
+@media (min-width: 1101px) and (max-width: 1279px) {
+    .site-header {
+        min-height: 84px !important;
+        grid-template-columns: minmax(195px, 205px) minmax(0, 1fr) max-content !important;
+    }
+
+    .site-header > .ph-brand,
+    .site-header > .ph-brand .ph-brand-lockup,
+    .site-header .ph-rocker-wordmark {
+        max-width: 205px !important;
+    }
+
+    .site-header > .ph-nav-shell > nav {
+        font-size: .74rem !important;
+        gap: 2px !important;
+    }
+
+    .site-header > .ph-nav-shell > nav > .ph-nav-categories {
+        gap: 1px !important;
+    }
+
+    .site-header > .ph-nav-shell .ph-nav-category-btn,
+    .site-header > .ph-nav-shell .ph-nav-direct-link {
+        padding-left: 3px !important;
+        padding-right: 3px !important;
+    }
+
+    .site-header > .ph-nav-auth {
+        font-size: .76rem !important;
+    }
+}
