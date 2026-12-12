@@ -15,7 +15,7 @@
         #app:empty { min-height: 100vh; }
         .ph-startup-screen { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 50% 0, #e6f6ff, transparent 34rem), #f5f7fa; color: #17324d; font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
         .ph-startup-card { display: grid; justify-items: center; gap: 16px; width: min(100%, 420px); padding: 36px 28px; border: 1px solid #d8e2ee; border-radius: 24px; background: rgba(255,255,255,.96); box-shadow: 0 18px 50px rgba(16,42,67,.08); text-align: center; }
-        svg.ph-rocker-wordmark.ph-startup-logo { width: min(100%, 340px); height: auto; aspect-ratio: 5.15; }
+        .ph-startup-screen .ph-startup-card > svg.ph-rocker-wordmark.ph-startup-logo { display: block; justify-self: center; box-sizing: border-box; width: min(100%, 340px) !important; max-width: 100% !important; height: auto !important; margin-inline: auto !important; transform: none !important; aspect-ratio: 5.15; }
         .ph-startup-card p { margin: 2px 0 0; color: #627d98; font-size: .98rem; }
         .ph-startup-spinner { width: 28px; height: 28px; border: 3px solid #dce8ef; border-top-color: #117f77; border-radius: 50%; animation: ph-startup-spin .8s linear infinite; }
         @keyframes ph-startup-spin { to { transform: rotate(360deg); } }
