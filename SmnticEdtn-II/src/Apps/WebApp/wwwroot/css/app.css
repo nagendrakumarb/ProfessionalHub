@@ -6083,11 +6083,40 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
 }
 
 
-/* Increase the separation between the upper header controls and the
-   lower primary-navigation row. Keep the Google Drive banner offset unchanged. */
-@media (min-width: 761px) {
+/* Keep the navigation on a clearly separate lower header row.
+   The Google Drive renewal card's existing position is intentionally untouched. */
+@media (min-width: 1281px) {
+    .site-header {
+        grid-template-columns: minmax(220px, 270px) minmax(0, 1fr) !important;
+        grid-template-rows: auto auto !important;
+        row-gap: 12px !important;
+        padding-bottom: 14px !important;
+    }
+
+    .site-header > .ph-brand {
+        grid-column: 1 !important;
+        grid-row: 1 !important;
+    }
+
+    .site-header > .ph-nav-auth {
+        grid-column: 2 !important;
+        grid-row: 1 !important;
+    }
+
     .site-header > .ph-nav-shell {
-        margin-top: 14px !important;
+        grid-column: 1 / -1 !important;
+        grid-row: 2 !important;
+        margin-top: 0 !important;
     }
 }
 
+@media (min-width: 761px) and (max-width: 1280px) {
+    .site-header {
+        row-gap: 12px !important;
+        padding-bottom: 14px !important;
+    }
+
+    .site-header > .ph-nav-shell {
+        margin-top: 0 !important;
+    }
+}
