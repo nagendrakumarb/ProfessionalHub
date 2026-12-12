@@ -7502,13 +7502,13 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
         align-items: stretch !important;
         column-gap: clamp(12px, 1.5vw, 22px) !important;
         row-gap: 0 !important;
-        padding: 10px clamp(14px, 2vw, 32px) 10px !important;
+        padding: 10px clamp(4px, .6vw, 10px) 10px clamp(4px, .6vw, 10px) !important;
     }
 
     .site-header > .ph-header-main {
         grid-area: main !important;
         display: grid !important;
-        grid-template-columns: minmax(220px, clamp(250px, 22vw, 330px)) minmax(0, 1fr) !important;
+        grid-template-columns: minmax(250px, clamp(280px, 25vw, 390px)) minmax(0, 1fr) !important;
         grid-template-rows: minmax(82px, auto) !important;
         grid-template-areas: "brand menus" !important;
         align-items: stretch !important;
@@ -7521,7 +7521,7 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
         grid-area: brand !important;
         align-self: center !important;
         width: 100% !important;
-        max-width: 330px !important;
+        max-width: 390px !important;
         min-width: 0 !important;
         margin: 0 !important;
     }
@@ -7538,7 +7538,7 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
     /* Keep Dashboard above the menu baseline, not in a separate column/row. */
     .site-header > .ph-header-main > .ph-nav-dashboard {
         position: absolute !important;
-        left: calc(min(22vw, 330px) + clamp(10px, 1.2vw, 18px)) !important;
+        left: calc(min(25vw, 390px) + clamp(10px, 1.2vw, 18px)) !important;
         top: 0 !important;
         z-index: 3 !important;
         display: inline-flex !important;
