@@ -5957,3 +5957,83 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
 .site-header .ph-nav-more-btn {
     max-width: 100% !important;
 }
+
+/* Compact desktop header: keep the brand, primary navigation and account
+   controls on one balanced row. Smaller screens retain the stacked layout. */
+@media (min-width: 1281px) {
+    .site-header {
+        grid-template-columns: minmax(220px, 270px) minmax(0, 1fr) minmax(0, max-content) !important;
+        grid-template-rows: auto !important;
+        column-gap: clamp(12px, 1.35vw, 20px) !important;
+        row-gap: 0 !important;
+        padding: 7px clamp(18px, 3vw, 42px) !important;
+        align-items: center !important;
+    }
+
+    .site-header > .ph-brand {
+        grid-column: 1 !important;
+        grid-row: 1 !important;
+        width: 100% !important;
+        max-width: 270px !important;
+        margin-top: 0 !important;
+    }
+
+    .site-header > .ph-brand .ph-brand-lockup {
+        margin-top: 0 !important;
+    }
+
+    .site-header > .ph-nav-shell {
+        grid-column: 2 !important;
+        grid-row: 1 !important;
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .site-header > .ph-nav-shell > nav {
+        flex-wrap: wrap !important;
+        gap: 3px clamp(9px, 1vw, 15px) !important;
+        font-size: .86rem !important;
+        line-height: 1.25 !important;
+    }
+
+    .site-header > .ph-nav-auth {
+        grid-column: 3 !important;
+        grid-row: 1 !important;
+        gap: 7px 10px !important;
+        padding-left: 12px !important;
+    }
+}
+
+/* Reduce the vertical footprint of the stacked laptop header without
+   changing its order or removing any navigation/account controls. */
+@media (min-width: 761px) and (max-width: 1280px) {
+    .site-header {
+        row-gap: 6px !important;
+        padding-top: 8px !important;
+        padding-bottom: 7px !important;
+    }
+
+    .site-header > .ph-brand .ph-brand-lockup {
+        margin-top: 0 !important;
+    }
+
+    .site-header > .ph-nav-shell > nav {
+        row-gap: 3px !important;
+    }
+}
+
+/* Keep the Google Drive renewal card immediately below the compact header.
+   The stacked laptop layout needs a larger offset; mobile keeps its existing
+   placement and presentation. */
+@media (min-width: 1281px) {
+    aside.ph-drive-auth-banner {
+        top: 116px !important;
+    }
+}
+
+@media (min-width: 761px) and (max-width: 1280px) {
+    aside.ph-drive-auth-banner {
+        top: 188px !important;
+    }
+}
+
