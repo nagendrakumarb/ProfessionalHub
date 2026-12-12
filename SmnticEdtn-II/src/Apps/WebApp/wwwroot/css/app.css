@@ -6037,3 +6037,33 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
     }
 }
 
+/* Give the compact header a little more vertical breathing room and separate
+   the right-side account/connectivity controls so they never look crowded. */
+@media (min-width: 1281px) {
+    .site-header {
+        padding-top: 12px !important;
+        padding-bottom: 12px !important;
+    }
+
+    .site-header > .ph-nav-auth {
+        align-items: center !important;
+        column-gap: 16px !important;
+        row-gap: 10px !important;
+        padding-left: 16px !important;
+    }
+
+    .site-header .ph-connection-controls {
+        align-items: center !important;
+        gap: 12px !important;
+    }
+
+    .site-header .ph-nav-auth > * {
+        margin-top: 2px !important;
+        margin-bottom: 2px !important;
+    }
+
+    aside.ph-drive-auth-banner {
+        top: 126px !important;
+    }
+}
+
