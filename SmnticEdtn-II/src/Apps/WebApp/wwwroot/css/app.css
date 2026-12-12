@@ -7489,41 +7489,37 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
 }
 
 
-/* Header composition: one outer header row. The brand and Dashboard share
-   the upper line inside the left group; primary menus sit just beneath them
-   inside that same group. Account/help controls stay at the upper right. */
+
+/* Final header alignment: keep logo, Dashboard and primary menus on one
+   horizontal line. Menus sit low within that line, close to the logo baseline. */
 @media (min-width: 900px) {
     .site-header {
         display: grid !important;
         grid-template-columns: minmax(0, 1fr) max-content !important;
         grid-template-rows: auto !important;
         grid-template-areas: "main account" !important;
-        align-items: start !important;
-        column-gap: clamp(16px, 2vw, 30px) !important;
+        align-items: stretch !important;
+        column-gap: clamp(12px, 1.5vw, 22px) !important;
         row-gap: 0 !important;
-        min-height: 0 !important;
-        padding: 12px clamp(18px, 3vw, 48px) 10px !important;
+        padding: 10px clamp(14px, 2vw, 32px) 10px !important;
     }
 
     .site-header > .ph-header-main {
         grid-area: main !important;
         display: grid !important;
-        grid-template-columns: minmax(260px, clamp(300px, 28vw, 420px)) max-content !important;
-        grid-template-rows: auto auto !important;
-        grid-template-areas:
-            "brand dashboard"
-            "menus menus" !important;
-        align-items: center !important;
-        justify-items: start !important;
+        grid-template-columns: minmax(220px, clamp(250px, 22vw, 330px)) max-content minmax(0, 1fr) !important;
+        grid-template-rows: minmax(82px, auto) !important;
+        grid-template-areas: "brand dashboard menus" !important;
+        align-items: end !important;
         min-width: 0 !important;
-        column-gap: clamp(14px, 2vw, 28px) !important;
-        row-gap: 5px !important;
+        column-gap: clamp(10px, 1.2vw, 18px) !important;
     }
 
     .site-header > .ph-header-main > .ph-brand {
         grid-area: brand !important;
+        align-self: center !important;
         width: 100% !important;
-        max-width: 420px !important;
+        max-width: 330px !important;
         min-width: 0 !important;
         margin: 0 !important;
     }
@@ -7539,61 +7535,19 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
 
     .site-header > .ph-header-main > .ph-nav-dashboard {
         grid-area: dashboard !important;
-        display: inline-flex !important;
-        align-self: center !important;
+        align-self: end !important;
         justify-self: start !important;
-        margin: 0 !important;
-        white-space: nowrap !important;
-    }
-
-    .site-header > .ph-header-main > .ph-nav-shell {
-        grid-area: menus !important;
-        width: 100% !important;
-        min-width: 0 !important;
-        margin: 3px 0 0 !important;
-        padding: 0 !important;
-        border: 0 !important;
-        position: relative !important;
-        top: auto !important;
-    }
-
-    .site-header > .ph-header-main > .ph-nav-shell > nav {
-        display: flex !important;
-        width: 100% !important;
-        justify-content: flex-start !important;
+        display: inline-flex !important;
+        flex: 0 0 auto !important;
         align-items: center !important;
-        flex-wrap: wrap !important;
-        gap: 4px clamp(10px, 1.3vw, 19px) !important;
-        font-size: .9rem !important;
-        line-height: 1.3 !important;
-        white-space: normal !important;
-    }
-
-    .site-header > .ph-header-main > .ph-nav-shell > nav > .ph-nav-categories {
-        display: flex !important;
-        flex: 1 1 auto !important;
-        flex-wrap: wrap !important;
-        align-items: center !important;
-        justify-content: flex-start !important;
-        gap: 4px clamp(10px, 1.3vw, 19px) !important;
-        min-width: 0 !important;
-    }
-
-    .site-header > .ph-nav-auth {
-        grid-area: account !important;
-        align-self: start !important;
-        justify-self: end !important;
-        margin: 0 !important;
+        justify-content: center !important;
+        gap: .55rem !important;
+        min-height: 43px !important;
+        margin: 0 0 5px !important;
+        padding: .58rem 1rem !important;
         white-space: nowrap !important;
-    }
-
-    /* Restore the original green animated Dashboard pill now that it is
-       correctly placed outside the navigation shell. */
-    .site-header > .ph-header-main > .ph-nav-dashboard {
         position: relative !important;
         isolation: isolate !important;
-        min-height: 43px !important;
-        padding: .58rem 1rem !important;
         border: 1px solid #087f73 !important;
         border-radius: 999px !important;
         background: linear-gradient(115deg, #075e59 0%, #087f73 48%, #149b86 100%) !important;
@@ -7602,7 +7556,39 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
         box-shadow: 0 5px 15px rgba(8,127,115,.24), inset 0 1px 0 rgba(255,255,255,.22) !important;
         font-size: .88rem !important;
         font-weight: 850 !important;
+        line-height: 1.15 !important;
         animation: ph-dashboard-attention 2.6s ease-in-out infinite !important;
+    }
+
+    .site-header > .ph-header-main > .ph-nav-dashboard .ph-nav-dashboard-icon {
+        display: block !important;
+        position: static !important;
+        flex: 0 0 19px !important;
+        width: 19px !important;
+        height: 19px !important;
+        margin: 0 !important;
+        fill: none !important;
+        stroke: currentColor !important;
+        stroke-width: 1.9 !important;
+    }
+
+    .site-header > .ph-header-main > .ph-nav-dashboard > span {
+        display: inline-block !important;
+        position: static !important;
+        flex: 0 0 auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        line-height: 1.15 !important;
+        white-space: nowrap !important;
+    }
+
+    .site-header > .ph-header-main > .ph-nav-dashboard .ph-nav-dashboard-spark {
+        flex: 0 0 auto !important;
+        margin: 0 0 0 .1rem !important;
+        padding: 0 !important;
+        color: #fef3c7 !important;
+        font-size: .82rem !important;
+        line-height: 1 !important;
     }
 
     .site-header > .ph-header-main > .ph-nav-dashboard::before {
@@ -7610,6 +7596,7 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
         position: absolute !important;
         z-index: -1 !important;
         inset: 0 !important;
+        border-radius: inherit !important;
         transform: translateX(-130%) skewX(-22deg) !important;
         background: linear-gradient(90deg, transparent, rgba(255,255,255,.34), transparent) !important;
         animation: ph-dashboard-shine 5.2s ease-in-out infinite !important;
@@ -7621,26 +7608,74 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
         color: #fff !important;
         -webkit-text-fill-color: #fff !important;
         filter: brightness(1.08) !important;
-        transform: translateY(-2px) scale(1.035) !important;
+        transform: translateY(-2px) scale(1.025) !important;
         box-shadow: 0 9px 22px rgba(8,127,115,.34), 0 0 0 4px rgba(20,184,166,.13) !important;
     }
 
-    .site-header > .ph-header-main > .ph-nav-dashboard .ph-nav-dashboard-icon {
-        width: 19px !important;
-        height: 19px !important;
-        fill: none !important;
-        stroke: currentColor !important;
-        stroke-width: 1.9 !important;
+    .site-header > .ph-header-main > .ph-nav-shell {
+        grid-area: menus !important;
+        align-self: end !important;
+        justify-self: stretch !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        margin: 0 0 3px !important;
+        padding: 0 !important;
+        border: 0 !important;
+        position: relative !important;
+        top: auto !important;
     }
 
-    .site-header > .ph-header-main > .ph-nav-dashboard .ph-nav-dashboard-spark {
-        color: #fef3c7 !important;
-        margin-left: -.12rem !important;
+    .site-header > .ph-header-main > .ph-nav-shell > nav {
+        display: flex !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        align-items: flex-end !important;
+        justify-content: flex-start !important;
+        flex-wrap: wrap !important;
+        gap: 3px clamp(7px, .8vw, 12px) !important;
+        font-size: clamp(.72rem, .78vw, .9rem) !important;
+        line-height: 1.2 !important;
+        white-space: normal !important;
+    }
+
+    .site-header > .ph-header-main > .ph-nav-shell > nav > .ph-nav-categories {
+        display: flex !important;
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        align-items: flex-end !important;
+        justify-content: flex-start !important;
+        flex-wrap: wrap !important;
+        gap: 3px clamp(7px, .8vw, 12px) !important;
+    }
+
+    .site-header > .ph-header-main > .ph-nav-shell .ph-nav-category-btn,
+    .site-header > .ph-header-main > .ph-nav-shell .ph-nav-direct-link {
+        white-space: nowrap !important;
+        line-height: 1.2 !important;
+    }
+
+    .site-header > .ph-nav-auth {
+        grid-area: account !important;
+        align-self: start !important;
+        justify-self: end !important;
+        margin: 0 !important;
+        white-space: nowrap !important;
+    }
+}
+
+@media (min-width: 1100px) and (max-width: 1299px) {
+    .site-header > .ph-header-main {
+        grid-template-columns: minmax(205px, 220px) max-content minmax(0, 1fr) !important;
+        column-gap: 8px !important;
+    }
+    .site-header > .ph-header-main > .ph-brand { max-width: 220px !important; }
+    .site-header > .ph-header-main > .ph-nav-shell > nav,
+    .site-header > .ph-header-main > .ph-nav-shell > nav > .ph-nav-categories {
+        gap: 2px 6px !important;
+        font-size: .7rem !important;
     }
 }
 
 @media (max-width: 899.98px) {
-    .site-header > .ph-header-main {
-        display: contents !important;
-    }
+    .site-header > .ph-header-main { display: contents !important; }
 }
