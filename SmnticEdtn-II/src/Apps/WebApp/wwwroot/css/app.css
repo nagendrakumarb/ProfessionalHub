@@ -7434,3 +7434,56 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
         margin-left: auto;
     }
 }
+
+
+/* Explicitly lock the header into two named rows: brand/Dashboard/account above,
+   all primary navigation links below. */
+@media (min-width: 900px) {
+    .site-header {
+        display: grid !important;
+        grid-template-columns: minmax(300px, clamp(300px, 28vw, 420px)) max-content minmax(0, 1fr) !important;
+        grid-template-rows: minmax(70px, auto) minmax(44px, auto) !important;
+        grid-template-areas:
+            "brand dashboard account"
+            "menus menus menus" !important;
+        align-items: center !important;
+        row-gap: 16px !important;
+    }
+
+    .site-header > .ph-brand {
+        grid-area: brand !important;
+        grid-row: 1 !important;
+        align-self: center !important;
+    }
+
+    .site-header > .ph-nav-dashboard {
+        grid-area: dashboard !important;
+        grid-row: 1 !important;
+        align-self: center !important;
+    }
+
+    .site-header > .ph-nav-auth {
+        grid-area: account !important;
+        grid-row: 1 !important;
+        align-self: center !important;
+    }
+
+    .site-header > .ph-nav-shell {
+        grid-area: menus !important;
+        grid-column: 1 / -1 !important;
+        grid-row: 2 !important;
+        align-self: start !important;
+        justify-self: stretch !important;
+        width: 100% !important;
+        margin-top: 8px !important;
+        padding-top: 8px !important;
+        border-top: 1px solid rgba(12, 61, 76, .14) !important;
+        position: relative !important;
+        top: 0 !important;
+    }
+
+    .site-header > .ph-nav-shell > nav {
+        width: 100% !important;
+        justify-content: flex-start !important;
+    }
+}
