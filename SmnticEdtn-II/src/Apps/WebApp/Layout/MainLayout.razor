@@ -245,8 +245,11 @@
             }
 
             var status = await YamlStore.StatusAsync();
+            // A delayed Drive authorization callback can arrive after the user
+            // has switched to Local Folder. Only a currently selected Drive
+            // mapping is allowed to raise the global reconnect notice.
             driveAuthorizationNeeded = status.Mapped
-                && status.Provider == "google-drive"
+                && string.Equals(status.Provider, "google-drive", StringComparison.OrdinalIgnoreCase)
                 && !status.PermissionGranted;
         }
         catch { driveAuthorizationNeeded = false; }
@@ -282,7 +285,9 @@
         }
         catch (Exception ex)
         {
-            driveAuthorizationNeeded = true;
+            // The selected provider may have changed while reconnect was running.
+            // Re-read it instead of showing a Drive notice for a Local Folder mapping.
+            await RefreshDriveAuthorizationStatusAsync();
             var details = ex.ToString().ToLowerInvariant();
             var message = details.Contains("same google account currently signed in")
                 ? "Google Drive is signed in with a different account. Choose the same Google account you use for Professional Hub, then try again."
@@ -319,9 +324,13 @@
     {
         var authenticationState = await AuthState.GetAuthenticationStateAsync();
         if (authenticationState.User.Identity?.IsAuthenticated != true) return;
-        await InvokeAsync(() =>
+
+        // Do not trust the notification alone: it can be delayed until after a
+        // Local Folder has become the active provider. The current storage mapping
+        // is the source of truth for whether a Drive reconnect notice is relevant.
+        await InvokeAsync(async () =>
         {
-            driveAuthorizationNeeded = true;
+            await RefreshDriveAuthorizationStatusAsync();
             StateHasChanged();
         });
     }
