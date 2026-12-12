@@ -7261,3 +7261,57 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
         transform-origin: left center !important;
     }
 }
+
+
+/* Correct logo sizing: reserve real grid space; never enlarge with visual overflow. */
+@media (min-width: 1101px) {
+    /* Remove the visual-only enlargement that was extending into Dashboard. */
+    .site-header > .ph-brand .ph-rocker-wordmark {
+        transform: none !important;
+        transform-origin: initial !important;
+        display: block !important;
+        width: 100% !important;
+        height: auto !important;
+    }
+}
+
+/* Wider screens: give the larger artwork its own full-width grid track. */
+@media (min-width: 1500px) {
+    .site-header {
+        grid-template-columns: minmax(320px, 320px) minmax(0, 1fr) max-content !important;
+        column-gap: 10px !important;
+    }
+
+    .site-header > .ph-brand,
+    .site-header > .ph-brand .ph-brand-lockup,
+    .site-header .ph-rocker-wordmark {
+        width: 320px !important;
+        max-width: 320px !important;
+    }
+}
+
+/* Medium desktop: enlarge the logo, while reserving space before Dashboard. */
+@media (min-width: 1280px) and (max-width: 1499px) {
+    .site-header {
+        grid-template-columns: minmax(270px, 270px) minmax(0, 1fr) max-content !important;
+        column-gap: 8px !important;
+    }
+
+    .site-header > .ph-brand,
+    .site-header > .ph-brand .ph-brand-lockup,
+    .site-header .ph-rocker-wordmark {
+        width: 270px !important;
+        max-width: 270px !important;
+    }
+}
+
+/* Compact desktop: keep the existing compact brand track to protect the
+   one-row navigation; no artwork may spill over the Dashboard button. */
+@media (min-width: 1101px) and (max-width: 1279px) {
+    .site-header > .ph-brand,
+    .site-header > .ph-brand .ph-brand-lockup,
+    .site-header .ph-rocker-wordmark {
+        width: 205px !important;
+        max-width: 205px !important;
+    }
+}
