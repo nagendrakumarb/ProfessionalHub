@@ -7684,3 +7684,30 @@ aside.ph-drive-auth-banner .ph-drive-auth-action * {
 @media (max-width: 899.98px) {
     .site-header > .ph-header-main { display: contents !important; }
 }
+
+
+/* ProfessionalHub logo visibility fix: prevent the SVG and its text/artwork
+   from being clipped by the brand link's inline line box or overflow. */
+.site-header > .ph-header-main > .ph-brand {
+    display: flex !important;
+    align-items: center !important;
+    align-self: center !important;
+    line-height: 0 !important;
+    overflow: visible !important;
+}
+
+.site-header > .ph-header-main > .ph-brand .ph-brand-lockup {
+    display: block !important;
+    flex: 0 0 100% !important;
+    line-height: 0 !important;
+    overflow: visible !important;
+}
+
+.site-header > .ph-header-main > .ph-brand .ph-rocker-wordmark {
+    display: block !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    vertical-align: middle !important;
+    clip-path: none !important;
+}
