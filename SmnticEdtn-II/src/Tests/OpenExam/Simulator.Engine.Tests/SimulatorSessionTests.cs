@@ -296,6 +296,38 @@ public class SimulatorSessionTests : IClassFixture<SimulatorSessionTestFixture>
     }
 
     [Fact]
+    public async Task StartAttempt_RealExam_EnforcesSectionDifficultyMix()
+    {
+        var session = _fixture.CreateSession();
+        var exam = SimulatorSessionTestFixture.CreateExam(questionsPerSection: 4);
+        foreach (var section in exam.Sections)
+        {
+            section.BlueprintQuestionCount = 4;
+            section.FoundationalDifficultyPercent = 50;
+            section.IntermediateDifficultyPercent = 25;
+            section.AdvancedDifficultyPercent = 25;
+            for (var i = 0; i < section.Questions.Count; i++)
+            {
+                section.Questions[i].Pool = "Real Exam";
+                section.Questions[i].Difficulty = i < 2 ? "Foundational" : i == 2 ? "Intermediate" : "Advanced";
+            }
+        }
+
+        var examPath = _fixture.SaveExam(exam);
+        SetupEmptyLibrary();
+        await session.LoadExamAsync(examPath);
+        await session.UpdatePreExamSettingsAsync(SimulatorSessionTestFixture.ExamSettings());
+        var attempt = await session.StartAttemptAsync();
+
+        foreach (var section in attempt.Sections)
+        {
+            section.Questions.Count(question => question.Difficulty == "Foundational").Must().Be(2);
+            section.Questions.Count(question => question.Difficulty == "Intermediate").Must().Be(1);
+            section.Questions.Count(question => question.Difficulty == "Advanced").Must().Be(1);
+        }
+    }
+
+    [Fact]
     public async Task StartAttempt_WeightedBlueprint_UsesLargestRemainderAllocation()
     {
         var session = _fixture.CreateSession();
