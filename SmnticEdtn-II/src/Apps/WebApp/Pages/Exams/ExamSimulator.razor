@@ -167,11 +167,11 @@
             @if (practiceMode)
             {
                 <section class="oes-panel"><h2>Question set</h2>
-                    <label class="oes-radio-row"><input type="radio" name="qset" checked="@(questionSet == "All")" @onchange="SetAllQuestions" /> All questions <small>@currentCard.Exam.NumberOfQuestions questions</small></label>
+                    <label class="oes-radio-row"><input type="radio" name="qset" checked="@(questionSet == "All")" @onchange="SetAllQuestions" /> All questions <small>@PracticeQuestionCount questions</small></label>
                     <label class="oes-radio-row"><input type="radio" name="qset" checked="@(questionSet == "Sections")" @onchange="SetSectionQuestions" /> Selected sections</label>
-                    @if (questionSet == "Sections") { <div class="oes-section-checks">@foreach (var section in currentCard.Exam.Sections) { <label><input type="checkbox" checked="@selectedSections.Contains(section.Title)" @onchange="e => ToggleSection(section.Title, e)" /> @section.Title <small>@section.Questions.Count questions</small></label> }</div> }
+                    @if (questionSet == "Sections") { <div class="oes-section-checks">@foreach (var section in currentCard.Exam.Sections) { <label><input type="checkbox" checked="@selectedSections.Contains(section.Title)" @onchange="e => ToggleSection(section.Title, e)" /> @section.Title <small>@section.Questions.Count(question => question.IsActive && (string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase) || (!HasExplicitPools(currentCard.Exam) && string.Equals(question.Pool, "Unassigned", StringComparison.OrdinalIgnoreCase)))) questions</small></label> }</div> }
                     <label class="oes-radio-row"><input type="radio" name="qset" checked="@(questionSet == "Random")" @onchange="SetRandomQuestions" /> Random questions</label>
-                    @if (questionSet == "Random") { <div class="oes-inline-field"><label for="randomCount">Number of questions</label><input id="randomCount" type="number" min="1" max="@currentCard.Exam.NumberOfQuestions" class="oes-input small" @bind="randomCount" /></div> }
+                    @if (questionSet == "Random") { <div class="oes-inline-field"><label for="randomCount">Number of questions</label><input id="randomCount" type="number" min="1" max="@PracticeQuestionCount" class="oes-input small" @bind="randomCount" /></div> }
                 </section>
                 <section class="oes-panel"><h2>Question options</h2><label class="oes-check-row"><input type="checkbox" @bind="shuffleQuestions" /> Shuffle question order</label><label class="oes-check-row"><input type="checkbox" @bind="shuffleOptions" /> Shuffle answer options</label></section>
                 <section class="oes-panel"><h2>Timer</h2>
@@ -385,7 +385,43 @@
     private TimeSpan TimeRemaining;
     private CancellationTokenSource? _timerCts;
     private string SetupSummary => $"{SetupQuestionCount} questions · Pass mark {PassMark(currentCard!.Exam)}%";
-    private int SetupQuestionCount => !practiceMode ? currentCard!.Exam.NumberOfQuestions : questionSet switch { "Sections" => currentCard!.Exam.Sections.Where(s => selectedSections.Contains(s.Title)).Sum(s => s.Questions.Count), "Random" => Math.Clamp(randomCount, 0, currentCard!.Exam.NumberOfQuestions), _ => currentCard!.Exam.NumberOfQuestions };
+    private static bool HasExplicitPools(Exam exam) => exam.Sections.SelectMany(section => section.Questions)
+        .Any(question => string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(question.Pool, "Real Exam", StringComparison.OrdinalIgnoreCase));
+    private int PracticeQuestionCount
+    {
+        get
+        {
+            if (currentCard is null) return 0;
+            var questions = currentCard.Exam.Sections.SelectMany(section => section.Questions).Where(question => question.IsActive).ToArray();
+            var practiceCount = questions.Count(question => string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase));
+            return practiceCount > 0 ? practiceCount : HasExplicitPools(currentCard.Exam) ? 0 : questions.Length;
+        }
+    }
+    private int RealExamQuestionCount
+    {
+        get
+        {
+            if (currentCard is null) return 0;
+            var exam = currentCard.Exam;
+            var questions = exam.Sections.SelectMany(section => section.Questions).Where(question => question.IsActive).ToArray();
+            var realCount = questions.Count(question => string.Equals(question.Pool, "Real Exam", StringComparison.OrdinalIgnoreCase));
+            if (realCount == 0) return HasExplicitPools(exam) ? 0 : questions.Length;
+            if (string.Equals(exam.Properties.BlueprintAllocationMode, "Weight", StringComparison.OrdinalIgnoreCase))
+                return Math.Max(0, exam.Properties.BlueprintQuestionCount);
+            var configuredTargets = exam.Sections.Sum(section => Math.Max(0, section.BlueprintQuestionCount));
+            return configuredTargets > 0 ? configuredTargets : realCount;
+        }
+    }
+    private int SetupQuestionCount => !practiceMode ? RealExamQuestionCount : questionSet switch
+    {
+        "Sections" => currentCard!.Exam.Sections.Where(section => selectedSections.Contains(section.Title))
+            .Sum(section => section.Questions.Count(question => question.IsActive
+                && (string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)
+                    || (!HasExplicitPools(currentCard.Exam) && string.Equals(question.Pool, "Unassigned", StringComparison.OrdinalIgnoreCase))))),
+        "Random" => Math.Clamp(randomCount, 0, PracticeQuestionCount),
+        _ => PracticeQuestionCount
+    };
     private const int StandardExamMinutes = 120;
     private bool practiceTimed;
     private int DefaultTimeLimit => currentCard is { } c && c.Exam.Properties.TimeLimit > 0 ? c.Exam.Properties.TimeLimit : StandardExamMinutes;
@@ -833,7 +869,8 @@
         candidateName = profileName.Trim();   // the signed-in candidate's profile name
         practiceTimed = false;
         questionSet = "All";
-        randomCount = Math.Min(10, card.Exam.NumberOfQuestions);
+        randomCount = Math.Min(10, card.Exam.Sections.SelectMany(section => section.Questions).Count(question => question.IsActive && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)));
+        if (randomCount == 0 && !HasExplicitPools(card.Exam)) randomCount = Math.Min(10, card.Exam.NumberOfQuestions);
         timerOverride = 0;
         shuffleQuestions = false;
         shuffleOptions = false;
@@ -886,31 +923,159 @@
     private void BuildQuestionSet()
     {
         var exam = currentCard!.Exam;
-        var selected = exam.Sections.Select((section, sectionIndex) => (section, sectionIndex)).Where(x => questionSet != "Sections" || selectedSections.Contains(x.section.Title)).ToList();
         var random = new Random();
-        if (questionSet == "Random")
+        var hasPools = HasExplicitPools(exam);
+        var selectedSections = new List<Section>();
+
+        if (!practiceMode)
         {
-            var pool = selected.SelectMany(x => x.section.Questions.Select(q => (x.sectionIndex, q))).OrderBy(_ => random.Next()).Take(Math.Clamp(randomCount, 1, exam.NumberOfQuestions)).ToList();
-            _sections = pool.GroupBy(x => x.sectionIndex).OrderBy(g => g.Key).Select(g => new Section { Title = exam.Sections[g.Key].Title, Questions = g.Select(x => CloneQuestion(x.q)).ToList() }).ToList();
+            // Real attempts follow the published blueprint and never use practice-pool questions.
+            var available = exam.Sections.Select(section => new
+            {
+                Source = section,
+                Questions = section.Questions.Where(question => question.IsActive
+                    && string.Equals(question.Pool, "Real Exam", StringComparison.OrdinalIgnoreCase)).ToList()
+            }).ToArray();
+
+            if (!available.Any(section => section.Questions.Count > 0))
+            {
+                if (hasPools) throw new InvalidOperationException("No active Real Exam questions are available.");
+                available = exam.Sections.Select(section => new
+                {
+                    Source = section,
+                    Questions = section.Questions.Where(question => question.IsActive).ToList()
+                }).ToArray();
+            }
+
+            int[] targets;
+            if (string.Equals(exam.Properties.BlueprintAllocationMode, "Weight", StringComparison.OrdinalIgnoreCase))
+            {
+                var total = exam.Properties.BlueprintQuestionCount;
+                var weights = available.Select(section => section.Source.BlueprintWeightPercent).ToArray();
+                if (total <= 0 || weights.Any(weight => !double.IsFinite(weight) || weight < 0 || weight > 100)
+                    || Math.Abs(weights.Sum() - 100d) > 0.01d)
+                    throw new InvalidOperationException("The weighted exam blueprint must have a positive question total and section weights adding up to 100%.");
+                var exact = weights.Select(weight => total * weight / 100d).ToArray();
+                targets = exact.Select(value => (int)Math.Floor(value)).ToArray();
+                var remaining = total - targets.Sum();
+                foreach (var index in Enumerable.Range(0, exact.Length)
+                    .OrderByDescending(index => exact[index] - Math.Floor(exact[index]))
+                    .ThenBy(index => index)
+                    .Take(remaining))
+                    targets[index]++;
+            }
+            else
+            {
+                var hasTargets = available.Any(section => section.Source.BlueprintQuestionCount > 0);
+                targets = available.Select(section => hasTargets
+                    ? section.Source.BlueprintQuestionCount
+                    : section.Questions.Count).ToArray();
+            }
+
+            for (var i = 0; i < available.Length; i++)
+            {
+                if (targets[i] < 0 || targets[i] > available[i].Questions.Count)
+                    throw new InvalidOperationException($"Section '{available[i].Source.Title}' needs {targets[i]} real-exam questions, but only {available[i].Questions.Count} active questions are available.");
+                var chosen = targets[i] == available[i].Questions.Count
+                    ? available[i].Questions
+                    : available[i].Questions.OrderBy(_ => random.Next()).Take(targets[i]).ToList();
+                if (chosen.Count > 0)
+                    selectedSections.Add(new Section
+                    {
+                        Id = available[i].Source.Id,
+                        Title = available[i].Source.Title,
+                        BlueprintQuestionCount = available[i].Source.BlueprintQuestionCount,
+                        BlueprintWeightPercent = available[i].Source.BlueprintWeightPercent,
+                        Questions = chosen.Select(CloneQuestion).ToList()
+                    });
+            }
         }
-        else _sections = selected.Select(x => new Section { Title = x.section.Title, Questions = x.section.Questions.Select(CloneQuestion).ToList() }).ToList();
-        _questions = _sections.SelectMany(s => s.Questions).ToList();
+        else
+        {
+            var available = exam.Sections.Select(section => new
+            {
+                Source = section,
+                Questions = section.Questions.Where(question => question.IsActive
+                    && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)).ToList()
+            }).ToArray();
+            if (!available.Any(section => section.Questions.Count > 0))
+            {
+                if (hasPools) throw new InvalidOperationException("No active Practice questions are available.");
+                available = exam.Sections.Select(section => new
+                {
+                    Source = section,
+                    Questions = section.Questions.Where(question => question.IsActive).ToList()
+                }).ToArray();
+            }
+
+            if (questionSet == "Sections")
+                available = available.Where(section => selectedSections.Contains(section.Source.Title)).ToArray();
+
+            if (questionSet == "Random")
+            {
+                var availableCount = available.Sum(section => section.Questions.Count);
+                if (randomCount < 1 || randomCount > availableCount)
+                    throw new InvalidOperationException($"Choose between 1 and {availableCount} practice questions.");
+                var chosen = available.SelectMany(section => section.Questions)
+                    .OrderBy(_ => random.Next()).Take(randomCount).ToHashSet(ReferenceEqualityComparer.Instance);
+                available = available.Select(section => new
+                {
+                    section.Source,
+                    Questions = section.Questions.Where(chosen.Contains).ToList()
+                }).ToArray();
+            }
+
+            selectedSections = available.Where(section => section.Questions.Count > 0)
+                .Select(section => new Section
+                {
+                    Id = section.Source.Id,
+                    Title = section.Source.Title,
+                    BlueprintQuestionCount = section.Source.BlueprintQuestionCount,
+                    BlueprintWeightPercent = section.Source.BlueprintWeightPercent,
+                    Questions = section.Questions.Select(CloneQuestion).ToList()
+                }).ToList();
+        }
+
+        _sections = selectedSections;
+        _questions = _sections.SelectMany(section => section.Questions).ToList();
+        if (_questions.Count == 0) throw new InvalidOperationException("No eligible questions are available for this attempt.");
+
         if (shuffleOptions)
         {
             foreach (var question in _questions)
             {
-                var originalLetters = question.Options.Select(o => o.Alphabet).ToList();
+                var originalLetters = question.Options.Select(option => option.Alphabet).ToList();
                 var shuffled = question.Options.OrderBy(_ => random.Next()).ToList();
                 var map = new Dictionary<char, char>();
                 for (var i = 0; i < shuffled.Count; i++) { map[shuffled[i].Alphabet] = originalLetters[i]; shuffled[i] = new Option { Alphabet = originalLetters[i], Text = shuffled[i].Text }; }
                 question.Options = shuffled;
-                if (question.IsMultipleChoice) question.Answers = question.Answers.Select(a => map.GetValueOrDefault(a, a)).ToArray();
+                if (question.IsMultipleChoice) question.Answers = question.Answers.Select(answer => map.GetValueOrDefault(answer, answer)).ToArray();
                 else question.Answer = map.GetValueOrDefault(question.Answer, question.Answer);
             }
         }
     }
 
-    private static Question CloneQuestion(Question q) => new() { No = q.No, Text = q.Text, ImageData = q.ImageData?.ToArray(), Answer = q.Answer, IsMultipleChoice = q.IsMultipleChoice, Answers = q.Answers?.ToArray() ?? [], Options = q.Options.Select(o => new Option { Alphabet = o.Alphabet, Text = o.Text }).ToList(), Explanation = q.Explanation };
+    private static Question CloneQuestion(Question q) => new()
+    {
+        Id = q.Id,
+        Pool = q.Pool,
+        Difficulty = q.Difficulty,
+        QuestionType = q.QuestionType,
+        Objective = q.Objective,
+        Tags = q.Tags,
+        Marks = q.Marks,
+        IsActive = q.IsActive,
+        NegativeMarks = q.NegativeMarks,
+        No = q.No,
+        Text = q.Text,
+        ImageData = q.ImageData?.ToArray(),
+        Answer = q.Answer,
+        IsMultipleChoice = q.IsMultipleChoice,
+        Answers = q.Answers?.ToArray() ?? [],
+        Options = q.Options.Select(option => new Option { Alphabet = option.Alphabet, Text = option.Text }).ToList(),
+        Explanation = q.Explanation
+    };
+
     private static void Shuffle<T>(IList<T> items, Random random) { for (var i = items.Count - 1; i > 0; i--) { var j = random.Next(i + 1); (items[i], items[j]) = (items[j], items[i]); } }
 
     private void StartTimer()
