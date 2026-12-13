@@ -32,12 +32,11 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
         _maximumFailedRetakes = props.MaximumFailedRetakes;
         _providerId = props.ProviderId;
         _providerName = props.ProviderName;
-        ProviderOptions.Add(new ProviderChoice(string.Empty, "No provider", "No provider (draft only)"));
         foreach (var provider in new ProviderCatalogService().LoadLocal().Where(p => p.Enabled).OrderBy(p => p.Name))
             ProviderOptions.Add(new ProviderChoice(provider.Id, provider.Name, $"{provider.Name} ({(provider.Published ? "Published" : "Draft")})"));
         if (!string.IsNullOrWhiteSpace(_providerId) && ProviderOptions.All(p => p.Id != _providerId))
             ProviderOptions.Add(new ProviderChoice(_providerId, _providerName, $"Unavailable provider ({_providerName})"));
-        SelectedProvider = ProviderOptions.FirstOrDefault(p => p.Id == _providerId) ?? ProviderOptions[0];
+        SelectedProvider = ProviderOptions.FirstOrDefault(p => p.Id == _providerId);
     }
 
     [ObservableProperty] private string _title;
@@ -161,7 +160,7 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
                 ProviderName = props.ProviderName;
                 if (!string.IsNullOrWhiteSpace(ProviderId) && ProviderOptions.All(p => p.Id != ProviderId))
                     ProviderOptions.Add(new ProviderChoice(ProviderId, ProviderName, $"Unavailable provider ({ProviderName})"));
-                SelectedProvider = ProviderOptions.FirstOrDefault(p => p.Id == ProviderId) ?? ProviderOptions[0];
+                SelectedProvider = ProviderOptions.FirstOrDefault(p => p.Id == ProviderId);
             }
             finally
             {
