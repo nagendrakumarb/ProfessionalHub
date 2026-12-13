@@ -170,6 +170,9 @@ public class Section
 
     [ProtoMember(4)] public int BlueprintQuestionCount { get; set; }
     [ProtoMember(5)] public double BlueprintWeightPercent { get; set; }
+    [ProtoMember(6)] public double FoundationalDifficultyPercent { get; set; }
+    [ProtoMember(7)] public double IntermediateDifficultyPercent { get; set; }
+    [ProtoMember(8)] public double AdvancedDifficultyPercent { get; set; }
 
     public override string ToString()
     {
