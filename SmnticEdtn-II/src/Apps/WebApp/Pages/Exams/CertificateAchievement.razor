@@ -149,11 +149,23 @@
             }
 
             var certificates = await Store.GetCertificatesAsync();
-            certificate = certificates.FirstOrDefault(item =>
-                string.Equals(item.CertificateNumber, CertificateNumber, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(item.OwnerId, ownerId, StringComparison.Ordinal));
-            if (certificate is null)
+            var matchingNumbers = certificates.Where(item =>
+                string.Equals(item.CertificateNumber, CertificateNumber, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (matchingNumbers.Count != 1)
             {
+                stateTitle = matchingNumbers.Count > 1
+                    ? "Certificate reference is ambiguous"
+                    : "This achievement is not available for this profile";
+                errorMessage = matchingNumbers.Count > 1
+                    ? "More than one saved record uses this certificate number. The achievement cannot be displayed until the duplicate record is resolved."
+                    : "Sign in with the candidate profile that earned this result and connect its saved Data Source. Achievement records are private to their owner.";
+                return;
+            }
+
+            certificate = matchingNumbers[0];
+            if (!string.Equals(certificate.OwnerId, ownerId, StringComparison.Ordinal))
+            {
+                certificate = null;
                 stateTitle = "This achievement is not available for this profile";
                 errorMessage = "Sign in with the candidate profile that earned this result and connect its saved Data Source. Achievement records are private to their owner.";
                 return;
@@ -177,6 +189,16 @@
             }
 
             var attempts = await Store.GetAttemptsAsync();
+
+            if (!string.IsNullOrWhiteSpace(certificate.AttemptId)
+                && certificates.Count(item => item.OwnerId == ownerId
+                    && string.Equals(item.AttemptId, certificate.AttemptId, StringComparison.Ordinal)) != 1)
+            {
+                certificate = null;
+                stateTitle = "Certificate record could not be verified";
+                errorMessage = "More than one certificate record is linked to this examination attempt. No certificate can be displayed until the duplicate is resolved.";
+                return;
+            }
 
             // Newly issued certificates must resolve to the original saved Exam-mode attempt.
             // Legacy records without AttemptId remain viewable for backwards compatibility.
