@@ -37,6 +37,7 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
         if (!string.IsNullOrWhiteSpace(_providerId) && ProviderOptions.All(p => p.Id != _providerId))
             ProviderOptions.Add(new ProviderChoice(_providerId, _providerName, $"Unavailable provider ({_providerName})"));
         SelectedProvider = ProviderOptions.FirstOrDefault(p => p.Id == _providerId);
+        RefreshQuestionBankSummary();
     }
 
     [ObservableProperty] private string _title;
@@ -57,6 +58,7 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
     [ObservableProperty] private string _providerId = string.Empty;
     [ObservableProperty] private string _providerName = string.Empty;
     [ObservableProperty] private ProviderChoice? _selectedProvider;
+    [ObservableProperty] private string _questionBankSummaryText = string.Empty;
 
     public ObservableCollection<ProviderChoice> ProviderOptions { get; } = [];
 
@@ -87,6 +89,14 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
         ProviderId = value?.Id ?? string.Empty;
         ProviderName = value?.Name ?? string.Empty;
         Commit();
+    }
+
+    private void RefreshQuestionBankSummary()
+    {
+        var summary = new OpenExamSuite.Creator.Engine.Services.QuestionBankService()
+            .GetSummary(_shell.Document.Exam);
+        QuestionBankSummaryText =
+            $"Practice: {summary.ActivePracticeQuestions} active   •   Real exam: {summary.ActiveRealExamQuestions} active   •   Unassigned: {summary.ActiveUnassignedQuestions}   •   Retired: {summary.InactiveQuestions}";
     }
 
     private void Commit()
@@ -122,6 +132,7 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
 
     internal void SyncFromDocument()
     {
+        RefreshQuestionBankSummary();
         var props = _shell.Document.Exam.Properties;
         if (Title != props.Title
             || Code != props.Code
