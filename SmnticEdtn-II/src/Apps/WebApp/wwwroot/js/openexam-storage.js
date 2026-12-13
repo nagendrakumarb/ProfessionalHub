@@ -15,10 +15,10 @@ export async function printCertificate(certificate) {
     const popup = window.open('', '_blank', 'width=1100,height=820');
     if (!popup) throw new Error('Allow pop-ups to print your certificate.');
     const photoDataUrl = typeof certificate.photoDataUrl === 'string'
-        && /^data:image\\/(?:jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(certificate.photoDataUrl)
+        && /^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(certificate.photoDataUrl)
         ? certificate.photoDataUrl : '';
     const candidateInitials = String(certificate.candidateName || 'Candidate')
-        .trim().split(/\\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('') || 'C';
+        .trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('') || 'C';
     popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(certificate.examTitle || 'Exam Achievement')} - ${escape(certificate.candidateName || 'Candidate')} - Professional Hub</title>
 <style>
 @page{size:A4 landscape;margin:8mm}
