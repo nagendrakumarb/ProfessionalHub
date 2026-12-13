@@ -142,6 +142,52 @@ public class QuestionBankServiceTests
     }
 
     [Fact]
+    public void OefRead_AssignsStableDefaultsWhenOptionalBankFieldsAreAbsent()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"oes-bank-optional-{Guid.NewGuid():N}.oef");
+        var exam = new Exam();
+        exam.Properties.ExamId = string.Empty;
+        exam.Properties.QuestionBankId = string.Empty;
+        exam.Properties.QuestionBankVersion = 0;
+        var section = new Section { Id = string.Empty, Title = "Networking" };
+        section.Questions.Add(new Question
+        {
+            Id = string.Empty,
+            Pool = string.Empty,
+            QuestionType = string.Empty,
+            Text = "What is an IP address?"
+        });
+        exam.Sections.Add(section);
+
+        try
+        {
+            Assert.True(new Writer().ToOef(exam, path).Success);
+
+            var firstRead = new Reader().FromOefFile(path);
+            var secondRead = new Reader().FromOefFile(path);
+            Assert.True(firstRead.Success);
+            Assert.True(secondRead.Success);
+
+            var firstQuestion = Assert.Single(Assert.Single(firstRead.Exam!.Sections).Questions);
+            var secondQuestion = Assert.Single(Assert.Single(secondRead.Exam!.Sections).Questions);
+            Assert.False(string.IsNullOrWhiteSpace(firstRead.Exam.Properties.ExamId));
+            Assert.False(string.IsNullOrWhiteSpace(firstRead.Exam.Properties.QuestionBankId));
+            Assert.Equal(1, firstRead.Exam.Properties.QuestionBankVersion);
+            Assert.Equal(firstRead.Exam.Properties.ExamId, secondRead.Exam!.Properties.ExamId);
+            Assert.Equal(firstRead.Exam.Properties.QuestionBankId, secondRead.Exam.Properties.QuestionBankId);
+            Assert.Equal(firstRead.Exam.Sections[0].Id, secondRead.Exam.Sections[0].Id);
+            Assert.Equal(firstQuestion.Id, secondQuestion.Id);
+            Assert.Equal(QuestionBankService.UnassignedPool, firstQuestion.Pool);
+            Assert.Equal("SingleChoice", firstQuestion.QuestionType);
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void DuplicateQuestion_PreservesBankClassificationButCreatesANewQuestionIdentity()
     {
         var document = new CreatorDocument(new Reader(), new Writer());
