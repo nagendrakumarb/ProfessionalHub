@@ -104,7 +104,7 @@
         }
 
         <section class="ph-achievement-actions">
-            <button type="button" class="ph-achievement-primary" @onclick="DownloadCertificateAsync">Download / print certificate</button>
+            <button type="button" class="ph-achievement-primary" @onclick="DownloadCertificateAsync">Save as PDF / print certificate</button>
             <button type="button" class="ph-achievement-secondary" @onclick="CopyLinkAsync">Copy achievement page link</button>
             @if (!string.IsNullOrWhiteSpace(actionMessage)) { <span role="status">@actionMessage</span> }
         </section>
