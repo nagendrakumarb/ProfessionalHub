@@ -699,15 +699,21 @@
         try
         {
             var draft = System.Text.Json.JsonSerializer.Deserialize<CandidateAttemptSnapshot>(json);
-            if (draft is null)
+            if (draft is null || draft.OwnerId != CurrentOwnerId
+                || draft.QuestionOrder is null || draft.Answers is null
+                || draft.QuestionOrder.Count == 0 || draft.Answers.Count != draft.QuestionOrder.Count)
             {
                 await ClearAttemptDraftAsync();
                 return;
             }
+
+            // Keep an unavailable or superseded draft visible so the candidate can discard it.
+            // It must not become resumable until the exact published exam version is verified.
+            pendingAttemptDraft = draft;
             var card = exams.FirstOrDefault(item => item.Stored.Id == draft.ExamId);
             if (card is null || card.Exam.Properties.Version != draft.ExamVersion)
             {
-                ShowMessage("A saved attempt was found, but its published exam version is no longer available. The saved attempt was not resumed.", true);
+                ShowMessage("A saved attempt was found, but its published exam version is no longer available. You can discard the saved attempt, but it cannot be resumed.", true);
                 return;
             }
             var realExamTimeLimit = card.Exam.Properties.TimeLimit > 0
@@ -715,12 +721,12 @@
                 : StandardExamMinutes;
             if (!draft.IsValidFor(CurrentOwnerId, card.Stored.Id, card.Exam.Properties.Version, realExamTimeLimit))
             {
+                pendingAttemptDraft = null;
                 await ClearAttemptDraftAsync();
                 ShowMessage("The saved attempt is incomplete or no longer matches this exam. It was not resumed.", true);
                 return;
             }
             draft.ExamTitle = card.Exam.Properties.Title;
-            pendingAttemptDraft = draft;
         }
         catch (Exception ex)
         {

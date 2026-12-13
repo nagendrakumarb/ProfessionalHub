@@ -1,7 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-
 namespace OpenExamSuite.Shared;
 
 /// <summary>Browser-persisted candidate attempt state shared by the WebApp and recovery tests.</summary>
