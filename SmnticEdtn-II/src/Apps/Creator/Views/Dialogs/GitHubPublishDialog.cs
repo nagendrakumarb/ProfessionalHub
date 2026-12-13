@@ -81,7 +81,7 @@ public sealed class GitHubPublishDialog : Window
         testConnection.Click += async (_, _) =>
         {
             testConnection.IsEnabled = false;
-            SetStatus("Checking repository access and branch permissions…", info: true, autoDismiss: false);
+            SetStatus("Checking repository and branch read access. This does not test push permission…", info: true, autoDismiss: false);
             try
             {
                 var settingsToTest = Read();
