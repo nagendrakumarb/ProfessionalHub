@@ -168,4 +168,46 @@ public class ExamComposerTests
     }
 
 
+
+    [Fact]
+    public void SelectRandomQuestions_PreservesSectionBlueprintAndQuestionScoring()
+    {
+        var question = new Question
+        {
+            Id = "random-question",
+            Pool = "Real Exam",
+            Difficulty = "Advanced",
+            Marks = 3.5,
+            NegativeMarks = 0.75,
+            Text = "Randomly selected"
+        };
+        var section = new Section
+        {
+            Id = "random-section",
+            Title = "Advanced",
+            BlueprintQuestionCount = 2,
+            BlueprintWeightPercent = 60,
+            FoundationalDifficultyPercent = 10,
+            IntermediateDifficultyPercent = 20,
+            AdvancedDifficultyPercent = 70,
+            Questions = [question]
+        };
+        var exam = new Exam { Sections = [section] };
+
+        var result = _composer.SelectRandomQuestions(exam, 1, 42);
+
+        var selectedSection = Assert.Single(result.Sections);
+        var selectedQuestion = Assert.Single(result.Questions);
+        Assert.Equal(section.Id, selectedSection.Id);
+        Assert.Equal(section.BlueprintQuestionCount, selectedSection.BlueprintQuestionCount);
+        Assert.Equal(section.BlueprintWeightPercent, selectedSection.BlueprintWeightPercent);
+        Assert.Equal(section.AdvancedDifficultyPercent, selectedSection.AdvancedDifficultyPercent);
+        Assert.Equal(question.Id, selectedQuestion.Id);
+        Assert.Equal(question.Marks, selectedQuestion.Marks);
+        Assert.Equal(question.NegativeMarks, selectedQuestion.NegativeMarks);
+        Assert.Equal(question.Pool, selectedQuestion.Pool);
+        Assert.Equal(question.Difficulty, selectedQuestion.Difficulty);
+    }
+
+
 }
