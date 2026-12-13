@@ -490,7 +490,7 @@ public sealed class ProviderManagementView : UserControl
         {
             var schedules = await _scheduleService.ListAsync(_settingsStore.Load());
             _scheduleList.ItemsSource = schedules.Select(x =>
-                $"{x.EffectiveAtUtc.ToLocalTime():yyyy-MM-dd HH:mm} local · {x.Action} · {x.ProviderId} · {x.Status} · {x.Id}").ToList();
+                $"{x.EffectiveAtUtc:yyyy-MM-dd HH:mm} UTC · {x.Action} · {x.ProviderId} · {x.Status} · {x.Id}").ToList();
         }
         catch (Exception ex)
         {
