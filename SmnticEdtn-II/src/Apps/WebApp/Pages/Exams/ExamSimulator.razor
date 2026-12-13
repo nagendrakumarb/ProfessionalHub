@@ -212,7 +212,12 @@
                     <div class="oes-question-meta"><span>QUESTION @(_currentIndex + 1) OF @_questions.Count</span><span>@CurrentSectionTitle</span></div>
                     <div class="oes-question-text">@((MarkupString)SafeQuestionText(CurrentQuestion.Text))</div>
                     @if (CurrentQuestion.ImageData is { Length: > 0 }) { <img class="oes-question-image" src="@QuestionImage(CurrentQuestion.ImageData)" alt="Question illustration" /> }
-                    <p class="oes-answer-hint">@(CurrentQuestion.IsMultipleChoice ? "Select all correct answers." : "Select one answer.")</p>
+                    <p class="oes-answer-hint">
+                        @(CurrentQuestion.IsMultipleChoice ? "Select all correct answers." : "Select one answer.")
+                        · Correct: +@CurrentQuestion.Marks.ToString("0.##") marks
+                        · Incorrect: −@CurrentQuestion.NegativeMarks.ToString("0.##") marks
+                        · Unanswered: 0
+                    </p>
                     <div class="oes-options">
                         @foreach (var option in CurrentQuestion.Options)
                         {
