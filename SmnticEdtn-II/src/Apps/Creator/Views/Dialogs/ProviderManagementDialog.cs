@@ -5,6 +5,8 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using OpenExamSuite.Creator.Services;
+using OpenExamSuite.Shared.Utilities;
+using OpenExamSuite.Storage.Services;
 
 namespace OpenExamSuite.Creator.Views.Dialogs;
 
@@ -13,6 +15,7 @@ public sealed class ProviderManagementView : UserControl
     private readonly GitHubSettingsStore _settingsStore = new();
     private readonly ProviderCatalogService _catalog = new();
     private readonly ProviderScheduleService _scheduleService = new();
+    private readonly ProviderDependencyService _dependencies = new(new ExamLibraryService(), new Reader());
     private readonly List<ProviderProfile> _providers;
     private readonly ListBox _list = new() { Width = 250 };
     private readonly TextBox _name = new();
@@ -311,6 +314,17 @@ public sealed class ProviderManagementView : UserControl
     private async Task RemoveProviderAsync()
     {
         if (_list.SelectedItem is not ProviderProfile p) return;
+        var dependencyReport = _dependencies.Inspect(p.Id);
+        if (!dependencyReport.ScanCompleted || dependencyReport.UnreadableExams.Count > 0)
+        {
+            _status.Text = BuildDependencyBlockMessage(p.Name, dependencyReport);
+            return;
+        }
+        if (dependencyReport.HasDependencies)
+        {
+            _status.Text = BuildDependencyBlockMessage(p.Name, dependencyReport);
+            return;
+        }
         if (p.Published)
         {
             _status.Text = "This provider is still marked for public listing. Clear 'Publish this provider on the website', publish the updated catalogue, and then remove it. This prevents the public catalogue from retaining a provider that was deleted locally.";
@@ -330,6 +344,16 @@ public sealed class ProviderManagementView : UserControl
         if (_list.SelectedItem is not null && !SaveProvider()) return;
 
         var visible = _providers.Where(p => p.Enabled && p.Published).OrderBy(p => p.Name).ToList();
+        var visibleIds = visible.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var provider in _providers.Where(p => p.Published && !visibleIds.Contains(p.Id)))
+        {
+            var report = _dependencies.Inspect(provider.Id);
+            if (!report.CanSafelyChangeProvider)
+            {
+                _status.Text = BuildDependencyBlockMessage(provider.Name, report);
+                return;
+            }
+        }
         if (!await ConfirmPublishAsync(visible)) return;
 
         var settings = _settingsStore.Load();
@@ -475,9 +499,20 @@ public sealed class ProviderManagementView : UserControl
         catch (TimeZoneNotFoundException) { _status.Text = "The time-zone ID was not recognised on this computer."; return; }
         catch (InvalidTimeZoneException) { _status.Text = "The selected time-zone information is invalid."; return; }
 
+        var isUnpublish = string.Equals(_scheduleAction.SelectedItem?.ToString(), "Unpublish", StringComparison.Ordinal);
+        if (isUnpublish)
+        {
+            var report = _dependencies.Inspect(provider.Id);
+            if (!report.CanSafelyChangeProvider)
+            {
+                _status.Text = BuildDependencyBlockMessage(provider.Name, report);
+                return;
+            }
+        }
+
         var settings = _settingsStore.Load();
         _status.Text = "Saving provider schedule to the private repository...";
-        var result = string.Equals(_scheduleAction.SelectedItem?.ToString(), "Unpublish", StringComparison.Ordinal)
+        var result = isUnpublish
             ? await _scheduleService.ScheduleUnpublishAsync(settings, provider.Id, effectiveAt, zoneId)
             : await _scheduleService.SchedulePublishAsync(settings, provider, effectiveAt, zoneId);
         _status.Text = result.Success ? result.Message : $"Schedule was not saved. {result.Message}";
@@ -509,6 +544,19 @@ public sealed class ProviderManagementView : UserControl
         var result = await _scheduleService.CancelAsync(_settingsStore.Load(), scheduleId);
         _status.Text = result.Success ? result.Message : result.Message;
         await RefreshSchedulesAsync();
+    }
+
+
+    private static string BuildDependencyBlockMessage(string providerName, ProviderDependencyReport report)
+    {
+        var parts = new List<string> { $"Cannot unpublish or remove '{providerName}' yet." };
+        if (report.HasDependencies)
+            parts.Add($"These Creator exams still reference this provider: {string.Join(", ", report.DependentExams)}. Reassign those exams to another provider and save their OEF files first.");
+        if (report.UnreadableExams.Count > 0)
+            parts.Add($"The dependency check could not read these exam files: {string.Join(", ", report.UnreadableExams)}. Resolve access or file-format issues and try again.");
+        if (!report.ScanCompleted)
+            parts.Add("The Creator exam library could not be scanned. No provider changes were made.");
+        return string.Join(" ", parts);
     }
 
     private void UpdateProviderState(ProviderProfile p)
