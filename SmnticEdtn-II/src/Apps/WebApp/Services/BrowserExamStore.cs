@@ -142,6 +142,7 @@ public sealed class StoredAttempt : ICanonicalEntity<string>
     public int ScaledScore { get; set; }
     public double EarnedMarks { get; set; }
     public double MaximumMarks { get; set; }
+    public double PassMarkPercent { get; set; }
     public double NegativeMarksDeducted { get; set; }
     public bool Passed { get; set; }
     public double TimeUsedSeconds { get; set; }
