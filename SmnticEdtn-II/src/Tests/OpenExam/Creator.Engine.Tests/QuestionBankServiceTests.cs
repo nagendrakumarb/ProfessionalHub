@@ -140,4 +140,38 @@ public class QuestionBankServiceTests
                 File.Delete(path);
         }
     }
+
+    [Fact]
+    public void DuplicateQuestion_PreservesBankClassificationButCreatesANewQuestionIdentity()
+    {
+        var document = new CreatorDocument(new Reader(), new Writer());
+        document.NewDocument();
+        var section = document.AddSection("Identity and access");
+        var originalNode = document.AddQuestion(section.Id);
+        document.UpdateQuestionBankMetadata(
+            originalNode.Id,
+            QuestionBankService.RealExamPool,
+            "Advanced",
+            "SingleChoice",
+            "Manage identities",
+            "identity,security",
+            3,
+            true);
+
+        document.DuplicateNode(originalNode.Id);
+
+        var questions = document.Exam.Sections.Single().Questions;
+        Assert.Equal(2, questions.Count);
+        var original = questions[0];
+        var duplicate = questions[1];
+
+        Assert.NotEqual(original.Id, duplicate.Id);
+        Assert.Equal(original.Pool, duplicate.Pool);
+        Assert.Equal(original.Difficulty, duplicate.Difficulty);
+        Assert.Equal(original.QuestionType, duplicate.QuestionType);
+        Assert.Equal(original.Objective, duplicate.Objective);
+        Assert.Equal(original.Tags, duplicate.Tags);
+        Assert.Equal(original.Marks, duplicate.Marks);
+        Assert.Equal(original.IsActive, duplicate.IsActive);
+    }
 }
