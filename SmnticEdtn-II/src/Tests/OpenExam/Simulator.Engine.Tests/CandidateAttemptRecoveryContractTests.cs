@@ -54,6 +54,21 @@ public sealed class CandidateAttemptRecoveryContractTests
     }
 
     [Fact]
+    public void LegacySnapshotWithoutAttemptId_GetsStableIdentityWhenDeserialized()
+    {
+        var snapshot = CreateSnapshot();
+        var legacyJson = JsonSerializer.SerializeToNode(snapshot)!.AsObject();
+        legacyJson.Remove(nameof(CandidateAttemptSnapshot.AttemptId));
+
+        var restored = JsonSerializer.Deserialize<CandidateAttemptSnapshot>(legacyJson.ToJsonString());
+
+        Assert.NotNull(restored);
+        Assert.NotEqual(snapshot.AttemptId, restored.AttemptId);
+        Assert.True(Guid.TryParseExact(restored.AttemptId, "N", out _));
+        Assert.True(restored.IsValidFor("candidate-17", "exam-42", 3, 45));
+    }
+
+    [Fact]
     public void Snapshot_RejectsInvalidAttemptId()
     {
         var snapshot = CreateSnapshot();
