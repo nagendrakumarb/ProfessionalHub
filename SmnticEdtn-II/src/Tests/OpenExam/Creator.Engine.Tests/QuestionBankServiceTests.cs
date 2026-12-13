@@ -512,4 +512,74 @@ public class QuestionBankServiceTests
         Assert.Equal(original.IsActive, duplicate.IsActive);
     }
 
+    [Fact]
+    public void Blueprint_AllocatesQuestionCountsPerSectionAndValidatesAvailableQuestions()
+    {
+        var exam = new Exam();
+        var first = new Section { Id = "s1", Title = "Fundamentals", BlueprintQuestionCount = 2 };
+        var second = new Section { Id = "s2", Title = "Security", BlueprintQuestionCount = 1 };
+        first.Questions.AddRange(Enumerable.Range(0, 2).Select(_ => new Question { Pool = QuestionBankService.RealExamPool }));
+        second.Questions.Add(new Question { Pool = QuestionBankService.RealExamPool });
+        exam.Sections.AddRange([first, second]);
+
+        var service = new ExamBlueprintService();
+        var allocations = service.GetAllocations(exam);
+
+        Assert.Equal(new[] { 2, 1 }, allocations.Select(item => item.TargetQuestionCount));
+        Assert.Empty(service.Validate(exam));
+
+        second.Questions.Clear();
+        Assert.Contains(service.Validate(exam), issue => issue.Code == "InsufficientSectionQuestions");
+    }
+
+    [Fact]
+    public void Blueprint_UsesLargestRemainderForWeightedAllocation()
+    {
+        var exam = new Exam
+        {
+            Properties =
+            {
+                BlueprintAllocationMode = ExamBlueprintService.WeightMode,
+                BlueprintQuestionCount = 7
+            }
+        };
+        var sections = new[]
+        {
+            new Section { Id = "s1", Title = "A", BlueprintWeightPercent = 50 },
+            new Section { Id = "s2", Title = "B", BlueprintWeightPercent = 30 },
+            new Section { Id = "s3", Title = "C", BlueprintWeightPercent = 20 }
+        };
+        foreach (var section in sections)
+        {
+            section.Questions.AddRange(Enumerable.Range(0, 7)
+                .Select(_ => new Question { Pool = QuestionBankService.RealExamPool }));
+            exam.Sections.Add(section);
+        }
+
+        var service = new ExamBlueprintService();
+        var allocations = service.GetAllocations(exam);
+
+        Assert.Equal(new[] { 4, 2, 1 }, allocations.Select(item => item.TargetQuestionCount));
+        Assert.Empty(service.Validate(exam));
+        Assert.Equal(7, allocations.Sum(item => item.TargetQuestionCount));
+    }
+
+    [Fact]
+    public void Blueprint_RejectsWeightsThatDoNotTotalOneHundredPercent()
+    {
+        var exam = new Exam
+        {
+            Properties =
+            {
+                BlueprintAllocationMode = ExamBlueprintService.WeightMode,
+                BlueprintQuestionCount = 10
+            }
+        };
+        exam.Sections.Add(new Section { BlueprintWeightPercent = 60 });
+        exam.Sections.Add(new Section { BlueprintWeightPercent = 30 });
+
+        Assert.Contains(new ExamBlueprintService().Validate(exam),
+            issue => issue.Code == "InvalidBlueprintWeightTotal");
+    }
+
 }
