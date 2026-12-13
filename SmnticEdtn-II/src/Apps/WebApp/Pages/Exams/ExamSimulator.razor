@@ -405,7 +405,7 @@
     private DateTimeOffset _attemptStarted;
     private TimeSpan TimeRemaining;
     private DateTimeOffset? attemptDeadlineUtc;
-    private AttemptDraft? pendingAttemptDraft;
+    private CandidateAttemptSnapshot? pendingAttemptDraft;
     private CancellationTokenSource? _timerCts;
     private string SetupSummary => $"{SetupQuestionCount} questions · Pass mark {PassMark(currentCard!.Exam)}%";
     private static bool HasExplicitPools(Exam exam) => exam.Sections.SelectMany(section => section.Questions)
