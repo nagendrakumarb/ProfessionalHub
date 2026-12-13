@@ -576,7 +576,8 @@ public sealed class CreatorDocument
         string objective,
         string tags,
         double marks,
-        bool isActive)
+        bool isActive,
+        double negativeMarks = 0)
     {
         if (!_nodes.TryGetValue(questionId, out var node) || node.Question == null)
             return;
@@ -585,7 +586,8 @@ public sealed class CreatorDocument
         if (question.Pool == pool && question.Difficulty == difficulty
             && question.QuestionType == questionType && question.Objective == objective
             && question.Tags == tags && Math.Abs(question.Marks - marks) < 0.0001
-            && question.IsActive == isActive)
+            && question.IsActive == isActive
+            && Math.Abs(question.NegativeMarks - negativeMarks) < 0.0001)
             return;
 
         PushUndo("Update question bank details");
@@ -596,6 +598,7 @@ public sealed class CreatorDocument
         question.Tags = tags;
         question.Marks = Math.Max(0, marks);
         question.IsActive = isActive;
+        question.NegativeMarks = Math.Max(0, negativeMarks);
         Revalidate();
     }
 
