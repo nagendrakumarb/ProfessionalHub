@@ -140,10 +140,10 @@ public class GraderTests
 
         var result = Grader.Grade(new object?[] { 'A', 'X', null }, questions, sections);
 
-        Assert.Equal(1, result.NumberOfCorrectAnswers);
-        Assert.Equal(6.5, result.MaximumMarks);
-        Assert.Equal(0.5, result.EarnedMarks);
-        Assert.Equal(2, result.NegativeMarksDeducted);
+        Xunit.Assert.Equal(1, result.NumberOfCorrectAnswers);
+        Xunit.Assert.Equal(6.5, result.MaximumMarks);
+        Xunit.Assert.Equal(0.5, result.EarnedMarks);
+        Xunit.Assert.Equal(2, result.NegativeMarksDeducted);
     }
 
     [Fact]
@@ -158,10 +158,10 @@ public class GraderTests
 
         var result = Grader.Grade(new object?[] { 'A' }, questions, sections);
 
-        Assert.Equal(1, result.NumberOfCorrectAnswers);
-        Assert.Equal(3, result.MaximumMarks);
-        Assert.Equal(1, result.EarnedMarks);
-        Assert.Equal(0, result.NegativeMarksDeducted);
+        Xunit.Assert.Equal(1, result.NumberOfCorrectAnswers);
+        Xunit.Assert.Equal(3, result.MaximumMarks);
+        Xunit.Assert.Equal(1, result.EarnedMarks);
+        Xunit.Assert.Equal(0, result.NegativeMarksDeducted);
     }
 
 
