@@ -35,6 +35,7 @@ public sealed partial class QuestionEditorViewModel : ViewModelBase
     [ObservableProperty] private string _objective = string.Empty;
     [ObservableProperty] private string _tags = string.Empty;
     [ObservableProperty] private double _marks = 1;
+    [ObservableProperty] private double _negativeMarks;
     [ObservableProperty] private bool _isActive = true;
 
     public ObservableCollection<string> PoolOptions { get; } = ["Practice", "Real Exam", "Unassigned"];
@@ -106,6 +107,7 @@ public sealed partial class QuestionEditorViewModel : ViewModelBase
     partial void OnObjectiveChanged(string value) => CommitBankMetadata();
     partial void OnTagsChanged(string value) => CommitBankMetadata();
     partial void OnMarksChanged(double value) => CommitBankMetadata();
+    partial void OnNegativeMarksChanged(double value) => CommitBankMetadata();
     partial void OnIsActiveChanged(bool value) => CommitBankMetadata();
 
     private void CommitBankMetadata()
@@ -121,7 +123,8 @@ public sealed partial class QuestionEditorViewModel : ViewModelBase
             Objective,
             Tags,
             Marks,
-            IsActive);
+            IsActive,
+            NegativeMarks);
     }
 
     internal void Reload()
@@ -141,6 +144,7 @@ public sealed partial class QuestionEditorViewModel : ViewModelBase
             Objective = question.Objective;
             Tags = question.Tags;
             Marks = question.Marks;
+            NegativeMarks = question.NegativeMarks;
             IsActive = question.IsActive;
             ReloadImage(question.ImageData);
             ReloadOptions();
@@ -159,7 +163,8 @@ public sealed partial class QuestionEditorViewModel : ViewModelBase
         var question = node.Question;
         if (Text != question.Text || Explanation != question.Explanation || IsMultipleChoice != question.IsMultipleChoice
             || Pool != question.Pool || Difficulty != question.Difficulty || Objective != question.Objective
-            || Tags != question.Tags || Math.Abs(Marks - question.Marks) > 0.0001 || IsActive != question.IsActive)
+            || Tags != question.Tags || Math.Abs(Marks - question.Marks) > 0.0001
+            || Math.Abs(NegativeMarks - question.NegativeMarks) > 0.0001 || IsActive != question.IsActive)
         {
             _isSyncing = true;
             try
@@ -172,6 +177,7 @@ public sealed partial class QuestionEditorViewModel : ViewModelBase
                 Objective = question.Objective;
                 Tags = question.Tags;
                 Marks = question.Marks;
+                NegativeMarks = question.NegativeMarks;
                 IsActive = question.IsActive;
             }
             finally
