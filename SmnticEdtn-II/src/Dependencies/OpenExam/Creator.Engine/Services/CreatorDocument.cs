@@ -818,7 +818,11 @@ public sealed class CreatorDocument
         if (!IsDirty || string.IsNullOrWhiteSpace(recoveryPath))
             return false;
 
-        var result = _writer.ToOef(_exam, recoveryPath);
+        var recoveryExam = CloneExam(_exam);
+        if (_questionBankDirty && recoveryExam.Properties.QuestionBankVersion < int.MaxValue)
+            recoveryExam.Properties.QuestionBankVersion++;
+
+        var result = _writer.ToOef(recoveryExam, recoveryPath);
         if (!result.Success)
             _logger.LogError("Failed to write recovery copy to '{RecoveryPath}': {Detail}", recoveryPath, result.Detail);
 
