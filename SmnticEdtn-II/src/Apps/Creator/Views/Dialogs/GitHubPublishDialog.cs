@@ -138,8 +138,27 @@ public sealed class GitHubPublishDialog : Window
             githubTargetFields.IsVisible = !azureSelected;
             azureTargetFields.IsVisible = azureSelected;
         }
-        _deploymentProvider.SelectionChanged += (_, _) => { _connectionVerified = false; RefreshDeploymentTargetFields(); };
+        void RefreshProviderCapabilities()
+        {
+            var githubSelected = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "GitHub", StringComparison.OrdinalIgnoreCase);
+            publishSignIn.IsEnabled = githubSelected;
+            publishAdvertising.IsEnabled = githubSelected;
+            _refreshPublished.IsEnabled = githubSelected;
+            _duplicatePublished.IsEnabled = githubSelected;
+            _removePublished.IsEnabled = githubSelected;
+            _clearCatalog.IsEnabled = githubSelected;
+            _publishedList.IsEnabled = githubSelected;
+            if (!githubSelected)
+                SetStatus("Azure DevOps currently supports exam publishing only. Website sign-in, advertising, published-exam management, shared data and provider catalogue remain GitHub-backed.", warning: true);
+        }
+        _deploymentProvider.SelectionChanged += (_, _) =>
+        {
+            _connectionVerified = false;
+            RefreshDeploymentTargetFields();
+            RefreshProviderCapabilities();
+        };
         RefreshDeploymentTargetFields();
+        RefreshProviderCapabilities();
         AddField(repositoryFields, "Branch", _branch, "The branch used by the website deployment workflow.");
         AddField(repositoryFields, "Repository folder served as /exams", _path, "Repository-relative folder where the website serves exam files.");
         AddField(repositoryFields, "Access token / Personal Access Token", _token, "GitHub: fine-grained token with Contents read/write. Azure DevOps: PAT with Code (Read & write) scope. Stored encrypted for this Windows account.");
@@ -429,6 +448,7 @@ public sealed class GitHubPublishDialog : Window
 
     private async Task PublishSignInSettingsAsync()
     {
+        if (!IsGitHubSelected("Website sign-in publishing")) return;
         if (!SaveSettings()) return;
         _publish.IsEnabled = false;
         SetStatus("Publishing shared sign-in settings...", info: true, autoDismiss: false);
@@ -442,6 +462,7 @@ public sealed class GitHubPublishDialog : Window
 
     private async Task PublishAdvertisingSettingsAsync()
     {
+        if (!IsGitHubSelected("Advertising settings publishing")) return;
         if (!SaveSettings()) return;
         var signer = new ConfigurationSigningService();
         _publish.IsEnabled = false;
@@ -454,6 +475,14 @@ public sealed class GitHubPublishDialog : Window
         finally { _publish.IsEnabled = true; }
     }
 
+    private bool IsGitHubSelected(string operation)
+    {
+        if (string.Equals(Read().DeploymentProvider, "GitHub", StringComparison.OrdinalIgnoreCase))
+            return true;
+        SetStatus($"{operation} is currently supported only with the GitHub deployment provider. Switch the deployment target to GitHub to use this operation.", warning: true);
+        return false;
+    }
+
     private string? SelectedPublished => _publishedList.SelectedItem as string;
 
     private void SetExamButtons(bool enabled) =>
@@ -461,6 +490,7 @@ public sealed class GitHubPublishDialog : Window
 
     private async Task RefreshPublishedAsync(bool saveFirst = true)
     {
+        if (!IsGitHubSelected("Published-exam management")) return;
         if (saveFirst && !SaveSettings()) return;
         SetExamButtons(false);
         SetStatus("Reading the published exam list…", info: true, autoDismiss: false);
@@ -532,6 +562,7 @@ public sealed class GitHubPublishDialog : Window
 
     private async Task ClearJobCatalogAsync()
     {
+        if (!IsGitHubSelected("Shared job snapshot management")) return;
         if (!await ConfirmCatalogClearAsync()) return;
         if (!SaveSettings()) return;
         _clearCatalog.IsEnabled = false;
