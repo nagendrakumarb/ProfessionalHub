@@ -312,6 +312,7 @@ public class QuestionBankServiceTests
         var secondSection = document.AddSection("Advanced");
         var first = document.AddQuestion(firstSection.Id);
         var second = document.AddQuestion(firstSection.Id);
+        document.AddQuestion(firstSection.Id);
 
         document.UpdateQuestionBankMetadata(
             first.Id, QuestionBankService.RealExamPool, "Advanced", "SingleChoice",
