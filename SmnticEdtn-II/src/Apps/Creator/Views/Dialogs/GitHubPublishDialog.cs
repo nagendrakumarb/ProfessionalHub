@@ -190,7 +190,7 @@ public sealed class GitHubPublishDialog : Window
         Grid.SetRow(footer, 1);
         if (!string.IsNullOrWhiteSpace(requestedTab))
         {
-            var index = requestedTab switch { "Providers" => 1, "Published exams" => 4, _ => 0 };
+            var index = requestedTab switch { "Providers" => 1, "Published exams" => 3, _ => 0 };
             tabs.SelectedIndex = Math.Min(index, tabs.ItemCount - 1);
         }
     }
