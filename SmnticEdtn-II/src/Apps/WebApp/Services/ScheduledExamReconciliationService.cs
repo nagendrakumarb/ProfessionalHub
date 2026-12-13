@@ -15,8 +15,11 @@ public sealed class ScheduledExamReconciliationService(
     ICanonicalHome<string, StoredScheduledExam> home,
     GlobalToastService toasts)
 {
+    private readonly SemaphoreSlim reconciliationGate = new(1, 1);
+
     public async Task ReconcileAsync()
     {
+        await reconciliationGate.WaitAsync();
         try
         {
             var principal = (await authState.GetAuthenticationStateAsync()).User;
@@ -96,6 +99,10 @@ public sealed class ScheduledExamReconciliationService(
         catch
         {
             // Reconciliation is best-effort background work and must never block navigation.
+        }
+        finally
+        {
+            reconciliationGate.Release();
         }
     }
 }
