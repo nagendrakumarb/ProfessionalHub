@@ -32,6 +32,8 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
         _maximumFailedRetakes = props.MaximumFailedRetakes;
         _providerId = props.ProviderId;
         _providerName = props.ProviderName;
+        _blueprintAllocationMode = props.BlueprintAllocationMode;
+        _blueprintQuestionCount = props.BlueprintQuestionCount;
         foreach (var provider in new ProviderCatalogService().LoadLocal().Where(p => p.Enabled).OrderBy(p => p.Name))
             ProviderOptions.Add(new ProviderChoice(provider.Id, provider.Name, $"{provider.Name} ({(provider.Published ? "Published" : "Draft")})"));
         if (!string.IsNullOrWhiteSpace(_providerId) && ProviderOptions.All(p => p.Id != _providerId))
@@ -60,6 +62,10 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
     [ObservableProperty] private ProviderChoice? _selectedProvider;
     [ObservableProperty] private string _questionBankSummaryText = string.Empty;
     [ObservableProperty] private string _questionBankPublishReadinessText = string.Empty;
+    [ObservableProperty] private string _blueprintAllocationMode = "QuestionCount";
+    [ObservableProperty] private int _blueprintQuestionCount;
+
+    public ObservableCollection<string> BlueprintAllocationModes { get; } = ["QuestionCount", "Weight"];
 
     public ObservableCollection<ProviderChoice> ProviderOptions { get; } = [];
 
@@ -85,6 +91,9 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
     partial void OnAllowPassedRetakeChanged(bool value) => Commit();
     partial void OnMaximumReschedulesChanged(int value) => Commit();
     partial void OnMaximumFailedRetakesChanged(int value) => Commit();
+    partial void OnBlueprintAllocationModeChanged(string value) => Commit();
+    partial void OnBlueprintQuestionCountChanged(int value) => Commit();
+
     partial void OnSelectedProviderChanged(ProviderChoice? value)
     {
         ProviderId = value?.Id ?? string.Empty;
@@ -132,7 +141,9 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
             Version = _shell.Document.Exam.Properties.Version,
             ExamId = _shell.Document.Exam.Properties.ExamId,
             QuestionBankId = _shell.Document.Exam.Properties.QuestionBankId,
-            QuestionBankVersion = _shell.Document.Exam.Properties.QuestionBankVersion
+            QuestionBankVersion = _shell.Document.Exam.Properties.QuestionBankVersion,
+            BlueprintAllocationMode = BlueprintAllocationMode,
+            BlueprintQuestionCount = Math.Clamp(BlueprintQuestionCount, 0, 10000)
         });
     }
 
@@ -156,7 +167,9 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
             || MaximumReschedules != props.MaximumReschedules
             || MaximumFailedRetakes != props.MaximumFailedRetakes
             || ProviderId != props.ProviderId
-            || ProviderName != props.ProviderName)
+            || ProviderName != props.ProviderName
+            || BlueprintAllocationMode != props.BlueprintAllocationMode
+            || BlueprintQuestionCount != props.BlueprintQuestionCount)
         {
             _isSyncing = true;
             try
@@ -178,6 +191,8 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
                 MaximumFailedRetakes = props.MaximumFailedRetakes;
                 ProviderId = props.ProviderId;
                 ProviderName = props.ProviderName;
+                BlueprintAllocationMode = props.BlueprintAllocationMode;
+                BlueprintQuestionCount = props.BlueprintQuestionCount;
                 if (!string.IsNullOrWhiteSpace(ProviderId) && ProviderOptions.All(p => p.Id != ProviderId))
                     ProviderOptions.Add(new ProviderChoice(ProviderId, ProviderName, $"Unavailable provider ({ProviderName})"));
                 SelectedProvider = ProviderOptions.FirstOrDefault(p => p.Id == ProviderId);
