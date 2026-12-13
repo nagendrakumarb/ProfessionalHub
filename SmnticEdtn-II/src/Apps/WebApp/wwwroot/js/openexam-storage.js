@@ -67,7 +67,7 @@ h1{margin:0;color:#142f4b;font:700 29pt/1.08 Georgia,'Times New Roman',serif;let
 @media(max-width:850px){body{padding:10px}.certificate{width:100%;height:auto;min-height:680px;padding:28px 22px 80px}.metrics{width:100%;grid-template-columns:1fr 1fr}.metric:nth-child(3){border-left:0;border-top:1px solid #e3d8bd}.metric:nth-child(4){border-top:1px solid #e3d8bd}.bottom{width:100%;gap:8px}.footer{left:22px;right:22px;bottom:35px;flex-wrap:wrap}.disclaimer{left:22px;right:22px;bottom:15px}}
 </style></head><body><main class="certificate"><div class="top-rule"></div><i class="ornament tl"></i><i class="ornament tr"></i><i class="ornament bl"></i><i class="ornament br"></i>
 <div class="brand"><span class="brand-mark">P</span><span>PROFESSIONAL HUB</span></div>
-<p class="kicker">OPEN EXAM SUITE · OFFICIAL ACHIEVEMENT RECORD</p>
+<p class="kicker">OPEN EXAM SUITE · PERSONAL ACHIEVEMENT RECORD</p>
 <h1>CERTIFICATE OF ACHIEVEMENT</h1><div class="rule"><span>✦</span></div>
 <p class="award-line">This certificate is proudly presented to</p>
 <div class="candidate">${photoDataUrl ? `<img src="${escape(photoDataUrl)}" alt="Candidate portrait" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="candidate-photo-fallback" aria-label="Candidate initials" hidden>${escape(candidateInitials)}</span>` : `<span class="candidate-photo-fallback" aria-label="Candidate initials">${escape(candidateInitials)}</span>`}<span class="candidate-name">${escape(certificate.candidateName || 'Candidate')}</span></div>
