@@ -354,6 +354,9 @@ public sealed class Reader
     private static void EnsureStableQuestionBankIdentities(Exam exam)
     {
         exam.Properties ??= new Properties();
+        exam.Properties.BlueprintAllocationMode = string.IsNullOrWhiteSpace(exam.Properties.BlueprintAllocationMode)
+            ? "QuestionCount"
+            : exam.Properties.BlueprintAllocationMode;
         exam.Sections ??= [];
         exam.Sections.RemoveAll(section => section == null);
 
