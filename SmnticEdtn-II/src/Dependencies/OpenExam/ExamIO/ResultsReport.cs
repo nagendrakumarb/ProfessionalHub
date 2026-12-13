@@ -30,7 +30,7 @@ public sealed record ResultsReport(
 /// <summary>
 /// One row of the per-question outcome list in a results report.
 /// </summary>
-public sealed record ResultsReportQuestion(int Number, ResultsReportOutcome Outcome, string Text);
+public sealed record ResultsReportQuestion(\n    int Number,\n    ResultsReportOutcome Outcome,\n    string Text,\n    double MarksAvailable = 0,\n    double MarksAwarded = 0,\n    double NegativeMarksDeducted = 0);
 
 public enum ResultsReportOutcome
 {
