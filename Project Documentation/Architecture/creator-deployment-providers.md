@@ -25,11 +25,11 @@ Azure DevOps support in this release is intentionally limited to exam publishing
 2. Create a Personal Access Token scoped to **Code: Read & write**. Use the shortest practical expiry and do not share the token.
 3. In Creator, open Website & sign-in settings and choose **Azure DevOps**.
 4. Enter the organization name, project, repository, branch and repository folder. Enter the PAT in the access-token field.
-5. Select **Test connection**. This checks repository and branch access. It does not perform a write test.
+5. Select **Test connection**. This is a read-only check of repository and branch access; it does not prove that the identity can push changes.
 6. Save the settings, open an exam and use **Publish exam**.
-7. Configure the website's existing hosting pipeline to build and deploy from the selected Azure Repos branch. A successful Git push alone does not deploy the website.
+7. Configure the website's existing hosting pipeline to build and deploy from the selected Azure Repos branch. A successful push alone does not deploy the website. The first publish is the write-permission check and may be rejected by branch policies.
 
-The PAT is stored using Windows DPAPI for the current Windows user, in the existing Creator settings file. It is not written to the repository or included in the public website.
+The PAT is stored using the .NET Data Protection API in a per-user key ring under the current user's application-data folder. Existing legacy Windows DPAPI-protected values remain readable for backward compatibility. The token is not written to the repository or included in the public website. Protect the user's profile and key-ring directory as credential material; moving the settings file without its key ring will not make the token decryptable.
 
 ## Publishing behaviour
 
