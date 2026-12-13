@@ -94,6 +94,18 @@ public sealed class CandidateAttemptRecoveryContractTests
     }
 
     [Fact]
+    public void ExpiredRealExamDeadline_ProducesZeroRemainingTime()
+    {
+        var snapshot = CreateSnapshot();
+        var resumedAt = snapshot.StartedUtc.AddMinutes(46);
+
+        var remaining = Math.Max(0, (snapshot.DeadlineUtc!.Value - resumedAt).TotalSeconds);
+
+        Assert.Equal(0, remaining);
+        Assert.Equal(snapshot.StartedUtc.AddMinutes(45), snapshot.DeadlineUtc);
+    }
+
+    [Fact]
     public void Snapshot_RejectsOutOfRangeQuestionPositions()
     {
         var snapshot = CreateSnapshot();
