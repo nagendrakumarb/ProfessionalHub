@@ -1077,8 +1077,11 @@ public sealed class CreatorDocument
 
     private void RestoreSnapshot(DocumentSnapshot snapshot)
     {
+        var currentBankVersion = _exam.Properties.QuestionBankVersion;
         _exam = snapshot.Exam;
-        _questionBankDirty = snapshot.QuestionBankDirty;
+        var restoredBankVersion = _exam.Properties.QuestionBankVersion;
+        _exam.Properties.QuestionBankVersion = Math.Max(currentBankVersion, restoredBankVersion);
+        _questionBankDirty = snapshot.QuestionBankDirty || restoredBankVersion < currentBankVersion;
         RebuildNodes(snapshot.Identities);
         RenumberQuestions();
         _selectedNodeId = snapshot.SelectedNodeId;
