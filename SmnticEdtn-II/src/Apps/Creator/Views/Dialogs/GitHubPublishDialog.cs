@@ -116,7 +116,7 @@ public sealed class GitHubPublishDialog : Window
             ("Connect GitHub repository", "Required first: set the repository, deployment branch, exam folder and fine-grained Contents token.", 1, -1),
             ("Configure website sign-in", "Set the public Google OAuth client ID and choose the visitor resume experience.", 3, 0),
             ("Configure advertising", "Optional: keep ads OFF until AdSense approval, publisher ID, placements and consent requirements are ready.", 3, 1),
-            ("Publish an examination", "Choose an exam file and publish it to the configured repository.", 1, -1),
+            ("Review exam publishing setup", "Check the repository destination. The Publish exam action is available when Creator is opened with an exam selected.", 1, -1),
             ("Manage published exams", "Refresh, duplicate or remove exams available to candidates.", 4, -1),
             ("Manage shared website data", "Clear the optional shared job snapshot. This does not remove candidate records.", 5, -1),
             ("Manage owner signing key", "Create or protect the owner key. Keep the private key on this Windows account.", 6, -1),
@@ -147,8 +147,22 @@ public sealed class GitHubPublishDialog : Window
             provisioningChoice.Children.Add(radio);
         }
         provisioningFields.Children.Add(provisioningChoice);
+        var provisioningStatus = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0), Padding = new Thickness(12), Background = new SolidColorBrush(Color.Parse("#EEF4F6")) };
+        void RefreshProvisioningStatus()
+        {
+            var repositoryReady = !string.IsNullOrWhiteSpace(_owner.Text) && !string.IsNullOrWhiteSpace(_repo.Text)
+                && !string.IsNullOrWhiteSpace(_branch.Text) && !string.IsNullOrWhiteSpace(_path.Text)
+                && !string.IsNullOrWhiteSpace(_token.Text);
+            var signInReady = !string.IsNullOrWhiteSpace(_googleClientId.Text);
+            var advertisingReady = _adsEnabled.IsChecked != true
+                || (_adsApproved.IsChecked == true && _adsVerification.IsChecked == true
+                    && _adsPublisher.Text?.StartsWith("ca-pub-", StringComparison.OrdinalIgnoreCase) == true);
+            provisioningStatus.Text = $"READINESS CHECK\\nRepository: {(repositoryReady ? "Configured" : "Needs owner, repository, branch, folder and token")}\\nWebsite sign-in: {(signInReady ? "Client ID configured" : "Optional — not configured")}\\nAdvertising: {(_adsEnabled.IsChecked != true ? "OFF (safe default)" : advertisingReady ? "Settings appear complete; approval and consent obligations must still be confirmed" : "Enabled but incomplete — keep OFF until ready")}\\nRecommended order: connect repository → configure sign-in → optionally configure advertising → sign configuration → publish.";
+        }
+        RefreshProvisioningStatus();
+        provisioningFields.Children.Add(provisioningStatus);
         var continueProvisioning = new Button { Content = "Continue", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 110, Margin = new Thickness(0, 12, 0, 0) };
-        continueProvisioning.Click += (_, _) => { if (selectedProvisioningTab == 3 && selectedWebSettingsTab >= 0) webSettingsTabs!.SelectedIndex = selectedWebSettingsTab; tabs.SelectedIndex = selectedProvisioningTab; };
+        continueProvisioning.Click += (_, _) => { RefreshProvisioningStatus(); if (selectedProvisioningTab == 3 && selectedWebSettingsTab >= 0) webSettingsTabs!.SelectedIndex = selectedWebSettingsTab; tabs.SelectedIndex = selectedProvisioningTab; };
         provisioningFields.Children.Add(continueProvisioning);
         tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE713", "Provision website"), Content = TabScroll(provisioningSection) });
 
