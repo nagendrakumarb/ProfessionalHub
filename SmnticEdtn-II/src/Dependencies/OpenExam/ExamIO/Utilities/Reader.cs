@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Formats.Nrbf;
 using System.IO;
 using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Xml.Serialization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -294,6 +296,7 @@ public sealed class Reader
                 }
             }
 
+            AssignStableLegacyIdentities(exam);
             return exam;
         }
         catch (Exception ex)
@@ -329,6 +332,66 @@ public sealed class Reader
             imageMember);
 
         return null;
+    }
+
+
+    /// <summary>
+    /// NRBF exams predate the OEF question-bank identity fields. Generate deterministic
+    /// identities from the legacy content and position so opening the same file repeatedly
+    /// does not produce a different set of question IDs. The source file remains read-only;
+    /// these identities are persisted only when the owner explicitly saves the exam.
+    /// </summary>
+    private static void AssignStableLegacyIdentities(Exam exam)
+    {
+        var examParts = new List<string?>
+        {
+            "legacy-exam",
+            exam.Properties.Code,
+            exam.Properties.Title,
+            exam.Sections.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        };
+
+        foreach (var section in exam.Sections)
+        {
+            examParts.Add(section.Title);
+            examParts.Add(section.Questions.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            examParts.AddRange(section.Questions.Select(question => question.Text));
+        }
+
+        exam.Properties.ExamId = StableId(examParts.ToArray());
+        exam.Properties.QuestionBankId = StableId("legacy-bank", exam.Properties.ExamId);
+        exam.Properties.QuestionBankVersion = Math.Max(1, exam.Properties.QuestionBankVersion);
+
+        for (var sectionIndex = 0; sectionIndex < exam.Sections.Count; sectionIndex++)
+        {
+            var section = exam.Sections[sectionIndex];
+            section.Id = StableId("legacy-section", exam.Properties.ExamId,
+                sectionIndex.ToString(System.Globalization.CultureInfo.InvariantCulture), section.Title);
+
+            for (var questionIndex = 0; questionIndex < section.Questions.Count; questionIndex++)
+            {
+                var question = section.Questions[questionIndex];
+                question.Id = StableId("legacy-question", section.Id,
+                    questionIndex.ToString(System.Globalization.CultureInfo.InvariantCulture), question.Text);
+                question.Pool = "Unassigned";
+                question.QuestionType = question.IsMultipleChoice ? "MultipleChoice" : "SingleChoice";
+            }
+        }
+    }
+
+    private static string StableId(params string?[] parts)
+    {
+        var input = new StringBuilder();
+        foreach (var part in parts)
+        {
+            var value = part ?? string.Empty;
+            input.Append(value.Length)
+                .Append(':')
+                .Append(value);
+        }
+
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input.ToString())))
+            .ToLowerInvariant()[..32];
     }
 
     private string GetString(ClassRecord record, string member) =>
