@@ -588,6 +588,51 @@ public class QuestionBankServiceTests
     }
 
     [Fact]
+    public void Blueprint_ValidatesDifficultyMixAndAvailableQuestionsPerSection()
+    {
+        var exam = new Exam();
+        var section = new Section
+        {
+            Id = "difficulty-section",
+            Title = "Cloud",
+            BlueprintQuestionCount = 4,
+            FoundationalDifficultyPercent = 50,
+            IntermediateDifficultyPercent = 25,
+            AdvancedDifficultyPercent = 25
+        };
+        section.Questions.AddRange(
+        [
+            new Question { Pool = QuestionBankService.RealExamPool, Difficulty = "Foundational" },
+            new Question { Pool = QuestionBankService.RealExamPool, Difficulty = "Foundational" },
+            new Question { Pool = QuestionBankService.RealExamPool, Difficulty = "Intermediate" },
+            new Question { Pool = QuestionBankService.RealExamPool, Difficulty = "Advanced" }
+        ]);
+        exam.Sections.Add(section);
+
+        Assert.Empty(new ExamBlueprintService().Validate(exam));
+
+        section.Questions.RemoveAt(3);
+        Assert.Contains(new ExamBlueprintService().Validate(exam),
+            issue => issue.Code == "InsufficientDifficultyQuestions");
+    }
+
+    [Fact]
+    public void Blueprint_RejectsDifficultyPercentagesThatDoNotTotalOneHundred()
+    {
+        var exam = new Exam();
+        exam.Sections.Add(new Section
+        {
+            Id = "difficulty-section",
+            FoundationalDifficultyPercent = 50,
+            IntermediateDifficultyPercent = 25,
+            AdvancedDifficultyPercent = 10
+        });
+
+        Assert.Contains(new ExamBlueprintService().Validate(exam),
+            issue => issue.Code == "InvalidDifficultyWeightTotal");
+    }
+
+    [Fact]
     public void Validate_RejectsNonFiniteQuestionMarksAndDeductions()
     {
         var exam = new Exam();
@@ -619,7 +664,10 @@ public class QuestionBankServiceTests
             Id = "blueprint-section",
             Title = "Security",
             BlueprintQuestionCount = 7,
-            BlueprintWeightPercent = 40
+            BlueprintWeightPercent = 40,
+            FoundationalDifficultyPercent = 50,
+            IntermediateDifficultyPercent = 25,
+            AdvancedDifficultyPercent = 25
         });
 
         try
@@ -634,6 +682,9 @@ public class QuestionBankServiceTests
             Assert.Equal("blueprint-section", section.Id);
             Assert.Equal(7, section.BlueprintQuestionCount);
             Assert.Equal(40, section.BlueprintWeightPercent);
+            Assert.Equal(50, section.FoundationalDifficultyPercent);
+            Assert.Equal(25, section.IntermediateDifficultyPercent);
+            Assert.Equal(25, section.AdvancedDifficultyPercent);
         }
         finally
         {
