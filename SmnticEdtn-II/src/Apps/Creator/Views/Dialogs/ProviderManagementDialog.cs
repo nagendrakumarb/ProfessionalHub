@@ -25,7 +25,7 @@ public sealed class ProviderManagementDialog : Window
     private readonly TextBox _delivery = new() { Text = "Online" };
     private readonly CheckBox _enabled = new() { Content = "Provider is enabled", IsChecked = true };
     private readonly CheckBox _published = new() { Content = "Publish this provider on the website" };
-    private readonly List<(CheckBox Enabled, TextBox Opens, TextBox Closes)> _days = [];
+    private readonly List<(CheckBox Enabled, TimePicker Opens, TimePicker Closes)> _days = [];
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
     private readonly TextBlock _providerState = new() { TextWrapping = TextWrapping.Wrap };
 
@@ -83,8 +83,8 @@ public sealed class ProviderManagementDialog : Window
         for (var i = 0; i < names.Length; i++)
         {
             var enabled = new CheckBox { Content = names[i], VerticalAlignment = VerticalAlignment.Center };
-            var opens = new TextBox { Watermark = "09:00", HorizontalAlignment = HorizontalAlignment.Stretch };
-            var closes = new TextBox { Watermark = "17:00", HorizontalAlignment = HorizontalAlignment.Stretch };
+            var opens = new TimePicker { ClockIdentifier = "24HourClock", MinuteIncrement = 15, SelectedTime = TimeSpan.FromHours(9), HorizontalAlignment = HorizontalAlignment.Stretch };
+            var closes = new TimePicker { ClockIdentifier = "24HourClock", MinuteIncrement = 15, SelectedTime = TimeSpan.FromHours(17), HorizontalAlignment = HorizontalAlignment.Stretch };
             _days.Add((enabled, opens, closes));
             daysPanel.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             Grid.SetRow(enabled, i + 1); Grid.SetColumn(enabled, 0); daysPanel.Children.Add(enabled);
@@ -94,7 +94,7 @@ public sealed class ProviderManagementDialog : Window
         fields.Children.Add(daysPanel);
         fields.Children.Add(new TextBlock
         {
-            Text = "Enter time in 24-hour format (HH:mm), for example 09:00 to 17:30. Availability is descriptive provider information; it is not a live booking system.",
+            Text = "Choose opening and closing times from the time picker. Times are shown in 24-hour format with 15-minute intervals. Availability is descriptive provider information; it is not a live booking system.",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12
         });
@@ -188,8 +188,8 @@ public sealed class ProviderManagementDialog : Window
         {
             var day = p.Availability.FirstOrDefault(x => x.Day == _days[i].Enabled.Content?.ToString());
             _days[i].Enabled.IsChecked = day?.Enabled ?? false;
-            _days[i].Opens.Text = day?.OpensAt ?? "09:00";
-            _days[i].Closes.Text = day?.ClosesAt ?? "17:00";
+            _days[i].Opens.SelectedTime = TimeSpan.TryParseExact(day?.OpensAt ?? "09:00", @"hh\\:mm", CultureInfo.InvariantCulture, out var opens) ? opens : TimeSpan.FromHours(9);
+            _days[i].Closes.SelectedTime = TimeSpan.TryParseExact(day?.ClosesAt ?? "17:00", @"hh\\:mm", CultureInfo.InvariantCulture, out var closes) ? closes : TimeSpan.FromHours(17);
         }
     }
 
@@ -211,11 +211,11 @@ public sealed class ProviderManagementDialog : Window
         for (var i = 0; i < _days.Count; i++)
         {
             if (_days[i].Enabled.IsChecked != true) continue;
-            if (!TimeOnly.TryParseExact(_days[i].Opens.Text, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var opens)
-                || !TimeOnly.TryParseExact(_days[i].Closes.Text, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var closes)
+            if (_days[i].Opens.SelectedTime is not TimeSpan opens
+                || _days[i].Closes.SelectedTime is not TimeSpan closes
                 || closes <= opens)
             {
-                _status.Text = $"Check the opening and closing times for {new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" }[i]}. Use 24-hour HH:mm times, and make closing later than opening.";
+                _status.Text = $"Choose valid opening and closing times for {new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" }[i]}. Closing time must be later than opening time.";
                 return false;
             }
         }
@@ -228,8 +228,8 @@ public sealed class ProviderManagementDialog : Window
         p.Availability = names.Select((day, i) => new ProviderAvailabilityDay
         {
             Day = day, Enabled = _days[i].Enabled.IsChecked == true,
-            OpensAt = _days[i].Opens.Text?.Trim() ?? "09:00",
-            ClosesAt = _days[i].Closes.Text?.Trim() ?? "17:00"
+            OpensAt = (_days[i].Opens.SelectedTime ?? TimeSpan.FromHours(9)).ToString(@"hh\\:mm", CultureInfo.InvariantCulture),
+            ClosesAt = (_days[i].Closes.SelectedTime ?? TimeSpan.FromHours(17)).ToString(@"hh\\:mm", CultureInfo.InvariantCulture)
         }).ToList();
         _catalog.SaveLocal(_providers);
         _list.ItemsSource = null; _list.ItemsSource = _providers;
@@ -308,6 +308,6 @@ public sealed class ProviderManagementDialog : Window
     {
         _name.Text = _logoUrl.Text = _description.Text = _website.Text = _email.Text = _phone.Text = _location.Text = "";
         _delivery.Text = "Online"; _enabled.IsChecked = true; _published.IsChecked = false;
-        foreach (var day in _days) { day.Enabled.IsChecked = false; day.Opens.Text = "09:00"; day.Closes.Text = "17:00"; }
+        foreach (var day in _days) { day.Enabled.IsChecked = false; day.Opens.SelectedTime = TimeSpan.FromHours(9); day.Closes.SelectedTime = TimeSpan.FromHours(17); }
     }
 }
