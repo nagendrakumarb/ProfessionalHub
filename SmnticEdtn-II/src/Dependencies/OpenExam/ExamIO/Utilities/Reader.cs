@@ -16,7 +16,7 @@ namespace OpenExamSuite.Shared.Utilities;
 
 /// <summary>
 /// Reads exams from .oef (protobuf or legacy NRBF), JSON and XML. Read operations never
-/// write to the source path: a legacy NRBF payload is decoded and returned with an
+/// write to the source path: a NRBF payload is decoded and returned with an
 /// <see cref="ExamReadResult.IsLegacy"/> flag, and upgrading is an explicit save by the caller.
 /// Failures are surfaced as a typed <see cref="ExamReadResult"/> and routed through
 /// <see cref="ILogger"/>.
@@ -77,7 +77,7 @@ public sealed class Reader
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to decode legacy NRBF .oef payload.");
+            _logger.LogError(ex, "Failed to decode NRBF .oef payload.");
             return new ExamReadResult(null, false, ExamIoError.UnsupportedOrCorrupt, IsLegacy: true);
         }
 
@@ -86,6 +86,8 @@ public sealed class Reader
         try
         {
             var exam = Serializer.Deserialize<Exam>(buffered);
+            if (exam != null)
+                EnsureStableQuestionBankIdentities(exam);
             return new ExamReadResult(exam, true, ExamIoError.None, IsLegacy: false);
         }
         catch (Exception ex)
@@ -297,18 +299,18 @@ public sealed class Reader
                 }
             }
 
-            AssignStableLegacyIdentities(exam);
+            EnsureStableQuestionBankIdentities(exam);
             return exam;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to map legacy NRBF payload to an Exam.");
+            _logger.LogError(ex, "Failed to map NRBF payload to an Exam.");
             return null;
         }
     }
 
     /// <summary>
-    /// Maps the legacy question image member, when present.
+    /// Maps the question image member, when present.
     ///
     /// Inventory finding (2026-10-08): legacy NRBF payloads store question images as a
     /// <c>System.Drawing.Bitmap</c> in the <c>&lt;Image&gt;k__BackingField</c> member. The bundled
@@ -342,11 +344,11 @@ public sealed class Reader
     /// does not produce a different set of question IDs. The source file remains read-only;
     /// these identities are persisted only when the owner explicitly saves the exam.
     /// </summary>
-    private static void AssignStableLegacyIdentities(Exam exam)
+    private static void EnsureStableQuestionBankIdentities(Exam exam)
     {
         var examParts = new List<string?>
         {
-            "legacy-exam",
+            "exam",
             exam.Properties.Code,
             exam.Properties.Title,
             exam.Sections.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
@@ -359,23 +361,30 @@ public sealed class Reader
             examParts.AddRange(section.Questions.Select(question => question.Text));
         }
 
-        exam.Properties.ExamId = StableId(examParts.ToArray());
-        exam.Properties.QuestionBankId = StableId("legacy-bank", exam.Properties.ExamId);
-        exam.Properties.QuestionBankVersion = Math.Max(1, exam.Properties.QuestionBankVersion);
+        if (string.IsNullOrWhiteSpace(exam.Properties.ExamId))
+            exam.Properties.ExamId = StableId(examParts.ToArray());
+        if (string.IsNullOrWhiteSpace(exam.Properties.QuestionBankId))
+            exam.Properties.QuestionBankId = StableId("question-bank", exam.Properties.ExamId);
+        if (exam.Properties.QuestionBankVersion < 1)
+            exam.Properties.QuestionBankVersion = 1;
 
         for (var sectionIndex = 0; sectionIndex < exam.Sections.Count; sectionIndex++)
         {
             var section = exam.Sections[sectionIndex];
-            section.Id = StableId("legacy-section", exam.Properties.ExamId,
-                sectionIndex.ToString(System.Globalization.CultureInfo.InvariantCulture), section.Title);
+            if (string.IsNullOrWhiteSpace(section.Id))
+                section.Id = StableId("section", exam.Properties.ExamId,
+                    sectionIndex.ToString(System.Globalization.CultureInfo.InvariantCulture), section.Title);
 
             for (var questionIndex = 0; questionIndex < section.Questions.Count; questionIndex++)
             {
                 var question = section.Questions[questionIndex];
-                question.Id = StableId("legacy-question", section.Id,
-                    questionIndex.ToString(System.Globalization.CultureInfo.InvariantCulture), question.Text);
-                question.Pool = "Unassigned";
-                question.QuestionType = question.IsMultipleChoice ? "MultipleChoice" : "SingleChoice";
+                if (string.IsNullOrWhiteSpace(question.Id))
+                    question.Id = StableId("question", section.Id,
+                        questionIndex.ToString(System.Globalization.CultureInfo.InvariantCulture), question.Text);
+                if (string.IsNullOrWhiteSpace(question.Pool))
+                    question.Pool = "Unassigned";
+                if (string.IsNullOrWhiteSpace(question.QuestionType))
+                    question.QuestionType = question.IsMultipleChoice ? "MultipleChoice" : "SingleChoice";
             }
         }
     }
