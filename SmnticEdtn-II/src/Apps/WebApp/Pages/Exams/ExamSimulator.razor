@@ -749,10 +749,16 @@
         }
     }
 
+    private readonly SemaphoreSlim attemptDraftSaveGate = new(1, 1);
+
     private async Task SaveAttemptDraftAsync()
     {
         if (currentCard is null || result is not null || _questions.Count == 0
             || screen is not (Screen.Attempt or Screen.ReviewSubmit)) return;
+
+        // Answer, navigation and timer callbacks can request autosave at nearly the same time.
+        // Serialize the writes so an older snapshot can never finish after and overwrite a newer one.
+        await attemptDraftSaveGate.WaitAsync();
         try
         {
             var positions = new List<QuestionPosition>(_questions.Count);
@@ -797,6 +803,10 @@
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Could not save the current exam attempt snapshot.");
+        }
+        finally
+        {
+            attemptDraftSaveGate.Release();
         }
     }
 
