@@ -672,9 +672,43 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
         {
             var item = sourceSections[i];
             var target = targetCounts == null ? item.Questions.Count : targetCounts[i];
-            var selected = target == item.Questions.Count
-                ? item.Questions
-                : item.Questions.OrderBy(_ => _random!.Next()).Take(target).ToList();
+            var difficultyWeights = new[]
+            {
+                item.Source.FoundationalDifficultyPercent,
+                item.Source.IntermediateDifficultyPercent,
+                item.Source.AdvancedDifficultyPercent
+            };
+            List<Question> selected;
+            if (difficultyWeights.Any(weight => Math.Abs(weight) > 0.0001))
+            {
+                if (difficultyWeights.Any(weight => !double.IsFinite(weight) || weight < 0 || weight > 100)
+                    || Math.Abs(difficultyWeights.Sum() - 100d) > 0.01d)
+                    throw new InvalidOperationException($"Section '{item.Source.Title}' has an invalid difficulty mix; the percentages must total 100%.");
+                var exact = difficultyWeights.Select(weight => target * weight / 100d).ToArray();
+                var difficultyTargets = exact.Select(value => (int)Math.Floor(value)).ToArray();
+                var remaining = Math.Max(0, target - difficultyTargets.Sum());
+                foreach (var index in Enumerable.Range(0, exact.Length)
+                    .OrderByDescending(index => exact[index] - Math.Floor(exact[index]))
+                    .ThenBy(index => index)
+                    .Take(remaining))
+                    difficultyTargets[index]++;
+                var difficultyNames = new[] { "Foundational", "Intermediate", "Advanced" };
+                selected = new List<Question>();
+                for (var difficultyIndex = 0; difficultyIndex < difficultyNames.Length; difficultyIndex++)
+                {
+                    var candidates = item.Questions.Where(question => string.Equals(question.Difficulty, difficultyNames[difficultyIndex], StringComparison.OrdinalIgnoreCase)).ToList();
+                    if (difficultyTargets[difficultyIndex] > candidates.Count)
+                        throw new InvalidOperationException($"Section '{item.Source.Title}' requires {difficultyTargets[difficultyIndex]} {difficultyNames[difficultyIndex].ToLowerInvariant()} questions but only {candidates.Count} are available.");
+                    selected.AddRange(candidates.OrderBy(_ => _random!.Next()).Take(difficultyTargets[difficultyIndex]));
+                }
+                selected = selected.OrderBy(_ => _random!.Next()).ToList();
+            }
+            else
+            {
+                selected = target == item.Questions.Count
+                    ? item.Questions
+                    : item.Questions.OrderBy(_ => _random!.Next()).Take(target).ToList();
+            }
 
             if (selected.Count == 0)
                 continue;
@@ -685,6 +719,9 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
                 Title = item.Source.Title,
                 BlueprintQuestionCount = item.Source.BlueprintQuestionCount,
                 BlueprintWeightPercent = item.Source.BlueprintWeightPercent,
+                FoundationalDifficultyPercent = item.Source.FoundationalDifficultyPercent,
+                IntermediateDifficultyPercent = item.Source.IntermediateDifficultyPercent,
+                AdvancedDifficultyPercent = item.Source.AdvancedDifficultyPercent,
                 Questions = selected.Select(CloneQuestion).ToList()
             });
         }
@@ -744,6 +781,9 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
             Title = section.Title,
             BlueprintQuestionCount = section.BlueprintQuestionCount,
             BlueprintWeightPercent = section.BlueprintWeightPercent,
+            FoundationalDifficultyPercent = section.FoundationalDifficultyPercent,
+            IntermediateDifficultyPercent = section.IntermediateDifficultyPercent,
+            AdvancedDifficultyPercent = section.AdvancedDifficultyPercent,
             Questions = section.Questions.Select(CloneQuestion).ToList()
         };
     }
