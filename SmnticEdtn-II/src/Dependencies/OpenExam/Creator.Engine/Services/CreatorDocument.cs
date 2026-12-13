@@ -1068,6 +1068,11 @@ public sealed class CreatorDocument
         {
             Id = Guid.NewGuid().ToString("N"),
             Title = $"{section.Title} (Copy)",
+            BlueprintQuestionCount = section.BlueprintQuestionCount,
+            BlueprintWeightPercent = section.BlueprintWeightPercent,
+            FoundationalDifficultyPercent = section.FoundationalDifficultyPercent,
+            IntermediateDifficultyPercent = section.IntermediateDifficultyPercent,
+            AdvancedDifficultyPercent = section.AdvancedDifficultyPercent,
             Questions = section.Questions.Select(q => CloneQuestion(q, newIdentity: true)).ToList()
         };
     }
@@ -1084,6 +1089,7 @@ public sealed class CreatorDocument
             Tags = question.Tags,
             Marks = question.Marks,
             IsActive = question.IsActive,
+            NegativeMarks = question.NegativeMarks,
             No = question.No,
             Text = question.Text,
             ImageData = question.ImageData,
