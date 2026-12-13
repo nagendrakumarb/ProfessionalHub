@@ -107,6 +107,48 @@ public sealed class GitHubPublishDialog : Window
         githubActions.Children.Add(save);
         if (!string.IsNullOrWhiteSpace(file)) githubActions.Children.Add(_publish);
         repositoryFields.Children.Add(githubActions);
+        var provisioningSection = CreateSection("Website provisioning", "Choose what you want to do. Creator will take you directly to the existing settings and publishing action; your saved configuration and signing controls remain unchanged.");
+        var provisioningFields = (Panel)provisioningSection.Child!;
+        var provisioningChoice = new StackPanel { Spacing = 9 };
+        var choices = new[]
+        {
+            ("Connect GitHub repository", "Set the repository, branch, folder and access token.", 1),
+            ("Configure website sign-in", "Set Google sign-in and visitor resume options.", 3),
+            ("Configure advertising", "Review AdSense approval, verification and placement settings.", 3),
+            ("Manage published exams", "Refresh, duplicate or remove exams available to candidates.", 4),
+            ("Manage shared website data", "Clear the optional shared job snapshot.", 5),
+            ("Manage owner signing key", "Create or protect the owner key and export its public key.", 6),
+            ("Sign website configuration", "Create a signed configuration for the website.", 7)
+        };
+        var selectedProvisioningTab = 1;
+        foreach (var choice in choices)
+        {
+            var radio = new RadioButton
+            {
+                GroupName = "WebsiteProvisioningAction",
+                Content = new StackPanel
+                {
+                    Spacing = 2,
+                    Children =
+                    {
+                        new TextBlock { Text = choice.Item1, FontWeight = FontWeight.SemiBold },
+                        new TextBlock { Text = choice.Item2, Opacity = 0.72, TextWrapping = Avalonia.Media.TextWrapping.Wrap }
+                    }
+                },
+                IsChecked = choice.Item3 == 1
+            };
+            radio.IsCheckedChanged += (_, _) =>
+            {
+                if (radio.IsChecked == true) selectedProvisioningTab = choice.Item3;
+            };
+            provisioningChoice.Children.Add(radio);
+        }
+        provisioningFields.Children.Add(provisioningChoice);
+        var continueProvisioning = new Button { Content = "Continue", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 110, Margin = new Thickness(0, 12, 0, 0) };
+        continueProvisioning.Click += (_, _) => tabs.SelectedIndex = selectedProvisioningTab;
+        provisioningFields.Children.Add(continueProvisioning);
+        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE713", "Provision website"), Content = TabScroll(provisioningSection) });
+
         tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Website setup"), Content = TabScroll(repositorySection) });
 
         var providersSection = CreateSection("Provider profiles", "Manage individual and organisation profiles, contact details, delivery options and weekly availability. Save drafts locally, then publish the public provider catalogue when ready.");
@@ -190,7 +232,7 @@ public sealed class GitHubPublishDialog : Window
         Grid.SetRow(footer, 1);
         if (!string.IsNullOrWhiteSpace(requestedTab))
         {
-            var index = requestedTab switch { "Providers" => 1, "Published exams" => 3, _ => 0 };
+            var index = requestedTab switch { "Providers" => 2, "Published exams" => 4, "Website setup" => 1, "Web settings" => 3, "Shared data" => 5, "Owner key" => 6, "Sign configuration" => 7, _ => 0 };
             tabs.SelectedIndex = Math.Min(index, tabs.ItemCount - 1);
         }
     }
