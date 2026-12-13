@@ -37,7 +37,13 @@ public class ExamComposer : IExamComposer
             {
                 selectedSections.Add(new Section
                 {
+                    Id = section.Id,
                     Title = section.Title,
+                    BlueprintQuestionCount = section.BlueprintQuestionCount,
+                    BlueprintWeightPercent = section.BlueprintWeightPercent,
+                    FoundationalDifficultyPercent = section.FoundationalDifficultyPercent,
+                    IntermediateDifficultyPercent = section.IntermediateDifficultyPercent,
+                    AdvancedDifficultyPercent = section.AdvancedDifficultyPercent,
                     Questions = section.Questions.Take(remaining).Select(CloneQuestion).ToList()
                 });
                 remaining = 0;
@@ -79,7 +85,13 @@ public class ExamComposer : IExamComposer
             .OrderBy(group => group.Key)
             .Select(group => new Section
             {
+                Id = exam.Sections[group.Key].Id,
                 Title = exam.Sections[group.Key].Title,
+                BlueprintQuestionCount = exam.Sections[group.Key].BlueprintQuestionCount,
+                BlueprintWeightPercent = exam.Sections[group.Key].BlueprintWeightPercent,
+                FoundationalDifficultyPercent = exam.Sections[group.Key].FoundationalDifficultyPercent,
+                IntermediateDifficultyPercent = exam.Sections[group.Key].IntermediateDifficultyPercent,
+                AdvancedDifficultyPercent = exam.Sections[group.Key].AdvancedDifficultyPercent,
                 Questions = group.Select(p => p.Clone).ToList()
             })
             .ToList();
