@@ -75,7 +75,7 @@ public sealed class GitHubPublishDialog : Window
             try
             {
                 var result = await _publisher.TestConnectionAsync(Read());
-                SetStatus(result.Message + (result.Url is null ? "" : $"\\n{result.Url}"), warning: !result.Success);
+                SetStatus(result.Message + (result.Url is null ? "" : Environment.NewLine + result.Url), warning: !result.Success);
             }
             finally { testConnection.IsEnabled = true; }
         };
