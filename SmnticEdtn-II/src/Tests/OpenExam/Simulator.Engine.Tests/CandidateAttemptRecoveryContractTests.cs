@@ -15,6 +15,7 @@ public sealed class CandidateAttemptRecoveryContractTests
 {
     private sealed class SnapshotContract
     {
+        public SnapshotContract() { }
         public string OwnerId { get; set; } = "";
         public string ExamId { get; set; } = "";
         public int ExamVersion { get; set; }
@@ -32,6 +33,7 @@ public sealed class CandidateAttemptRecoveryContractTests
 
     private sealed class QuestionPosition
     {
+        public QuestionPosition() { }
         public int SectionIndex { get; set; }
         public int QuestionIndex { get; set; }
     }
