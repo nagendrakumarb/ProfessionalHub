@@ -1013,7 +1013,7 @@
             }
 
             if (questionSet == "Sections")
-                available = available.Where(section => selectedQuestionSections.Contains(section.Source.Title)).ToArray();
+                available = available.Where(section => selectedSections.Contains(section.Source.Title)).ToArray();
 
             if (questionSet == "Random")
             {
