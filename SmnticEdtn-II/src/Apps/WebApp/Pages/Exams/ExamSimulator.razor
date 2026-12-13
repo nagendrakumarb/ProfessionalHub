@@ -906,14 +906,21 @@
 
     private async Task ClearAttemptDraftAsync()
     {
+        await attemptDraftSaveGate.WaitAsync();
         try
         {
+            // Wait for any in-flight autosave before clearing, otherwise that older write
+            // could finish afterwards and resurrect a completed or discarded attempt.
             await Store.SaveSettingAsync(AttemptDraftSetting, string.Empty);
             pendingAttemptDraft = null;
         }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Could not clear the saved exam attempt snapshot.");
+        }
+        finally
+        {
+            attemptDraftSaveGate.Release();
         }
     }
 
@@ -1589,7 +1596,7 @@
         await ClearAttemptDraftAsync();
         if (!practiceMode)
         {
-            var active = activeSchedules.FirstOrDefault(x => x.ExamId == currentCard.Stored.Id && x.Status == "Started");
+            var active = activeSchedules.FirstOrDefault(x => x.OwnerId == CurrentOwnerId && x.ExamId == currentCard.Stored.Id && x.Status == "Started");
             if (active is not null) { active.Status = "Completed"; await Store.SaveScheduledExamAsync(active); }
         }
         if (result.Passed && !practiceMode)
