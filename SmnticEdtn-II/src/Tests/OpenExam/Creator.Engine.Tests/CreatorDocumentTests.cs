@@ -456,7 +456,7 @@ public class CreatorDocumentTests
         var section = doc.AddSection("Identity");
         var question = doc.AddQuestion(section.Id);
         doc.UpdateQuestionText(question.Id, "Stable question");
-        doc.UpdateQuestionBankMetadata(question.Id, "RealExam", "Advanced", "SingleChoice",
+        doc.UpdateQuestionBankMetadata(question.Id, "Real Exam", "Advanced", "SingleChoice",
             "Deploy an application", "azure, deployment", 2.5, true);
 
         var examId = doc.Exam.Properties.ExamId;
@@ -474,7 +474,7 @@ public class CreatorDocumentTests
             Assert.Equal(bankId, loaded.Exam.Properties.QuestionBankId);
             Assert.Equal(sectionId, loaded.Exam.Sections[0].Id);
             Assert.Equal(questionId, loaded.Exam.Sections[0].Questions[0].Id);
-            Assert.Equal("RealExam", loaded.Exam.Sections[0].Questions[0].Pool);
+            Assert.Equal("Real Exam", loaded.Exam.Sections[0].Questions[0].Pool);
             Assert.Equal("Advanced", loaded.Exam.Sections[0].Questions[0].Difficulty);
             Assert.Equal("Deploy an application", loaded.Exam.Sections[0].Questions[0].Objective);
             Assert.Equal(2.5, loaded.Exam.Sections[0].Questions[0].Marks);
@@ -512,7 +512,7 @@ public class CreatorDocumentTests
         var practice = doc.AddQuestion(section.Id);
         var real = doc.AddQuestion(section.Id);
         var inactive = doc.AddQuestion(section.Id);
-        doc.UpdateQuestionBankMetadata(real.Id, "RealExam", "Intermediate", "SingleChoice",
+        doc.UpdateQuestionBankMetadata(real.Id, "Real Exam", "Intermediate", "SingleChoice",
             "", "", 1, true);
         doc.UpdateQuestionBankMetadata(inactive.Id, "Practice", "Intermediate", "SingleChoice",
             "", "", 1, false);
