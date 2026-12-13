@@ -10,7 +10,7 @@ using OpenExamSuite.Creator.Views;
 
 namespace OpenExamSuite.Creator.Views.Dialogs;
 
-/// <summary>Code-only dialog: edit the GitHub target, store the token with DPAPI, and publish the exam file.</summary>
+/// <summary>Guided provider-neutral deployment and website settings dialog; legacy class name retained for compatibility.</summary>
 public sealed class GitHubPublishDialog : Window
 {
     private readonly GitHubSettingsStore _store;
@@ -137,6 +137,9 @@ public sealed class GitHubPublishDialog : Window
             var azureSelected = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase);
             githubTargetFields.IsVisible = !azureSelected;
             azureTargetFields.IsVisible = azureSelected;
+            providerGuide.Text = azureSelected
+                ? "Azure DevOps setup: use your organization name, project, Azure Repos repository, branch and repository folder. Create a Personal Access Token with Code (Read & write) scope and a short practical expiry. Test connection checks repository and branch read access only; the first publish is the write-permission check. Azure DevOps currently publishes exam files only; configure a separate website pipeline to deploy them."
+                : "GitHub setup: enter the repository owner, repository name, branch and exam folder. Use a fine-grained token limited to this repository with Contents read/write permission. Test connection checks repository and branch read access only; the first publish is the write-permission check. Website settings, signed advertising settings and published-exam management are currently GitHub-backed.";
         }
         void RefreshProviderCapabilities()
         {
@@ -172,6 +175,14 @@ public sealed class GitHubPublishDialog : Window
         var provisioningSection = CreateSection("Website provisioning", "Choose what you want to do. Creator will take you directly to the existing settings and publishing action; your saved configuration and signing controls remain unchanged.");
         var provisioningFields = (Panel)provisioningSection.Child!;
         var provisioningChoice = new StackPanel { Spacing = 9 };
+        var providerGuide = new TextBlock
+        {
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            Padding = new Thickness(12),
+            Background = new SolidColorBrush(Color.Parse("#EFF6FF")),
+            Text = "Choose a task below. For a first-time deployment, start with the provider connection. Creator checks that it can read the selected repository and branch; this check does not prove write access. The first publish is the write-permission check, and Creator will show a review before it changes repository files."
+        };
+        provisioningFields.Children.Add(providerGuide);
         var choices = new[]
         {
             ("Configure deployment provider", "Required first: choose GitHub or Azure DevOps, then set the repository, branch, exam folder and access token.", 1, -1),
