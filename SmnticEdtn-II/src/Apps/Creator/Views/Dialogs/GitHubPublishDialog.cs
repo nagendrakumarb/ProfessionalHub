@@ -106,7 +106,7 @@ public sealed class GitHubPublishDialog : Window
         githubActions.Children.Add(save);
         if (!string.IsNullOrWhiteSpace(file)) githubActions.Children.Add(_publish);
         repositoryFields.Children.Add(githubActions);
-        tabs.Items.Add(new TabItem { Header = "GitHub", Content = TabScroll(repositorySection) });
+        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\\uE774", "Website setup"), Content = TabScroll(repositorySection) });
 
         var signInSection = CreateSection("Website & sign-in", "Configure the public Google sign-in client ID and the resume experience shown to visitors.");
         var signInFields = (Panel)signInSection.Child!;
@@ -123,7 +123,7 @@ public sealed class GitHubPublishDialog : Window
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch
         };
-        webSettingsTabs.Items.Add(new TabItem { Header = "Website & sign-in", Content = TabScroll(signInSection) });
+        webSettingsTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\uE774", "Website & sign-in"), Content = TabScroll(signInSection) });
 
         var advertisingSection = CreateSection("Advertising", "Control website-wide Google AdSense from Creator. The Owner key signs each published setting. OFF is the default and remains OFF if verification fails.");
         var advertisingFields = (Panel)advertisingSection.Child!;
@@ -136,11 +136,19 @@ public sealed class GitHubPublishDialog : Window
         AddField(advertisingFields, "Practice ad unit ID", _adsPractice, "Optional ad unit ID for practice pages.");
         advertisingFields.Children.Add(new TextBlock { Text = "Save settings, then publish signed advertising settings. The private Owner key stays on this Windows account; only the public verification key and signed configuration are published. Google approval must be completed separately in AdSense. For visitors in the EEA, UK or Switzerland, configure a Google-certified consent management platform (CMP) before enabling ads; this adapter does not provide the CMP itself.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.8 });
         advertisingFields.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { publishAdvertising } });
-        webSettingsTabs.Items.Add(new TabItem { Header = "Advertising", Content = TabScroll(advertisingSection) });
+        webSettingsTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\uE7F4", "Advertising"), Content = TabScroll(advertisingSection) });
         tabs.Items.Add(new TabItem
         {
-            Header = "Web Settings",
+            Header = CreateTabHeader("\\uE713", "Web settings"),
             Content = webSettingsTabs
+        });
+
+        var providersSection = CreateSection("Provider profiles", "Manage individual and organisation profiles, contact details, delivery options and weekly availability. Save drafts locally, then publish the public provider catalogue when ready.");
+        providersSection.Child = new ProviderManagementView();
+        tabs.Items.Add(new TabItem
+        {
+            Header = CreateTabHeader("\\uE716", "Providers"),
+            Content = TabScroll(providersSection)
         });
 
         var examsSection = CreateSection("Published exams", "Manage exams currently published for candidates. Removed exams do not delete candidates' saved results.");
@@ -151,21 +159,21 @@ public sealed class GitHubPublishDialog : Window
             Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 10, 0, 0),
             Children = { _refreshPublished, _duplicatePublished, _removePublished }
         });
-        tabs.Items.Add(new TabItem { Header = "Published exams", Content = TabScroll(examsSection) });
+        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\\uE8A5", "Published exams"), Content = TabScroll(examsSection) });
 
         var snapshotSection = CreateSection("Shared data", "Remove the optional packaged job snapshot for all website visitors. Live job sources remain available.");
         var snapshotFields = (Panel)snapshotSection.Child!;
         _clearCatalog.HorizontalAlignment = HorizontalAlignment.Left;
         snapshotFields.Children.Add(_clearCatalog);
-        tabs.Items.Add(new TabItem { Header = "Shared data", Content = TabScroll(snapshotSection) });
+        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\\uE753", "Shared data"), Content = TabScroll(snapshotSection) });
 
         var ownerKeySection = CreateSection("Owner key", "Create and protect the owner key, then export the public verification key for the website.");
         ownerKeySection.Child = new ConfigurationSigningView(showKeyTools: true);
-        tabs.Items.Add(new TabItem { Header = "Owner key", Content = TabScroll(ownerKeySection) });
+        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\\uE72E", "Owner key"), Content = TabScroll(ownerKeySection) });
 
         var signConfigSection = CreateSection("Sign configuration", "Create a signed copy of the website configuration using the protected owner key.");
         signConfigSection.Child = new ConfigurationSigningView(showKeyTools: false);
-        tabs.Items.Add(new TabItem { Header = "Sign configuration", Content = TabScroll(signConfigSection) });
+        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\\uE8D7", "Sign configuration"), Content = TabScroll(signConfigSection) });
 
         var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 8, 14, 12) };
         var closeButton = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 90 };
@@ -179,6 +187,20 @@ public sealed class GitHubPublishDialog : Window
             Children = { tabs, footer }
         };
         Grid.SetRow(footer, 1);
+    }
+
+    private static Control CreateTabHeader(string glyph, string title)
+    {
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, VerticalAlignment = VerticalAlignment.Center };
+        header.Children.Add(new TextBlock
+        {
+            Text = glyph,
+            FontFamily = new FontFamily("Segoe MDL2 Assets"),
+            FontSize = 15,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        header.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
+        return header;
     }
 
     private static ScrollViewer TabScroll(Control content) => new()
