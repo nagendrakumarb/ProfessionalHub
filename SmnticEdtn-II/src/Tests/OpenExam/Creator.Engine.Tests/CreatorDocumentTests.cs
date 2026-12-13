@@ -39,7 +39,9 @@ public class CreatorDocumentTests
             MaximumReschedules = 2,
             MaximumFailedRetakes = 4,
             ProviderId = "provider-1",
-            ProviderName = "Provider One"
+            ProviderName = "Provider One",
+            BlueprintAllocationMode = "Weight",
+            BlueprintQuestionCount = 40
         });
 
         Assert.Equal(48, doc.Exam.Properties.MinimumAdvanceSchedulingHours);
@@ -53,6 +55,8 @@ public class CreatorDocumentTests
         Assert.Equal(4, doc.Exam.Properties.MaximumFailedRetakes);
         Assert.Equal("provider-1", doc.Exam.Properties.ProviderId);
         Assert.Equal("Provider One", doc.Exam.Properties.ProviderName);
+        Assert.Equal("Weight", doc.Exam.Properties.BlueprintAllocationMode);
+        Assert.Equal(40, doc.Exam.Properties.BlueprintQuestionCount);
     }
 
     [Fact]
