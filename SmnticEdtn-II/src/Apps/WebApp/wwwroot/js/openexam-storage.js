@@ -42,7 +42,7 @@ h1{margin:0;color:#142f4b;font:700 29pt/1.08 Georgia,'Times New Roman',serif;let
 .award-line{margin:0;color:#657487;font:italic 11pt Georgia,serif}
 .candidate{display:flex;align-items:center;justify-content:center;gap:4mm;margin:2mm auto 1mm;min-height:17mm}
 .candidate img{width:15mm;height:15mm;object-fit:cover;border:1px solid #c6a65e;border-radius:50%;padding:1mm;background:#fff}
-.candidate-photo-fallback{display:grid;place-items:center;width:15mm;height:15mm;border:1px solid #c6a65e;border-radius:50%;background:#f5eedc;color:#173b5a;font:700 12pt Georgia,serif}
+.candidate-photo-fallback{display:grid;place-items:center;width:15mm;height:15mm;border:1px solid #c6a65e;border-radius:50%;background:#f5eedc;color:#173b5a;font:700 12pt Georgia,serif}.candidate-photo-fallback[hidden]{display:none}
 .candidate-name{display:inline-block;padding:0 8mm 1.5mm;border-bottom:1px solid #c6a65e;color:#173b5a;font:700 25pt/1.15 Georgia,'Times New Roman',serif}
 .completion{margin:1.5mm 0 1mm;color:#667789;font:italic 10pt Georgia,serif}
 .exam-title{max-width:220mm;margin:0 auto;color:#17344f;font:700 19pt/1.15 Georgia,'Times New Roman',serif}
@@ -70,7 +70,7 @@ h1{margin:0;color:#142f4b;font:700 29pt/1.08 Georgia,'Times New Roman',serif;let
 <p class="kicker">OPEN EXAM SUITE · OFFICIAL ACHIEVEMENT RECORD</p>
 <h1>CERTIFICATE OF ACHIEVEMENT</h1><div class="rule"><span>✦</span></div>
 <p class="award-line">This certificate is proudly presented to</p>
-<div class="candidate">${photoDataUrl ? `<img src="${escape(photoDataUrl)}" alt="Candidate portrait">` : `<span class="candidate-photo-fallback" aria-label="Candidate initials">${escape(candidateInitials)}</span>`}<span class="candidate-name">${escape(certificate.candidateName || 'Candidate')}</span></div>
+<div class="candidate">${photoDataUrl ? `<img src="${escape(photoDataUrl)}" alt="Candidate portrait" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="candidate-photo-fallback" aria-label="Candidate initials" hidden>${escape(candidateInitials)}</span>` : `<span class="candidate-photo-fallback" aria-label="Candidate initials">${escape(candidateInitials)}</span>`}<span class="candidate-name">${escape(certificate.candidateName || 'Candidate')}</span></div>
 <p class="completion">in recognition of successfully passing the examination</p>
 <h2 class="exam-title">${escape(certificate.examTitle || 'Examination')}</h2>
 <p class="exam-meta">Exam mode · Version ${escape(certificate.examVersion || '—')} · Completed ${escape(date(certificate.completedUtc))}</p>
