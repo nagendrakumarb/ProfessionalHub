@@ -17,6 +17,15 @@ public class ExamAttempt
     /// <summary>Normalized score in the 0-1000 scale used by the app.</summary>
     public int Score { get; set; }
 
+    /// <summary>Marks earned after applying negative-mark deductions.</summary>
+    public double EarnedMarks { get; set; }
+
+    /// <summary>Maximum marks available in the presented question set.</summary>
+    public double MaximumMarks { get; set; }
+
+    /// <summary>Total negative marks deducted for incorrect answered questions.</summary>
+    public double NegativeMarksDeducted { get; set; }
+
     public bool Passed { get; set; }
 
     public int Correct { get; set; }
