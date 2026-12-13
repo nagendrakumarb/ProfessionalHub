@@ -174,7 +174,7 @@ public class Section
 public class Question
 {
     // IDs are independent of display number and position.
-    [ProtoMember(9)] public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    [ProtoMember(9)] public string Id { get; set; } = string.Empty;
     [ProtoMember(10)] public string Pool { get; set; } = "Unassigned";
     [ProtoMember(11)] public string Difficulty { get; set; } = "Intermediate";
     [ProtoMember(12)] public string QuestionType { get; set; } = "SingleChoice";
