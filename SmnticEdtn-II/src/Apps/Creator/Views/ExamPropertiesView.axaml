@@ -44,6 +44,21 @@
     </CheckBox>
 
     <Separator Margin="0,8"/>
+    <Separator Margin="0,8"/>
+    <TextBlock Text="Exam blueprint" Classes="title"/>
+    <TextBlock Text="Choose fixed question counts per section or allocate the total exam questions by section weight. The blueprint is checked against active Real Exam questions before publishing." Classes="caption" TextWrapping="Wrap"/>
+    <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+      <StackPanel Grid.Column="0" Spacing="4">
+        <TextBlock Text="Allocation method" Classes="label"/>
+        <ComboBox ItemsSource="{Binding BlueprintAllocationModes}" SelectedItem="{Binding BlueprintAllocationMode, Mode=TwoWay}" MinHeight="34"/>
+      </StackPanel>
+      <StackPanel Grid.Column="1" Spacing="4">
+        <TextBlock Text="Total questions (weighted method)" Classes="label"/>
+        <NumericUpDown Value="{Binding BlueprintQuestionCount}" Minimum="0" Maximum="10000" Increment="1"/>
+      </StackPanel>
+    </Grid>
+    <TextBlock Text="For QuestionCount, enter the target count on each section. For Weight, set each section's percentage; all section weights must total 100%." Classes="caption" TextWrapping="Wrap"/>
+
     <TextBlock Text="Real examination scheduling &amp; eligibility" Classes="title"/>
     <TextBlock Text="These policy settings are saved inside the exam file and travel with it when you publish through the existing GitHub deployment workflow. Candidates see the enforced rules, not these controls." Classes="caption" TextWrapping="Wrap"/>
     <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="6">
