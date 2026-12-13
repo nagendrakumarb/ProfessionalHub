@@ -22,6 +22,7 @@ jobs:
           PUBLISHER_REPOSITORY: nagendrakumarb/Professionalhub-WebApp-Publisher
           PUBLISHER_BRANCH: main
           QUEUE_PATH: .provider-schedules/queue.json
+          QUEUE_BRANCH: completion/professionalhub-final
           CATALOG_PATH: providers/index.json
           PUBLISHER_TOKEN: ${{ secrets.PAGES_DEPLOY_TOKEN }}
         with:
@@ -35,7 +36,7 @@ jobs:
 
             const sourceOwner = context.repo.owner;
             const sourceRepo = context.repo.repo;
-            const sourceBranch = context.ref.replace("refs/heads/", "");
+            const sourceBranch = process.env.QUEUE_BRANCH;
             const source = github;
 
             async function readJson(client, repoOwner, repoName, path, ref) {
