@@ -322,10 +322,10 @@ public class QuestionBankServiceTests
             "Networking", "tcp,ip", 2, false);
 
         document.MoveQuestion(first.Id, secondSection.Id, 0);
-        document.ReorderQuestion(second.Id, 0);
+        document.ReorderQuestion(second.Id, 1);
 
         var moved = document.Exam.Sections[1].Questions.Single();
-        var reordered = document.Exam.Sections[0].Questions.Single();
+        var reordered = document.Exam.Sections[0].Questions[1];
 
         Assert.Equal(first.Id, moved.Id);
         Assert.Equal(QuestionBankService.RealExamPool, moved.Pool);
