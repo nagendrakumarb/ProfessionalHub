@@ -4,7 +4,7 @@ using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
+using System.Text.Json.Nodes;\nusing OpenExamSuite.Creator.Engine.Services;\nusing OpenExamSuite.Shared.Utilities;
 
 namespace OpenExamSuite.Creator.Services;
 
@@ -280,6 +280,18 @@ public sealed class GitHubPublisher
 
         try
         {
+            var read = new Reader().FromOefFile(localFile);
+            if (!read.Success || read.Exam == null)
+                return new(false, "The selected file could not be read as an OEF exam. Nothing was published.");
+
+            var validationIssues = new QuestionBankService().ValidateForPublishing(read.Exam);
+            if (validationIssues.Count > 0)
+            {
+                var details = string.Join(Environment.NewLine,
+                    validationIssues.Select(issue => $"- {issue.Message}").Distinct());
+                return new(false, $"Fix the following exam and question-bank issues before publishing:{Environment.NewLine}{details}");
+            }
+
             var name = System.IO.Path.GetFileName(localFile);
             var folder = settings.Path.Trim().Trim('/');
             var remotePath = $"{folder}/{name}";
