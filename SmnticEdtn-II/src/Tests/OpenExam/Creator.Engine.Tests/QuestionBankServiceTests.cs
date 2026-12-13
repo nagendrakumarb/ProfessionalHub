@@ -1,0 +1,143 @@
+using OpenExamSuite.Creator.Engine.Services;
+using OpenExamSuite.Shared;
+using OpenExamSuite.Shared.Utilities;
+using Xunit;
+
+namespace OpenExamSuite.Creator.Engine.Tests;
+
+public class QuestionBankServiceTests
+{
+    private readonly QuestionBankService _service = new();
+
+    [Fact]
+    public void GetQuestions_ReturnsOnlyActiveQuestionsFromRequestedPoolWithTheirSection()
+    {
+        var practiceSection = new Section { Title = "Fundamentals" };
+        var practice = new Question { Pool = QuestionBankService.PracticePool, Text = "Practice" };
+        var inactivePractice = new Question
+        {
+            Pool = QuestionBankService.PracticePool,
+            IsActive = false,
+            Text = "Retired practice"
+        };
+        var realExam = new Question { Pool = QuestionBankService.RealExamPool, Text = "Assessment" };
+        practiceSection.Questions.AddRange([practice, inactivePractice, realExam]);
+
+        var exam = new Exam();
+        exam.Sections.Add(practiceSection);
+
+        var selected = _service.GetQuestions(exam, QuestionBankService.PracticePool);
+
+        var entry = Assert.Single(selected);
+        Assert.Same(practiceSection, entry.Section);
+        Assert.Same(practice, entry.Question);
+    }
+
+    [Fact]
+    public void GetSummary_CountsPoolMembershipAndInactiveQuestions()
+    {
+        var exam = new Exam();
+        var section = new Section();
+        section.Questions.AddRange(
+        [
+            new Question { Pool = QuestionBankService.PracticePool },
+            new Question { Pool = QuestionBankService.PracticePool, IsActive = false },
+            new Question { Pool = QuestionBankService.RealExamPool },
+            new Question { Pool = QuestionBankService.UnassignedPool }
+        ]);
+        exam.Sections.Add(section);
+
+        var summary = _service.GetSummary(exam);
+
+        Assert.Equal(exam.Properties.ExamId, summary.ExamId);
+        Assert.Equal(exam.Properties.QuestionBankId, summary.QuestionBankId);
+        Assert.Equal(exam.Properties.QuestionBankVersion, summary.Version);
+        Assert.Equal(4, summary.TotalQuestions);
+        Assert.Equal(1, summary.ActivePracticeQuestions);
+        Assert.Equal(1, summary.ActiveRealExamQuestions);
+        Assert.Equal(1, summary.ActiveUnassignedQuestions);
+        Assert.Equal(1, summary.InactiveQuestions);
+    }
+
+    [Fact]
+    public void Validate_ReportsUnassignedQuestionsAndInvalidQuestionMetadata()
+    {
+        var duplicateId = Guid.NewGuid().ToString("N");
+        var exam = new Exam();
+        var section = new Section();
+        section.Questions.AddRange(
+        [
+            new Question { Id = duplicateId, Pool = QuestionBankService.UnassignedPool },
+            new Question
+            {
+                Id = duplicateId,
+                Pool = "Unknown",
+                Marks = -1,
+                QuestionType = string.Empty
+            }
+        ]);
+        exam.Sections.Add(section);
+
+        var issues = _service.Validate(exam);
+
+        Assert.Contains(issues, issue => issue.Code == "UnassignedQuestion");
+        Assert.Contains(issues, issue => issue.Code == "DuplicateQuestionId");
+        Assert.Contains(issues, issue => issue.Code == "InvalidPool");
+        Assert.Contains(issues, issue => issue.Code == "InvalidMarks");
+        Assert.Contains(issues, issue => issue.Code == "MissingQuestionType");
+    }
+
+    [Fact]
+    public void OefRoundTrip_PreservesQuestionBankIdentityAndClassification()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"oes-bank-{Guid.NewGuid():N}.oef");
+        var exam = new Exam();
+        exam.Properties.ExamId = "exam-stable-id";
+        exam.Properties.QuestionBankId = "bank-stable-id";
+        exam.Properties.QuestionBankVersion = 7;
+
+        var section = new Section { Id = "section-stable-id", Title = "Cloud Concepts" };
+        section.Questions.Add(new Question
+        {
+            Id = "question-stable-id",
+            Pool = QuestionBankService.RealExamPool,
+            Difficulty = "Advanced",
+            QuestionType = "SingleChoice",
+            Objective = "Describe cloud service models",
+            Tags = "cloud,azure",
+            Marks = 2.5,
+            IsActive = true,
+            Text = "Which service model provides a managed runtime?"
+        });
+        exam.Sections.Add(section);
+
+        try
+        {
+            var writer = new Writer();
+            var write = writer.ToOef(exam, path);
+            Assert.True(write.Success, write.Detail);
+
+            var read = new Reader().FromOefFile(path);
+            Assert.True(read.Success);
+            Assert.NotNull(read.Exam);
+
+            var restored = Assert.Single(Assert.Single(read.Exam!.Sections).Questions);
+            Assert.Equal("exam-stable-id", read.Exam.Properties.ExamId);
+            Assert.Equal("bank-stable-id", read.Exam.Properties.QuestionBankId);
+            Assert.Equal(7, read.Exam.Properties.QuestionBankVersion);
+            Assert.Equal("section-stable-id", read.Exam.Sections[0].Id);
+            Assert.Equal("question-stable-id", restored.Id);
+            Assert.Equal(QuestionBankService.RealExamPool, restored.Pool);
+            Assert.Equal("Advanced", restored.Difficulty);
+            Assert.Equal("Describe cloud service models", restored.Objective);
+            Assert.Equal("cloud,azure", restored.Tags);
+            Assert.Equal(2.5, restored.Marks);
+            Assert.True(restored.IsActive);
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+}
