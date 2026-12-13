@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Bring OpenExam's exam authoring and delivery closer to the structure and assessment methodology used by Microsoft certification exams, while preserving the existing Creator, WebApp, OEF files, provider rules, and static GitHub Pages deployment.
+Build OpenExam into a commercial exam-conducting platform—not merely a practice simulator—using a reusable per-exam question bank, controlled question/mark allocation and a complete provider-to-candidate workflow. Adopt relevant Microsoft certification assessment principles while preserving Avalonia Creator, protobuf OEF as the single source of truth, Blazor WebAssembly, existing provider rules and static GitHub Pages deployment. No Web API or database is to be introduced.
 
 This document records the current implementation audit and the agreed implementation sequence. It does not claim that the new question-bank features are implemented.
 
@@ -127,7 +127,8 @@ Applications: **Creator**, shared provider/publishing services and the GitHub Pu
 
 Applications: **Creator**, shared **OpenExam Core/ExamIO/Creator.Engine** libraries and the **Simulator** where shared authoring/reading behaviour applies.
 
-- Keep the existing protobuf-based **OEF as the single canonical exam file and source of truth**. No separate bank file, alternate format, database or parallel methodology.
+- Keep the existing protobuf-based **OEF as the single canonical exam file and source of truth**. The question bank is reusable content owned by the exam and remains inside OEF. No separate bank file, alternate format, database or parallel methodology.
+- Design for conducting and administering scheduled, paid/commercial-style assessments; practice is a preparation mode, not the product's sole purpose.
 - Make OEF readers/writers consistently handle optional properties when absent, empty or populated. Preserve supplied values; apply safe defaults only where needed. Reading must not rewrite the source file.
 - Keep stable ExamId, QuestionBankId/version, SectionId and QuestionId identities. Missing identities must be deterministic across repeated reads and saved only when the owner explicitly saves.
 - Maintain the per-exam question bank inside the OEF sections. Support Practice, Real Exam and Unassigned classification, active/retired state, difficulty, question type, objective/tags, marks and negative marks.
@@ -145,7 +146,8 @@ Applications: **Creator**, shared **OpenExam Core/ExamIO/Creator.Engine** librar
 
 Applications: **Candidate WebApp**, **Simulator**, **Creator publishing integration** and shared OpenExam libraries.
 
-- Show the published provider catalogue and eligible exams, provider details, availability and current publish status.
+- Make the Candidate WebApp the primary candidate-facing exam-conducting experience. Show the published provider catalogue and eligible exams, provider details, availability and current publish status.
+- Keep the desktop Simulator compatible with the shared OEF selection, scoring and attempt rules for local testing/validation; it must not become a separate exam format or a substitute for the Candidate WebApp.
 - Allow candidates to select an eligible provider/exam and schedule within provider availability, capacity and advance-booking rules.
 - Enforce candidate access and exam prerequisites, including required practice attempts/pass rate, cooldown, passed-retake policy, reschedule limits, cancellation cutoff and no-show grace period.
 - Deliver Practice and Real Exam using the OEF question bank and Batch 2 blueprint. Never select from the wrong pool.
