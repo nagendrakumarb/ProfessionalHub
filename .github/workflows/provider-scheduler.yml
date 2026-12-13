@@ -1,0 +1,129 @@
+name: Process Provider Publication Schedules
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: provider-publication-scheduler
+  cancel-in-progress: false
+
+jobs:
+  process-due-provider-schedules:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Process private provider schedule queue
+        uses: actions/github-script@v7
+        env:
+          PUBLISHER_REPOSITORY: nagendrakumarb/Professionalhub-WebApp-Publisher
+          PUBLISHER_BRANCH: main
+          QUEUE_PATH: .provider-schedules/queue.json
+          CATALOG_PATH: providers/index.json
+          PUBLISHER_TOKEN: ${{ secrets.PAGES_DEPLOY_TOKEN }}
+        with:
+          script: |
+            const [owner, repo] = process.env.PUBLISHER_REPOSITORY.split("/");
+            const branch = process.env.PUBLISHER_BRANCH;
+            const queuePath = process.env.QUEUE_PATH;
+            const catalogPath = process.env.CATALOG_PATH;
+            const token = process.env.PUBLISHER_TOKEN;
+            if (!token) throw new Error("PAGES_DEPLOY_TOKEN is not configured.");
+
+            const sourceOwner = context.repo.owner;
+            const sourceRepo = context.repo.repo;
+            const sourceBranch = context.ref.replace("refs/heads/", "");
+            const source = github.getOctokit(process.env.GITHUB_TOKEN || "");
+            const publisher = github.getOctokit(token);
+
+            async function readJson(client, repoOwner, repoName, path, ref) {
+              try {
+                const result = await client.rest.repos.getContent({
+                  owner: repoOwner, repo: repoName, path, ref
+                });
+                if (Array.isArray(result.data) || !result.data.content)
+                  throw new Error(`Expected a file at ${path}.`);
+                return {
+                  sha: result.data.sha,
+                  value: JSON.parse(Buffer.from(result.data.content, "base64").toString("utf8"))
+                };
+              } catch (error) {
+                if (error.status === 404) return { sha: null, value: null };
+                throw error;
+              }
+            }
+
+            const queueFile = await readJson(source, sourceOwner, sourceRepo, queuePath, sourceBranch);
+            if (!queueFile.value) {
+              core.info(`No schedule queue found at ${queuePath}; nothing to process.`);
+              return;
+            }
+
+            const queue = queueFile.value;
+            if (queue.schemaVersion !== 1 || !Array.isArray(queue.schedules))
+              throw new Error("Unsupported provider schedule queue schema.");
+
+            const now = Date.now();
+            const due = queue.schedules.filter(item =>
+              item && item.status === "Pending" &&
+              Number.isFinite(Date.parse(item.effectiveAtUtc)) &&
+              Date.parse(item.effectiveAtUtc) <= now
+            );
+            if (due.length === 0) {
+              core.info("No due provider schedules.");
+              return;
+            }
+
+            if (due.some(item => !item.id || !item.providerId ||
+                !["Publish", "Unpublish"].includes(item.action)))
+              throw new Error("A due schedule is missing its ID, provider ID or supported action.");
+
+            const catalogFile = await readJson(publisher, owner, repo, catalogPath, branch);
+            const catalog = catalogFile.value || { schemaVersion: 1, providers: [] };
+            if (!Array.isArray(catalog.providers))
+              throw new Error("The public provider catalogue has an invalid providers collection.");
+
+            for (const item of due) {
+              const index = catalog.providers.findIndex(p => p && p.id === item.providerId);
+              if (item.action === "Publish") {
+                const provider = item.provider;
+                if (!provider || provider.id !== item.providerId ||
+                    provider.enabled !== true || provider.published !== true ||
+                    !provider.name || !provider.type) {
+                  throw new Error(`Schedule ${item.id} has an invalid publish snapshot.`);
+                }
+                if (index >= 0) catalog.providers[index] = provider;
+                else catalog.providers.push(provider);
+              } else if (index >= 0) {
+                catalog.providers.splice(index, 1);
+              }
+              item.status = "Completed";
+              item.processedAtUtc = new Date().toISOString();
+              item.lastError = null;
+            }
+
+            catalog.schemaVersion = 1;
+            catalog.updatedUtc = new Date().toISOString();
+            const catalogContent = Buffer.from(JSON.stringify(catalog, null, 2) + "\n").toString("base64");
+            await publisher.rest.repos.createOrUpdateFileContents({
+              owner, repo, path: catalogPath,
+              message: `Process ${due.length} provider publication schedule(s)`,
+              branch,
+              content: catalogContent,
+              ...(catalogFile.sha ? { sha: catalogFile.sha } : {})
+            });
+
+            queue.updatedUtc = new Date().toISOString();
+            const queueContent = Buffer.from(JSON.stringify(queue, null, 2) + "\n").toString("base64");
+            await source.rest.repos.createOrUpdateFileContents({
+              owner: sourceOwner, repo: sourceRepo, path: queuePath,
+              message: `Mark ${due.length} provider schedule(s) completed`,
+              branch: sourceBranch,
+              content: queueContent,
+              sha: queueFile.sha
+            });
+
+            core.info(`Processed ${due.length} provider schedule(s) and updated the public catalogue.`);
