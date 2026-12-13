@@ -162,6 +162,8 @@ public sealed class StoredCertificate : ICanonicalEntity<string>
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string OwnerId { get; set; } = "local";
     public string CertificateNumber { get; set; } = string.Empty;
+    /// <summary>Links this award to the saved, passed non-practice examination attempt.</summary>
+    public string AttemptId { get; set; } = string.Empty;
     public string ExamId { get; set; } = string.Empty;
     public string ExamTitle { get; set; } = string.Empty;
     public string ExamCode { get; set; } = string.Empty;
