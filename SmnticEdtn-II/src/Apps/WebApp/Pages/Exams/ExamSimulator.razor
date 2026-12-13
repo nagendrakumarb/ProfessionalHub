@@ -990,7 +990,8 @@
         var passmark = currentCard!.Exam.Properties.Passmark;
         var elapsed = EffectiveTimeLimit > 0 ? TimeSpan.FromMinutes(EffectiveTimeLimit) - TimeRemaining : DateTimeOffset.UtcNow - _attemptStarted;
         result = new AttemptResult { ExamTitle = currentCard.Exam.Properties.Title, ExamCode = currentCard.Exam.Properties.Code, CandidateName = candidateName, CompletedUtc = DateTimeOffset.UtcNow.ToString("O"), Total = total, Correct = correct, Percent = total == 0 ? 0 : correct * 100d / total, ScaledScore = scaled, PassMarkPercent = passmark / 10d, Passed = scaled >= passmark, TimeUsedSeconds = Math.Max(0, elapsed.TotalSeconds), Sections = grading.ResultSpread.Select(s => new SectionScore(s.SectionTitle, s.Total, s.Correct)).ToList() };
-        await Store.SaveAttemptAsync(new StoredAttempt { OwnerId = CurrentOwnerId, ExamId = currentCard.Stored.Id, ExamCode = currentCard.Exam.Properties.Code, ExamVersion = currentCard.Exam.Properties.Version, AttemptMode = practiceMode ? "Practice" : "Exam", ExamTitle = result.ExamTitle, CandidateName = result.CandidateName, CompletedUtc = result.CompletedUtc, Total = total, Correct = correct, Percent = result.Percent, ScaledScore = scaled, Passed = result.Passed, TimeUsedSeconds = result.TimeUsedSeconds });
+        var storedAttempt = new StoredAttempt { OwnerId = CurrentOwnerId, ExamId = currentCard.Stored.Id, ExamCode = currentCard.Exam.Properties.Code, ExamVersion = currentCard.Exam.Properties.Version, AttemptMode = practiceMode ? "Practice" : "Exam", ExamTitle = result.ExamTitle, CandidateName = result.CandidateName, CompletedUtc = result.CompletedUtc, Total = total, Correct = correct, Percent = result.Percent, ScaledScore = scaled, Passed = result.Passed, TimeUsedSeconds = result.TimeUsedSeconds };
+        await Store.SaveAttemptAsync(storedAttempt);
         if (!practiceMode)
         {
             var active = activeSchedules.FirstOrDefault(x => x.ExamId == currentCard.Stored.Id && x.Status == "Started");
@@ -1012,7 +1013,8 @@
                 CompletedUtc = result.CompletedUtc,
                 Percent = result.Percent,
                 PhotoDataUrl = profilePhotoDataUrl,
-                CertificateNumber = $"PH-{DateTimeOffset.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}"
+                CertificateNumber = $"PH-{DateTimeOffset.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
+                AttemptId = storedAttempt.Id
             };
             await Store.SaveCertificateAsync(currentCertificate);
         }
