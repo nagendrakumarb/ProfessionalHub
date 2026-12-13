@@ -103,72 +103,69 @@ The existing browser data store can persist candidate-scoped history. Cross-devi
 
 ## Reorganised implementation batches
 
-The earlier provider/publishing work remains part of the exam platform. The question-bank work is now made explicit and sequenced before delivery changes that depend on it.
+The complete work is organised into **three batches**, as agreed. The batches cover the full provider-to-candidate workflow; no requested feature is split into an untracked extra batch.
 
-### Batch 1 — Exam content identity and question-bank foundation
-**Status: Partially implemented; automated foundation coverage has now been added.**
+### Batch 1 — Provider Management & Publishing
+**Status: Partially complete; core provider/profile and publishing foundation exists. Scheduled execution and end-to-end dependency verification remain.**
 
-- The shared OEF model already carries stable ExamId, QuestionBankId, QuestionBankVersion, SectionId and QuestionId values.
-- Questions are stored once inside their OEF sections and classified with Pool, Difficulty, QuestionType, Objective, Tags, Marks and IsActive fields. No separate question-bank file or database has been introduced.
-- Creator.Engine already has a QuestionBankService for pool filtering, bank summaries, metadata validation and publish-readiness validation. Publishing now reads the selected OEF file and blocks upload when required pools, question content, answers or bank metadata are invalid.
-- New Creator questions are initially assigned to Practice; questions are still physically stored once in the OEF section collection.
-- Automated tests cover pool filtering, section association, bank summary counts, invalid metadata, OEF round-trip persistence, absent optional-field defaults, question moves/reordering, section/question duplication, and question-bank versioning.
-- OEF files using the NRBF serialization representation receive deterministic exam, bank, section and question IDs derived from their content/position when those fields are absent. Reading does not rewrite the source file; IDs persist when the owner explicitly saves.
-- QuestionBankVersion now advances once when a changed bank is saved, does not advance for repeated no-change saves or exam-property-only edits, and remains monotonic when saved bank changes are undone and saved again.
-- Regression tests cover repeated reads, OEF round trips, pool selection, validation, duplicate-question identity/metadata, and bank-version save/undo behaviour. Complete the same absent/empty/populated optional-field review across supported OEF serialization representations.
-- Remaining work: finish OEF optional-field compatibility tests and complete the Creator question-bank management UX. Publish-time validation is now enforced before upload.
-- Do not treat this batch as complete until OEF compatibility and Creator authoring flows are verified.
+Applications: **Creator**, shared provider/publishing services and the GitHub Publisher repository/workflow. Candidate-facing catalogue integration is completed in Batch 3.
 
-- Ensure stable ExamId, SectionId and QuestionId handling across supported OEF files, including files where optional identity fields are absent.
-- Define a per-exam, versioned question bank and metadata contract.
-- Separate Practice and RealExam pools.
-- Add Creator bank management: add/edit/retire questions, assign section/objective, pool, difficulty, type and marks.
-- Keep existing question authoring usable; avoid a parallel duplicate editor.
-- Add validation and compatibility tests for OEF files with absent, empty and populated optional fields.
+- Create and maintain provider profiles, identity, contact/public details and lifecycle status.
+- Configure weekly availability, working days, time windows and capacity.
+- Associate exams with providers and enforce provider ownership/assignment rules.
+- Configure provider-level exam rules and eligibility prerequisites.
+- Support exam/provider draft, publish, unpublish and removal states.
+- Publish provider profiles and exam catalogue data through the existing GitHub publishing flow.
+- Support scheduled publish and unpublish with an actual execution mechanism, not just a date/time field. The scheduled workflow must run from the public Publisher repository with narrowly scoped credentials/secrets; do not introduce a Web API or database.
+- Validate dependencies before publishing: provider exists and is active, exam association is valid, required exam content/rules are ready, and catalogue references are consistent.
+- Verify update, unpublish and removal synchronization so stale provider/exam entries are not left in the public catalogue.
+- Provide customer-friendly Creator screens with guided explanations, examples, validation and understandable schedule/publish statuses.
+- Add tests for provider lifecycle, availability, assignment, scheduling, dependency checks and publish/unpublish synchronization.
 
-### Batch 2 — Exam blueprint and Creator configuration
-**Status: Partially present; new blueprint work not started.**
+### Batch 2 — Examination Management, OEF & Question Bank
+**Status: In progress. The current work is here.**
 
-- Upgrade sections from title-only containers to configurable exam domains/sections.
-- Add skills/objectives, section weights or exact question counts, marks, and optional section rules.
-- Configure total real-exam question count, section allocation, duration, pass mark, scoring and randomization.
-- Configure practice question count and learning modes independently.
-- Validate bank capacity, pool separation, section allocations and scoring before publish.
-- Preview a generated real exam and practice set in Creator before publishing.
+Applications: **Creator**, shared **OpenExam Core/ExamIO/Creator.Engine** libraries and the **Simulator** where shared authoring/reading behaviour applies.
 
-### Batch 3 — Candidate selection, no-repeat and attempt integrity
-**Status: Partially present; exposure tracking not started.**
+- Keep the existing protobuf-based **OEF as the single canonical exam file and source of truth**. No separate bank file, alternate format, database or parallel methodology.
+- Make OEF readers/writers consistently handle optional properties when absent, empty or populated. Preserve supplied values; apply safe defaults only where needed. Reading must not rewrite the source file.
+- Keep stable ExamId, QuestionBankId/version, SectionId and QuestionId identities. Missing identities must be deterministic across repeated reads and saved only when the owner explicitly saves.
+- Maintain the per-exam question bank inside the OEF sections. Support Practice, Real Exam and Unassigned classification, active/retired state, difficulty, question type, objective/tags, marks and negative marks.
+- Provide a consolidated Creator question-bank workflow: create/edit, classify, assign to section/objective, reorder/move, activate/retire, search/filter and review bank summaries. Avoid a duplicate editor or scattered near-identical screens.
+- Define section/domain objectives and a Microsoft-certification-style blueprint: section weights or exact question counts, total exam count, allocation/rounding rules, duration, pass mark, scoring and navigation/review rules.
+- Configure Practice and Real Exam pools and selection rules independently. Practice must not draw Real Exam-only questions; Real Exam must not draw Practice-only questions.
+- Configure practice learning modes and real-exam allocation, including section-wise question selection and bank-capacity validation.
+- Support exam policy settings already requested: required practice attempts/pass rate, failure cooldown, passed-retake policy, maximum failed retakes, reschedule limits, advance scheduling, cancellation cutoff and no-show grace period.
+- Validate the complete exam and blueprint before publishing: required pools, active eligible questions, content/options/correct answers, identity uniqueness, section allocations, scoring and policy consistency.
+- Preserve existing OEF files and question content; support absent/empty/populated optional fields without describing any supported file content as obsolete.
+- Add unit/round-trip/compatibility tests for OEF read/write paths, question-bank metadata, pool separation, blueprint calculations and publish readiness.
 
-- Implement deterministic, testable blueprint-based selection.
-- Exclude previously exposed practice QuestionIds for the same candidate/exam/version.
-- Keep practice and real exposure ledgers separate.
-- Define behaviour when the unseen pool is exhausted.
-- Record selected IDs and bank/exam versions at attempt start, including abandoned/interrupted attempts.
-- Preserve section identity through shuffle, scoring and result review.
+### Batch 3 — Candidate WebApp, Simulator Delivery, Scheduling & Final Verification
+**Status: Not started as a complete end-to-end batch; existing partial functionality must be integrated and verified.**
 
-### Batch 4 — WebApp exam delivery and results
-**Status: Partially present; blueprint-driven delivery not started.**
+Applications: **Candidate WebApp**, **Simulator**, **Creator publishing integration** and shared OpenExam libraries.
 
-- Replace the current real-mode “all questions” behaviour with the published real-exam blueprint.
-- Replace the current practice selection against the whole OEF with the Practice pool and no-repeat policy.
-- Deliver section-wise instructions, progress, review/lock rules and section results.
-- Support marks-based scoring and future question types through an extensible renderer/scorer.
-- Keep scheduling, provider validation, certificates and current candidate profile flow working.
-- Add end-to-end tests proving no practice question can enter a real exam and no previously exposed practice question is repeated before pool exhaustion.
+- Show the published provider catalogue and eligible exams, provider details, availability and current publish status.
+- Allow candidates to select an eligible provider/exam and schedule within provider availability, capacity and advance-booking rules.
+- Enforce candidate access and exam prerequisites, including required practice attempts/pass rate, cooldown, passed-retake policy, reschedule limits, cancellation cutoff and no-show grace period.
+- Deliver Practice and Real Exam using the OEF question bank and Batch 2 blueprint. Never select from the wrong pool.
+- Implement no-repeat practice selection per candidate/exam/version using stable QuestionIds. Record exposure so refreshes, abandoned and interrupted attempts do not cause previously seen questions to be served again before the eligible pool is exhausted. Define and display the pool-exhaustion behaviour.
+- Record attempt identity, candidate scope, exam/bank version, mode, selected question IDs, section allocations, status and timestamps at attempt start.
+- Provide candidate exam experience: instructions, timed delivery, section navigation, progress, flag/review, unanswered review, submission and result breakdown.
+- Apply configured marks, negative marks, pass mark and section-level scoring consistently in WebApp and Simulator.
+- Keep practice and real-exam histories/exposure separate. Preserve attempt results against the exact published exam and bank version.
+- Synchronize publish, update, unpublish and removal changes from the GitHub catalogue; handle stale/offline catalogue data clearly.
+- Verify certificates and existing candidate profile/provider flows remain intact.
+- Run full Creator, shared-library, Simulator, WebApp and test-project verification; verify the complete provider → published catalogue → candidate scheduling → practice → real exam → results journey.
+- Document the client-only GitHub Pages security boundary. Do not claim server-enforced secrecy, global cross-device locking or high-stakes anti-tampering without a trusted server; do not add a Web API or database.
 
-### Batch 5 — Publishing, compatibility and final verification
-**Status: Partially present; new bank publishing not started.**
+### Execution rules
 
-- Publish versioned exam metadata, question-bank assets and blueprint through the existing Publisher workflow.
-- Ensure the public catalogue contains only explicitly published content.
-- Preserve old published OEF exams and their existing results.
-- Verify update/unpublish behaviour, stale bank handling, offline behaviour and browser storage.
-- Run Creator, WebApp and test suites; verify the full candidate journey.
-- Document the client-only security boundary and do not claim server-grade exam security.
-
-### Separate existing provider/publishing work
-
-Provider profiles, weekly availability, catalogue publishing, provider assignment and provider-gated candidate access already exist in part. Scheduled provider publish/unpublish and true provider dependency checks remain incomplete. These are tracked separately from the question-bank batches so that they do not block the question-bank data model.
+- Work in order: finish outstanding Batch 1 items, then complete Batch 2, then Batch 3.
+- Batch 1 provider scheduling foundation and some provider/publishing work already exist; do not rebuild completed functionality.
+- The current active implementation task is **Batch 2 OEF/question-bank compatibility and Creator publish validation**. The recent changes are not a reason to relabel this as Batch 1.
+- Cleanup/slimming/refactoring is a separate follow-on after all three batches are complete and verified.
+- All work stays on `completion/professionalhub-final`. Do not modify `main` unless explicitly instructed.
 
 ## Acceptance criteria
 
