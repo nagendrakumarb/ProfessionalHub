@@ -13,6 +13,15 @@ namespace OpenExamSuite.Creator.Services;
 /// <summary>Where exam files are published. The token is never stored in plain text.</summary>
 public sealed class GitHubPublishSettings
 {
+    public string DeploymentProvider { get; set; } = "GitHub";
+    public string AzureOrganization { get; set; } = "";
+    public string AzureProject { get; set; } = "";
+    public string AzureRepository { get; set; } = "";
+    public bool IsAzureDevOpsComplete => !string.IsNullOrWhiteSpace(AzureOrganization)
+        && !string.IsNullOrWhiteSpace(AzureProject) && !string.IsNullOrWhiteSpace(AzureRepository)
+        && !string.IsNullOrWhiteSpace(Branch) && !string.IsNullOrWhiteSpace(Path) && !string.IsNullOrWhiteSpace(Token);
+    public bool IsDeploymentComplete => string.Equals(DeploymentProvider, "AzureDevOps", StringComparison.OrdinalIgnoreCase)
+        ? IsAzureDevOpsComplete : IsComplete;
     public string Owner { get; set; } = "";
     public string Repo { get; set; } = "";
     public string Branch { get; set; } = "main";
@@ -52,6 +61,10 @@ public sealed class GitHubSettingsStore
             if (!File.Exists(_file)) return settings;
             var node = JsonNode.Parse(File.ReadAllText(_file))?.AsObject();
             if (node is null) return settings;
+            settings.DeploymentProvider = node["deploymentProvider"]?.GetValue<string>() ?? "GitHub";
+            settings.AzureOrganization = node["azureOrganization"]?.GetValue<string>() ?? "";
+            settings.AzureProject = node["azureProject"]?.GetValue<string>() ?? "";
+            settings.AzureRepository = node["azureRepository"]?.GetValue<string>() ?? "";
             settings.Owner = node["owner"]?.GetValue<string>() ?? "";
             settings.Repo = node["repo"]?.GetValue<string>() ?? "";
             settings.Branch = node["branch"]?.GetValue<string>() ?? "main";
@@ -79,6 +92,10 @@ public sealed class GitHubSettingsStore
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_file)!);
         var node = new JsonObject
         {
+            ["deploymentProvider"] = settings.DeploymentProvider,
+            ["azureOrganization"] = settings.AzureOrganization.Trim(),
+            ["azureProject"] = settings.AzureProject.Trim(),
+            ["azureRepository"] = settings.AzureRepository.Trim(),
             ["owner"] = settings.Owner.Trim(),
             ["repo"] = settings.Repo.Trim(),
             ["branch"] = settings.Branch.Trim(),
@@ -121,8 +138,9 @@ public sealed class GitHubSettingsStore
 public sealed record GitHubPublishResult(bool Success, string Message, string? Url = null);
 
 /// <summary>Uploads files with the GitHub REST API: PUT /repos/{owner}/{repo}/contents/{path}.</summary>
-public sealed class GitHubPublisher
+public sealed class GitHubPublisher : IExamDeploymentProvider
 {
+    public string ProviderId => "GitHub";
     private const string ApiRoot = "https://api.github.com";
     private readonly HttpClient _http;
 
