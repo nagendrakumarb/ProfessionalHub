@@ -76,10 +76,10 @@ public sealed class QuestionBankService
                 if (question.Options.Count < 2)
                     issues.Add(new QuestionBankIssue(question.Id, "InsufficientOptions", "An active question must have at least two answer options."));
                 if (question.Answers.Length == 0
-                    || question.Answers.All(answer => answer == '\\0')
+                    || question.Answers.All(answer => answer == '\0')
                     || question.Answers.Any(answer => !question.Options.Any(option => option.Alphabet == answer)))
                     issues.Add(new QuestionBankIssue(question.Id, "InvalidCorrectAnswer", "An active question must have a correct answer that matches one of its options."));
-                if (!question.IsMultipleChoice && question.Answers.Where(answer => answer != '\\0').Distinct().Count() > 1)
+                if (!question.IsMultipleChoice && question.Answers.Where(answer => answer != '\0').Distinct().Count() > 1)
                     issues.Add(new QuestionBankIssue(question.Id, "MultipleAnswersForSingleChoice", "A single-choice question can have only one correct answer."));
             }
         }
