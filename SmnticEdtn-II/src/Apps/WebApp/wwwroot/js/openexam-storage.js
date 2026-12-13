@@ -15,7 +15,7 @@ export async function printCertificate(certificate) {
     const popup = window.open('', '_blank', 'width=1100,height=820');
     if (!popup) throw new Error('Allow pop-ups to print your certificate.');
     const photoDataUrl = typeof certificate.photoDataUrl === 'string'
-        && (/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(certificate.photoDataUrl) || /^https:\/\/[^\\s\"'<>]+$/.test(certificate.photoDataUrl))
+        && (/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(certificate.photoDataUrl) || /^https:\/\/[^\s\"'<>]+$/.test(certificate.photoDataUrl))
         ? certificate.photoDataUrl : '';
     const candidateInitials = String(certificate.candidateName || 'Candidate')
         .trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('') || 'C';
