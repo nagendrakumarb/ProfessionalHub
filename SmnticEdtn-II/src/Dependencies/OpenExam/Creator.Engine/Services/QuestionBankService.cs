@@ -47,6 +47,7 @@ public sealed class QuestionBankService
     {
         ArgumentNullException.ThrowIfNull(exam);
         var issues = Validate(exam).ToList();
+        issues.AddRange(new ExamBlueprintService().Validate(exam));
         var activeQuestions = exam.Sections
             .SelectMany(section => section.Questions)
             .Where(question => question.IsActive)
