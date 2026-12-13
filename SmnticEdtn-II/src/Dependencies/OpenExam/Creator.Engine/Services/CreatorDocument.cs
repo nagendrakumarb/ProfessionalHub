@@ -1115,7 +1115,7 @@ public sealed class CreatorDocument
         {
             Id = section.Id,
             Title = section.Title,
-            Questions = section.Questions.Select(CloneQuestion).ToList()
+            Questions = section.Questions.Select(question => CloneQuestion(question)).ToList()
         };
     }
 
