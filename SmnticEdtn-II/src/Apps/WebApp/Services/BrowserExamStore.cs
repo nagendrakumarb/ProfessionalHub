@@ -177,6 +177,9 @@ public sealed class StoredCertificate : ICanonicalEntity<string>
     public string CandidateAddress { get; set; } = string.Empty;
     public string CompletedUtc { get; set; } = DateTimeOffset.UtcNow.ToString("O");
     public double Percent { get; set; }
+    public double EarnedMarks { get; set; }
+    public double MaximumMarks { get; set; }
+    public double PassMarkPercent { get; set; }
     public string PhotoDataUrl { get; set; } = string.Empty;
 }
 
