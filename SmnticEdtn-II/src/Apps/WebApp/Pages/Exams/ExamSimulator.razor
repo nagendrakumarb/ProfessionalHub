@@ -929,7 +929,7 @@
         var exam = currentCard!.Exam;
         var random = new Random();
         var hasPools = HasExplicitPools(exam);
-        var selectedSections = new List<Section>();
+        var selectedQuestionSections = new List<Section>();
 
         if (!practiceMode)
         {
@@ -984,7 +984,7 @@
                     ? available[i].Questions
                     : available[i].Questions.OrderBy(_ => random.Next()).Take(targets[i]).ToList();
                 if (chosen.Count > 0)
-                    selectedSections.Add(new Section
+                    selectedQuestionSections.Add(new Section
                     {
                         Id = available[i].Source.Id,
                         Title = available[i].Source.Title,
@@ -1013,7 +1013,7 @@
             }
 
             if (questionSet == "Sections")
-                available = available.Where(section => selectedSections.Contains(section.Source.Title)).ToArray();
+                available = available.Where(section => selectedQuestionSections.Contains(section.Source.Title)).ToArray();
 
             if (questionSet == "Random")
             {
@@ -1029,7 +1029,7 @@
                 }).ToArray();
             }
 
-            selectedSections = available.Where(section => section.Questions.Count > 0)
+            selectedQuestionSections = available.Where(section => section.Questions.Count > 0)
                 .Select(section => new Section
                 {
                     Id = section.Source.Id,
@@ -1040,7 +1040,7 @@
                 }).ToList();
         }
 
-        _sections = selectedSections;
+        _sections = selectedQuestionSections;
         _questions = _sections.SelectMany(section => section.Questions).ToList();
         if (_questions.Count == 0) throw new InvalidOperationException("No eligible questions are available for this attempt.");
 
