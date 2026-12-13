@@ -59,6 +59,22 @@ public class CreatorDocumentTests
         Assert.Equal(40, doc.Exam.Properties.BlueprintQuestionCount);
     }
 
+
+    [Fact]
+    public void UpdateQuestionBankMetadata_PersistsNegativeMarks()
+    {
+        var doc = CreateDocument();
+        doc.NewDocument();
+        var section = doc.AddSection("Assessment");
+        var question = doc.AddQuestion(section.Id);
+
+        doc.UpdateQuestionBankMetadata(question.Id, "Real Exam", "Advanced", "SingleChoice",
+            "Security", "identity, access", 2, true, 0.5);
+
+        Assert.Equal(2, question.Question!.Marks);
+        Assert.Equal(0.5, question.Question.NegativeMarks);
+    }
+
     [Fact]
     public void NewDocument_HasDefaultExamAndSection()
     {
