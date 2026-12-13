@@ -256,7 +256,8 @@ public sealed class ProviderManagementDialog : Window
         var settings = _settingsStore.Load();
         _status.Text = "Publishing provider catalogue...";
         var result = await _catalog.PublishAsync(settings, _providers);
-        _status.Text = result.Success ? result.Message : $"Publishing did not complete. {result.Message}";\n        if (result.Success && _list.SelectedItem is ProviderProfile selected) UpdateProviderState(selected);
+        _status.Text = result.Success ? result.Message : $"Publishing did not complete. {result.Message}";
+        if (result.Success && _list.SelectedItem is ProviderProfile selected) UpdateProviderState(selected);
     }
 
     private async Task<bool> ConfirmRemoveAsync(string providerName)
