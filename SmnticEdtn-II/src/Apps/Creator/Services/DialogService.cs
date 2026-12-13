@@ -42,36 +42,6 @@ public sealed class DialogService
         await dialog.ShowDialog(owner);
     }
 
-    public async Task ShowProviderManagementAsync()
-    {
-        var owner = Owner;
-        if (owner == null)
-            return;
-
-        var dialog = new ProviderManagementDialog();
-        await dialog.ShowDialog(owner);
-    }
-
-    public async Task ShowConfigurationSigningAsync()
-    {
-        var owner = Owner;
-        if (owner == null)
-            return;
-
-        var dialog = new Window
-        {
-            Title = "Owner signing key",
-            Width = 680,
-            Height = 520,
-            MinWidth = 560,
-            MinHeight = 420,
-            CanResize = true,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new ConfigurationSigningView(showKeyTools: true)
-        };
-        await dialog.ShowDialog(owner);
-    }
-
     public async Task ShowAboutAsync()
     {
         var owner = Owner;
