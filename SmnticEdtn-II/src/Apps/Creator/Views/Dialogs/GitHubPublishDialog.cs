@@ -167,7 +167,7 @@ public sealed class GitHubPublishDialog : Window
             _connectionVerified = false;
             RefreshDeploymentTargetFields();
             RefreshProviderCapabilities();
-            RefreshProvisioningStatus();
+            refreshProvisioningStatus?.Invoke();
         };
         RefreshDeploymentTargetFields();
         RefreshProviderCapabilities();
