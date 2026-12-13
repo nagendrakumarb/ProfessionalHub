@@ -110,13 +110,13 @@ The earlier provider/publishing work remains part of the exam platform. The ques
 
 - The shared OEF model already carries stable ExamId, QuestionBankId, QuestionBankVersion, SectionId and QuestionId values.
 - Questions are stored once inside their OEF sections and classified with Pool, Difficulty, QuestionType, Objective, Tags, Marks and IsActive fields. No separate question-bank file or database has been introduced.
-- Creator.Engine already has a QuestionBankService for pool filtering, bank summaries and basic metadata validation.
+- Creator.Engine already has a QuestionBankService for pool filtering, bank summaries, metadata validation and publish-readiness validation. Publishing now reads the selected OEF file and blocks upload when required pools, question content, answers or bank metadata are invalid.
 - New Creator questions are initially assigned to Practice; questions are still physically stored once in the OEF section collection.
-- Automated tests cover pool filtering, section association, bank summary counts, invalid metadata, OEF round-trip persistence, and question duplication preserving classification while assigning a new identity.
+- Automated tests cover pool filtering, section association, bank summary counts, invalid metadata, OEF round-trip persistence, absent optional-field defaults, question moves/reordering, section/question duplication, and question-bank versioning.
 - OEF files using the NRBF serialization representation receive deterministic exam, bank, section and question IDs derived from their content/position when those fields are absent. Reading does not rewrite the source file; IDs persist when the owner explicitly saves.
 - QuestionBankVersion now advances once when a changed bank is saved, does not advance for repeated no-change saves or exam-property-only edits, and remains monotonic when saved bank changes are undone and saved again.
 - Regression tests cover repeated reads, OEF round trips, pool selection, validation, duplicate-question identity/metadata, and bank-version save/undo behaviour. Complete the same absent/empty/populated optional-field review across supported OEF serialization representations.
-- Remaining work: finish OEF optional-field compatibility tests; complete Creator question-bank management UX; validate publish-time bank rules.
+- Remaining work: finish OEF optional-field compatibility tests and complete the Creator question-bank management UX. Publish-time validation is now enforced before upload.
 - Do not treat this batch as complete until OEF compatibility and Creator authoring flows are verified.
 
 - Ensure stable ExamId, SectionId and QuestionId handling across supported OEF files, including files where optional identity fields are absent.
@@ -181,6 +181,6 @@ The work is complete only when automated tests demonstrate all of the following:
 5. A candidate does not receive a previously exposed Practice QuestionId again until the eligible unseen pool is exhausted.
 6. An abandoned attempt still records the questions already exposed.
 7. Results preserve the correct section, marks and exam/bank version.
-8. Existing OEF files still open without data loss, and no legacy exam is silently deleted or rewritten.
+8. Existing OEF files still open without data loss, and no existing exam is silently deleted or rewritten.
 9. Existing provider requirements, scheduling and certificate behaviour remain intact.
 10. All Creator/WebApp/test CI checks pass on `completion/professionalhub-final`; `main` is not modified as part of this work.
