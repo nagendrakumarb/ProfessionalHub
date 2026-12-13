@@ -32,13 +32,13 @@ public sealed class DialogService
         return await dialog.ShowAsync(owner);
     }
 
-    public async Task ShowGitHubPublishAsync(string? file = null)
+    public async Task ShowGitHubPublishAsync(string? file = null, string? selectedTab = null)
     {
         var owner = Owner;
         if (owner == null)
             return;
 
-        var dialog = new GitHubPublishDialog(new GitHubSettingsStore(), new GitHubPublisher(), file);
+        var dialog = new GitHubPublishDialog(new GitHubSettingsStore(), new GitHubPublisher(), file, selectedTab);
         await dialog.ShowDialog(owner);
     }
 
