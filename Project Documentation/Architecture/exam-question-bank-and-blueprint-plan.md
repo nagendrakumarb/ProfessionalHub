@@ -114,7 +114,8 @@ The earlier provider/publishing work remains part of the exam platform. The ques
 - New Creator questions are initially assigned to Practice; questions are still physically stored once in the OEF section collection.
 - Automated tests cover pool filtering, section association, bank summary counts, invalid metadata, OEF round-trip persistence, and question duplication preserving classification while assigning a new identity.
 - Legacy NRBF `.oef` reads now receive deterministic exam, bank, section and question IDs derived from the legacy content/position. Reading does not rewrite the source file; IDs persist when the owner explicitly saves.
-- A regression test reads the same legacy fixture twice and confirms its identities remain stable. Other legacy JSON/XML and older protobuf files still need a field-presence compatibility review.
+- QuestionBankVersion now advances once when a changed bank is saved, does not advance for repeated no-change saves or exam-property-only edits, and remains monotonic when saved bank changes are undone and saved again.
+- Regression tests cover repeated legacy reads, OEF round trips, pool selection, validation, duplicate-question identity/metadata, and bank-version save/undo behaviour. Other legacy JSON/XML and older protobuf files still need a field-presence compatibility review.
 - Remaining work: audit all Creator question editing/reorder flows for metadata preservation; complete Creator bank-management UX and validate publish-time bank rules.
 - Do not treat this batch as complete until legacy compatibility and Creator authoring flows are verified.
 
