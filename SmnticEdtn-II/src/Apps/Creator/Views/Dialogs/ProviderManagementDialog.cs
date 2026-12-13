@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -14,6 +15,7 @@ public sealed class ProviderManagementDialog : Window
     private readonly ListBox _list = new() { Width = 250 };
     private readonly TextBox _name = new();
     private readonly ComboBox _type = new() { ItemsSource = new[] { "Individual", "Organisation" }, SelectedIndex = 0 };
+    private readonly TextBox _logoUrl = new();
     private readonly TextBox _description = new() { AcceptsReturn = true, Height = 70, TextWrapping = TextWrapping.Wrap };
     private readonly TextBox _website = new();
     private readonly TextBox _email = new();
@@ -45,6 +47,7 @@ public sealed class ProviderManagementDialog : Window
         var fields = new StackPanel { Spacing = 8, Margin = new Thickness(16) };
         fields.Children.Add(Field("Provider name", _name));
         fields.Children.Add(Field("Provider type", _type));
+        fields.Children.Add(Field("Logo / profile image URL", _logoUrl));
         fields.Children.Add(Field("Description / background", _description));
         fields.Children.Add(Field("Website", _website));
         fields.Children.Add(Field("Contact email", _email));
@@ -124,7 +127,7 @@ public sealed class ProviderManagementDialog : Window
     private void LoadSelected()
     {
         if (_list.SelectedItem is not ProviderProfile p) return;
-        _name.Text = p.Name; _type.SelectedItem = p.Type; _description.Text = p.Description;
+        _name.Text = p.Name; _type.SelectedItem = p.Type; _logoUrl.Text = p.LogoUrl; _description.Text = p.Description;
         _website.Text = p.Website; _email.Text = p.Email; _phone.Text = p.Phone;
         _location.Text = p.Location; _delivery.Text = p.DeliveryOptions;
         _enabled.IsChecked = p.Enabled; _published.IsChecked = p.Published;
@@ -141,8 +144,19 @@ public sealed class ProviderManagementDialog : Window
     {
         if (_list.SelectedItem is not ProviderProfile p) return;
         if (string.IsNullOrWhiteSpace(_name.Text)) { _status.Text = "Enter a provider name."; return; }
+        for (var i = 0; i < _days.Count; i++)
+        {
+            if (_days[i].Enabled.IsChecked != true) continue;
+            if (!TimeOnly.TryParseExact(_days[i].Opens.Text, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var opens)
+                || !TimeOnly.TryParseExact(_days[i].Closes.Text, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var closes)
+                || closes <= opens)
+            {
+                _status.Text = $"Check the opening and closing times for {new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" }[i]}. Use 24-hour HH:mm times, and make closing later than opening.";
+                return;
+            }
+        }
         p.Name = _name.Text.Trim(); p.Type = _type.SelectedItem?.ToString() ?? "Individual";
-        p.Description = _description.Text?.Trim() ?? ""; p.Website = _website.Text?.Trim() ?? "";
+        p.LogoUrl = _logoUrl.Text?.Trim() ?? ""; p.Description = _description.Text?.Trim() ?? ""; p.Website = _website.Text?.Trim() ?? "";
         p.Email = _email.Text?.Trim() ?? ""; p.Phone = _phone.Text?.Trim() ?? "";
         p.Location = _location.Text?.Trim() ?? ""; p.DeliveryOptions = _delivery.Text?.Trim() ?? "";
         p.Enabled = _enabled.IsChecked == true; p.Published = _published.IsChecked == true;
@@ -181,7 +195,7 @@ public sealed class ProviderManagementDialog : Window
 
     private void ClearEditor()
     {
-        _name.Text = _description.Text = _website.Text = _email.Text = _phone.Text = _location.Text = "";
+        _name.Text = _logoUrl.Text = _description.Text = _website.Text = _email.Text = _phone.Text = _location.Text = "";
         _delivery.Text = "Online"; _enabled.IsChecked = true; _published.IsChecked = false;
         foreach (var day in _days) { day.Enabled.IsChecked = false; day.Opens.Text = "09:00"; day.Closes.Text = "17:00"; }
     }
