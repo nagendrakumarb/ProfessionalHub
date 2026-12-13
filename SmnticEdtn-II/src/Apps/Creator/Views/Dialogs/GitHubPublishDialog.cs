@@ -40,7 +40,7 @@ public sealed class GitHubPublishDialog : Window
     private readonly Button _duplicatePublished = new() { Content = "Duplicate selected" };
     private readonly Button _removePublished = new() { Content = "Remove selected" };
 
-    public GitHubPublishDialog(GitHubSettingsStore store, GitHubPublisher publisher, string? file)
+    public GitHubPublishDialog(GitHubSettingsStore store, GitHubPublisher publisher, string? file, string? selectedTab = null)
     {
         _store = store; _publisher = publisher; _file = file;
         Title = string.IsNullOrWhiteSpace(file) ? "Website & sign-in settings" : "Publish exam to GitHub";
@@ -93,6 +93,7 @@ public sealed class GitHubPublishDialog : Window
         // One horizontal tab strip owns every settings area. Each tab scrolls
         // independently; the window itself never becomes a long vertical form.
         var tabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        var requestedTab = selectedTab;
         var repositorySection = CreateSection("GitHub repository", "Configure the repository used for shared website files and exams.");
         var repositoryFields = (Panel)repositorySection.Child!;
         if (!string.IsNullOrWhiteSpace(file))
@@ -187,6 +188,11 @@ public sealed class GitHubPublishDialog : Window
             Children = { tabs, footer }
         };
         Grid.SetRow(footer, 1);
+        if (!string.IsNullOrWhiteSpace(requestedTab))
+        {
+            var index = requestedTab switch { "Providers" => 1, "Published exams" => 4, _ => 0 };
+            tabs.SelectedIndex = Math.Min(index, tabs.ItemCount - 1);
+        }
     }
 
     private static Control CreateTabHeader(string glyph, string title)
