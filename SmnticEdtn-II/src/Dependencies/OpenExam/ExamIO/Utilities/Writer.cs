@@ -209,6 +209,16 @@ public sealed class Writer
                 headerFont,
                 bodyFont);
             layout.DrawLabelAndValue($"{labels.PassMark}: ", $"{report.PassMarkScaled} / 1000", headerFont, bodyFont);
+            layout.DrawLabelAndValue(
+                $"{labels.EarnedMarks}: ",
+                $"{report.EarnedMarks:0.##} / {report.MaximumMarks:0.##}",
+                headerFont,
+                bodyFont);
+            layout.DrawLabelAndValue(
+                $"{labels.NegativeMarksDeducted}: ",
+                report.NegativeMarksDeducted.ToString("0.##", System.Globalization.CultureInfo.CurrentCulture),
+                headerFont,
+                bodyFont);
             layout.DrawBlankLine(bodyFont);
 
             layout.DrawParagraph(labels.Sections, headerFont);
@@ -237,7 +247,20 @@ public sealed class Writer
                     _ => labels.Unanswered
                 };
                 var text = question.Text.Length > 120 ? question.Text[..120] + "…" : question.Text;
-                layout.DrawParagraph($"{question.Number}. [{outcome}] {text}", bodyFont);
+                var marks = string.Format(
+                    System.Globalization.CultureInfo.CurrentCulture,
+                    "{0}: {1:0.##} / {2:0.##}",
+                    labels.EarnedMarks,
+                    question.MarksAwarded,
+                    question.MarksAvailable);
+                var deduction = question.NegativeMarksDeducted > 0
+                    ? string.Format(
+                        System.Globalization.CultureInfo.CurrentCulture,
+                        " · {0}: {1:0.##}",
+                        labels.NegativeMarksDeducted,
+                        question.NegativeMarksDeducted)
+                    : string.Empty;
+                layout.DrawParagraph($"{question.Number}. [{outcome}] {text} — {marks}{deduction}", bodyFont);
             }
 
             document.Save(stream, false);
