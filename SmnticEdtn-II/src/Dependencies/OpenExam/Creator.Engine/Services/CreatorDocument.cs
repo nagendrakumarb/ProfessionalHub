@@ -514,7 +514,9 @@ public sealed class CreatorDocument
             && current.MaximumReschedules == properties.MaximumReschedules
             && current.MaximumFailedRetakes == properties.MaximumFailedRetakes
             && current.ProviderId == properties.ProviderId
-            && current.ProviderName == properties.ProviderName)
+            && current.ProviderName == properties.ProviderName
+            && current.BlueprintAllocationMode == properties.BlueprintAllocationMode
+            && current.BlueprintQuestionCount == properties.BlueprintQuestionCount)
         {
             return;
         }
