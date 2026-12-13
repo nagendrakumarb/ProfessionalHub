@@ -433,17 +433,45 @@ public sealed class GitHubPublishDialog : Window
 
     private async Task PublishAsync()
     {
+        if (string.IsNullOrWhiteSpace(_file)) return;
+        var settings = Read();
+        if (!await ConfirmAsync("Review exam publishing", BuildExamDeploymentSummary(settings), "Publish exam")) return;
         if (!SaveSettings()) return;
+
         _publish.IsEnabled = false;
-        SetStatus("Publishing...", info: true, autoDismiss: false);
+        SetStatus("Publishing exam file to the selected repository…", info: true, autoDismiss: false);
         try
         {
-            if (string.IsNullOrWhiteSpace(_file)) return;
-            var settings = Read();
             var result = await _providerFactory.Create(settings).PublishExamAsync(settings, new ExamDeploymentRequest(_file));
             SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
         }
         finally { _publish.IsEnabled = true; }
+    }
+
+    private string BuildExamDeploymentSummary(DeploymentSettings settings)
+    {
+        var fileName = Path.GetFileName(_file);
+        var azure = string.Equals(settings.DeploymentProvider, "AzureDevOps", StringComparison.OrdinalIgnoreCase);
+        var target = azure
+            ? $"Azure DevOps organization: {settings.AzureOrganization}{Environment.NewLine}Project: {settings.AzureProject}{Environment.NewLine}Repository: {settings.AzureRepository}"
+            : $"GitHub owner: {settings.Owner}{Environment.NewLine}Repository: {settings.Repo}";
+        var destination = string.IsNullOrWhiteSpace(settings.Path)
+            ? fileName
+            : $"{settings.Path.Trim('/')}/{fileName}";
+        var publicNote = azure
+            ? "Azure DevOps receives the exam file only. A separate website pipeline or publishing process is required to make that repository content available to candidates."
+            : "The file is placed in the configured exam folder. Candidate availability depends on the website's configured publishing workflow.";
+        return string.Join(Environment.NewLine,
+            "Creator will publish one exam file. No other repository files are intentionally changed.",
+            "",
+            target,
+            $"Branch: {settings.Branch}",
+            $"Destination: {destination}",
+            $"Action: Upload / update exam file",
+            "",
+            publicNote,
+            "",
+            "The access token is not included in this summary.");
     }
 
     private async Task PublishSignInSettingsAsync()
