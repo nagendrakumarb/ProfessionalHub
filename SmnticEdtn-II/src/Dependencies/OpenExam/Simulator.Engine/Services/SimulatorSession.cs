@@ -680,7 +680,7 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
                 item.Source.AdvancedDifficultyPercent
             };
             List<Question> selected;
-            if (applyDifficultyMix && difficultyWeights.Any(weight => Math.Abs(weight) > 0.0001))
+            if (applyDifficultyMix && difficultyWeights.Any(weight => !double.IsFinite(weight) || Math.Abs(weight) > 0.0001))
             {
                 if (difficultyWeights.Any(weight => !double.IsFinite(weight) || weight < 0 || weight > 100)
                     || Math.Abs(difficultyWeights.Sum() - 100d) > 0.01d)
