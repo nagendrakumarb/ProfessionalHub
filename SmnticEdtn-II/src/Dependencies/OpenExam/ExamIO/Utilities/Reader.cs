@@ -70,7 +70,10 @@ public sealed class Reader
                 var record = NrbfDecoder.Decode(buffered);
                 var exam = record is ClassRecord classRecord ? MapFromNrbf(classRecord) : null;
                 if (exam != null)
+                {
+                    EnsureStableQuestionBankIdentities(exam);
                     return new ExamReadResult(exam, true, ExamIoError.None, IsLegacy: true);
+                }
 
                 return new ExamReadResult(null, false, ExamIoError.UnsupportedOrCorrupt, IsLegacy: true);
             }
@@ -170,6 +173,8 @@ public sealed class Reader
             using var reader = new StreamReader(stream, leaveOpen: true);
             var xmlSerializer = new XmlSerializer(typeof(Exam));
             var exam = xmlSerializer.Deserialize(reader) as Exam;
+            if (exam != null)
+                EnsureStableQuestionBankIdentities(exam);
             return new ExamReadResult(exam, exam != null, exam != null ? ExamIoError.None : ExamIoError.UnsupportedOrCorrupt);
         }
         catch (Exception ex)
@@ -184,6 +189,8 @@ public sealed class Reader
         try
         {
             var exam = JsonSerializer.Deserialize<Exam>(jsonString, ExamJsonSerialization.Options);
+            if (exam != null)
+                EnsureStableQuestionBankIdentities(exam);
             return new ExamReadResult(exam, exam != null, exam != null ? ExamIoError.None : ExamIoError.UnsupportedOrCorrupt);
         }
         catch (Exception ex)
