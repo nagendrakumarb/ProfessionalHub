@@ -165,6 +165,8 @@
                     item.Id == certificate.AttemptId
                     && item.OwnerId == ownerId
                     && item.ExamId == certificate.ExamId
+                    && item.ExamCode == certificate.ExamCode
+                    && item.ExamVersion == certificate.ExamVersion
                     && item.AttemptMode == "Exam"
                     && item.Passed
                     && string.Equals(item.CandidateName, certificate.CandidateName, StringComparison.Ordinal)
