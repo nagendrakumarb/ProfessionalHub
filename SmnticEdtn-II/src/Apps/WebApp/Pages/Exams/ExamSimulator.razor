@@ -143,7 +143,8 @@
                                 <div class="oes-last-result @(card.LastAttempt.Passed ? "passed" : "failed")"><span>@(card.LastAttempt.Passed ? "✓ Passed" : "× Not passed")</span><strong>@card.LastAttempt.Percent.ToString("0")%</strong><small>@FormatDate(card.LastAttempt.CompletedUtc)</small></div>
                             }
                             else { <div class="oes-never-attempted">Not attempted yet</div> }
-                            <div class="oes-card-actions"><button class="oes-button oes-primary" @onclick="() => OpenSetup(card, false)" disabled="@(!HasCertificateProfile || !HasScheduledStartWindow(card))" title="@(HasScheduledStartWindow(card) ? "" : "Schedule first and return at the scheduled time")">Start scheduled exam</button><button class="oes-button oes-outline" @onclick="() => OpenScheduleEditor(card)" disabled="@(!HasCertificateProfile || HasActiveSchedule(card))">Schedule real exam</button><button class="oes-button oes-secondary" @onclick="() => OpenSetup(card, true)" disabled="@(card.Exam.Properties.HideAnswers || !HasCertificateProfile)" title="@(HasCertificateProfile ? "" : "Complete your candidate profile first")">Practice</button><button class="oes-button oes-more" title="Properties" @onclick="() => ShowProperties(card)">ⓘ</button></div>
+                            @if (!IsProviderAvailable(card)) { <div class="oes-inline-warning">Not available: this exam has no currently published provider. Contact the site owner.</div> }
+                            <div class="oes-card-actions"><button class="oes-button oes-primary" @onclick="() => OpenSetup(card, false)" disabled="@(!IsProviderAvailable(card) || !HasCertificateProfile || !HasScheduledStartWindow(card))" title="@(!IsProviderAvailable(card) ? "Provider is missing or unavailable" : HasScheduledStartWindow(card) ? "" : "Schedule first and return at the scheduled time")">Start scheduled exam</button><button class="oes-button oes-outline" @onclick="() => OpenScheduleEditor(card)" disabled="@(!IsProviderAvailable(card) || !HasCertificateProfile || HasActiveSchedule(card))">Schedule real exam</button><button class="oes-button oes-secondary" @onclick="() => OpenSetup(card, true)" disabled="@(!IsProviderAvailable(card) || card.Exam.Properties.HideAnswers || !HasCertificateProfile)" title="@(!IsProviderAvailable(card) ? "Provider is missing or unavailable" : HasCertificateProfile ? "" : "Complete your candidate profile first")">Practice</button><button class="oes-button oes-more" title="Properties" @onclick="() => ShowProperties(card)">ⓘ</button></div>
                         </article>
                     }
                 </div>
@@ -292,6 +293,16 @@
         public Exam Exam { get; } = exam;
         public StoredAttempt? LastAttempt { get; set; }
     }
+    private sealed class ProviderCatalogueDocument
+    {
+        public List<ProviderCatalogueEntry> Providers { get; set; } = [];
+    }
+    private sealed class ProviderCatalogueEntry
+    {
+        public string Id { get; set; } = string.Empty;
+        public bool Enabled { get; set; }
+        public bool Published { get; set; }
+    }
     private sealed record SectionScore(string Title, int Total, int Correct)
     {
         public double Percent => Total == 0 ? 0 : Correct * 100d / Total;
@@ -314,6 +325,8 @@
 
     private readonly Reader reader = new();
     private readonly List<ExamCardModel> exams = [];
+    private readonly HashSet<string> availableProviderIds = new(StringComparer.OrdinalIgnoreCase);
+    private bool providerCatalogueLoaded;
     private List<StoredAttempt> recentAttempts = [];
     private List<StoredCertificate> certificates = [];
     private List<StoredScheduledExam> activeSchedules = [];
@@ -397,10 +410,15 @@
         : EligibilityService.Evaluate(currentCard.Exam.Properties.Code, currentCard.Exam.Properties.Version, recentAttempts, DateTimeOffset.UtcNow,
             currentCard.Exam.Properties.RequiredPracticeAttempts, currentCard.Exam.Properties.MinimumPracticePassRatePercent,
             currentCard.Exam.Properties.FailureCooldownHours, currentCard.Exam.Properties.AllowPassedRetake, currentCard.Exam.Properties.MaximumFailedRetakes);
-    private bool CanStart => currentCard is not null && HasCertificateProfile && SetupQuestionCount > 0 &&
+    private bool CanStart => currentCard is not null && IsProviderAvailable(currentCard) && HasCertificateProfile && SetupQuestionCount > 0 &&
         (practiceMode
             ? ((questionSet != "Sections" || selectedSections.Count > 0) && !currentCard.Exam.Properties.HideAnswers)
             : CurrentExamEligibility.IsEligible && HasScheduledStartWindow(currentCard));
+
+    private bool IsProviderAvailable(ExamCardModel card) =>
+        providerCatalogueLoaded
+        && !string.IsNullOrWhiteSpace(card.Exam.Properties.ProviderId)
+        && availableProviderIds.Contains(card.Exam.Properties.ProviderId);
     private Question CurrentQuestion => _questions[_currentIndex];
     private HashSet<char> CurrentAnswers => _answers[_currentIndex];
     private bool IsCurrentLocked => _lockedQuestions.Contains(_currentIndex);
@@ -450,6 +468,7 @@
             profilePhotoDataUrl = await Store.GetSettingAsync(ProfileSetting("photo")) ?? "";
             await PrefillCandidateProfileFromSignInAsync();
             candidateName = profileName;
+            await LoadProviderCatalogueAsync();
             await LoadLibraryAsync();
             libraryReady = true;
             activeSchedules = (await Store.GetScheduledExamsAsync()).Where(x => x.OwnerId == CurrentOwnerId).ToList();
@@ -563,6 +582,28 @@
         ShowMessage("Photograph saved in this browser. Save your profile to keep the other details too.");
     }
 
+    private async Task LoadProviderCatalogueAsync()
+    {
+        availableProviderIds.Clear();
+        providerCatalogueLoaded = false;
+        try
+        {
+            var catalogue = await Http.GetFromJsonAsync<ProviderCatalogueDocument>(
+                $"providers/index.json?v={DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 60}");
+            if (catalogue?.Providers is null) return;
+            foreach (var provider in catalogue.Providers)
+            {
+                if (provider.Enabled && provider.Published && !string.IsNullOrWhiteSpace(provider.Id))
+                    availableProviderIds.Add(provider.Id);
+            }
+            providerCatalogueLoaded = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Provider catalogue is unavailable. Exam access will remain disabled until it can be verified.");
+        }
+    }
+
     private async Task LoadLibraryAsync()
     {
         exams.Clear();
@@ -661,12 +702,14 @@
     private StoredScheduledExam? ActiveSchedule(ExamCardModel card) => activeSchedules.FirstOrDefault(x => x.OwnerId == CurrentOwnerId && x.ExamId == card.Stored.Id && x.Status == "Scheduled");
     private bool HasScheduledStartWindow(ExamCardModel card)
     {
+        if (!IsProviderAvailable(card)) return false;
         var item = ActiveSchedule(card); if (item is null) return false;
         var start = ParseDate(item.ScheduledUtc); var now = DateTimeOffset.UtcNow;
         return start <= now && now <= start.AddMinutes(Math.Clamp(card.Exam.Properties.NoShowGraceMinutes, 0, 1440));
     }
     private void OpenScheduleEditor(ExamCardModel card)
     {
+        if (!IsProviderAvailable(card)) { ShowMessage("This exam is unavailable because its provider is missing, disabled, or not published. Please contact the site owner.", true); return; }
         if (!HasCertificateProfile) { libraryTab = "profile"; ShowMessage("Complete your candidate profile before scheduling a real exam.", true); return; }
         if (HasActiveSchedule(card)) { ShowMessage("An active schedule already exists for this exam. Reschedule or cancel it first.", true); return; }
         var eligibility = EligibilityService.Evaluate(card.Exam.Properties.Code, card.Exam.Properties.Version, recentAttempts, DateTimeOffset.UtcNow,
@@ -701,6 +744,7 @@
     private async Task SaveScheduleAsync()
     {
         if (scheduleCard is null) return;
+        if (!IsProviderAvailable(scheduleCard)) { ShowMessage("This exam cannot be scheduled because its provider is missing, disabled, or not published.", true); return; }
         if (!DateTime.TryParse(scheduleLocalValue, out var local)) { ShowMessage("Choose a valid date and time.", true); return; }
         var start = new DateTimeOffset(DateTime.SpecifyKind(local, DateTimeKind.Local)).ToUniversalTime();
         var required = Math.Max(24, scheduleCard.Exam.Properties.MinimumAdvanceSchedulingHours);
@@ -776,6 +820,7 @@
 
     private async Task OpenSetup(ExamCardModel card, bool practice)
     {
+        if (!IsProviderAvailable(card)) { ShowMessage("This exam is unavailable because its provider is missing, disabled, or not published. Please contact the site owner.", true); return; }
         if (!practice && !HasScheduledStartWindow(card)) { ShowMessage("A real exam must be scheduled at least 24 hours in advance and started during its appointment window.", true); return; }
         if (!HasCertificateProfile)
         {
@@ -804,6 +849,7 @@
     private async Task StartAttemptAsync()
     {
         if (!CanStart || currentCard is null) return;
+        if (!IsProviderAvailable(currentCard)) { ShowMessage("This exam cannot be started because its provider is missing, disabled, or not published.", true); return; }
         if (!practiceMode)
         {
             var scheduled = ActiveSchedule(currentCard);
