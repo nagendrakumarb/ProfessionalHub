@@ -197,10 +197,13 @@ public sealed class ProviderManagementDialog : Window
     {
         if (_list.SelectedItem is not ProviderProfile p) return false;
         if (string.IsNullOrWhiteSpace(_name.Text)) { _status.Text = "Provider name is required. Enter a person or organisation name."; _name.Focus(); return false; }
-        if (!string.IsNullOrWhiteSpace(_website.Text) && !Uri.TryCreate(_website.Text.Trim(), UriKind.Absolute, out var siteUri))
-        { _status.Text = "Website must be a complete URL, for example https://example.com."; _website.Focus(); return false; }
-        else if (!string.IsNullOrWhiteSpace(_website.Text) && siteUri!.Scheme is not ("http" or "https"))
-        { _status.Text = "Website must start with http:// or https://."; _website.Focus(); return false; }
+        if (!string.IsNullOrWhiteSpace(_website.Text))
+        {
+            if (!Uri.TryCreate(_website.Text.Trim(), UriKind.Absolute, out var siteUri))
+            { _status.Text = "Website must be a complete URL, for example https://example.com."; _website.Focus(); return false; }
+            if (siteUri.Scheme is not ("http" or "https"))
+            { _status.Text = "Website must start with http:// or https://."; _website.Focus(); return false; }
+        }
         if (!string.IsNullOrWhiteSpace(_logoUrl.Text) && (!Uri.TryCreate(_logoUrl.Text.Trim(), UriKind.Absolute, out var imageUri) || imageUri!.Scheme != "https"))
         { _status.Text = "Profile image must be a complete HTTPS URL. Leave it blank if you do not have one."; _logoUrl.Focus(); return false; }
         if (!string.IsNullOrWhiteSpace(_email.Text) && !System.Net.Mail.MailAddress.TryCreate(_email.Text.Trim(), out _))
