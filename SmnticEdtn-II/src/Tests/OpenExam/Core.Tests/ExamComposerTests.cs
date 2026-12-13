@@ -106,4 +106,66 @@ public class ExamComposerTests
         result.Sections[1].Questions.Count.Must().Be(1);
         result.Sections.Sum(s => s.Questions.Count).Must().Be(result.Questions.Count);
     }
+
+    [Fact]
+    public void SelectSections_PreservesQuestionBankScoringAndBlueprintMetadata()
+    {
+        var question = new Question
+        {
+            Id = "question-1",
+            Pool = "Real Exam",
+            Difficulty = "Advanced",
+            QuestionType = "MultipleChoice",
+            Objective = "Secure cloud resources",
+            Tags = "cloud,security",
+            Marks = 2.5,
+            NegativeMarks = 0.75,
+            IsActive = true,
+            Text = "Choose the secure options",
+            ImageData = [1, 2, 3],
+            IsMultipleChoice = true,
+            Answers = ['A', 'C'],
+            Options =
+            [
+                new Option { Alphabet = 'A', Text = "First" },
+                new Option { Alphabet = 'B', Text = "Second" },
+                new Option { Alphabet = 'C', Text = "Third" }
+            ]
+        };
+        var source = new Section
+        {
+            Id = "section-1",
+            Title = "Security",
+            BlueprintQuestionCount = 4,
+            BlueprintWeightPercent = 35,
+            FoundationalDifficultyPercent = 20,
+            IntermediateDifficultyPercent = 30,
+            AdvancedDifficultyPercent = 50,
+            Questions = [question]
+        };
+
+        var result = _composer.SelectSections(new Exam(), [source]);
+
+        var clonedSection = Assert.Single(result.Sections);
+        var clonedQuestion = Assert.Single(result.Questions);
+        Assert.Equal(source.Id, clonedSection.Id);
+        Assert.Equal(source.BlueprintQuestionCount, clonedSection.BlueprintQuestionCount);
+        Assert.Equal(source.BlueprintWeightPercent, clonedSection.BlueprintWeightPercent);
+        Assert.Equal(source.FoundationalDifficultyPercent, clonedSection.FoundationalDifficultyPercent);
+        Assert.Equal(source.IntermediateDifficultyPercent, clonedSection.IntermediateDifficultyPercent);
+        Assert.Equal(source.AdvancedDifficultyPercent, clonedSection.AdvancedDifficultyPercent);
+        Assert.Equal(question.Id, clonedQuestion.Id);
+        Assert.Equal(question.Pool, clonedQuestion.Pool);
+        Assert.Equal(question.Difficulty, clonedQuestion.Difficulty);
+        Assert.Equal(question.QuestionType, clonedQuestion.QuestionType);
+        Assert.Equal(question.Objective, clonedQuestion.Objective);
+        Assert.Equal(question.Tags, clonedQuestion.Tags);
+        Assert.Equal(question.Marks, clonedQuestion.Marks);
+        Assert.Equal(question.NegativeMarks, clonedQuestion.NegativeMarks);
+        Assert.Equal(question.IsActive, clonedQuestion.IsActive);
+        Assert.Equal(question.ImageData, clonedQuestion.ImageData);
+        Assert.NotSame(question.ImageData, clonedQuestion.ImageData);
+    }
+
+
 }
