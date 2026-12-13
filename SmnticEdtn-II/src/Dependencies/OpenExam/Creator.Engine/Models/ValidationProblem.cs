@@ -5,7 +5,8 @@ public enum ProblemKind
     NoCorrectAnswer,
     FewerThanTwoOptions,
     EmptyQuestionText,
-    DuplicateSectionName
+    DuplicateSectionName,
+    QuestionBankConfiguration
 }
 
 public sealed class ValidationProblem
