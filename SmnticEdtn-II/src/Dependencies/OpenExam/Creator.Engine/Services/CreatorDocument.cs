@@ -842,7 +842,7 @@ public sealed class CreatorDocument
 
         _nodes.Clear();
         var examId = ResolveId(new NodeIdentity(NodeType.Exam, -1, -1), identityMap,
-            preservedExamId ?? _exam.Properties.ExamId);
+            _exam.Properties.ExamId);
         _exam.Properties.ExamId = examId;
         var examNode = new DocumentNode(examId, NodeType.Exam);
         _nodes[examId] = examNode;
