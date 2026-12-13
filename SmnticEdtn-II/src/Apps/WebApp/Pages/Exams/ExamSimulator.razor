@@ -896,14 +896,20 @@
     {
         if (!CanStart || currentCard is null) return;
         if (!IsProviderAvailable(currentCard)) { ShowMessage("This exam cannot be started because its provider is missing, disabled, or not published.", true); return; }
-        if (!practiceMode)
-        {
-            var scheduled = ActiveSchedule(currentCard);
-            if (scheduled is null || !HasScheduledStartWindow(currentCard)) { ShowMessage("The scheduled exam is not currently available. Check its appointment time.", true); return; }
-            scheduled.Status = "Started"; await Store.SaveScheduledExamAsync(scheduled);
-        }
+
+        StoredScheduledExam? scheduled = null;
         try
         {
+            if (!practiceMode)
+            {
+                scheduled = ActiveSchedule(currentCard);
+                if (scheduled is null || !HasScheduledStartWindow(currentCard))
+                {
+                    ShowMessage("The scheduled exam is not currently available. Check its appointment time.", true);
+                    return;
+                }
+            }
+
             candidateName = profileName.Trim();
             await SaveCandidateProfileSettingsAsync();
             if (!practiceMode)
@@ -915,7 +921,12 @@
                 timerOverride = 0;
                 practiceTimed = false;
             }
+
+            // Build and validate the complete question set before consuming the appointment.
             BuildQuestionSet();
+            if (_questions.Count == 0)
+                throw new InvalidOperationException("The published exam does not contain any eligible questions.");
+
             if (shuffleQuestions) Shuffle(_questions, new Random());
             for (var i = 0; i < _questions.Count; i++) _questions[i].No = i + 1;
             _answers.Clear(); foreach (var _ in _questions) _answers.Add([]);
@@ -923,10 +934,34 @@
             _currentIndex = 0; paused = false; result = null; currentCertificate = null; _attemptStarted = DateTimeOffset.UtcNow;
             var minutes = EffectiveTimeLimit;
             TimeRemaining = TimeSpan.FromMinutes(minutes);
+
+            // Mark the appointment as started only after all local exam preparation succeeds.
+            if (scheduled is not null)
+            {
+                scheduled.Status = "Started";
+                await Store.SaveScheduledExamAsync(scheduled);
+            }
+
             screen = Screen.Attempt;
             if (minutes > 0) StartTimer();
         }
-        catch { ShowMessage("Could not start this examination. Refresh the exam list and try again.", true); }
+        catch (Exception ex)
+        {
+            if (scheduled is not null && scheduled.Status == "Started")
+            {
+                // A failed start must not strand the candidate's appointment in Started state.
+                scheduled.Status = "Scheduled";
+                try { await Store.SaveScheduledExamAsync(scheduled); }
+                catch (Exception saveException)
+                {
+                    Logger.LogError(saveException, "Could not restore the scheduled exam after a failed start.");
+                }
+            }
+            Logger.LogError(ex, "Could not start exam {ExamId}.", currentCard.Stored.Id);
+            StopTimer();
+            screen = Screen.Setup;
+            ShowMessage("Could not start this examination. Your appointment remains available; refresh the exam list and try again.", true);
+        }
     }
 
     private void BuildQuestionSet()
