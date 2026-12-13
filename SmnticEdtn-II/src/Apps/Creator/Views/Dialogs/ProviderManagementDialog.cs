@@ -82,14 +82,14 @@ public sealed class ProviderManagementView : UserControl
         fields.Children.Add(Field("Location / operating area (optional)", _location, "Example: Hyderabad, India or Online"));
         fields.Children.Add(Field("Delivery option", _delivery, "Choose how this provider delivers services."));
         fields.Children.Add(Section("Availability", "Select the days and hours when this provider is available. Leave a day unchecked when closed."));
-        var daysPanel = new Grid { ColumnDefinitions = new ColumnDefinitions("150,*,*"), RowSpacing = 6 };
+        var daysPanel = new Grid { ColumnDefinitions = new ColumnDefinitions("140,190,190"), ColumnSpacing = 18, RowSpacing = 8 };
         AddDayHeader(daysPanel);
         var names = new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
         for (var i = 0; i < names.Length; i++)
         {
             var enabled = new CheckBox { Content = names[i], VerticalAlignment = VerticalAlignment.Center };
-            var opens = new TimePicker { ClockIdentifier = "24HourClock", MinuteIncrement = 15, SelectedTime = TimeSpan.FromHours(9), HorizontalAlignment = HorizontalAlignment.Stretch };
-            var closes = new TimePicker { ClockIdentifier = "24HourClock", MinuteIncrement = 15, SelectedTime = TimeSpan.FromHours(17), HorizontalAlignment = HorizontalAlignment.Stretch };
+            var opens = new TimePicker { ClockIdentifier = "24HourClock", MinuteIncrement = 15, SelectedTime = TimeSpan.FromHours(9), Width = 176, MinWidth = 176, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+            var closes = new TimePicker { ClockIdentifier = "24HourClock", MinuteIncrement = 15, SelectedTime = TimeSpan.FromHours(17), Width = 176, MinWidth = 176, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
             _days.Add((enabled, opens, closes));
             daysPanel.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             Grid.SetRow(enabled, i + 1); Grid.SetColumn(enabled, 0); daysPanel.Children.Add(enabled);
