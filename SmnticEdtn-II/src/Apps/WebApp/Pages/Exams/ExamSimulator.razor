@@ -1619,7 +1619,7 @@
                 MaximumMarks = grading.MaximumMarks,
                 PassMarkPercent = result.PassMarkPercent,
                 PhotoDataUrl = profilePhotoDataUrl,
-                CertificateNumber = $"PH-{DateTimeOffset.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
+                CertificateNumber = $"PH-{DateTimeOffset.UtcNow:yyyyMMdd}-{Guid.NewGuid():N}".ToUpperInvariant(),
                 AttemptId = storedAttempt.Id
             };
             await Store.SaveCertificateAsync(currentCertificate);
