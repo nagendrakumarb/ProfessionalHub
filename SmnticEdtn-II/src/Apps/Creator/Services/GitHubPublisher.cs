@@ -4,7 +4,8 @@ using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;\nusing OpenExamSuite.Creator.Engine.Services;\nusing OpenExamSuite.Shared.Utilities;
+using System.Text.Json.Nodes;
+using OpenExamSuite.Creator.Engine.Services;\nusing OpenExamSuite.Shared.Utilities;
 
 namespace OpenExamSuite.Creator.Services;
 
