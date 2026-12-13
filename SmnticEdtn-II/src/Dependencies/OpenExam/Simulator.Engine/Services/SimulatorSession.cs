@@ -1045,7 +1045,7 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
             ToPercent(_currentExam.Properties.Passmark),
             passed,
             grading.ResultSpread,
-            lastAttempt != null ? lastAttempt.Correct * 100 / lastAttempt.Total : null,
+            lastAttempt != null ? (int)Math.Round(lastAttempt.Score / 10d) : null,
             lastAttempt?.Score,
             lastAttempt?.TakenAt,
             false,
