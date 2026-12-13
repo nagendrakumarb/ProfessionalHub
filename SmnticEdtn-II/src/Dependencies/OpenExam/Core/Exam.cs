@@ -140,6 +140,10 @@ public class Properties
     [ProtoMember(14)] public bool AllowPassedRetake { get; set; }
     [ProtoMember(15)] public int MaximumReschedules { get; set; } = 1;
     [ProtoMember(16)] public int MaximumFailedRetakes { get; set; } = 2;
+
+    // Optional while drafting. Publishing and candidate access require a published provider.
+    [ProtoMember(17)] public string ProviderId { get; set; } = string.Empty;
+    [ProtoMember(18)] public string ProviderName { get; set; } = string.Empty;
 }
 
 [Serializable]
