@@ -566,6 +566,81 @@ public class QuestionBankServiceTests
         Assert.Empty(service.Validate(exam));
         Assert.Equal(7, allocations.Sum(item => item.TargetQuestionCount));
     }
+ 
+    [Fact]
+    public void Blueprint_RejectsNonFiniteAndOutOfRangeSectionWeights()
+    {
+        var exam = new Exam
+        {
+            Properties =
+            {
+                BlueprintAllocationMode = ExamBlueprintService.WeightMode,
+                BlueprintQuestionCount = 10
+            }
+        };
+        exam.Sections.Add(new Section { Id = "s1", BlueprintWeightPercent = double.NaN });
+        exam.Sections.Add(new Section { Id = "s2", BlueprintWeightPercent = 110 });
+
+        var issues = new ExamBlueprintService().Validate(exam);
+
+        Assert.Contains(issues, issue => issue.Code == "InvalidBlueprintWeight");
+        Assert.Contains(issues, issue => issue.Code == "InvalidBlueprintWeightTotal");
+    }
+
+    [Fact]
+    public void Validate_RejectsNonFiniteQuestionMarksAndDeductions()
+    {
+        var exam = new Exam();
+        var section = new Section { Id = "finite-marks" };
+        section.Questions.Add(new Question
+        {
+            Id = "nan-marks",
+            Pool = QuestionBankService.PracticePool,
+            Marks = double.NaN,
+            NegativeMarks = double.PositiveInfinity
+        });
+        exam.Sections.Add(section);
+
+        var issues = _service.Validate(exam);
+
+        Assert.Contains(issues, issue => issue.Code == "InvalidMarks");
+        Assert.Contains(issues, issue => issue.Code == "InvalidNegativeMarks");
+    }
+
+    [Fact]
+    public void OefRoundTrip_PreservesExamBlueprintAndSectionAllocations()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"oes-blueprint-{Guid.NewGuid():N}.oef");
+        var exam = new Exam();
+        exam.Properties.BlueprintAllocationMode = ExamBlueprintService.WeightMode;
+        exam.Properties.BlueprintQuestionCount = 25;
+        exam.Sections.Add(new Section
+        {
+            Id = "blueprint-section",
+            Title = "Security",
+            BlueprintQuestionCount = 7,
+            BlueprintWeightPercent = 40
+        });
+
+        try
+        {
+            Assert.True(new Writer().ToOef(exam, path).Success);
+            var read = new Reader().FromOefFile(path);
+
+            Assert.True(read.Success, read.Detail);
+            Assert.Equal(ExamBlueprintService.WeightMode, read.Exam!.Properties.BlueprintAllocationMode);
+            Assert.Equal(25, read.Exam.Properties.BlueprintQuestionCount);
+            var section = Assert.Single(read.Exam.Sections);
+            Assert.Equal("blueprint-section", section.Id);
+            Assert.Equal(7, section.BlueprintQuestionCount);
+            Assert.Equal(40, section.BlueprintWeightPercent);
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
 
     [Fact]
     public void Blueprint_RejectsWeightsThatDoNotTotalOneHundredPercent()
