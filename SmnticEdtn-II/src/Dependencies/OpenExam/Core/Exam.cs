@@ -130,6 +130,11 @@ public class Properties
     [ProtoMember(7)]
     public bool HideAnswers { get; set; }
 
+    // Stable identity and the canonical per-exam question-bank version.
+    [ProtoMember(19)] public string ExamId { get; set; } = Guid.NewGuid().ToString("N");
+    [ProtoMember(20)] public string QuestionBankId { get; set; } = Guid.NewGuid().ToString("N");
+    [ProtoMember(21)] public int QuestionBankVersion { get; set; } = 1;
+
     // Creator-authored real-exam policy. These fields travel with the published .oef file.
     [ProtoMember(8)] public int MinimumAdvanceSchedulingHours { get; set; } = 24;
     [ProtoMember(9)] public int FailureCooldownHours { get; set; } = 24;
@@ -150,6 +155,8 @@ public class Properties
 [ProtoContract]
 public class Section
 {
+    [ProtoMember(3)] public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
     [ProtoMember(1)]
     public string Title { get; set; } = string.Empty;
 
@@ -166,6 +173,16 @@ public class Section
 [ProtoContract]
 public class Question
 {
+    // IDs are independent of display number and position.
+    [ProtoMember(9)] public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    [ProtoMember(10)] public string Pool { get; set; } = "Unassigned";
+    [ProtoMember(11)] public string Difficulty { get; set; } = "Intermediate";
+    [ProtoMember(12)] public string QuestionType { get; set; } = "SingleChoice";
+    [ProtoMember(13)] public string Objective { get; set; } = string.Empty;
+    [ProtoMember(14)] public string Tags { get; set; } = string.Empty;
+    [ProtoMember(15)] public double Marks { get; set; } = 1;
+    [ProtoMember(16)] public bool IsActive { get; set; } = true;
+
     [ProtoMember(1)]
     public int No { get; set; }
 
