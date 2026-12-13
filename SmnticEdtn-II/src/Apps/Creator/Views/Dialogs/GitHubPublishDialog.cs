@@ -128,7 +128,7 @@ public sealed class GitHubPublishDialog : Window
         AddField(githubTargetFields, "GitHub repository", _repo, "The repository name only, without the owner or a URL.");
         repositoryFields.Children.Add(githubTargetFields);
         var azureTargetFields = new StackPanel { Spacing = 8 };
-        AddField(azureTargetFields, "Azure DevOps organization", _azureOrganization, "Organization name only, e.g. contoso. PAT is stored encrypted for this Windows account.");
+        AddField(azureTargetFields, "Azure DevOps organization", _azureOrganization, "Organization name only, e.g. contoso. PAT is protected in your user profile and works across supported desktop platforms.");
         AddField(azureTargetFields, "Azure DevOps project", _azureProject, "The Azure DevOps project that contains the Azure Repos Git repository.");
         AddField(azureTargetFields, "Azure Repos repository", _azureRepository, "The Git repository name inside the selected project.");
         repositoryFields.Children.Add(azureTargetFields);
@@ -161,7 +161,7 @@ public sealed class GitHubPublishDialog : Window
         RefreshProviderCapabilities();
         AddField(repositoryFields, "Branch", _branch, "The branch used by the website deployment workflow.");
         AddField(repositoryFields, "Repository folder served as /exams", _path, "Repository-relative folder where the website serves exam files.");
-        AddField(repositoryFields, "Access token / Personal Access Token", _token, "GitHub: fine-grained token with Contents read/write. Azure DevOps: PAT with Code (Read & write) scope. Stored encrypted for this Windows account.");
+        AddField(repositoryFields, "Access token / Personal Access Token", _token, "GitHub: fine-grained token with Contents read/write. Azure DevOps: PAT with Code (Read & write) scope. Protected in your user profile.");
         repositoryFields.Children.Add(new TextBlock { Text = "Azure DevOps scope: exam file publishing only. Shared sign-in settings, AdSense configuration, published-exam management and provider catalogue scheduling still use the GitHub repository.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.75, Margin = new Thickness(0, 6, 0, 0) });
         var githubActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         githubActions.Children.Add(testConnection);
@@ -180,7 +180,7 @@ public sealed class GitHubPublishDialog : Window
             ("Review exam publishing setup", "Check the repository destination. The Publish exam action is available when Creator is opened with an exam selected.", 1, -1),
             ("Manage published exams", "Refresh, duplicate or remove exams available to candidates.", 4, -1),
             ("Manage shared website data", "Clear the optional shared job snapshot. This does not remove candidate records.", 5, -1),
-            ("Manage owner signing key", "Create or protect the owner key. Keep the private key on this Windows account.", 6, -1),
+            ("Manage owner signing key", "Create or protect the owner key. Keep the private key in your protected user profile.", 6, -1),
             ("Sign website configuration", "Publish a signed configuration after reviewing the website settings.", 7, -1)
         };
         var selectedProvisioningTab = 1;
@@ -440,7 +440,7 @@ public sealed class GitHubPublishDialog : Window
         {
             if (string.IsNullOrWhiteSpace(_file)) return;
             var settings = Read();
-            var result = await _providerFactory.Create(settings).PublishExamAsync(settings, _file);
+            var result = await _providerFactory.Create(settings).PublishExamAsync(settings, new ExamDeploymentRequest(_file));
             SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
         }
         finally { _publish.IsEnabled = true; }

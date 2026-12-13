@@ -41,10 +41,10 @@ The PAT is stored using Windows DPAPI for the current Windows user, in the exist
 
 ## Implementation boundary
 
-- `IExamDeploymentProvider` defines the common test-connection and exam-publishing contract.
+- `DeploymentSettings`, `ExamDeploymentRequest` and `DeploymentResult` form the provider-neutral contract. `IExamDeploymentProvider` exposes connection testing and exam publishing without requiring GitHub-specific settings, result types or file-path parameters at the call site.
 - `GitHubPublisher` and `AzureDevOpsPublisher` implement that contract.
 - `DeploymentProviderFactory` resolves the selected provider.
-- `GitHubSettingsStore` retains its existing settings location and DPAPI token protection while storing the selected provider and Azure DevOps target fields.
+- `GitHubSettingsStore` retains its existing settings location, reads legacy Windows DPAPI tokens, and writes new tokens through the cross-platform Data Protection API.
 - The shared website settings, signing, provider catalogue and schedule queue remain GitHub-backed until their workflows are separately adapted and verified.
 
 ## Security and deployment notes

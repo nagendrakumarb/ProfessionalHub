@@ -20,7 +20,7 @@ public sealed class AzureDevOpsPublisher : IExamDeploymentProvider
     public AzureDevOpsPublisher(HttpClient? http = null) => _http = http ?? new HttpClient();
 
     public async Task<GitHubPublishResult> TestConnectionAsync(
-        GitHubPublishSettings settings, CancellationToken cancellationToken = default)
+        DeploymentSettings settings, CancellationToken cancellationToken = default)
     {
         if (!settings.IsAzureDevOpsComplete)
             return new(false, "Enter the Azure DevOps organization, project, repository, branch, folder and PAT first.");
@@ -55,7 +55,7 @@ public sealed class AzureDevOpsPublisher : IExamDeploymentProvider
     }
 
     public async Task<GitHubPublishResult> PublishExamAsync(
-        GitHubPublishSettings settings, string localFile, CancellationToken cancellationToken = default)
+        DeploymentSettings settings, string localFile, CancellationToken cancellationToken = default)
     {
         if (!settings.IsAzureDevOpsComplete)
             return new(false, "Complete the Azure DevOps organization, project, repository, branch, folder and PAT settings first.");
@@ -180,10 +180,25 @@ public sealed class AzureDevOpsPublisher : IExamDeploymentProvider
         catch (Exception ex) { return new(false, $"Azure DevOps exam publishing failed: {ex.Message}"); }
     }
 
-    private static string RepositoryApiUrl(GitHubPublishSettings settings) =>
+
+    async Task<DeploymentResult> IExamDeploymentProvider.TestConnectionAsync(
+        DeploymentSettings settings, CancellationToken cancellationToken)
+    {
+        var result = await TestConnectionAsync(settings, cancellationToken);
+        return new DeploymentResult(result.Success, result.Message, result.Url);
+    }
+
+    async Task<DeploymentResult> IExamDeploymentProvider.PublishExamAsync(
+        DeploymentSettings settings, ExamDeploymentRequest request, CancellationToken cancellationToken)
+    {
+        var result = await PublishExamAsync(settings, request.SourceFilePath, cancellationToken);
+        return new DeploymentResult(result.Success, result.Message, result.Url);
+    }
+
+    private static string RepositoryApiUrl(DeploymentSettings settings) =>
         $"https://dev.azure.com/{Uri.EscapeDataString(settings.AzureOrganization.Trim())}/{Uri.EscapeDataString(settings.AzureProject.Trim())}/_apis/git/repositories/{Uri.EscapeDataString(settings.AzureRepository.Trim())}";
 
-    private static HttpRequestMessage CreateRequest(HttpMethod method, GitHubPublishSettings settings, string url)
+    private static HttpRequestMessage CreateRequest(HttpMethod method, DeploymentSettings settings, string url)
     {
         var request = new HttpRequestMessage(method, url);
         var credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes(":" + settings.Token.Trim()));

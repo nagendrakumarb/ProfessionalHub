@@ -49,8 +49,8 @@ public sealed class DeploymentProviderTests
                 Content = new StringContent(body, Encoding.UTF8, "application/json")
             };
         });
-        var publisher = new AzureDevOpsPublisher(new HttpClient(handler));
-        var settings = new GitHubPublishSettings
+        IExamDeploymentProvider publisher = new AzureDevOpsPublisher(new HttpClient(handler));
+        DeploymentSettings settings = new DeploymentSettings
         {
             DeploymentProvider = "AzureDevOps",
             AzureOrganization = "contoso",
@@ -81,8 +81,8 @@ public sealed class DeploymentProviderTests
                 Content = new StringContent(body, Encoding.UTF8, "application/json")
             };
         });
-        var publisher = new AzureDevOpsPublisher(new HttpClient(handler));
-        var settings = new GitHubPublishSettings
+        IExamDeploymentProvider publisher = new AzureDevOpsPublisher(new HttpClient(handler));
+        DeploymentSettings settings = new DeploymentSettings
         {
             DeploymentProvider = "AzureDevOps",
             AzureOrganization = "contoso",

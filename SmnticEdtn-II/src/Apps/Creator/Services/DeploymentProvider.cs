@@ -1,14 +1,60 @@
 namespace OpenExamSuite.Creator.Services;
 
-/// <summary>Common contract for Creator's supported exam deployment targets.</summary>
+/// <summary>Provider-neutral deployment configuration shared by repository adapters.</summary>
+public class DeploymentSettings
+{
+    public string DeploymentProvider { get; set; } = "GitHub";
+    public string AzureOrganization { get; set; } = "";
+    public string AzureProject { get; set; } = "";
+    public string AzureRepository { get; set; } = "";
+    public bool IsAzureDevOpsComplete => !string.IsNullOrWhiteSpace(AzureOrganization)
+        && !string.IsNullOrWhiteSpace(AzureProject) && !string.IsNullOrWhiteSpace(AzureRepository)
+        && !string.IsNullOrWhiteSpace(Branch) && !string.IsNullOrWhiteSpace(Path) && !string.IsNullOrWhiteSpace(Token);
+    public bool IsDeploymentComplete => string.Equals(DeploymentProvider, "AzureDevOps", StringComparison.OrdinalIgnoreCase)
+        ? IsAzureDevOpsComplete : IsComplete;
+    public string Owner { get; set; } = "";
+    public string Repo { get; set; } = "";
+    public string Branch { get; set; } = "main";
+    /// <summary>Repository-relative folder that the WebApp serves as /exams.</summary>
+    public string Path { get; set; } = "SmnticEdtn-II/src/Apps/WebApp/wwwroot/exams";
+    public string Token { get; set; } = "";
+    public string GoogleClientId { get; set; } = "";
+    public bool ShowCorrectionOptionsPanel { get; set; }
+    public bool ShowJobMatchImprovementsPanel { get; set; }
+    public bool AdvertisingEnabled { get; set; }
+    public bool AdvertisingSiteApproved { get; set; }
+    public bool AdvertisingVerificationMode { get; set; }
+    public string AdvertisingProvider { get; set; } = "GoogleAdSense";
+    public string AdvertisingPublisherId { get; set; } = "";
+    public string AdvertisingDashboardSlot { get; set; } = "";
+    public string AdvertisingLearningSlot { get; set; } = "";
+    public string AdvertisingPracticeSlot { get; set; } = "";
+    public bool IsComplete => !string.IsNullOrWhiteSpace(Owner) && !string.IsNullOrWhiteSpace(Repo)
+        && !string.IsNullOrWhiteSpace(Branch) && !string.IsNullOrWhiteSpace(Path) && !string.IsNullOrWhiteSpace(Token);
+}
+
+/// <summary>Compatibility name retained for existing Creator settings and website workflows.</summary>
+public sealed class GitHubPublishSettings : DeploymentSettings { }
+
+/// <summary>Provider-neutral result returned by a deployment adapter.</summary>
+public record DeploymentResult(bool Success, string Message, string? Url = null);
+
+/// <summary>Compatibility result retained by existing GitHub-specific website operations.</summary>
+public sealed record GitHubPublishResult(bool Success, string Message, string? Url = null)
+    : DeploymentResult(Success, Message, Url);
+
+/// <summary>Provider-neutral request to publish an exam source file.</summary>
+public sealed record ExamDeploymentRequest(string SourceFilePath);
+
+/// <summary>Common contract for supported exam deployment targets.</summary>
 public interface IExamDeploymentProvider
 {
     string ProviderId { get; }
-    Task<GitHubPublishResult> TestConnectionAsync(GitHubPublishSettings settings, CancellationToken cancellationToken = default);
-    Task<GitHubPublishResult> PublishExamAsync(GitHubPublishSettings settings, string localFile, CancellationToken cancellationToken = default);
+    Task<DeploymentResult> TestConnectionAsync(DeploymentSettings settings, CancellationToken cancellationToken = default);
+    Task<DeploymentResult> PublishExamAsync(DeploymentSettings settings, ExamDeploymentRequest request, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Resolves the selected provider without changing the existing GitHub publishing workflows.</summary>
+/// <summary>Resolves the selected provider without changing existing provider-specific website workflows.</summary>
 public sealed class DeploymentProviderFactory
 {
     private readonly GitHubPublisher _github;
@@ -20,7 +66,7 @@ public sealed class DeploymentProviderFactory
         _azureDevOps = azureDevOps ?? new AzureDevOpsPublisher();
     }
 
-    public IExamDeploymentProvider Create(GitHubPublishSettings settings) =>
+    public IExamDeploymentProvider Create(DeploymentSettings settings) =>
         string.Equals(settings.DeploymentProvider, "AzureDevOps", StringComparison.OrdinalIgnoreCase)
             ? _azureDevOps
             : _github;

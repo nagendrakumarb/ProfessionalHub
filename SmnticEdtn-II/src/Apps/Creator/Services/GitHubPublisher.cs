@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Runtime.Versioning;
+using Microsoft.AspNetCore.DataProtection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -10,48 +11,27 @@ using OpenExamSuite.Shared.Utilities;
 
 namespace OpenExamSuite.Creator.Services;
 
-/// <summary>Where exam files are published. The token is never stored in plain text.</summary>
-public sealed class GitHubPublishSettings
-{
-    public string DeploymentProvider { get; set; } = "GitHub";
-    public string AzureOrganization { get; set; } = "";
-    public string AzureProject { get; set; } = "";
-    public string AzureRepository { get; set; } = "";
-    public bool IsAzureDevOpsComplete => !string.IsNullOrWhiteSpace(AzureOrganization)
-        && !string.IsNullOrWhiteSpace(AzureProject) && !string.IsNullOrWhiteSpace(AzureRepository)
-        && !string.IsNullOrWhiteSpace(Branch) && !string.IsNullOrWhiteSpace(Path) && !string.IsNullOrWhiteSpace(Token);
-    public bool IsDeploymentComplete => string.Equals(DeploymentProvider, "AzureDevOps", StringComparison.OrdinalIgnoreCase)
-        ? IsAzureDevOpsComplete : IsComplete;
-    public string Owner { get; set; } = "";
-    public string Repo { get; set; } = "";
-    public string Branch { get; set; } = "main";
-    /// <summary>Repository-relative folder that the WebApp serves as /exams.</summary>
-    public string Path { get; set; } = "SmnticEdtn-II/src/Apps/WebApp/wwwroot/exams";
-    public string Token { get; set; } = "";
-    public string GoogleClientId { get; set; } = "";
-    public bool ShowCorrectionOptionsPanel { get; set; }
-    public bool ShowJobMatchImprovementsPanel { get; set; }
-    public bool AdvertisingEnabled { get; set; }
-    public bool AdvertisingSiteApproved { get; set; }
-    public bool AdvertisingVerificationMode { get; set; }
-    public string AdvertisingProvider { get; set; } = "GoogleAdSense";
-    public string AdvertisingPublisherId { get; set; } = "";
-    public string AdvertisingDashboardSlot { get; set; } = "";
-    public string AdvertisingLearningSlot { get; set; } = "";
-    public string AdvertisingPracticeSlot { get; set; } = "";
-    public bool IsComplete => !string.IsNullOrWhiteSpace(Owner) && !string.IsNullOrWhiteSpace(Repo)
-        && !string.IsNullOrWhiteSpace(Branch) && !string.IsNullOrWhiteSpace(Path) && !string.IsNullOrWhiteSpace(Token);
-}
-
 /// <summary>
-/// Persists publish settings under %APPDATA%\OpenExamSuite. The scoped token is encrypted with Windows DPAPI
-/// (CurrentUser scope), so only this Windows account can decrypt it.
+/// Persists Creator deployment settings in the current user's application-data folder.
+/// New tokens use the cross-platform .NET Data Protection API and a per-user key ring.
+/// Legacy Windows DPAPI tokens remain readable for backward compatibility.
 /// </summary>
 public sealed class GitHubSettingsStore
 {
-    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("OpenExamSuite.GitHubPublish.v1");
+    private const string PortableTokenPrefix = "dp1:";
+    private static readonly byte[] LegacyEntropy = Encoding.UTF8.GetBytes("OpenExamSuite.GitHubPublish.v1");
     private readonly string _file = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenExamSuite", "github-publish.json");
+    private readonly IDataProtector _protector;
+
+    public GitHubSettingsStore()
+    {
+        var keyDirectory = System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenExamSuite", "DataProtectionKeys");
+        Directory.CreateDirectory(keyDirectory);
+        _protector = DataProtectionProvider.Create(new DirectoryInfo(keyDirectory))
+            .CreateProtector("OpenExamSuite.Creator.DeploymentToken.v1");
+    }
 
     public GitHubPublishSettings Load()
     {
@@ -81,9 +61,15 @@ public sealed class GitHubSettingsStore
             settings.AdvertisingLearningSlot = node["advertisingLearningSlot"]?.GetValue<string>() ?? "";
             settings.AdvertisingPracticeSlot = node["advertisingPracticeSlot"]?.GetValue<string>() ?? "";
             var protectedToken = node["token"]?.GetValue<string>() ?? "";
-            if (protectedToken.Length > 0) settings.Token = Unprotect(protectedToken);
+            if (protectedToken.StartsWith(PortableTokenPrefix, StringComparison.Ordinal))
+                settings.Token = _protector.Unprotect(protectedToken[PortableTokenPrefix.Length..]);
+            else if (protectedToken.Length > 0 && OperatingSystem.IsWindows())
+            {
+                try { settings.Token = UnprotectLegacyWindows(protectedToken); }
+                catch { settings.Token = ""; }
+            }
         }
-        catch { /* Unreadable settings are treated as empty; the user re-enters them. */ }
+        catch { /* Unreadable settings are treated as empty; reconnect the provider to continue. */ }
         return settings;
     }
 
@@ -111,31 +97,17 @@ public sealed class GitHubSettingsStore
             ["advertisingDashboardSlot"] = settings.AdvertisingDashboardSlot,
             ["advertisingLearningSlot"] = settings.AdvertisingLearningSlot,
             ["advertisingPracticeSlot"] = settings.AdvertisingPracticeSlot,
-            ["token"] = string.IsNullOrWhiteSpace(settings.Token) ? "" : Protect(settings.Token.Trim())
+            ["token"] = string.IsNullOrWhiteSpace(settings.Token)
+                ? ""
+                : PortableTokenPrefix + _protector.Protect(settings.Token.Trim())
         };
         File.WriteAllText(_file, node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
     }
 
-    private static string Protect(string value)
-    {
-        if (!OperatingSystem.IsWindows())
-            throw new PlatformNotSupportedException("Secure token storage uses Windows DPAPI and is only available on Windows.");
-        return ProtectWindows(value);
-    }
-
-    private static string Unprotect(string value) =>
-        OperatingSystem.IsWindows() ? UnprotectWindows(value) : "";
-
     [SupportedOSPlatform("windows")]
-    private static string ProtectWindows(string value) =>
-        Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(value), Entropy, DataProtectionScope.CurrentUser));
-
-    [SupportedOSPlatform("windows")]
-    private static string UnprotectWindows(string value) =>
-        Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(value), Entropy, DataProtectionScope.CurrentUser));
+    private static string UnprotectLegacyWindows(string value) =>
+        Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(value), LegacyEntropy, DataProtectionScope.CurrentUser));
 }
-
-public sealed record GitHubPublishResult(bool Success, string Message, string? Url = null);
 
 /// <summary>Uploads files with the GitHub REST API: PUT /repos/{owner}/{repo}/contents/{path}.</summary>
 public sealed class GitHubPublisher : IExamDeploymentProvider
@@ -150,7 +122,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
     }
 
     public async Task<GitHubPublishResult> TestConnectionAsync(
-        GitHubPublishSettings settings, CancellationToken cancellationToken = default)
+        DeploymentSettings settings, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(settings.Owner) || string.IsNullOrWhiteSpace(settings.Repo)
             || string.IsNullOrWhiteSpace(settings.Branch) || string.IsNullOrWhiteSpace(settings.Token))
@@ -185,6 +157,21 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) { return new(false, $"Connection test failed: {ex.Message}"); }
+    }
+
+
+    async Task<DeploymentResult> IExamDeploymentProvider.TestConnectionAsync(
+        DeploymentSettings settings, CancellationToken cancellationToken)
+    {
+        var result = await TestConnectionAsync(settings, cancellationToken);
+        return new DeploymentResult(result.Success, result.Message, result.Url);
+    }
+
+    async Task<DeploymentResult> IExamDeploymentProvider.PublishExamAsync(
+        DeploymentSettings settings, ExamDeploymentRequest request, CancellationToken cancellationToken)
+    {
+        var result = await PublishExamAsync(settings, request.SourceFilePath, cancellationToken);
+        return new DeploymentResult(result.Success, result.Message, result.Url);
     }
 
     public async Task<GitHubPublishResult> PublishSignInSettingsAsync(
@@ -329,7 +316,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
     }
 
     public async Task<GitHubPublishResult> PublishExamAsync(
-        GitHubPublishSettings settings, string localFile, CancellationToken cancellationToken = default)
+        DeploymentSettings settings, string localFile, CancellationToken cancellationToken = default)
     {
         if (!settings.IsComplete)
             return new(false, "Enter owner, repository, branch, folder and token first.");
@@ -460,7 +447,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
     }
 
     private async Task<GitHubPublishResult> UpdateManifestAsync(
-        GitHubPublishSettings settings, string folder, string name, CancellationToken cancellationToken)
+        DeploymentSettings settings, string folder, string name, CancellationToken cancellationToken)
     {
         var path = $"{folder}/index.json";
         var (existing, _) = await GetFileAsync(settings, path, cancellationToken);
@@ -480,7 +467,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
     }
 
     private async Task<(byte[]? Content, string? Sha)> GetFileAsync(
-        GitHubPublishSettings settings, string remotePath, CancellationToken cancellationToken)
+        DeploymentSettings settings, string remotePath, CancellationToken cancellationToken)
     {
         using var request = CreateRequest(HttpMethod.Get, settings, $"{ContentsUrl(settings, remotePath)}?ref={Uri.EscapeDataString(settings.Branch)}");
         using var response = await _http.SendAsync(request, cancellationToken);
@@ -493,7 +480,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
     }
 
     private async Task<GitHubPublishResult> PutFileAsync(
-        GitHubPublishSettings settings, string remotePath, byte[] content, string message, CancellationToken cancellationToken)
+        DeploymentSettings settings, string remotePath, byte[] content, string message, CancellationToken cancellationToken)
     {
         var (_, sha) = await GetFileAsync(settings, remotePath, cancellationToken);
         var body = new JsonObject
@@ -524,13 +511,13 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
         return new(true, "Uploaded.", url);
     }
 
-    private static string ContentsUrl(GitHubPublishSettings settings, string remotePath)
+    private static string ContentsUrl(DeploymentSettings settings, string remotePath)
     {
         var encodedPath = string.Join('/', remotePath.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.EscapeDataString));
         return $"{ApiRoot}/repos/{Uri.EscapeDataString(settings.Owner.Trim())}/{Uri.EscapeDataString(settings.Repo.Trim())}/contents/{encodedPath}";
     }
 
-    private static HttpRequestMessage CreateRequest(HttpMethod method, GitHubPublishSettings settings, string url)
+    private static HttpRequestMessage CreateRequest(HttpMethod method, DeploymentSettings settings, string url)
     {
         var request = new HttpRequestMessage(method, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.Token.Trim());
