@@ -285,7 +285,7 @@ public sealed class CreatorDocument
     public DocumentNode AddSection(string? title = null)
     {
         PushUndo("Add section");
-        var section = new Section { Title = title ?? NewSectionName() };
+        var section = new Section { Id = Guid.NewGuid().ToString("N"), Title = title ?? NewSectionName() };
         _exam.Sections.Add(section);
         var sectionIndex = _exam.Sections.Count - 1;
         var node = new DocumentNode(Guid.NewGuid().ToString("N"), NodeType.Section) { Section = section };
@@ -304,6 +304,8 @@ public sealed class CreatorDocument
         PushUndo("Add question");
         var question = new Question
         {
+            Id = Guid.NewGuid().ToString("N"),
+            Pool = "Practice",
             No = sectionNode.Section.Questions.Count + 1,
             Text = string.Empty,
             Options = CreateDefaultOptions()
@@ -337,7 +339,7 @@ public sealed class CreatorDocument
             case NodeType.Question when node.Question != null && node.ParentId != null
                 && _nodes.TryGetValue(node.ParentId, out var parentNode) && parentNode.Section != null:
                 PushUndo("Duplicate question");
-                var clonedQuestion = CloneQuestion(node.Question);
+                var clonedQuestion = CloneQuestion(node.Question, newIdentity: true);
                 var qIndex = parentNode.Section.Questions.IndexOf(node.Question) + 1;
                 parentNode.Section.Questions.Insert(qIndex, clonedQuestion);
                 RebuildNodes();
@@ -511,6 +513,37 @@ public sealed class CreatorDocument
             return;
 
         CoalesceEdit("Update question text", () => node.Question!.Text = text);
+    }
+
+    public void UpdateQuestionBankMetadata(
+        string questionId,
+        string pool,
+        string difficulty,
+        string questionType,
+        string objective,
+        string tags,
+        double marks,
+        bool isActive)
+    {
+        if (!_nodes.TryGetValue(questionId, out var node) || node.Question == null)
+            return;
+
+        var question = node.Question;
+        if (question.Pool == pool && question.Difficulty == difficulty
+            && question.QuestionType == questionType && question.Objective == objective
+            && question.Tags == tags && Math.Abs(question.Marks - marks) < 0.0001
+            && question.IsActive == isActive)
+            return;
+
+        PushUndo("Update question bank details");
+        question.Pool = pool;
+        question.Difficulty = difficulty;
+        question.QuestionType = questionType;
+        question.Objective = objective;
+        question.Tags = tags;
+        question.Marks = Math.Max(0, marks);
+        question.IsActive = isActive;
+        Revalidate();
     }
 
     public void UpdateQuestionImage(string questionId, byte[]? imageData)
@@ -808,7 +841,9 @@ public sealed class CreatorDocument
         }
 
         _nodes.Clear();
-        var examId = ResolveId(new NodeIdentity(NodeType.Exam, -1, -1), identityMap, preservedExamId);
+        var examId = ResolveId(new NodeIdentity(NodeType.Exam, -1, -1), identityMap,
+            preservedExamId ?? _exam.Properties.ExamId);
+        _exam.Properties.ExamId = examId;
         var examNode = new DocumentNode(examId, NodeType.Exam);
         _nodes[examId] = examNode;
 
@@ -818,7 +853,9 @@ public sealed class CreatorDocument
             var keptSectionId = preservedSections != null && preservedSections.TryGetValue(section, out var sectionId)
                 ? sectionId
                 : null;
-            var resolvedSectionId = ResolveId(new NodeIdentity(NodeType.Section, sectionIndex, -1), identityMap, keptSectionId);
+            var resolvedSectionId = ResolveId(new NodeIdentity(NodeType.Section, sectionIndex, -1), identityMap,
+                keptSectionId ?? section.Id);
+            section.Id = resolvedSectionId;
             var sectionNode = new DocumentNode(resolvedSectionId, NodeType.Section) { Section = section };
             _nodes[resolvedSectionId] = sectionNode;
 
@@ -831,7 +868,8 @@ public sealed class CreatorDocument
                 var resolvedQuestionId = ResolveId(
                     new NodeIdentity(NodeType.Question, sectionIndex, questionIndex),
                     identityMap,
-                    keptQuestionId);
+                    keptQuestionId ?? question.Id);
+                question.Id = resolvedQuestionId;
                 var questionNode = new DocumentNode(resolvedQuestionId, NodeType.Question, resolvedSectionId) { Question = question };
                 _nodes[resolvedQuestionId] = questionNode;
             }
@@ -924,15 +962,24 @@ public sealed class CreatorDocument
     {
         return new Section
         {
+            Id = Guid.NewGuid().ToString("N"),
             Title = $"{section.Title} (Copy)",
-            Questions = section.Questions.Select(CloneQuestion).ToList()
+            Questions = section.Questions.Select(q => CloneQuestion(q, newIdentity: true)).ToList()
         };
     }
 
-    private static Question CloneQuestion(Question question)
+    private static Question CloneQuestion(Question question, bool newIdentity = false)
     {
         return new Question
         {
+            Id = newIdentity ? Guid.NewGuid().ToString("N") : question.Id,
+            Pool = question.Pool,
+            Difficulty = question.Difficulty,
+            QuestionType = question.QuestionType,
+            Objective = question.Objective,
+            Tags = question.Tags,
+            Marks = question.Marks,
+            IsActive = question.IsActive,
             No = question.No,
             Text = question.Text,
             ImageData = question.ImageData,
@@ -1013,7 +1060,21 @@ public sealed class CreatorDocument
                 Passmark = exam.Properties.Passmark,
                 TimeLimit = exam.Properties.TimeLimit,
                 Instructions = exam.Properties.Instructions,
-                HideAnswers = exam.Properties.HideAnswers
+                HideAnswers = exam.Properties.HideAnswers,
+                ExamId = exam.Properties.ExamId,
+                QuestionBankId = exam.Properties.QuestionBankId,
+                QuestionBankVersion = exam.Properties.QuestionBankVersion,
+                MinimumAdvanceSchedulingHours = exam.Properties.MinimumAdvanceSchedulingHours,
+                FailureCooldownHours = exam.Properties.FailureCooldownHours,
+                RequiredPracticeAttempts = exam.Properties.RequiredPracticeAttempts,
+                MinimumPracticePassRatePercent = exam.Properties.MinimumPracticePassRatePercent,
+                CancellationCutoffHours = exam.Properties.CancellationCutoffHours,
+                NoShowGraceMinutes = exam.Properties.NoShowGraceMinutes,
+                AllowPassedRetake = exam.Properties.AllowPassedRetake,
+                MaximumReschedules = exam.Properties.MaximumReschedules,
+                MaximumFailedRetakes = exam.Properties.MaximumFailedRetakes,
+                ProviderId = exam.Properties.ProviderId,
+                ProviderName = exam.Properties.ProviderName
             },
             Sections = exam.Sections.Select(CloneSectionExact).ToList()
         };
@@ -1023,6 +1084,7 @@ public sealed class CreatorDocument
     {
         return new Section
         {
+            Id = section.Id,
             Title = section.Title,
             Questions = section.Questions.Select(CloneQuestion).ToList()
         };
