@@ -242,10 +242,12 @@ public class QuestionBankServiceTests
             {
               "Properties": null,
               "Sections": [
+                null,
                 {
                   "Id": null,
                   "Title": null,
                   "Questions": [
+                    null,
                     {
                       "Id": null,
                       "Text": null,
@@ -255,9 +257,10 @@ public class QuestionBankServiceTests
                       "Objective": null,
                       "Tags": null,
                       "Answers": null,
-                      "Options": null,
+                      "Options": [null],
                       "Explanation": null
-                    }
+                    },
+                    null
                   ]
                 }
               ]
