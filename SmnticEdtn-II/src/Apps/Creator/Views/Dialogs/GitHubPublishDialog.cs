@@ -15,8 +15,13 @@ public sealed class GitHubPublishDialog : Window
 {
     private readonly GitHubSettingsStore _store;
     private readonly GitHubPublisher _publisher;
+    private readonly DeploymentProviderFactory _providerFactory = new();
     private readonly string? _file;
     private bool _connectionVerified;
+    private readonly ComboBox _deploymentProvider = new() { ItemsSource = new[] { "GitHub", "Azure DevOps" }, SelectedIndex = 0 };
+    private readonly TextBox _azureOrganization = new();
+    private readonly TextBox _azureProject = new();
+    private readonly TextBox _azureRepository = new();
     private readonly TextBox _owner = new();
     private readonly TextBox _repo = new();
     private readonly TextBox _branch = new();
@@ -49,6 +54,8 @@ public sealed class GitHubPublishDialog : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         var settings = store.Load();
+        _deploymentProvider.SelectedItem = string.Equals(settings.DeploymentProvider, "AzureDevOps", StringComparison.OrdinalIgnoreCase) ? "Azure DevOps" : "GitHub";
+        _azureOrganization.Text = settings.AzureOrganization; _azureProject.Text = settings.AzureProject; _azureRepository.Text = settings.AzureRepository;
         _owner.Text = settings.Owner; _repo.Text = settings.Repo; _branch.Text = settings.Branch;
         _path.Text = settings.Path; _token.Text = settings.Token;
         _googleClientId.Text = settings.GoogleClientId;
@@ -61,7 +68,7 @@ public sealed class GitHubPublishDialog : Window
         _adsDashboard.Text = settings.AdvertisingDashboardSlot;
         _adsLearning.Text = settings.AdvertisingLearningSlot;
         _adsPractice.Text = settings.AdvertisingPracticeSlot;
-        foreach (var field in new[] { _owner, _repo, _branch, _path, _token })
+        foreach (var field in new[] { _owner, _repo, _branch, _path, _token, _azureOrganization, _azureProject, _azureRepository })
             field.TextChanged += (_, _) => _connectionVerified = false;
 
         var save = new Button { Content = "Save settings" };
@@ -77,7 +84,8 @@ public sealed class GitHubPublishDialog : Window
             SetStatus("Checking repository access and branch permissions…", info: true, autoDismiss: false);
             try
             {
-                var result = await _publisher.TestConnectionAsync(Read());
+                var settingsToTest = Read();
+                var result = await _providerFactory.Create(settingsToTest).TestConnectionAsync(settingsToTest);
                 _connectionVerified = result.Success;
                 SetStatus(result.Message + (result.Url is null ? "" : Environment.NewLine + result.Url), warning: !result.Success);
             }
@@ -91,7 +99,7 @@ public sealed class GitHubPublishDialog : Window
         _refreshPublished.Click += async (_, _) => await RefreshPublishedAsync();
         _duplicatePublished.Click += async (_, _) => await DuplicatePublishedAsync();
         _removePublished.Click += async (_, _) => await RemovePublishedAsync();
-        Opened += async (_, _) => { if (Read().IsComplete) await RefreshPublishedAsync(saveFirst: false); };
+        Opened += async (_, _) => { if (Read().IsComplete && string.Equals(Read().DeploymentProvider, "GitHub", StringComparison.OrdinalIgnoreCase)) await RefreshPublishedAsync(saveFirst: false); };
 
         _status.FontWeight = FontWeight.SemiBold;
         _statusToast.Transitions = new Transitions
@@ -110,15 +118,32 @@ public sealed class GitHubPublishDialog : Window
         // independently; the window itself never becomes a long vertical form.
         var tabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
         var requestedTab = selectedTab;
-        var repositorySection = CreateSection("GitHub repository", "Configure the repository used for shared website files and exams.");
+        var repositorySection = CreateSection("Deployment target", "Choose where Creator publishes exam files. GitHub continues to support the full website publishing workflow. Azure DevOps currently supports exam file publishing.");
         var repositoryFields = (Panel)repositorySection.Child!;
         if (!string.IsNullOrWhiteSpace(file))
             repositoryFields.Children.Add(new TextBlock { Text = $"File to publish: {Path.GetFileName(file)}", FontWeight = FontWeight.SemiBold });
-        AddField(repositoryFields, "Owner (user or organisation)", _owner, "The GitHub account or organisation that owns the repository.");
-        AddField(repositoryFields, "Repository", _repo, "The repository name only, without the owner or a URL.");
+        AddField(repositoryFields, "Deployment provider", _deploymentProvider, "Choose GitHub or Azure DevOps (Azure Repos).");
+        var githubTargetFields = new StackPanel { Spacing = 8 };
+        AddField(githubTargetFields, "GitHub owner (user or organisation)", _owner, "The GitHub account or organisation that owns the repository.");
+        AddField(githubTargetFields, "GitHub repository", _repo, "The repository name only, without the owner or a URL.");
+        repositoryFields.Children.Add(githubTargetFields);
+        var azureTargetFields = new StackPanel { Spacing = 8 };
+        AddField(azureTargetFields, "Azure DevOps organization", _azureOrganization, "Organization name only, e.g. contoso. PAT is stored encrypted for this Windows account.");
+        AddField(azureTargetFields, "Azure DevOps project", _azureProject, "The Azure DevOps project that contains the Azure Repos Git repository.");
+        AddField(azureTargetFields, "Azure Repos repository", _azureRepository, "The Git repository name inside the selected project.");
+        repositoryFields.Children.Add(azureTargetFields);
+        void RefreshDeploymentTargetFields()
+        {
+            var azureSelected = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase);
+            githubTargetFields.IsVisible = !azureSelected;
+            azureTargetFields.IsVisible = azureSelected;
+        }
+        _deploymentProvider.SelectionChanged += (_, _) => { _connectionVerified = false; RefreshDeploymentTargetFields(); };
+        RefreshDeploymentTargetFields();
         AddField(repositoryFields, "Branch", _branch, "The branch used by the website deployment workflow.");
         AddField(repositoryFields, "Repository folder served as /exams", _path, "Repository-relative folder where the website serves exam files.");
-        AddField(repositoryFields, "Fine-grained token (Contents: read & write)", _token, "Limit this token to this repository and grant Contents read/write. It is stored encrypted for this Windows account.");
+        AddField(repositoryFields, "Access token / Personal Access Token", _token, "GitHub: fine-grained token with Contents read/write. Azure DevOps: PAT with Code (Read & write) scope. Stored encrypted for this Windows account.");
+        repositoryFields.Children.Add(new TextBlock { Text = "Azure DevOps scope: exam file publishing only. Shared sign-in settings, AdSense configuration, published-exam management and provider catalogue scheduling still use the GitHub repository.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.75, Margin = new Thickness(0, 6, 0, 0) });
         var githubActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         githubActions.Children.Add(testConnection);
         githubActions.Children.Add(save);
@@ -351,6 +376,8 @@ public sealed class GitHubPublishDialog : Window
 
     private GitHubPublishSettings Read() => new()
     {
+        DeploymentProvider = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase) ? "AzureDevOps" : "GitHub",
+        AzureOrganization = _azureOrganization.Text?.Trim() ?? "", AzureProject = _azureProject.Text?.Trim() ?? "", AzureRepository = _azureRepository.Text?.Trim() ?? "",
         Owner = _owner.Text?.Trim() ?? "", Repo = _repo.Text?.Trim() ?? "", Branch = _branch.Text?.Trim() ?? "",
         Path = _path.Text?.Trim() ?? "", Token = _token.Text?.Trim() ?? "",
         GoogleClientId = _googleClientId.Text?.Trim() ?? "",
@@ -368,9 +395,9 @@ public sealed class GitHubPublishDialog : Window
     private bool SaveSettings()
     {
         var settings = Read();
-        if (settings.IsComplete && !_connectionVerified)
+        if (settings.IsDeploymentComplete && !_connectionVerified)
         {
-            SetStatus("Test the repository connection successfully before saving publishing settings.", warning: true);
+            SetStatus("Test the selected deployment connection successfully before saving publishing settings.", warning: true);
             return false;
         }
         try { _store.Save(settings); SetStatus("Settings saved."); return true; }
@@ -385,7 +412,8 @@ public sealed class GitHubPublishDialog : Window
         try
         {
             if (string.IsNullOrWhiteSpace(_file)) return;
-            var result = await _publisher.PublishExamAsync(Read(), _file);
+            var settings = Read();
+            var result = await _providerFactory.Create(settings).PublishExamAsync(settings, _file);
             SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
         }
         finally { _publish.IsEnabled = true; }
