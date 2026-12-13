@@ -13,6 +13,10 @@
     <TextBlock Text="{loc:Loc Editor_Code}" Classes="label"/>
     <TextBox Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}"/>
 
+    <TextBlock Text="Exam provider (optional while drafting)" Classes="label"/>
+    <ComboBox ItemsSource="{Binding ProviderOptions}" SelectedItem="{Binding SelectedProvider, Mode=TwoWay}" MinHeight="34"/>
+    <TextBlock Text="You can create and save an exam without a provider. Select an enabled provider before publishing the exam to candidates. The provider must also be published on the website." Classes="caption" TextWrapping="Wrap"/>
+
     <TextBlock Text="{loc:Loc Editor_Instructions}" Classes="label"/>
     <TextBox Text="{Binding Instructions, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Height="80"/>
 
