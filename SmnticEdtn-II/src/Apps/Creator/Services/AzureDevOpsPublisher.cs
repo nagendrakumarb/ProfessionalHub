@@ -107,8 +107,8 @@ public sealed class AzureDevOpsPublisher : IExamDeploymentProvider
                 return (true, JsonNode.Parse(body)?["content"]?.GetValue<string>());
             }
 
-            var examPath = "/" + string.Join("/", (folder + "/" + fileName).Split('/').Select(Uri.EscapeDataString));
-            var manifestPath = "/" + string.Join("/", (folder + "/index.json").Split('/').Select(Uri.EscapeDataString));
+            var examPath = "/" + folder + "/" + fileName;
+            var manifestPath = "/" + folder + "/index.json";
             var existingExam = await ReadRepositoryFileAsync(examPath);
             var existingManifest = await ReadRepositoryFileAsync(manifestPath);
 
