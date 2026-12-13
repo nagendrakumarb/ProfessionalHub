@@ -39,6 +39,10 @@
         <TextBlock Text="Marks" Classes="label"/>
         <NumericUpDown Value="{Binding Marks}" Minimum="0" Maximum="100" Increment="0.5" FormatString="F1" Width="120"/>
       </StackPanel>
+      <StackPanel Spacing="3">
+        <TextBlock Text="Negative marks" Classes="label"/>
+        <NumericUpDown Value="{Binding NegativeMarks}" Minimum="0" Maximum="100" Increment="0.25" FormatString="F2" Width="120"/>
+      </StackPanel>
       <CheckBox IsChecked="{Binding IsActive}" VerticalAlignment="Bottom">
         <TextBlock Text="Active in question bank"/>
       </CheckBox>
