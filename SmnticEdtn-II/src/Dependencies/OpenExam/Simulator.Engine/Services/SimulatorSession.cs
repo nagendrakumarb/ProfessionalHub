@@ -300,7 +300,7 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
                     exam.Properties.TimeLimit,
                     ToPercent(exam.Properties.Passmark),
                     lastAttempt?.TakenAt,
-                    lastAttempt != null ? lastAttempt.Correct * 100 / lastAttempt.Total : null,
+                    lastAttempt != null ? (int)Math.Round(lastAttempt.Score / 10d) : null,
                     lastAttempt != null ? lastAttempt.Passed : null,
                     false,
                     false));
@@ -333,7 +333,7 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
                     c.Code,
                     a.TakenAt,
                     TimeSpan.FromSeconds(a.TimeUsedSeconds),
-                    a.Correct * 100 / a.Total,
+                    (int)Math.Round(a.Score / 10d),
                     a.Score,
                     a.Passed)))
             .OrderByDescending(a => a.Date)
@@ -886,7 +886,7 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
         var userAnswers = gradingDetails.Select(d => d.GradingAnswer).ToArray();
 
         var grading = _scorer.Grade(userAnswers, _attemptState.Questions.ToList(), _attemptState.Sections.ToList());
-        var normalizedScore = _scorer.ComputeNormalizedScore(grading.NumberOfCorrectAnswers, _attemptState.Questions.Count);
+        var normalizedScore = _scorer.ComputeNormalizedScore(grading.EarnedMarks, grading.MaximumMarks);
         var passed = _scorer.IsPassed(normalizedScore, _currentExam.Properties.Passmark);
 
         var elapsed = _timeProvider.GetUtcNow() - _attemptStartTime - _accumulatedPausedTime;
@@ -903,7 +903,7 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
             elapsed,
             _attemptState.Questions.Count,
             grading.NumberOfCorrectAnswers,
-            (double)grading.NumberOfCorrectAnswers / _attemptState.Questions.Count * 100,
+            grading.MaximumMarks > 0 ? grading.EarnedMarks / grading.MaximumMarks * 100d : 0d,
             normalizedScore,
             ToPercent(_currentExam.Properties.Passmark),
             passed,
@@ -915,7 +915,10 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
             _attemptState.Questions,
             _attemptState.Sections,
             _attemptState.Answers,
-            gradingDetails);
+            gradingDetails,
+            grading.EarnedMarks,
+            grading.MaximumMarks,
+            grading.NegativeMarksDeducted);
 
         // Save attempt.
         var attempt = new ExamAttempt
@@ -923,6 +926,9 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
             ExamFilePath = _currentExamFilePath,
             CandidateName = _preExamSettings.CandidateName,
             Score = normalizedScore,
+            EarnedMarks = grading.EarnedMarks,
+            MaximumMarks = grading.MaximumMarks,
+            NegativeMarksDeducted = grading.NegativeMarksDeducted,
             Passed = passed,
             Correct = grading.NumberOfCorrectAnswers,
             Total = _attemptState.Questions.Count,
@@ -1162,7 +1168,10 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
             (int)Math.Round(results.PassMarkPercent * 10),
             results.Passed,
             results.SectionBreakdown,
-            questions);
+            questions,
+            results.EarnedMarks,
+            results.MaximumMarks,
+            results.NegativeMarksDeducted);
     }
 
     public async Task<PreExamState> PracticeMissedAgainAsync()
