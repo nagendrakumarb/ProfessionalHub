@@ -14,6 +14,7 @@
 @inject AuthenticationStateProvider AuthenticationState
 @inject NavigationManager Navigation
 @inject ExamEligibilityService EligibilityService
+@inject ScheduledExamReconciliationService ScheduleReconciler
 @inject ILogger<ExamSimulator> Logger
 
 <PageTitle>Open Exam Suite | Professional Hub</PageTitle>
@@ -530,9 +531,9 @@
             await LoadLibraryAsync();
             await LoadPendingAttemptDraftAsync();
             libraryReady = true;
+            await ScheduleReconciler.ReconcileAsync();
             activeSchedules = (await Store.GetScheduledExamsAsync()).Where(x => x.OwnerId == CurrentOwnerId).ToList();
             if (int.TryParse(await Store.GetSettingAsync(ProfileSetting("exam-reminder-minutes")), out var savedInterval)) reminderIntervalMinutes = Math.Clamp(savedInterval, 15, 1440);
-            await ReconcileSchedulesAsync();
             await OpenPracticeFromQueryAsync();
         }
         catch (Exception ex) { Logger.LogError(ex, "Could not initialize the exam library."); ShowMessage("Could not load the exam library. Check Data Source access in Data Source Settings and try again.", true); }
@@ -1085,33 +1086,6 @@
     }
     private async Task SaveReminderIntervalAsync() => await Store.SaveSettingAsync(ProfileSetting("exam-reminder-minutes"), reminderIntervalMinutes.ToString());
     private static int DefaultExamDuration(ExamCardModel card) => card.Exam.Properties.TimeLimit > 0 ? card.Exam.Properties.TimeLimit : StandardExamMinutes;
-    private async Task ReconcileSchedulesAsync()
-    {
-        var now = DateTimeOffset.UtcNow;
-        foreach (var item in activeSchedules.Where(x => x.Status == "Scheduled" || x.Status == "Started"))
-        {
-            var card = exams.FirstOrDefault(x => x.Stored.Id == item.ExamId);
-            var start = ParseDate(item.ScheduledUtc); var grace = Math.Clamp(item.NoShowGraceMinutes, 0, 1440);
-            if (item.Status == "Started")
-            {
-                if (now > start.AddMinutes(Math.Max(1, item.ExamDurationMinutes) + grace))
-                { item.Status = "Cancelled"; item.CancellationReason = "Automatically closed after an interrupted exam session"; await Store.SaveScheduledExamAsync(item); ShowMessage($"The interrupted {item.ExamTitle} session was closed.", true); }
-                continue;
-            }
-            if (card is null) continue;
-            if (now > start.AddMinutes(grace))
-            {
-                item.Status = "NoShow"; item.CancellationReason = "Automatically cancelled after the no-show grace period"; await Store.SaveScheduledExamAsync(item);
-                ShowMessage($"{item.ExamTitle} was automatically cancelled because you did not attend.", true); continue;
-            }
-            if (now < start)
-            {
-                var last = ParseDate(item.LastReminderUtc); if (last == DateTimeOffset.MinValue || now - last >= TimeSpan.FromMinutes(Math.Clamp(reminderIntervalMinutes, 15, 1440)))
-                { item.LastReminderUtc = now.ToString("O"); await Store.SaveScheduledExamAsync(item); ShowMessage($"Reminder: {item.ExamTitle} is scheduled for {start.ToLocalTime():f}."); }
-            }
-        }
-    }
-
     private async Task OpenSetup(ExamCardModel card, bool practice)
     {
         if (pendingAttemptDraft is not null)
