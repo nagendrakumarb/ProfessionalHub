@@ -253,11 +253,82 @@ public sealed class ProviderManagementDialog : Window
     private async Task PublishCatalogueAsync()
     {
         if (_list.SelectedItem is not null && !SaveProvider()) return;
+
+        var visible = _providers.Where(p => p.Enabled && p.Published).OrderBy(p => p.Name).ToList();
+        if (visible.Count == 0)
+        {
+            _status.Text = "Nothing is ready to publish. Enable at least one provider and select 'Publish this provider on the website'.";
+            return;
+        }
+
+        if (!await ConfirmPublishAsync(visible)) return;
+
         var settings = _settingsStore.Load();
         _status.Text = "Publishing provider catalogue...";
         var result = await _catalog.PublishAsync(settings, _providers);
         _status.Text = result.Success ? result.Message : $"Publishing did not complete. {result.Message}";
         if (result.Success && _list.SelectedItem is ProviderProfile selected) UpdateProviderState(selected);
+    }
+
+    private async Task<bool> ConfirmPublishAsync(IReadOnlyList<ProviderProfile> providers)
+    {
+        var confirmed = false;
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        var summary = new StackPanel { Spacing = 6 };
+        summary.Children.Add(new TextBlock
+        {
+            Text = $"The following {providers.Count} enabled provider(s) will be included in the public website catalogue:",
+            TextWrapping = TextWrapping.Wrap
+        });
+
+        foreach (var provider in providers)
+        {
+            var details = string.IsNullOrWhiteSpace(provider.Location)
+                ? provider.Type
+                : $"{provider.Type} · {provider.Location}";
+            summary.Children.Add(new TextBlock
+            {
+                Text = $"• {provider.Name} — {details}",
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+
+        summary.Children.Add(new TextBlock
+        {
+            Text = "Disabled providers and drafts are excluded. Publishing updates the public catalogue; visitors may be able to view these details.",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12
+        });
+
+        var dialog = new Window
+        {
+            Title = "Review provider publication",
+            Width = 520,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(20),
+                Spacing = 16,
+                Children = { summary, buttons }
+            }
+        };
+
+        var cancel = new Button { Content = "Go back" };
+        var publish = new Button { Content = $"Publish {providers.Count} provider(s)" };
+        cancel.Click += (_, _) => dialog.Close();
+        publish.Click += (_, _) => { confirmed = true; dialog.Close(); };
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(publish);
+
+        await dialog.ShowDialog(this);
+        return confirmed;
     }
 
     private async Task<bool> ConfirmRemoveAsync(string providerName)
