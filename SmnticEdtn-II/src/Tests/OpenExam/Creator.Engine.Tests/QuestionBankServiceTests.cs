@@ -88,6 +88,52 @@ public class QuestionBankServiceTests
     }
 
     [Fact]
+    public void ValidateForPublishing_RequiresValidPracticeAndRealExamPools()
+    {
+        var exam = new Exam();
+        exam.Properties.RequiredPracticeAttempts = 2;
+        var section = new Section { Title = "Networking" };
+        section.Questions.Add(new Question
+        {
+            Pool = QuestionBankService.UnassignedPool,
+            Text = "Unassigned question"
+        });
+        exam.Sections.Add(section);
+
+        var issues = _service.ValidateForPublishing(exam);
+
+        Assert.Contains(issues, issue => issue.Code == "UnassignedQuestion");
+        Assert.Contains(issues, issue => issue.Code == "MissingRealExamQuestions");
+        Assert.Contains(issues, issue => issue.Code == "MissingPracticeQuestions");
+        Assert.Contains(issues, issue => issue.Code == "InsufficientOptions");
+    }
+
+    [Fact]
+    public void ValidateForPublishing_AcceptsConfiguredActivePoolsAndValidQuestions()
+    {
+        var exam = new Exam();
+        var section = new Section { Title = "Networking" };
+        section.Questions.Add(CreatePublishableQuestion(QuestionBankService.PracticePool, "Practice"));
+        section.Questions.Add(CreatePublishableQuestion(QuestionBankService.RealExamPool, "Assessment"));
+        exam.Sections.Add(section);
+
+        Assert.Empty(_service.ValidateForPublishing(exam));
+    }
+
+    private static Question CreatePublishableQuestion(string pool, string text)
+    {
+        var question = new Question { Pool = pool, Text = text };
+        question.Options.AddRange(
+        [
+            new Option { Alphabet = 'A', Text = "Option A" },
+            new Option { Alphabet = 'B', Text = "Option B" }
+        ]);
+        question.Answers = ['A'];
+        question.Answer = 'A';
+        return question;
+    }
+
+    [Fact]
     public void OefRoundTrip_PreservesQuestionBankIdentityAndClassification()
     {
         var path = Path.Combine(Path.GetTempPath(), $"oes-bank-{Guid.NewGuid():N}.oef");
