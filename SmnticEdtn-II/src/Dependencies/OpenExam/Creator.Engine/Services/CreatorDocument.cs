@@ -288,7 +288,7 @@ public sealed class CreatorDocument
         var section = new Section { Id = Guid.NewGuid().ToString("N"), Title = title ?? NewSectionName() };
         _exam.Sections.Add(section);
         var sectionIndex = _exam.Sections.Count - 1;
-        var node = new DocumentNode(Guid.NewGuid().ToString("N"), NodeType.Section) { Section = section };
+        var node = new DocumentNode(section.Id, NodeType.Section) { Section = section };
         _nodes[node.Id] = node;
         RenumberQuestions();
         Revalidate();
@@ -311,7 +311,7 @@ public sealed class CreatorDocument
             Options = CreateDefaultOptions()
         };
         sectionNode.Section.Questions.Add(question);
-        var node = new DocumentNode(Guid.NewGuid().ToString("N"), NodeType.Question, sectionNode.Id) { Question = question };
+        var node = new DocumentNode(question.Id, NodeType.Question, sectionNode.Id) { Question = question };
         _nodes[node.Id] = node;
         Revalidate();
         SelectedNodeId = node.Id;
@@ -779,6 +779,15 @@ public sealed class CreatorDocument
             }
         }
 
+        var bankService = new QuestionBankService();
+        foreach (var issue in bankService.Validate(_exam))
+        {
+            problems.Add(new ValidationProblem(
+                ProblemKind.QuestionBankConfiguration,
+                string.IsNullOrWhiteSpace(issue.NodeId) ? _exam.Properties.ExamId : issue.NodeId,
+                issue.Message));
+        }
+
         Problems = problems;
         ProblemsChanged?.Invoke(problems);
         Changed?.Invoke();
@@ -824,16 +833,13 @@ public sealed class CreatorDocument
     {
         Dictionary<Section, string>? preservedSections = null;
         Dictionary<Question, string>? preservedQuestions = null;
-        string? preservedExamId = null;
         if (identityMap == null)
         {
             preservedSections = new Dictionary<Section, string>();
             preservedQuestions = new Dictionary<Question, string>();
             foreach (var node in _nodes.Values)
             {
-                if (node.Type == NodeType.Exam)
-                    preservedExamId = node.Id;
-                else if (node.Section != null)
+                if (node.Section != null)
                     preservedSections[node.Section] = node.Id;
                 else if (node.Question != null)
                     preservedQuestions[node.Question] = node.Id;
