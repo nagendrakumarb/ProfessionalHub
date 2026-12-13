@@ -113,7 +113,10 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
             MaximumFailedRetakes = Math.Clamp(MaximumFailedRetakes, 0, 100),
             ProviderId = ProviderId,
             ProviderName = ProviderName,
-            Version = _shell.Document.Exam.Properties.Version
+            Version = _shell.Document.Exam.Properties.Version,
+            ExamId = _shell.Document.Exam.Properties.ExamId,
+            QuestionBankId = _shell.Document.Exam.Properties.QuestionBankId,
+            QuestionBankVersion = _shell.Document.Exam.Properties.QuestionBankVersion
         });
     }
 
