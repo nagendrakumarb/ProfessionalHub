@@ -1542,6 +1542,7 @@
         };
         var storedAttempt = new StoredAttempt
         {
+            Id = currentAttemptId,
             OwnerId = CurrentOwnerId,
             ExamId = currentCard.Stored.Id,
             ExamCode = currentCard.Exam.Properties.Code,
@@ -1587,7 +1588,7 @@
                 MaximumMarks = grading.MaximumMarks,
                 PassMarkPercent = result.PassMarkPercent,
                 PhotoDataUrl = profilePhotoDataUrl,
-                CertificateNumber = $"PH-{DateTimeOffset.UtcNow:yyyyMMdd}-{Guid.NewGuid():N}".ToUpperInvariant(),
+                CertificateNumber = $"PH-{_attemptStarted:yyyyMMdd}-{currentAttemptId}".ToUpperInvariant(),
                 AttemptId = storedAttempt.Id
             };
             await Store.SaveCertificateAsync(currentCertificate);
