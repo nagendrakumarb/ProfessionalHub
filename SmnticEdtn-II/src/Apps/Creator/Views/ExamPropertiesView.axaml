@@ -7,6 +7,14 @@
   <StackPanel Spacing="12">
     <TextBlock Text="{loc:Loc Editor_Properties}" Classes="title"/>
 
+    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Question bank overview" Classes="label"/>
+        <TextBlock Text="{Binding QuestionBankSummaryText}" Classes="caption" TextWrapping="Wrap"/>
+        <TextBlock Text="Questions are maintained once in this exam's bank. Each question is classified for practice, real exams, or left unassigned until the owner reviews it." Classes="caption" TextWrapping="Wrap"/>
+      </StackPanel>
+    </Border>
+
     <TextBlock Text="{loc:Loc Editor_Title}" Classes="label"/>
     <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"/>
 
