@@ -126,4 +126,43 @@ public class GraderTests
         result.ResultSpread[0].Must().Be(new SectionResult("Section A", 2, 1));
         result.ResultSpread[1].Must().Be(new SectionResult("Section B", 1, 1));
     }
+
+    [Fact]
+    public void Grade_NegativeMarksApplyOnlyToAnsweredIncorrectQuestionsAndFloorFinalScore()
+    {
+        var questions = new List<Question>
+        {
+            new() { No = 1, Answer = 'A', Marks = 2.5, NegativeMarks = 0.5 },
+            new() { No = 2, Answer = 'B', Marks = 1, NegativeMarks = 2 },
+            new() { No = 3, Answer = 'C', Marks = 3, NegativeMarks = 1 }
+        };
+        var sections = new List<Section> { new() { Title = "Scoring", Questions = questions } };
+
+        var result = Grader.Grade(new object?[] { 'A', 'X', null }, questions, sections);
+
+        Assert.Equal(1, result.NumberOfCorrectAnswers);
+        Assert.Equal(6.5, result.MaximumMarks);
+        Assert.Equal(0.5, result.EarnedMarks);
+        Assert.Equal(2, result.NegativeMarksDeducted);
+    }
+
+    [Fact]
+    public void Grade_AnswerArrayShorterThanQuestionSetTreatsMissingSlotsAsUnanswered()
+    {
+        var questions = new List<Question>
+        {
+            new() { No = 1, Answer = 'A', Marks = 1, NegativeMarks = 0.5 },
+            new() { No = 2, Answer = 'B', Marks = 2, NegativeMarks = 1 }
+        };
+        var sections = new List<Section> { new() { Title = "Scoring", Questions = questions } };
+
+        var result = Grader.Grade(new object?[] { 'A' }, questions, sections);
+
+        Assert.Equal(1, result.NumberOfCorrectAnswers);
+        Assert.Equal(3, result.MaximumMarks);
+        Assert.Equal(1, result.EarnedMarks);
+        Assert.Equal(0, result.NegativeMarksDeducted);
+    }
+
+
 }
