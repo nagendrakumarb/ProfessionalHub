@@ -91,9 +91,18 @@ public class ExamComposer : IExamComposer
     {
         return new Question
         {
+            Id = question.Id,
+            Pool = question.Pool,
+            Difficulty = question.Difficulty,
+            QuestionType = question.QuestionType,
+            Objective = question.Objective,
+            Tags = question.Tags,
+            Marks = question.Marks,
+            IsActive = question.IsActive,
+            NegativeMarks = question.NegativeMarks,
             No = question.No,
             Text = question.Text,
-            ImageData = question.ImageData,
+            ImageData = question.ImageData?.ToArray(),
             Answer = question.Answer,
             IsMultipleChoice = question.IsMultipleChoice,
             Answers = question.Answers?.ToArray() ?? [],
@@ -106,7 +115,13 @@ public class ExamComposer : IExamComposer
     {
         return new Section
         {
+            Id = section.Id,
             Title = section.Title,
+            BlueprintQuestionCount = section.BlueprintQuestionCount,
+            BlueprintWeightPercent = section.BlueprintWeightPercent,
+            FoundationalDifficultyPercent = section.FoundationalDifficultyPercent,
+            IntermediateDifficultyPercent = section.IntermediateDifficultyPercent,
+            AdvancedDifficultyPercent = section.AdvancedDifficultyPercent,
             Questions = section.Questions.Select(CloneQuestion).ToList()
         };
     }
