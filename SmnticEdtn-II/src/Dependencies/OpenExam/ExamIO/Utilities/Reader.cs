@@ -355,22 +355,19 @@ public sealed class Reader
     {
         exam.Properties ??= new Properties();
         exam.Sections ??= [];
+        exam.Sections.RemoveAll(section => section == null);
 
         foreach (var section in exam.Sections)
         {
-            if (section == null)
-                continue;
-
             section.Title ??= string.Empty;
             section.Questions ??= [];
+            section.Questions.RemoveAll(question => question == null);
             foreach (var question in section.Questions)
             {
-                if (question == null)
-                    continue;
-
                 question.Text ??= string.Empty;
                 question.Explanation ??= string.Empty;
                 question.Options ??= [];
+                question.Options.RemoveAll(option => option == null);
                 question.Answers ??= [];
                 question.Objective ??= string.Empty;
                 question.Tags ??= string.Empty;
@@ -392,12 +389,9 @@ public sealed class Reader
 
         foreach (var section in exam.Sections)
         {
-            if (section == null)
-                continue;
-
             examParts.Add(section.Title);
             examParts.Add(section.Questions.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            examParts.AddRange(section.Questions.Where(question => question != null).Select(question => question.Text));
+            examParts.AddRange(section.Questions.Select(question => question.Text));
         }
 
         if (string.IsNullOrWhiteSpace(exam.Properties.ExamId))
@@ -410,8 +404,6 @@ public sealed class Reader
         for (var sectionIndex = 0; sectionIndex < exam.Sections.Count; sectionIndex++)
         {
             var section = exam.Sections[sectionIndex];
-            if (section == null)
-                continue;
 
             if (string.IsNullOrWhiteSpace(section.Id))
                 section.Id = StableId("section", exam.Properties.ExamId,
@@ -420,8 +412,6 @@ public sealed class Reader
             for (var questionIndex = 0; questionIndex < section.Questions.Count; questionIndex++)
             {
                 var question = section.Questions[questionIndex];
-                if (question == null)
-                    continue;
 
                 if (string.IsNullOrWhiteSpace(question.Id))
                     question.Id = StableId("question", section.Id,
