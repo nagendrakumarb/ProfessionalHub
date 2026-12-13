@@ -41,6 +41,28 @@ public sealed class CandidateAttemptRecoveryContractTests
     }
 
     [Fact]
+    public void Snapshot_PreservesStableAttemptIdAcrossRefreshSerialization()
+    {
+        var snapshot = CreateSnapshot();
+        var attemptId = snapshot.AttemptId;
+
+        var restored = JsonSerializer.Deserialize<CandidateAttemptSnapshot>(JsonSerializer.Serialize(snapshot));
+
+        Assert.NotNull(restored);
+        Assert.Equal(attemptId, restored.AttemptId);
+        Assert.True(restored.IsValidFor("candidate-17", "exam-42", 3, 45));
+    }
+
+    [Fact]
+    public void Snapshot_RejectsInvalidAttemptId()
+    {
+        var snapshot = CreateSnapshot();
+        snapshot.AttemptId = "not-a-guid";
+
+        Assert.False(snapshot.IsValidFor("candidate-17", "exam-42", 3, 45));
+    }
+
+    [Fact]
     public void Snapshot_RestoresShuffledQuestionOrderBySectionAndQuestionPosition()
     {
         var restored = JsonSerializer.Deserialize<CandidateAttemptSnapshot>(JsonSerializer.Serialize(CreateSnapshot()));
