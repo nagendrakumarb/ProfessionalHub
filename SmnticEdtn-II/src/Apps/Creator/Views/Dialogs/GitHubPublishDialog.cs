@@ -107,6 +107,7 @@ public sealed class GitHubPublishDialog : Window
         githubActions.Children.Add(save);
         if (!string.IsNullOrWhiteSpace(file)) githubActions.Children.Add(_publish);
         repositoryFields.Children.Add(githubActions);
+        TabControl? webSettingsTabs = null;
         var provisioningSection = CreateSection("Website provisioning", "Choose what you want to do. Creator will take you directly to the existing settings and publishing action; your saved configuration and signing controls remain unchanged.");
         var provisioningFields = (Panel)provisioningSection.Child!;
         var provisioningChoice = new StackPanel { Spacing = 9 };
@@ -147,7 +148,7 @@ public sealed class GitHubPublishDialog : Window
         }
         provisioningFields.Children.Add(provisioningChoice);
         var continueProvisioning = new Button { Content = "Continue", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 110, Margin = new Thickness(0, 12, 0, 0) };
-        continueProvisioning.Click += (_, _) => { if (selectedProvisioningTab == 3 && selectedWebSettingsTab >= 0) webSettingsTabs.SelectedIndex = selectedWebSettingsTab; tabs.SelectedIndex = selectedProvisioningTab; };
+        continueProvisioning.Click += (_, _) => { if (selectedProvisioningTab == 3 && selectedWebSettingsTab >= 0) webSettingsTabs!.SelectedIndex = selectedWebSettingsTab; tabs.SelectedIndex = selectedProvisioningTab; };
         provisioningFields.Children.Add(continueProvisioning);
         tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE713", "Provision website"), Content = TabScroll(provisioningSection) });
 
@@ -171,7 +172,7 @@ public sealed class GitHubPublishDialog : Window
         var signInActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         signInActions.Children.Add(publishSignIn);
         signInFields.Children.Add(signInActions);
-        var webSettingsTabs = new TabControl
+        webSettingsTabs = new TabControl
         {
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch
