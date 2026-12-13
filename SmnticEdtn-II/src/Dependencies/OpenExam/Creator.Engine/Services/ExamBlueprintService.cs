@@ -64,7 +64,60 @@ public sealed class ExamBlueprintService
             issues.Add(new QuestionBankIssue(string.Empty, "InvalidBlueprintMode", "Choose question counts or weighted allocation for the exam blueprint."));
         }
 
+        var sectionAllocations = GetAllocations(exam);
+        foreach (var section in sections)
+        {
+            var difficultyWeights = new[]
+            {
+                section.FoundationalDifficultyPercent,
+                section.IntermediateDifficultyPercent,
+                section.AdvancedDifficultyPercent
+            };
+            var hasDifficultyMix = difficultyWeights.Any(weight => Math.Abs(weight) > 0.0001);
+            if (!hasDifficultyMix)
+                continue;
+
+            if (difficultyWeights.Any(weight => !double.IsFinite(weight) || weight < 0 || weight > 100))
+            {
+                issues.Add(new QuestionBankIssue(section.Id, "InvalidDifficultyWeight", $"Section '{section.Title}' difficulty percentages must be finite values between 0% and 100%."));
+                continue;
+            }
+
+            var difficultyTotal = difficultyWeights.Sum();
+            if (Math.Abs(difficultyTotal - 100d) > 0.01d)
+            {
+                issues.Add(new QuestionBankIssue(section.Id, "InvalidDifficultyWeightTotal", $"Section '{section.Title}' difficulty percentages must total 100%. Current total: {difficultyTotal:0.##}%."));
+                continue;
+            }
+
+            var target = sectionAllocations.FirstOrDefault(allocation => allocation.SectionId == section.Id)?.TargetQuestionCount ?? 0;
+            var difficultyTargets = AllocateDifficultyCounts(target, difficultyWeights);
+            var difficulties = new[] { "Foundational", "Intermediate", "Advanced" };
+            for (var i = 0; i < difficulties.Length; i++)
+            {
+                var available = section.Questions.Count(question => question.IsActive
+                    && string.Equals(question.Pool, QuestionBankService.RealExamPool, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(question.Difficulty, difficulties[i], StringComparison.OrdinalIgnoreCase));
+                if (difficultyTargets[i] > available)
+                    issues.Add(new QuestionBankIssue(section.Id, "InsufficientDifficultyQuestions",
+                        $"Section '{section.Title}' requires {difficultyTargets[i]} {difficulties[i].ToLowerInvariant()} real-exam questions but has only {available} active."));
+            }
+        }
+
         return issues;
+    }
+
+    private static int[] AllocateDifficultyCounts(int total, IReadOnlyList<double> weights)
+    {
+        var exact = weights.Select(weight => total * weight / 100d).ToArray();
+        var counts = exact.Select(value => (int)Math.Floor(value)).ToArray();
+        var remaining = Math.Max(0, total - counts.Sum());
+        foreach (var index in Enumerable.Range(0, exact.Length)
+            .OrderByDescending(index => exact[index] - Math.Floor(exact[index]))
+            .ThenBy(index => index)
+            .Take(remaining))
+            counts[index]++;
+        return counts;
     }
 
     private static IReadOnlyList<SectionBlueprintAllocation> AllocateByWeight(
