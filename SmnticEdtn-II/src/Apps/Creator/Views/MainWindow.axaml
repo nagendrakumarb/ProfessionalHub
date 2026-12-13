@@ -28,8 +28,6 @@
         </MenuItem>
         <MenuItem Header="Publish to GitHub..." Command="{Binding PublishToGitHubCommand}"/>
         <MenuItem Header="Website &amp; sign-in settings..." Command="{Binding ManageWebsitePublishingCommand}"/>
-        <MenuItem Header="Provider management..." Command="{Binding ManageProvidersCommand}"/>
-        <MenuItem Header="Owner signing key..." Command="{Binding ShowConfigurationSigningCommand}"/>
         <Separator/>
         <MenuItem Header="{loc:Loc Menu_Close}" Command="{Binding CloseExamCommand}"/>
         <Separator/>
