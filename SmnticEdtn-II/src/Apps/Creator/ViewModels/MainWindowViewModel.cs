@@ -362,6 +362,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private async Task ManageWebsitePublishingAsync() =>
         await _shell.Dialogs.ShowGitHubPublishAsync();
 
+    [RelayCommand]
+    private async Task ManageProvidersAsync() =>
+        await _shell.Dialogs.ShowProviderManagementAsync();
+
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private void TryExam()
     {
