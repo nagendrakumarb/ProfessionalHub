@@ -287,3 +287,24 @@ This requirement is now explicitly tracked. It was not present in the previous p
 - AdSense site ownership, provider approval, policy/consent review, and publisher-specific checks are external prerequisites. Creator signing is a signature/integrity mechanism, not encryption of public browser configuration. Secrets must not be placed in static public `appsettings.json`; browser-delivered values are visible to users.
 
 **Batch 5 source implementation and automated CI are complete.** The above real-browser/provider and external-account acceptance items remain release checks and must not be represented as completed by CI alone.
+
+
+## Batch 5 follow-up — Guided deployment setup and provider-neutral publishing
+
+**New requirement from user — add to Batch 5 follow-up; not implemented yet.**
+
+The current Creator screen for deploying/publishing to Git is too technical and unclear. The owner has not used it because the required inputs, permissions, and consequences are not explained. Replace the hard-coded Git-focused experience with a guided deployment setup that a non-specialist can understand.
+
+- Start with a plain-language choice of what the user wants to do: connect a source-control account, choose an existing project/repository, configure a build, publish/deploy, or manage an existing deployment.
+- Explain each required input in context: what it means, why it is needed, where to find it, whether it is optional, and what Creator will do with it.
+- Provide a guided connection and permission check before saving configuration. Never ask users to paste secrets into source files or expose credentials in logs, UI state, generated static files, or commits.
+- Separate the deployment workflow from the hosting/source-control provider. Use a provider-neutral contract and capability discovery so GitHub is one adapter rather than a hard-coded assumption.
+- Plan a first-class Microsoft Azure DevOps adapter alongside GitHub, including organization/project/repository selection and the relevant pipeline/build/deployment capabilities. Do not assume every provider supports identical features; show only supported options.
+- Keep provider connection, repository/project selection, build configuration, deployment target, and deployment history/status as understandable stages. Reuse saved configuration and explain how to edit, test, disconnect, or change providers.
+- Include a safe validation/test-connection step and a clear pre-deployment summary/confirmation that identifies the target, branch, build action, files affected, and expected public destination.
+- Show actionable progress, success/failure details, and a safe retry path. Do not claim a deployment succeeded until the provider confirms it.
+- Keep credentials in an appropriate secure local credential store and request only the minimum permissions required. Document provider-specific prerequisites in the UI rather than assuming users know Git terminology.
+- Preserve existing GitHub publishing behavior during the transition; do not break current publishing while introducing the provider abstraction.
+- Acceptance: a first-time Creator user can connect and deploy using guided explanations without needing to understand Git internals; GitHub works end-to-end; Azure DevOps can be configured and exercised through its adapter; provider-specific unsupported capabilities are clearly explained.
+
+This is a Batch 5 follow-up enhancement. It does not change the completed Batch 5 source/CI close-out above, and it must be included in the next Creator/publishing UX implementation pass.
