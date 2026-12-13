@@ -111,6 +111,13 @@ public sealed class Writer
                 foreach (var question in section.Questions)
                 {
                     layout.DrawParagraph($"{question.No}. {question.Text}", bodyFont);
+                    layout.DrawParagraph(
+                        string.Format(
+                            System.Globalization.CultureInfo.CurrentCulture,
+                            "Marks: {0:0.##} · Negative marks: {1:0.##}",
+                            question.Marks,
+                            question.NegativeMarks),
+                        bodyFont);
 
                     if (question.ImageData != null)
                         layout.DrawImage(question.ImageData);
