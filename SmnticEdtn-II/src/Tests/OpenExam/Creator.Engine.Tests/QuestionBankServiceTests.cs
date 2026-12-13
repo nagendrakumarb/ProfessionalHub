@@ -736,4 +736,32 @@ public class QuestionBankServiceTests
             issue => issue.Code == "InvalidBlueprintWeightTotal");
     }
 
+
+    [Fact]
+    public void Blueprint_DefaultQuestionCountValidatesDifficultyMixAgainstAllRealExamQuestions()
+    {
+        var section = new Section
+        {
+            Id = "default-target",
+            Title = "Cloud",
+            FoundationalDifficultyPercent = 50,
+            IntermediateDifficultyPercent = 0,
+            AdvancedDifficultyPercent = 50
+        };
+        section.Questions.AddRange(
+        [
+            new Question { Pool = QuestionBankService.RealExamPool, Difficulty = "Foundational" },
+            new Question { Pool = QuestionBankService.RealExamPool, Difficulty = "Intermediate" }
+        ]);
+        var exam = new Exam();
+        exam.Sections.Add(section);
+
+        var service = new ExamBlueprintService();
+
+        var allocation = Assert.Single(service.GetAllocations(exam));
+        Assert.Equal(2, allocation.TargetQuestionCount);
+        Assert.Contains(service.Validate(exam), issue => issue.Code == "InsufficientDifficultyQuestions");
+    }
+
+
 }
