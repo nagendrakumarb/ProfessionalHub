@@ -59,6 +59,7 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
     [ObservableProperty] private string _providerName = string.Empty;
     [ObservableProperty] private ProviderChoice? _selectedProvider;
     [ObservableProperty] private string _questionBankSummaryText = string.Empty;
+    [ObservableProperty] private string _questionBankPublishReadinessText = string.Empty;
 
     public ObservableCollection<ProviderChoice> ProviderOptions { get; } = [];
 
@@ -97,6 +98,11 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
             .GetSummary(_shell.Document.Exam);
         QuestionBankSummaryText =
             $"Practice: {summary.ActivePracticeQuestions} active   •   Real exam: {summary.ActiveRealExamQuestions} active   •   Unassigned: {summary.ActiveUnassignedQuestions}   •   Retired: {summary.InactiveQuestions}";
+        var publishIssues = new OpenExamSuite.Creator.Engine.Services.QuestionBankService()
+            .ValidateForPublishing(_shell.Document.Exam);
+        QuestionBankPublishReadinessText = publishIssues.Count == 0
+            ? "Ready to publish: question pools, active questions and answer configuration are valid."
+            : $"Not ready to publish ({publishIssues.Count} issue(s)): {string.Join(" • ", publishIssues.Select(issue => issue.Message).Distinct().Take(3))}";
     }
 
     private void Commit()
