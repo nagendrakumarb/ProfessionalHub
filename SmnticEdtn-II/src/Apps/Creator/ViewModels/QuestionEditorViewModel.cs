@@ -37,7 +37,7 @@ public sealed partial class QuestionEditorViewModel : ViewModelBase
     [ObservableProperty] private double _marks = 1;
     [ObservableProperty] private bool _isActive = true;
 
-    public ObservableCollection<string> PoolOptions { get; } = ["Practice", "RealExam", "Unassigned"];
+    public ObservableCollection<string> PoolOptions { get; } = ["Practice", "Real Exam", "Unassigned"];
     public ObservableCollection<string> DifficultyOptions { get; } = ["Foundational", "Intermediate", "Advanced"];
     public ObservableCollection<OptionViewModel> Options { get; } = [];
 
