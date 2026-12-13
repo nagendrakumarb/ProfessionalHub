@@ -11,6 +11,51 @@ public class CreatorDocumentTests
     private static CreatorDocument CreateDocument() => new(new Reader(), new Writer());
 
     [Fact]
+    public void UpdateExamProperties_PersistsPolicyAndProviderChangesWhenCoreDetailsAreUnchanged()
+    {
+        var doc = CreateDocument();
+        doc.NewDocument();
+        var original = doc.Exam.Properties;
+
+        doc.UpdateExamProperties(new Properties
+        {
+            Title = original.Title,
+            Code = original.Code,
+            Instructions = original.Instructions,
+            Passmark = original.Passmark,
+            TimeLimit = original.TimeLimit,
+            HideAnswers = original.HideAnswers,
+            Version = original.Version,
+            ExamId = original.ExamId,
+            QuestionBankId = original.QuestionBankId,
+            QuestionBankVersion = original.QuestionBankVersion,
+            MinimumAdvanceSchedulingHours = 48,
+            FailureCooldownHours = 72,
+            RequiredPracticeAttempts = 3,
+            MinimumPracticePassRatePercent = 85,
+            CancellationCutoffHours = 12,
+            NoShowGraceMinutes = 20,
+            AllowPassedRetake = true,
+            MaximumReschedules = 2,
+            MaximumFailedRetakes = 4,
+            ProviderId = "provider-1",
+            ProviderName = "Provider One"
+        });
+
+        Assert.Equal(48, doc.Exam.Properties.MinimumAdvanceSchedulingHours);
+        Assert.Equal(72, doc.Exam.Properties.FailureCooldownHours);
+        Assert.Equal(3, doc.Exam.Properties.RequiredPracticeAttempts);
+        Assert.Equal(85, doc.Exam.Properties.MinimumPracticePassRatePercent);
+        Assert.Equal(12, doc.Exam.Properties.CancellationCutoffHours);
+        Assert.Equal(20, doc.Exam.Properties.NoShowGraceMinutes);
+        Assert.True(doc.Exam.Properties.AllowPassedRetake);
+        Assert.Equal(2, doc.Exam.Properties.MaximumReschedules);
+        Assert.Equal(4, doc.Exam.Properties.MaximumFailedRetakes);
+        Assert.Equal("provider-1", doc.Exam.Properties.ProviderId);
+        Assert.Equal("Provider One", doc.Exam.Properties.ProviderName);
+    }
+
+    [Fact]
     public void NewDocument_HasDefaultExamAndSection()
     {
         var doc = CreateDocument();
