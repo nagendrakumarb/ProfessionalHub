@@ -5,7 +5,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using OpenExamSuite.Creator.Engine.Services;\nusing OpenExamSuite.Shared.Utilities;
+using OpenExamSuite.Creator.Engine.Services;
+using OpenExamSuite.Shared.Utilities;
 
 namespace OpenExamSuite.Creator.Services;
 
