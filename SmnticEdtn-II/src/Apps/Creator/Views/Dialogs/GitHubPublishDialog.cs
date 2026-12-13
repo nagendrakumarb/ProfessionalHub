@@ -178,8 +178,7 @@ public sealed class GitHubPublishDialog : Window
         var providerGuide = new TextBlock
         {
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-            Padding = new Thickness(12),
-            Background = new SolidColorBrush(Color.Parse("#EFF6FF")),
+            Margin = new Thickness(0, 0, 0, 10),
             Text = "Choose a task below. For a first-time deployment, start with the provider connection. Creator checks that it can read the selected repository and branch; this check does not prove write access. The first publish is the write-permission check, and Creator will show a review before it changes repository files."
         };
         provisioningFields.Children.Add(providerGuide);
