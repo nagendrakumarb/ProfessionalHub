@@ -55,16 +55,18 @@ public sealed class QuestionBankService
         if (exam.Properties.QuestionBankVersion < 1)
             issues.Add(new QuestionBankIssue(string.Empty, "InvalidBankVersion", "Question-bank version must be at least 1."));
 
-        var sectionIds = new HashSet<string>(StringComparer.Ordinal);
-        var questionIds = new HashSet<string>(StringComparer.Ordinal);
+        var allNodeIds = new HashSet<string>(StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(exam.Properties.ExamId))
+            allNodeIds.Add(exam.Properties.ExamId);
+
         foreach (var section in exam.Sections)
         {
-            if (string.IsNullOrWhiteSpace(section.Id) || !sectionIds.Add(section.Id))
+            if (string.IsNullOrWhiteSpace(section.Id) || !allNodeIds.Add(section.Id))
                 issues.Add(new QuestionBankIssue(section.Id, "DuplicateSectionId", "Section identity is missing or duplicated."));
 
             foreach (var question in section.Questions)
             {
-                if (string.IsNullOrWhiteSpace(question.Id) || !questionIds.Add(question.Id))
+                if (string.IsNullOrWhiteSpace(question.Id) || !allNodeIds.Add(question.Id))
                     issues.Add(new QuestionBankIssue(question.Id, "DuplicateQuestionId", "Question identity is missing or duplicated."));
 
                 if (!AllowedPools.Contains(question.Pool))
