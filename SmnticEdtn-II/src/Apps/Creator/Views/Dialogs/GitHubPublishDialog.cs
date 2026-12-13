@@ -62,11 +62,23 @@ public sealed class GitHubPublishDialog : Window
         _adsPractice.Text = settings.AdvertisingPracticeSlot;
 
         var save = new Button { Content = "Save settings" };
+        var testConnection = new Button { Content = "Test connection" };
         var close = new Button { Content = "Close" };
         var publishSignIn = new Button { Content = "Publish website settings" };
         var publishAdvertising = new Button { Content = "Publish signed advertising settings" };
         _publish.IsVisible = !string.IsNullOrWhiteSpace(file);
         save.Click += (_, _) => SaveSettings();
+        testConnection.Click += async (_, _) =>
+        {
+            testConnection.IsEnabled = false;
+            SetStatus("Checking repository access and branch permissions…", info: true, autoDismiss: false);
+            try
+            {
+                var result = await _publisher.TestConnectionAsync(Read());
+                SetStatus(result.Message + (result.Url is null ? "" : $"\\n{result.Url}"), warning: !result.Success);
+            }
+            finally { testConnection.IsEnabled = true; }
+        };
         close.Click += (_, _) => Close();
         _publish.Click += async (_, _) => await PublishAsync();
         publishSignIn.Click += async (_, _) => await PublishSignInSettingsAsync();
@@ -104,6 +116,7 @@ public sealed class GitHubPublishDialog : Window
         AddField(repositoryFields, "Repository folder served as /exams", _path, "Repository-relative folder where the website serves exam files.");
         AddField(repositoryFields, "Fine-grained token (Contents: read & write)", _token, "Limit this token to this repository and grant Contents read/write. It is stored encrypted for this Windows account.");
         var githubActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+        githubActions.Children.Add(testConnection);
         githubActions.Children.Add(save);
         if (!string.IsNullOrWhiteSpace(file)) githubActions.Children.Add(_publish);
         repositoryFields.Children.Add(githubActions);
@@ -142,7 +155,11 @@ public sealed class GitHubPublishDialog : Window
             };
             radio.IsCheckedChanged += (_, _) =>
             {
-                if (radio.IsChecked == true) selectedProvisioningTab = choice.Item3; selectedWebSettingsTab = choice.Item4;
+                if (radio.IsChecked == true)
+                {
+                    selectedProvisioningTab = choice.Item3;
+                    selectedWebSettingsTab = choice.Item4;
+                }
             };
             provisioningChoice.Children.Add(radio);
         }
