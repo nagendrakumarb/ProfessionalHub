@@ -584,6 +584,8 @@
         public string ExamTitle { get; set; } = "";
         public int ExamVersion { get; set; }
         public bool PracticeMode { get; set; }
+        public bool PracticeTimed { get; set; }
+        public int TimerOverride { get; set; }
         public string CandidateName { get; set; } = "";
         public List<Section> Sections { get; set; } = [];
         public List<QuestionPosition> QuestionOrder { get; set; } = [];
@@ -772,6 +774,8 @@
                 ExamTitle = currentCard.Exam.Properties.Title,
                 ExamVersion = currentCard.Exam.Properties.Version,
                 PracticeMode = practiceMode,
+                PracticeTimed = practiceTimed,
+                TimerOverride = timerOverride,
                 CandidateName = candidateName,
                 Sections = _sections,
                 QuestionOrder = positions,
@@ -818,6 +822,8 @@
 
             currentCard = card;
             practiceMode = draft.PracticeMode;
+            practiceTimed = draft.PracticeTimed;
+            timerOverride = draft.TimerOverride;
             candidateName = draft.CandidateName;
             _answers.Clear();
             foreach (var answer in draft.Answers)
