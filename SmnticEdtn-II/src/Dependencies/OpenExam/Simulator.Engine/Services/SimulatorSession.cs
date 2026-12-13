@@ -761,6 +761,9 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
                     Title = section.Title,
                     BlueprintQuestionCount = section.BlueprintQuestionCount,
                     BlueprintWeightPercent = section.BlueprintWeightPercent,
+                    FoundationalDifficultyPercent = section.FoundationalDifficultyPercent,
+                    IntermediateDifficultyPercent = section.IntermediateDifficultyPercent,
+                    AdvancedDifficultyPercent = section.AdvancedDifficultyPercent,
                     Questions = sectionQuestions
                 });
         }
