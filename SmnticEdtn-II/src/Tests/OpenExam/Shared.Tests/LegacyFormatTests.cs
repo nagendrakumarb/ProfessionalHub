@@ -38,6 +38,36 @@ public class LegacyFormatTests
     }
 
     [Fact]
+    public void FromOefFile_LegacySample_AssignsDeterministicQuestionBankIdentities()
+    {
+        var first = _reader.FromOefFile(LegacyFixturePath);
+        var second = _reader.FromOefFile(LegacyFixturePath);
+
+        first.Success.Must().BeTrue();
+        second.Success.Must().BeTrue();
+
+        var firstExam = first.Exam!;
+        var secondExam = second.Exam!;
+        firstExam.Properties.ExamId.Must().Be(secondExam.Properties.ExamId);
+        firstExam.Properties.QuestionBankId.Must().Be(secondExam.Properties.QuestionBankId);
+        firstExam.Sections.Count.Must().Be(secondExam.Sections.Count);
+
+        for (var sectionIndex = 0; sectionIndex < firstExam.Sections.Count; sectionIndex++)
+        {
+            firstExam.Sections[sectionIndex].Id.Must().Be(secondExam.Sections[sectionIndex].Id);
+            var firstQuestions = firstExam.Sections[sectionIndex].Questions;
+            var secondQuestions = secondExam.Sections[sectionIndex].Questions;
+            firstQuestions.Count.Must().Be(secondQuestions.Count);
+
+            for (var questionIndex = 0; questionIndex < firstQuestions.Count; questionIndex++)
+            {
+                firstQuestions[questionIndex].Id.Must().Be(secondQuestions[questionIndex].Id);
+                firstQuestions[questionIndex].Pool.Must().Be("Unassigned");
+            }
+        }
+    }
+
+    [Fact]
     public void FromOefFile_LegacySample_ImageMemberIsNull_NoBytesDropped()
     {
         // Inventory finding (2026-10-08): the legacy NRBF payload stores question images as a
