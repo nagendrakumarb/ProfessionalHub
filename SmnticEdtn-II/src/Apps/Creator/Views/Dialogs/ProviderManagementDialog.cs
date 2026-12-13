@@ -76,13 +76,21 @@ public sealed class ProviderManagementDialog : Window
         left.Children.Add(new TextBlock { Text = "Providers", FontSize = 16, FontWeight = FontWeight.SemiBold });
         left.Children.Add(_list);
         left.Children.Add(add);
-        Content = new Grid
+        var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("270,*") };
+        layout.Children.Add(new Border
         {
-            ColumnDefinitions = new ColumnDefinitions("270,*"),
-            Children = { new Border { BorderBrush = new SolidColorBrush(Color.Parse("#B8C2CC")), BorderThickness = new Thickness(0,0,1,0), Child = left },
-                new ScrollViewer { Content = fields, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } }
+            BorderBrush = new SolidColorBrush(Color.Parse("#B8C2CC")),
+            BorderThickness = new Thickness(0, 0, 1, 0),
+            Child = left
+        });
+        var editorScroll = new ScrollViewer
+        {
+            Content = fields,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
-        Grid.SetColumn(Content is Grid g ? g.Children[1] : null!, 1);
+        Grid.SetColumn(editorScroll, 1);
+        layout.Children.Add(editorScroll);
+        Content = layout;
         if (_providers.Count > 0) _list.SelectedIndex = 0;
         else AddProvider();
     }
