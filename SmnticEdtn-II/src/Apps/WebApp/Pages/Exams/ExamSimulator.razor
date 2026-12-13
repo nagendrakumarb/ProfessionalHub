@@ -736,6 +736,7 @@
     }
 
     private readonly SemaphoreSlim attemptDraftSaveGate = new(1, 1);
+    private readonly SemaphoreSlim attemptSubmitGate = new(1, 1);
 
     private async Task SaveAttemptDraftAsync()
     {
@@ -1460,8 +1461,13 @@
 
     private async Task SubmitAttemptAsync(bool timeExpired = false)
     {
-        if (result is not null) return;
-        StopTimer();
+        // The manual submit action and the timer-expiry callback can arrive in the
+        // same render cycle. Serialize them so one candidate attempt is stored once.
+        await attemptSubmitGate.WaitAsync();
+        try
+        {
+            if (result is not null) return;
+            StopTimer();
         var objects = new object?[_questions.Count];
         for (var i = 0; i < _questions.Count; i++)
         {
@@ -1585,7 +1591,12 @@
         }
         await LoadLibraryAsync();
         screen = Screen.Results;
-        if (timeExpired) ShowMessage("Time is up. Your examination was submitted automatically.");
+            if (timeExpired) ShowMessage("Time is up. Your examination was submitted automatically.");
+        }
+        finally
+        {
+            attemptSubmitGate.Release();
+        }
     }
 
     private void EnterAnswerReview(string selectedFilter) { reviewFilter = selectedFilter; reviewIndex = FilteredReviewIndices.FirstOrDefault(); screen = Screen.AnswerReview; }
