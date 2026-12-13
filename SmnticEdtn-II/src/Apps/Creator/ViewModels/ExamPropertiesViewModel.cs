@@ -74,7 +74,7 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
         public override string ToString() => DisplayName;
     }
 
-    public int ScaledPassMark => (int)PassMark * 10;
+    public int ScaledPassMark => (int)Math.Round(PassMark * 10, MidpointRounding.AwayFromZero);
 
     partial void OnTitleChanged(string value) => Commit();
     partial void OnCodeChanged(string value) => Commit();
