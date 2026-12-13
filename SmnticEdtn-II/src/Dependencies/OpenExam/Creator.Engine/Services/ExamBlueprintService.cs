@@ -73,7 +73,7 @@ public sealed class ExamBlueprintService
                 section.IntermediateDifficultyPercent,
                 section.AdvancedDifficultyPercent
             };
-            var hasDifficultyMix = difficultyWeights.Any(weight => Math.Abs(weight) > 0.0001);
+            var hasDifficultyMix = difficultyWeights.Any(weight => !double.IsFinite(weight) || Math.Abs(weight) > 0.0001);
             if (!hasDifficultyMix)
                 continue;
 
