@@ -40,7 +40,7 @@ public sealed class ProviderManagementDialog : Window
         var save = new Button { Content = "Save provider" };
         var publish = new Button { Content = "Publish catalogue" };
         add.Click += (_, _) => AddProvider();
-        delete.Click += (_, _) => RemoveProvider();
+        delete.Click += async (_, _) => await RemoveProviderAsync();
         save.Click += (_, _) => SaveProvider();
         publish.Click += async (_, _) => await PublishCatalogueAsync();
 
@@ -140,10 +140,10 @@ public sealed class ProviderManagementDialog : Window
         }
     }
 
-    private void SaveProvider()
+    private bool SaveProvider()
     {
-        if (_list.SelectedItem is not ProviderProfile p) return;
-        if (string.IsNullOrWhiteSpace(_name.Text)) { _status.Text = "Enter a provider name."; return; }
+        if (_list.SelectedItem is not ProviderProfile p) return false;
+        if (string.IsNullOrWhiteSpace(_name.Text)) { _status.Text = "Enter a provider name."; return false; }
         for (var i = 0; i < _days.Count; i++)
         {
             if (_days[i].Enabled.IsChecked != true) continue;
@@ -152,7 +152,7 @@ public sealed class ProviderManagementDialog : Window
                 || closes <= opens)
             {
                 _status.Text = $"Check the opening and closing times for {new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" }[i]}. Use 24-hour HH:mm times, and make closing later than opening.";
-                return;
+                return false;
             }
         }
         p.Name = _name.Text.Trim(); p.Type = _type.SelectedItem?.ToString() ?? "Individual";
@@ -171,11 +171,13 @@ public sealed class ProviderManagementDialog : Window
         _list.ItemsSource = null; _list.ItemsSource = _providers;
         _list.SelectedItem = p;
         _status.Text = "Provider saved locally. Publishing is a separate action.";
+        return true;
     }
 
-    private void RemoveProvider()
+    private async Task RemoveProviderAsync()
     {
         if (_list.SelectedItem is not ProviderProfile p) return;
+        if (!await ConfirmRemoveAsync(p.Name)) return;
         _providers.Remove(p);
         _catalog.SaveLocal(_providers);
         _list.ItemsSource = null; _list.ItemsSource = _providers;
@@ -186,11 +188,47 @@ public sealed class ProviderManagementDialog : Window
 
     private async Task PublishCatalogueAsync()
     {
-        SaveProvider();
+        if (_list.SelectedItem is not null && !SaveProvider()) return;
         var settings = _settingsStore.Load();
         _status.Text = "Publishing provider catalogue...";
         var result = await _catalog.PublishAsync(settings, _providers);
         _status.Text = result.Message;
+    }
+
+    private async Task<bool> ConfirmRemoveAsync(string providerName)
+    {
+        var confirmed = false;
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        var dialog = new Window
+        {
+            Title = "Remove provider",
+            Width = 420,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(20),
+                Spacing = 16,
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = $"Remove '{providerName}' from Creator? The public catalogue changes only after you publish it again.",
+                        TextWrapping = TextWrapping.Wrap
+                    },
+                    buttons
+                }
+            }
+        };
+        var cancel = new Button { Content = "Cancel" };
+        var remove = new Button { Content = "Remove" };
+        cancel.Click += (_, _) => dialog.Close();
+        remove.Click += (_, _) => { confirmed = true; dialog.Close(); };
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(remove);
+        await dialog.ShowDialog(this);
+        return confirmed;
     }
 
     private void ClearEditor()
