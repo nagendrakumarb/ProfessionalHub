@@ -60,7 +60,7 @@ async function openCertificate(data) {
   const popup = await popupPromise;
   await popup.waitForLoadState("domcontentloaded");
   await popup.waitForSelector(".certificate");
-  await popup.waitForFunction(() => window.__certificatePrintCalled === true, { timeout: 8000 });
+  await popup.waitForFunction(() => window.__certificatePrintCalled === true, null, { timeout: 8000 });
   return { page, popup };
 }
 
