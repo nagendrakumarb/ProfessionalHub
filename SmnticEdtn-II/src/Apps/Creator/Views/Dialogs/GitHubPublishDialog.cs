@@ -342,7 +342,7 @@ public sealed class GitHubPublishDialog : Window
         };
     }
 
-    private void AddField(Panel panel, string label, TextBox box, string help)
+    private void AddField(Panel panel, string label, Control box, string help)
     {
         var labelRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         labelRow.Children.Add(new TextBlock { Text = label });
