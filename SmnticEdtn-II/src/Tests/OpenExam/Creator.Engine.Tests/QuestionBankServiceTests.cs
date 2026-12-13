@@ -236,6 +236,52 @@ public class QuestionBankServiceTests
     }
 
     [Fact]
+    public void JsonRead_NormalizesExplicitNullOptionalCollectionsAndValues()
+    {
+        const string json = """
+            {
+              "Properties": null,
+              "Sections": [
+                {
+                  "Id": null,
+                  "Title": null,
+                  "Questions": [
+                    {
+                      "Id": null,
+                      "Text": null,
+                      "Pool": null,
+                      "Difficulty": null,
+                      "QuestionType": null,
+                      "Objective": null,
+                      "Tags": null,
+                      "Answers": null,
+                      "Options": null,
+                      "Explanation": null
+                    }
+                  ]
+                }
+              ]
+            }
+            """;
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
+
+        var result = new Reader().FromJson(stream);
+
+        Assert.True(result.Success);
+        var section = Assert.Single(result.Exam!.Sections);
+        var question = Assert.Single(section.Questions);
+        Assert.False(string.IsNullOrWhiteSpace(result.Exam.Properties.ExamId));
+        Assert.False(string.IsNullOrWhiteSpace(result.Exam.Properties.QuestionBankId));
+        Assert.False(string.IsNullOrWhiteSpace(section.Id));
+        Assert.False(string.IsNullOrWhiteSpace(question.Id));
+        Assert.Equal(QuestionBankService.UnassignedPool, question.Pool);
+        Assert.Equal("Intermediate", question.Difficulty);
+        Assert.Equal("SingleChoice", question.QuestionType);
+        Assert.Empty(question.Answers);
+        Assert.Empty(question.Options);
+    }
+
+    [Fact]
     public void DuplicateQuestion_PreservesBankClassificationButCreatesANewQuestionIdentity()
     {
         var document = new CreatorDocument(new Reader(), new Writer());
