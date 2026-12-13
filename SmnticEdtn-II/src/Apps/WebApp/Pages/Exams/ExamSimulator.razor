@@ -865,7 +865,26 @@
             pendingAttemptDraft = null;
             screen = Screen.Attempt;
             if (TimeRemaining <= TimeSpan.Zero && attemptDeadlineUtc is not null)
+            {
+                // Reconciliation may have closed an interrupted appointment while the candidate
+                // was away. Restore only that specific closure so the expired attempt can be
+                // submitted and the appointment can finish as Completed, not remain Cancelled.
+                if (!practiceMode)
+                {
+                    var interruptedSchedule = activeSchedules.FirstOrDefault(item =>
+                        item.OwnerId == CurrentOwnerId
+                        && item.ExamId == draft.ExamId
+                        && item.Status == "Cancelled"
+                        && item.CancellationReason == "Automatically closed after an interrupted exam session");
+                    if (interruptedSchedule is not null)
+                    {
+                        interruptedSchedule.Status = "Started";
+                        interruptedSchedule.CancellationReason = "";
+                        await Store.SaveScheduledExamAsync(interruptedSchedule);
+                    }
+                }
                 await SubmitAttemptAsync(true);
+            }
             else if (EffectiveTimeLimit > 0)
                 StartTimer();
             await SaveAttemptDraftAsync();
