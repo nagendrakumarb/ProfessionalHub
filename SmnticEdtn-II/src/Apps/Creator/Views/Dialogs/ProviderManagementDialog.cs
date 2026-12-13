@@ -22,7 +22,11 @@ public sealed class ProviderManagementDialog : Window
     private readonly TextBox _email = new();
     private readonly TextBox _phone = new();
     private readonly TextBox _location = new();
-    private readonly TextBox _delivery = new() { Text = "Online" };
+    private readonly ComboBox _delivery = new() { ItemsSource = new[] { "Online", "In person", "Hybrid" }, SelectedIndex = 0 };
+    private readonly TextBlock _websiteValidation = ValidationHint();
+    private readonly TextBlock _emailValidation = ValidationHint();
+    private readonly TextBlock _phoneValidation = ValidationHint();
+    private readonly TextBlock _imageValidation = ValidationHint();
     private readonly CheckBox _enabled = new() { Content = "Provider is enabled", IsChecked = true };
     private readonly CheckBox _published = new() { Content = "Publish this provider on the website" };
     private readonly List<(CheckBox Enabled, TimePicker Opens, TimePicker Closes)> _days = [];
@@ -37,6 +41,10 @@ public sealed class ProviderManagementDialog : Window
         _providers = _catalog.LoadLocal();
         _list.ItemsSource = _providers;
         _list.SelectionChanged += (_, _) => LoadSelected();
+        _website.TextChanged += (_, _) => ValidateWebsite(showOptional: true);
+        _email.TextChanged += (_, _) => ValidateEmail(showOptional: true);
+        _phone.TextChanged += (_, _) => ValidatePhone(showOptional: true);
+        _logoUrl.TextChanged += (_, _) => ValidateImageUrl(showOptional: true);
 
         var add = new Button { Content = "Add provider" };
         var delete = new Button { Content = "Remove provider" };
@@ -68,14 +76,14 @@ public sealed class ProviderManagementDialog : Window
         fields.Children.Add(Section("Provider details", "Basic information visitors will see."));
         fields.Children.Add(Field("Provider name *", _name, "Example: Nagendra Kumar or Acme Learning"));
         fields.Children.Add(Field("Provider type", _type, "Choose Individual for a person or Organisation for a company or institution."));
-        fields.Children.Add(Field("Logo / profile image URL (optional)", _logoUrl, "Paste a publicly accessible HTTPS image URL. Image upload is not available in this version."));
+        fields.Children.Add(FieldWithValidation("Logo / profile image URL (optional)", _logoUrl, "Paste a publicly accessible HTTPS image URL. Image upload is not available in this version.", _imageValidation));
         fields.Children.Add(Field("Description (optional)", _description, "Briefly explain who you are and what you provide."));
         fields.Children.Add(Section("Contact and delivery", "Add the details customers can use to learn more or contact the provider."));
-        fields.Children.Add(Field("Website (optional)", _website, "Example: https://example.com"));
-        fields.Children.Add(Field("Contact email (optional)", _email, "Example: contact@example.com"));
-        fields.Children.Add(Field("Contact phone (optional)", _phone, "Include the country code where relevant."));
+        fields.Children.Add(FieldWithValidation("Website (optional)", _website, "Example: https://example.com", _websiteValidation));
+        fields.Children.Add(FieldWithValidation("Contact email (optional)", _email, "Example: contact@example.com", _emailValidation));
+        fields.Children.Add(FieldWithValidation("Contact phone (optional)", _phone, "Include country code where possible, e.g. +91 98765 43210.", _phoneValidation));
         fields.Children.Add(Field("Location / operating area (optional)", _location, "Example: Hyderabad, India or Online"));
-        fields.Children.Add(Field("Delivery options", _delivery, "Example: Online, In person, Hybrid. Separate multiple options with commas."));
+        fields.Children.Add(Field("Delivery option", _delivery, "Choose how this provider delivers services."));
         fields.Children.Add(Section("Availability", "Select the days and hours when this provider is available. Leave a day unchecked when closed."));
         var daysPanel = new Grid { ColumnDefinitions = new ColumnDefinitions("150,*,*"), RowSpacing = 6 };
         AddDayHeader(daysPanel);
@@ -145,6 +153,14 @@ public sealed class ProviderManagementDialog : Window
         }
     };
 
+    private static TextBlock ValidationHint() => new() { TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Brushes.Gray };
+
+    private static Control FieldWithValidation(string label, Control editor, string hint, TextBlock validation) => new StackPanel
+    {
+        Spacing = 3,
+        Children = { new TextBlock { Text = label, FontWeight = FontWeight.SemiBold }, editor, new TextBlock { Text = hint, TextWrapping = TextWrapping.Wrap, FontSize = 11 }, validation }
+    };
+
     private static Control Field(string label, Control editor, string hint) => new StackPanel
     {
         Spacing = 3,
@@ -167,6 +183,44 @@ public sealed class ProviderManagementDialog : Window
         grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
     }
 
+    private bool ValidateWebsite(bool showOptional)
+    {
+        var value = _website.Text?.Trim() ?? "";
+        var valid = value.Length == 0 || (Uri.TryCreate(value, UriKind.Absolute, out var uri) && (uri.Scheme == "http" || uri.Scheme == "https") && !string.IsNullOrWhiteSpace(uri.Host));
+        _websiteValidation.Text = value.Length == 0 ? (showOptional ? "Optional." : "") : valid ? "✓ Valid website address." : "Enter a complete address such as https://example.com.";
+        _websiteValidation.Foreground = value.Length == 0 || valid ? Brushes.Gray : Brushes.IndianRed;
+        return valid;
+    }
+
+    private bool ValidateEmail(bool showOptional)
+    {
+        var value = _email.Text?.Trim() ?? "";
+        var valid = value.Length == 0 || (System.Net.Mail.MailAddress.TryCreate(value, out var address) && address.Address.Equals(value, StringComparison.OrdinalIgnoreCase));
+        _emailValidation.Text = value.Length == 0 ? (showOptional ? "Optional." : "") : valid ? "✓ Valid email address." : "Enter an email address such as name@example.com.";
+        _emailValidation.Foreground = value.Length == 0 || valid ? Brushes.Gray : Brushes.IndianRed;
+        return valid;
+    }
+
+    private bool ValidatePhone(bool showOptional)
+    {
+        var value = _phone.Text?.Trim() ?? "";
+        var digits = value.Count(char.IsDigit);
+        var allowed = value.All(ch => char.IsDigit(ch) || ch is '+' or '-' or '(' or ')' or '.' or ' ');
+        var valid = value.Length == 0 || (allowed && digits is >= 7 and <= 15 && (!value.Contains('+') || value.StartsWith('+')));
+        _phoneValidation.Text = value.Length == 0 ? (showOptional ? "Optional." : "") : valid ? "✓ Phone number format looks valid." : "Use 7–15 digits. You may include +, spaces, brackets or hyphens; put + at the beginning.";
+        _phoneValidation.Foreground = value.Length == 0 || valid ? Brushes.Gray : Brushes.IndianRed;
+        return valid;
+    }
+
+    private bool ValidateImageUrl(bool showOptional)
+    {
+        var value = _logoUrl.Text?.Trim() ?? "";
+        var valid = value.Length == 0 || (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == "https" && !string.IsNullOrWhiteSpace(uri.Host));
+        _imageValidation.Text = value.Length == 0 ? (showOptional ? "Optional." : "") : valid ? "✓ HTTPS image address looks valid." : "Enter a complete HTTPS image address, or leave it blank.";
+        _imageValidation.Foreground = value.Length == 0 || valid ? Brushes.Gray : Brushes.IndianRed;
+        return valid;
+    }
+
     private void AddProvider()
     {
         var provider = new ProviderProfile { Name = "New provider" };
@@ -181,7 +235,9 @@ public sealed class ProviderManagementDialog : Window
         if (_list.SelectedItem is not ProviderProfile p) return;
         _name.Text = p.Name; _type.SelectedItem = p.Type; _logoUrl.Text = p.LogoUrl; _description.Text = p.Description;
         _website.Text = p.Website; _email.Text = p.Email; _phone.Text = p.Phone;
-        _location.Text = p.Location; _delivery.Text = p.DeliveryOptions;
+        _location.Text = p.Location;
+        _delivery.SelectedItem = new[] { "Online", "In person", "Hybrid" }.FirstOrDefault(x => x.Equals(p.DeliveryOptions, StringComparison.OrdinalIgnoreCase)) ?? "Online";
+        ValidateWebsite(showOptional: true); ValidateEmail(showOptional: true); ValidatePhone(showOptional: true); ValidateImageUrl(showOptional: true);
         _enabled.IsChecked = p.Enabled; _published.IsChecked = p.Published;
         UpdateProviderState(p);
         for (var i = 0; i < _days.Count; i++)
@@ -197,17 +253,10 @@ public sealed class ProviderManagementDialog : Window
     {
         if (_list.SelectedItem is not ProviderProfile p) return false;
         if (string.IsNullOrWhiteSpace(_name.Text)) { _status.Text = "Provider name is required. Enter a person or organisation name."; _name.Focus(); return false; }
-        if (!string.IsNullOrWhiteSpace(_website.Text))
-        {
-            if (!Uri.TryCreate(_website.Text.Trim(), UriKind.Absolute, out var siteUri))
-            { _status.Text = "Website must be a complete URL, for example https://example.com."; _website.Focus(); return false; }
-            if (siteUri.Scheme is not ("http" or "https"))
-            { _status.Text = "Website must start with http:// or https://."; _website.Focus(); return false; }
-        }
-        if (!string.IsNullOrWhiteSpace(_logoUrl.Text) && (!Uri.TryCreate(_logoUrl.Text.Trim(), UriKind.Absolute, out var imageUri) || imageUri!.Scheme != "https"))
-        { _status.Text = "Profile image must be a complete HTTPS URL. Leave it blank if you do not have one."; _logoUrl.Focus(); return false; }
-        if (!string.IsNullOrWhiteSpace(_email.Text) && !System.Net.Mail.MailAddress.TryCreate(_email.Text.Trim(), out _))
-        { _status.Text = "Enter a valid contact email address or leave the field blank."; _email.Focus(); return false; }
+        if (!ValidateWebsite(showOptional: false)) { _status.Text = "Correct the website address or leave it blank."; _website.Focus(); return false; }
+        if (!ValidateImageUrl(showOptional: false)) { _status.Text = "Correct the HTTPS profile image URL or leave it blank."; _logoUrl.Focus(); return false; }
+        if (!ValidateEmail(showOptional: false)) { _status.Text = "Correct the contact email address or leave it blank."; _email.Focus(); return false; }
+        if (!ValidatePhone(showOptional: false)) { _status.Text = "Enter a valid phone number with 7 to 15 digits, or leave it blank."; _phone.Focus(); return false; }
         for (var i = 0; i < _days.Count; i++)
         {
             if (_days[i].Enabled.IsChecked != true) continue;
@@ -222,7 +271,7 @@ public sealed class ProviderManagementDialog : Window
         p.Name = _name.Text.Trim(); p.Type = _type.SelectedItem?.ToString() ?? "Individual";
         p.LogoUrl = _logoUrl.Text?.Trim() ?? ""; p.Description = _description.Text?.Trim() ?? ""; p.Website = _website.Text?.Trim() ?? "";
         p.Email = _email.Text?.Trim() ?? ""; p.Phone = _phone.Text?.Trim() ?? "";
-        p.Location = _location.Text?.Trim() ?? ""; p.DeliveryOptions = _delivery.Text?.Trim() ?? "";
+        p.Location = _location.Text?.Trim() ?? ""; p.DeliveryOptions = _delivery.SelectedItem?.ToString() ?? "Online";
         p.Enabled = _enabled.IsChecked == true; p.Published = _published.IsChecked == true;
         var names = new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
         p.Availability = names.Select((day, i) => new ProviderAvailabilityDay
@@ -378,7 +427,8 @@ public sealed class ProviderManagementDialog : Window
     private void ClearEditor()
     {
         _name.Text = _logoUrl.Text = _description.Text = _website.Text = _email.Text = _phone.Text = _location.Text = "";
-        _delivery.Text = "Online"; _enabled.IsChecked = true; _published.IsChecked = false;
+        _delivery.SelectedIndex = 0; _enabled.IsChecked = true; _published.IsChecked = false;
+        ValidateWebsite(showOptional: true); ValidateEmail(showOptional: true); ValidatePhone(showOptional: true); ValidateImageUrl(showOptional: true);
         foreach (var day in _days) { day.Enabled.IsChecked = false; day.Opens.SelectedTime = TimeSpan.FromHours(9); day.Closes.SelectedTime = TimeSpan.FromHours(17); }
     }
 }
