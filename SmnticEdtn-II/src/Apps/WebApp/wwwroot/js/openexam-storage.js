@@ -87,7 +87,7 @@ h1{margin:0;color:#142f4b;font:700 29pt/1.08 Georgia,'Times New Roman',serif;let
 </div>
 <div class="footer"><span>Exam code: ${escape(certificate.examCode || '—')}</span><span>Attempt reference: ${escape(certificate.attemptId || 'Legacy record')}</span><span>Recorded: ${escape(date(certificate.completedUtc))}</span></div>
 <div class="disclaimer">A Professional Hub personal achievement record. This is not a third-party certification, accredited qualification or independently verified public credential.</div>
-</main><script>document.addEventListener('DOMContentLoaded',async()=>{const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));await Promise.all([...document.images].map(image=>Promise.race([image.decode().catch(()=>{}),wait(1500)])));if(document.fonts?.ready)await Promise.race([document.fonts.ready,wait(1000)]);setTimeout(()=>window.print(),250)},{once:true});</script></body></html>`);
+</main><script>document.addEventListener('DOMContentLoaded',async()=>{const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));await Promise.all([...document.images].map(async image=>{await Promise.race([image.decode().catch(()=>{}),wait(1500)]);if(image.naturalWidth===0){image.hidden=true;const fallback=image.nextElementSibling;if(fallback?.classList.contains('candidate-photo-fallback'))fallback.hidden=false}}));if(document.fonts?.ready)await Promise.race([document.fonts.ready,wait(1000)]);setTimeout(()=>window.print(),250)},{once:true});</script></body></html>`);
     popup.document.close();
 }
 export async function prepareResultEmail(result, recipient, password) {
