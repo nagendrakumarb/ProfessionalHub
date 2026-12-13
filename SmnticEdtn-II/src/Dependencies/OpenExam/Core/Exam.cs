@@ -190,6 +190,7 @@ public class Question
     [ProtoMember(14)] public string Tags { get; set; } = string.Empty;
     [ProtoMember(15)] public double Marks { get; set; } = 1;
     [ProtoMember(16)] public bool IsActive { get; set; } = true;
+    [ProtoMember(17)] public double NegativeMarks { get; set; }
 
     [ProtoMember(1)]
     public int No { get; set; }
