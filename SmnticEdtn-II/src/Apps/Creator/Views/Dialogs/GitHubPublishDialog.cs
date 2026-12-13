@@ -87,6 +87,7 @@ public sealed class GitHubPublishDialog : Window
                 var settingsToTest = Read();
                 var result = await _providerFactory.Create(settingsToTest).TestConnectionAsync(settingsToTest);
                 _connectionVerified = result.Success;
+                RefreshProvisioningStatus();
                 SetStatus(result.Message + (result.Url is null ? "" : Environment.NewLine + result.Url), warning: !result.Success);
             }
             finally { testConnection.IsEnabled = true; }
@@ -159,6 +160,7 @@ public sealed class GitHubPublishDialog : Window
             _connectionVerified = false;
             RefreshDeploymentTargetFields();
             RefreshProviderCapabilities();
+            RefreshProvisioningStatus();
         };
         RefreshDeploymentTargetFields();
         RefreshProviderCapabilities();
@@ -237,9 +239,11 @@ public sealed class GitHubPublishDialog : Window
             var advertisingReady = _adsEnabled.IsChecked != true
                 || (_adsApproved.IsChecked == true && _adsVerification.IsChecked == true
                     && _adsPublisher.Text?.StartsWith("ca-pub-", StringComparison.OrdinalIgnoreCase) == true);
-            var deploymentStatus = repositoryReady
-                ? (azureSelected ? "Azure DevOps configured" : "GitHub configured")
-                : (azureSelected ? "Needs organization, project, repository, branch, folder and PAT" : "Needs owner, repository, branch, folder and token");
+            var deploymentStatus = !repositoryReady
+                ? (azureSelected ? "Needs organization, project, repository, branch, folder and PAT" : "Needs owner, repository, branch, folder and token")
+                : _connectionVerified
+                    ? (azureSelected ? "Azure DevOps connection verified" : "GitHub connection verified")
+                    : (azureSelected ? "Details entered — test Azure DevOps connection" : "Details entered — test GitHub connection");
             provisioningStatus.Text = string.Join(Environment.NewLine,
                 "READINESS CHECK",
                 $"Deployment target: {deploymentStatus}",
@@ -248,6 +252,8 @@ public sealed class GitHubPublishDialog : Window
                 "Recommended order: connect repository → configure sign-in → optionally configure advertising → sign configuration → publish.");
         }
         RefreshProvisioningStatus();
+        foreach (var field in new[] { _owner, _repo, _branch, _path, _token, _azureOrganization, _azureProject, _azureRepository })
+            field.TextChanged += (_, _) => RefreshProvisioningStatus();
         provisioningFields.Children.Add(provisioningStatus);
         var continueProvisioning = new Button { Content = "Continue", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 110, Margin = new Thickness(0, 12, 0, 0) };
         continueProvisioning.Click += (_, _) => { RefreshProvisioningStatus(); if (selectedProvisioningTab == 3 && selectedWebSettingsTab >= 0) webSettingsTabs!.SelectedIndex = selectedWebSettingsTab; tabs.SelectedIndex = selectedProvisioningTab; };
