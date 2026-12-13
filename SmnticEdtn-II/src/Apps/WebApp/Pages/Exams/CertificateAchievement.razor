@@ -159,11 +159,30 @@
                 return;
             }
 
+            // Validate the result values before displaying or printing a certificate.
+            // This also protects older, unlinked records from malformed or incomplete result data.
+            if (!double.IsFinite(certificate.Percent) || certificate.Percent < 0 || certificate.Percent > 100
+                || !double.IsFinite(certificate.EarnedMarks)
+                || !double.IsFinite(certificate.MaximumMarks) || certificate.MaximumMarks <= 0
+                || !double.IsFinite(certificate.PassMarkPercent)
+                || certificate.PassMarkPercent < 0 || certificate.PassMarkPercent > 100
+                || string.IsNullOrWhiteSpace(certificate.CertificateNumber)
+                || string.IsNullOrWhiteSpace(certificate.CandidateName)
+                || string.IsNullOrWhiteSpace(certificate.ExamTitle))
+            {
+                certificate = null;
+                stateTitle = "Certificate record could not be verified";
+                errorMessage = "The saved achievement contains incomplete or invalid result details. No certificate can be displayed for this record.";
+                return;
+            }
+
+            var attempts = await Store.GetAttemptsAsync();
+
             // Newly issued certificates must resolve to the original saved Exam-mode attempt.
             // Legacy records without AttemptId remain viewable for backwards compatibility.
             if (!string.IsNullOrWhiteSpace(certificate.AttemptId))
             {
-                var qualifyingAttempt = (await Store.GetAttemptsAsync()).FirstOrDefault(item =>
+                var qualifyingAttempt = attempts.FirstOrDefault(item =>
                     item.Id == certificate.AttemptId
                     && item.OwnerId == ownerId
                     && item.ExamId == certificate.ExamId
@@ -174,10 +193,11 @@
                     && string.Equals(item.ExamTitle, certificate.ExamTitle, StringComparison.Ordinal)
                     && string.Equals(item.CandidateName, certificate.CandidateName, StringComparison.Ordinal)
                     && string.Equals(item.CompletedUtc, certificate.CompletedUtc, StringComparison.Ordinal)
-                    && Math.Abs(item.Percent - certificate.Percent) < 0.01
-                    && Math.Abs(item.EarnedMarks - certificate.EarnedMarks) < 0.01
-                    && Math.Abs(item.MaximumMarks - certificate.MaximumMarks) < 0.01
-                    && (item.PassMarkPercent <= 0 || Math.Abs(item.PassMarkPercent - certificate.PassMarkPercent) < 0.01));
+                    && double.IsFinite(item.Percent) && Math.Abs(item.Percent - certificate.Percent) < 0.01
+                    && double.IsFinite(item.EarnedMarks) && Math.Abs(item.EarnedMarks - certificate.EarnedMarks) < 0.01
+                    && double.IsFinite(item.MaximumMarks) && Math.Abs(item.MaximumMarks - certificate.MaximumMarks) < 0.01
+                    && double.IsFinite(item.PassMarkPercent)
+                    && Math.Abs(item.PassMarkPercent - certificate.PassMarkPercent) < 0.01);
 
                 if (qualifyingAttempt is null)
                 {
@@ -188,7 +208,25 @@
                 }
             }
 
-            relatedCertificates = certificates.Where(item => item.OwnerId == ownerId && item.Id != certificate.Id)
+            // Only show related records that belong to this profile and either have a valid
+            // passed Exam-mode attempt or are legacy records that predate attempt linking.
+            relatedCertificates = certificates.Where(item =>
+                    item.OwnerId == ownerId && item.Id != certificate.Id
+                    && (string.IsNullOrWhiteSpace(item.AttemptId)
+                        || attempts.Any(attempt => attempt.Id == item.AttemptId
+                            && attempt.OwnerId == ownerId
+                            && attempt.ExamId == item.ExamId
+                            && attempt.ExamCode == item.ExamCode
+                            && attempt.ExamVersion == item.ExamVersion
+                            && attempt.AttemptMode == "Exam"
+                            && attempt.Passed
+                            && string.Equals(attempt.ExamTitle, item.ExamTitle, StringComparison.Ordinal)
+                            && string.Equals(attempt.CandidateName, item.CandidateName, StringComparison.Ordinal)
+                            && string.Equals(attempt.CompletedUtc, item.CompletedUtc, StringComparison.Ordinal)
+                            && double.IsFinite(attempt.Percent) && Math.Abs(attempt.Percent - item.Percent) < 0.01
+                            && double.IsFinite(attempt.EarnedMarks) && Math.Abs(attempt.EarnedMarks - item.EarnedMarks) < 0.01
+                            && double.IsFinite(attempt.MaximumMarks) && Math.Abs(attempt.MaximumMarks - item.MaximumMarks) < 0.01
+                            && double.IsFinite(attempt.PassMarkPercent) && Math.Abs(attempt.PassMarkPercent - item.PassMarkPercent) < 0.01)))
                 .OrderByDescending(item => ParseDate(item.CompletedUtc)).Take(3).ToList();
             var storedExam = await Store.GetExamAsync(certificate.ExamId);
             if (storedExam is not null)
