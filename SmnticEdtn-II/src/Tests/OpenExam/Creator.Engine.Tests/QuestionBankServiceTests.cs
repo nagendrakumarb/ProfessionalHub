@@ -662,13 +662,23 @@ public class QuestionBankServiceTests
     {
         var exam = new Exam();
         var section = new Section { Id = "finite-marks" };
-        section.Questions.Add(new Question
-        {
-            Id = "nan-marks",
-            Pool = QuestionBankService.PracticePool,
-            Marks = double.NaN,
-            NegativeMarks = double.PositiveInfinity
-        });
+        section.Questions.AddRange(
+        [
+            new Question
+            {
+                Id = "nan-marks",
+                Pool = QuestionBankService.PracticePool,
+                Marks = double.NaN,
+                NegativeMarks = double.PositiveInfinity
+            },
+            new Question
+            {
+                Id = "out-of-range-marks",
+                Pool = QuestionBankService.RealExamPool,
+                Marks = 101,
+                NegativeMarks = 101
+            }
+        ]);
         exam.Sections.Add(section);
 
         var issues = _service.Validate(exam);
