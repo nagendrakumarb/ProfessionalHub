@@ -526,4 +526,19 @@ public class CreatorDocumentTests
         Assert.Equal(1, summary.ActiveRealExamQuestions);
         Assert.Equal(1, summary.InactiveQuestions);
     }
+
+    [Fact]
+    public void QuestionBankValidation_FlagsActiveQuestionsThatAreNotAssignedToAPool()
+    {
+        var doc = CreateDocument();
+        doc.NewDocument();
+        var section = doc.AddSection();
+        var question = doc.AddQuestion(section.Id);
+        doc.UpdateQuestionBankMetadata(question.Id, "Unassigned", "Intermediate", "SingleChoice",
+            "", "", 1, true);
+
+        var issues = new QuestionBankService().Validate(doc.Exam);
+
+        Assert.Contains(issues, issue => issue.Code == "UnassignedQuestion" && issue.NodeId == question.Id);
+    }
 }
