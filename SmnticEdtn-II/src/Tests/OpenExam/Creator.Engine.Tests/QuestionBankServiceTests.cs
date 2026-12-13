@@ -633,6 +633,20 @@ public class QuestionBankServiceTests
     }
 
     [Fact]
+    public void Blueprint_RejectsNonFiniteDifficultyPercentages()
+    {
+        var exam = new Exam();
+        exam.Sections.Add(new Section
+        {
+            Id = "difficulty-section",
+            FoundationalDifficultyPercent = double.NaN
+        });
+
+        Assert.Contains(new ExamBlueprintService().Validate(exam),
+            issue => issue.Code == "InvalidDifficultyWeight");
+    }
+
+    [Fact]
     public void Validate_RejectsNonFiniteQuestionMarksAndDeductions()
     {
         var exam = new Exam();
