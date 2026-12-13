@@ -117,7 +117,7 @@
     </Border>
 
     <Border Grid.Row="2" Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,1" Padding="8,5">
-  <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+  <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
     <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
       <Button Classes="creator-nav-tab" Command="{Binding ShowStartCommand}" AutomationProperties.Name="Home"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets"/><TextBlock Text="Home"/></StackPanel></Button>
       <Button Classes="creator-nav-tab" IsEnabled="{Binding HasDocument}" Command="{Binding ShowEditorCommand}" AutomationProperties.Name="Exam editor"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets"/><TextBlock Text="Exam editor"/></StackPanel></Button>
