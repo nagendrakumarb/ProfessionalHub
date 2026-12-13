@@ -250,8 +250,8 @@
     {
         <main class="oes-main oes-narrow"><section class="oes-result-hero"><div class="oes-result-icon @(result.Passed ? "pass" : "fail")">@(result.Passed ? "✓" : "×")</div><div><div class="oes-eyebrow">EXAMINATION RESULT</div><h1>@(result.Passed ? "Congratulations — you passed!" : "Examination completed")</h1><p>@result.ExamTitle · @result.ExamCode</p></div><div class="oes-result-score"><strong>@result.Percent.ToString("0")%</strong><small>@result.ScaledScore / 1000</small></div></section>
             <section class="oes-score-track"><div class="oes-score-fill @(result.Passed ? "pass" : "fail")" style="width:@Math.Clamp(result.Percent, 0, 100)%"></div><i style="left:@Math.Clamp(result.PassMarkPercent, 0, 100)%"></i></section><div class="oes-pass-label">Pass mark: @result.PassMarkPercent.ToString("0.#")%</div>
-            <section class="oes-panel oes-result-facts"><div><small>Candidate</small><strong>@result.CandidateName</strong></div><div><small>Completed</small><strong>@FormatDate(result.CompletedUtc)</strong></div><div><small>Time used</small><strong>@TimeSpan.FromSeconds(result.TimeUsedSeconds).ToString(@"hh\:mm\:ss")</strong></div><div><small>Correct answers</small><strong>@result.Correct / @result.Total</strong></div></section>
-            <section class="oes-panel"><h2>Section breakdown</h2>@foreach (var section in result.Sections) { <div class="oes-section-result"><div><strong>@section.Title</strong><span>@section.Correct / @section.Total · @section.Percent.ToString("0")%</span></div><div class="oes-mini-track"><span style="width:@section.Percent%"></span></div></div> }</section>
+            <section class="oes-panel oes-result-facts"><div><small>Candidate</small><strong>@result.CandidateName</strong></div><div><small>Completed</small><strong>@FormatDate(result.CompletedUtc)</strong></div><div><small>Time used</small><strong>@TimeSpan.FromSeconds(result.TimeUsedSeconds).ToString(@"hh\:mm\:ss")</strong></div><div><small>Correct answers</small><strong>@result.Correct / @result.Total</strong></div><div><small>Marks earned</small><strong>@result.EarnedMarks.ToString("0.##") / @result.MaximumMarks.ToString("0.##")</strong></div><div><small>Negative marks deducted</small><strong>@result.NegativeMarksDeducted.ToString("0.##")</strong></div></section>
+            <section class="oes-panel"><h2>Section breakdown</h2>@foreach (var section in result.Sections) { <div class="oes-section-result"><div><strong>@section.Title</strong><span>@section.Correct / @section.Total correct · @section.EarnedMarks.ToString("0.##") / @section.MaximumMarks.ToString("0.##") marks · @section.Percent.ToString("0")%</span></div><div class="oes-mini-track"><span style="width:@section.Percent%"></span></div></div> }</section>
             <div class="oes-result-actions"><button class="oes-button oes-primary" @onclick="ReviewAllAnswers">Review answers</button><button class="oes-button oes-secondary" @onclick="ReviewMissedAnswers" disabled="@(MissedIndices.Count == 0)">Review missed</button>@if (MissedIndices.Count > 0 && !currentCard!.Exam.Properties.HideAnswers) { <button class="oes-button oes-secondary" @onclick="PracticeMissedAgain">Practice missed again</button> }<button class="oes-button oes-secondary" @onclick="Retake">Retake exam</button><button class="oes-button oes-outline" @onclick="PrintResults">Print / Save PDF</button>@if (!practiceMode) { <button class="oes-button oes-primary" @onclick="PrepareResultEmailAsync">Email result</button> }@if (result.Passed && !practiceMode && currentCertificate is not null) { <a class="oes-button oes-primary" href="@CertificateHref(currentCertificate.CertificateNumber)">View achievement page</a><button class="oes-button oes-outline" @onclick="() => PrintCertificateAsync(currentCertificate)">Download / print certificate</button> }<button class="oes-button oes-quiet" @onclick="BackToLibrary">Back to library</button></div>
         </main>
     }
@@ -303,9 +303,10 @@
         public bool Enabled { get; set; }
         public bool Published { get; set; }
     }
-    private sealed record SectionScore(string Title, int Total, int Correct)
+    private sealed record SectionScore(
+        string Title, int Total, int Correct, double EarnedMarks, double MaximumMarks, double NegativeMarksDeducted)
     {
-        public double Percent => Total == 0 ? 0 : Correct * 100d / Total;
+        public double Percent => MaximumMarks > 0 ? EarnedMarks / MaximumMarks * 100d : 0d;
     }
     private sealed class AttemptResult
     {
@@ -317,6 +318,9 @@
         public int Correct { get; set; }
         public double Percent { get; set; }
         public int ScaledScore { get; set; }
+        public double EarnedMarks { get; set; }
+        public double MaximumMarks { get; set; }
+        public double NegativeMarksDeducted { get; set; }
         public double PassMarkPercent { get; set; }
         public bool Passed { get; set; }
         public double TimeUsedSeconds { get; set; }
@@ -1151,11 +1155,59 @@
         var grading = Grader.Grade(objects, _questions, _sections);
         var total = _questions.Count;
         var correct = grading.NumberOfCorrectAnswers;
-        var scaled = total == 0 ? 0 : correct * 1000 / total;
+        var percent = grading.MaximumMarks > 0 ? grading.EarnedMarks / grading.MaximumMarks * 100d : 0d;
+        var scaled = grading.MaximumMarks > 0
+            ? Math.Clamp((int)(grading.EarnedMarks / grading.MaximumMarks * 1000d), 0, 1000)
+            : 0;
         var passmark = currentCard!.Exam.Properties.Passmark;
         var elapsed = EffectiveTimeLimit > 0 ? TimeSpan.FromMinutes(EffectiveTimeLimit) - TimeRemaining : DateTimeOffset.UtcNow - _attemptStarted;
-        result = new AttemptResult { ExamTitle = currentCard.Exam.Properties.Title, ExamCode = currentCard.Exam.Properties.Code, CandidateName = candidateName, CompletedUtc = DateTimeOffset.UtcNow.ToString("O"), Total = total, Correct = correct, Percent = total == 0 ? 0 : correct * 100d / total, ScaledScore = scaled, PassMarkPercent = passmark / 10d, Passed = scaled >= passmark, TimeUsedSeconds = Math.Max(0, elapsed.TotalSeconds), Sections = grading.ResultSpread.Select(s => new SectionScore(s.SectionTitle, s.Total, s.Correct)).ToList() };
-        var storedAttempt = new StoredAttempt { OwnerId = CurrentOwnerId, ExamId = currentCard.Stored.Id, ExamCode = currentCard.Exam.Properties.Code, ExamVersion = currentCard.Exam.Properties.Version, AttemptMode = practiceMode ? "Practice" : "Exam", ExamTitle = result.ExamTitle, CandidateName = result.CandidateName, CompletedUtc = result.CompletedUtc, Total = total, Correct = correct, Percent = result.Percent, ScaledScore = scaled, Passed = result.Passed, TimeUsedSeconds = result.TimeUsedSeconds };
+        var sectionScores = _sections.Select(section =>
+        {
+            var indexes = section.Questions.Select(question => _questions.IndexOf(question)).Where(index => index >= 0).ToArray();
+            var sectionQuestions = indexes.Select(index => _questions[index]).ToList();
+            var sectionAnswers = indexes.Select(index => objects[index]).ToArray();
+            var sectionGrading = Grader.Grade(sectionAnswers, sectionQuestions, [new Section { Title = section.Title, Questions = sectionQuestions }]);
+            return new SectionScore(section.Title, sectionQuestions.Count, sectionGrading.NumberOfCorrectAnswers,
+                sectionGrading.EarnedMarks, sectionGrading.MaximumMarks, sectionGrading.NegativeMarksDeducted);
+        }).ToList();
+        result = new AttemptResult
+        {
+            ExamTitle = currentCard.Exam.Properties.Title,
+            ExamCode = currentCard.Exam.Properties.Code,
+            CandidateName = candidateName,
+            CompletedUtc = DateTimeOffset.UtcNow.ToString("O"),
+            Total = total,
+            Correct = correct,
+            Percent = percent,
+            ScaledScore = scaled,
+            EarnedMarks = grading.EarnedMarks,
+            MaximumMarks = grading.MaximumMarks,
+            NegativeMarksDeducted = grading.NegativeMarksDeducted,
+            PassMarkPercent = passmark / 10d,
+            Passed = scaled >= passmark,
+            TimeUsedSeconds = Math.Max(0, elapsed.TotalSeconds),
+            Sections = sectionScores
+        };
+        var storedAttempt = new StoredAttempt
+        {
+            OwnerId = CurrentOwnerId,
+            ExamId = currentCard.Stored.Id,
+            ExamCode = currentCard.Exam.Properties.Code,
+            ExamVersion = currentCard.Exam.Properties.Version,
+            AttemptMode = practiceMode ? "Practice" : "Exam",
+            ExamTitle = result.ExamTitle,
+            CandidateName = result.CandidateName,
+            CompletedUtc = result.CompletedUtc,
+            Total = total,
+            Correct = correct,
+            Percent = result.Percent,
+            ScaledScore = scaled,
+            EarnedMarks = grading.EarnedMarks,
+            MaximumMarks = grading.MaximumMarks,
+            NegativeMarksDeducted = grading.NegativeMarksDeducted,
+            Passed = result.Passed,
+            TimeUsedSeconds = result.TimeUsedSeconds
+        };
         await Store.SaveAttemptAsync(storedAttempt);
         if (!practiceMode)
         {
