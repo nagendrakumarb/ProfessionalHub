@@ -76,6 +76,7 @@
 
                 <div class="ph-achievement-metrics">
                     <div><small>RESULT</small><strong>@certificate.Percent.ToString("0.#")%</strong><span>Passing score</span></div>
+                    <div><small>MARKS AWARDED</small><strong>@certificate.EarnedMarks.ToString("0.##") / @certificate.MaximumMarks.ToString("0.##")</strong><span>Pass mark @certificate.PassMarkPercent.ToString("0.#")%</span></div>
                     <div><small>COMPLETED</small><strong>@FormatDate(certificate.CompletedUtc)</strong><span>Recorded in your Data Source</span></div>
                     <div><small>CERTIFICATE NUMBER</small><strong class="ph-achievement-number">@certificate.CertificateNumber</strong><span>Personal record reference</span></div>
                 </div>
