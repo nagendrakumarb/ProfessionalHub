@@ -43,9 +43,9 @@ h1{margin:0;color:#142f4b;font:700 29pt/1.08 Georgia,'Times New Roman',serif;let
 .candidate{display:flex;align-items:center;justify-content:center;gap:4mm;margin:2mm auto 1mm;min-height:17mm}
 .candidate img{width:15mm;height:15mm;object-fit:cover;border:1px solid #c6a65e;border-radius:50%;padding:1mm;background:#fff}
 .candidate-photo-fallback{display:grid;place-items:center;width:15mm;height:15mm;border:1px solid #c6a65e;border-radius:50%;background:#f5eedc;color:#173b5a;font:700 12pt Georgia,serif}.candidate-photo-fallback[hidden]{display:none}
-.candidate-name{display:inline-block;padding:0 8mm 1.5mm;border-bottom:1px solid #c6a65e;color:#173b5a;font:700 25pt/1.15 Georgia,'Times New Roman',serif}
+.candidate-name{display:inline-block;max-width:210mm;min-width:0;padding:0 8mm 1.5mm;border-bottom:1px solid #c6a65e;color:#173b5a;font:700 25pt/1.15 Georgia,'Times New Roman',serif;overflow-wrap:anywhere}
 .completion{margin:1.5mm 0 1mm;color:#667789;font:italic 10pt Georgia,serif}
-.exam-title{max-width:220mm;margin:0 auto;color:#17344f;font:700 19pt/1.15 Georgia,'Times New Roman',serif}
+.exam-title{max-width:220mm;margin:0 auto;color:#17344f;font:700 19pt/1.15 Georgia,'Times New Roman',serif;overflow-wrap:anywhere}
 .exam-meta{margin:2mm 0 0;color:#8a7448;font-size:7.5pt;font-weight:700;letter-spacing:1.6pt;text-transform:uppercase}
 .metrics{display:grid;grid-template-columns:1fr 1.25fr 1fr 1.5fr;width:235mm;margin:5mm auto 0;border-top:1px solid #d8c79e;border-bottom:1px solid #d8c79e;background:rgba(255,255,255,.56)}
 .metric{min-width:0;padding:3mm 3mm 2.5mm}
@@ -60,7 +60,7 @@ h1{margin:0;color:#142f4b;font:700 29pt/1.08 Georgia,'Times New Roman',serif;let
 .signature strong{color:#17344f;font:700 8pt Georgia,serif}
 .seal{display:grid;place-items:center;width:22mm;height:22mm;margin:auto;border:1px solid #b8944d;border-radius:50%;outline:1px solid #d9c391;outline-offset:2px;color:#9a7839;background:radial-gradient(circle,#fff 45%,#f5eedc 100%);font:700 6.5pt/1.3 Georgia,serif;letter-spacing:.7pt;transform:rotate(-8deg)}
 .seal b{font-size:12pt;line-height:1}
-.footer{position:absolute;left:17mm;right:17mm;bottom:7mm;display:flex;justify-content:space-between;gap:8mm;color:#7e8b98;font-size:6.5pt}
+.footer{position:absolute;left:17mm;right:17mm;bottom:7mm;display:flex;justify-content:space-between;gap:8mm;color:#7e8b98;font-size:6.5pt}.footer span{max-width:32%;min-width:0;overflow-wrap:anywhere}
 .disclaimer{position:absolute;left:17mm;right:17mm;bottom:3.5mm;color:#9aa3aa;font-size:5.8pt}
 @media screen{.certificate{box-shadow:0 10mm 24mm rgba(18,42,63,.16)}}
 @media print{html,body{width:281mm;height:194mm;background:#fff}.certificate{margin:0;box-shadow:none;break-inside:avoid}}
