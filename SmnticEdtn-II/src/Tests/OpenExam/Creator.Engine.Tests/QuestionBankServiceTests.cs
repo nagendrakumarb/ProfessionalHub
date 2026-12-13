@@ -174,4 +174,103 @@ public class QuestionBankServiceTests
         Assert.Equal(original.Marks, duplicate.Marks);
         Assert.Equal(original.IsActive, duplicate.IsActive);
     }
+
+    [Fact]
+    public void Save_IncrementsBankVersionOnceForMultipleQuestionChanges()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"oes-bank-version-{Guid.NewGuid():N}.oef");
+        try
+        {
+            var document = new CreatorDocument(new Reader(), new Writer());
+            document.NewDocument();
+            Assert.Equal(1, document.Exam.Properties.QuestionBankVersion);
+            Assert.True(document.Save(path).Success);
+
+            var section = document.AddSection("Networking");
+            var question = document.AddQuestion(section.Id);
+            document.UpdateQuestionBankMetadata(
+                question.Id,
+                QuestionBankService.PracticePool,
+                "Intermediate",
+                "SingleChoice",
+                "Configure networking",
+                "networking",
+                2,
+                true);
+
+            Assert.True(document.Save().Success);
+            Assert.Equal(2, document.Exam.Properties.QuestionBankVersion);
+
+            Assert.True(document.Save().Success);
+            Assert.Equal(2, document.Exam.Properties.QuestionBankVersion);
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Save_DoesNotIncrementBankVersionForExamPropertiesOnly()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"oes-properties-version-{Guid.NewGuid():N}.oef");
+        try
+        {
+            var document = new CreatorDocument(new Reader(), new Writer());
+            document.NewDocument();
+            Assert.True(document.Save(path).Success);
+
+            var current = document.Exam.Properties;
+            document.UpdateExamProperties(new Properties
+            {
+                Title = "Updated title",
+                Code = current.Code,
+                Instructions = current.Instructions,
+                Passmark = current.Passmark,
+                TimeLimit = current.TimeLimit,
+                HideAnswers = current.HideAnswers,
+                Version = current.Version,
+                ExamId = current.ExamId,
+                QuestionBankId = current.QuestionBankId,
+                QuestionBankVersion = current.QuestionBankVersion,
+                ProviderId = current.ProviderId,
+                ProviderName = current.ProviderName
+            });
+
+            Assert.True(document.Save().Success);
+            Assert.Equal(1, document.Exam.Properties.QuestionBankVersion);
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Save_AfterUndoingSavedBankChange_UsesNextVersionInsteadOfReusingOldVersion()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"oes-bank-undo-version-{Guid.NewGuid():N}.oef");
+        try
+        {
+            var document = new CreatorDocument(new Reader(), new Writer());
+            document.NewDocument();
+            Assert.True(document.Save(path).Success);
+
+            document.AddSection("Security");
+            Assert.True(document.Save().Success);
+            Assert.Equal(2, document.Exam.Properties.QuestionBankVersion);
+
+            document.Undo();
+            Assert.Equal(2, document.Exam.Properties.QuestionBankVersion);
+            Assert.True(document.Save().Success);
+            Assert.Equal(3, document.Exam.Properties.QuestionBankVersion);
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
 }
