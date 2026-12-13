@@ -362,10 +362,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private async Task ManageWebsitePublishingAsync() =>
         await _shell.Dialogs.ShowGitHubPublishAsync();
 
-    [RelayCommand]
-    private async Task ManageProvidersAsync() =>
-        await _shell.Dialogs.ShowProviderManagementAsync();
-
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private void TryExam()
     {
@@ -400,9 +396,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     [RelayCommand]
     private void SetTheme(ThemeMode mode) => _theme.Set(mode);
-
-    [RelayCommand]
-    private async Task ShowConfigurationSigningAsync() => await _shell.Dialogs.ShowConfigurationSigningAsync();
 
     [RelayCommand]
     private async Task ShowAboutAsync() => await _shell.Dialogs.ShowAboutAsync();
