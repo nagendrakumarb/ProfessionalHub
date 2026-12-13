@@ -53,9 +53,9 @@
 
             <div class="ph-achievement-details">
                 <div class="ph-achievement-issued-row">
-                    @if (!string.IsNullOrWhiteSpace(certificate.PhotoDataUrl))
+                    @if (!string.IsNullOrWhiteSpace(certificate.PhotoDataUrl) && !portraitFailed)
                     {
-                        <img class="ph-achievement-avatar" src="@certificate.PhotoDataUrl" alt="Candidate profile photo" />
+                        <img class="ph-achievement-avatar" src="@certificate.PhotoDataUrl" alt="Candidate profile photo" @onerror="HandlePortraitError" />
                     }
                     else
                     {
@@ -123,10 +123,11 @@
     private string stateTitle = "Achievement unavailable";
     private string? errorMessage;
     private string? actionMessage;
+    private bool portraitFailed;
 
     protected override async Task OnParametersSetAsync()
     {
-        loading = true; errorMessage = null; needsDataSource = false;
+        loading = true; errorMessage = null; needsDataSource = false; portraitFailed = false;
         var principal = (await AuthProvider.GetAuthenticationStateAsync()).User;
         if (principal.Identity?.IsAuthenticated != true)
         {
@@ -225,6 +226,8 @@
         }
         catch { actionMessage = "Copy was unavailable. You can copy the page address from your browser."; }
     }
+
+    private void HandlePortraitError() => portraitFailed = true;
 
     private string CertificateHref(string number) => $"/exams/certificate/{Uri.EscapeDataString(number)}";
     private static string FormatDate(string value) => DateTimeOffset.TryParse(value, out var date) ? date.ToLocalTime().ToString("dd MMM yyyy") : "Date unavailable";
