@@ -154,7 +154,7 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
         if (Title != props.Title
             || Code != props.Code
             || Instructions != props.Instructions
-            || Math.Abs(PassMark - props.Passmark) > 0.001
+            || Math.Abs(PassMark - props.Passmark / 10d) > 0.001
             || TimeLimit != props.TimeLimit
             || HideAnswers != props.HideAnswers
             || MinimumAdvanceSchedulingHours != props.MinimumAdvanceSchedulingHours
@@ -177,7 +177,7 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
                 Title = props.Title;
                 Code = props.Code;
                 Instructions = props.Instructions;
-                PassMark = props.Passmark;
+                PassMark = props.Passmark / 10d;
                 TimeLimit = props.TimeLimit;
                 HideAnswers = props.HideAnswers;
                 MinimumAdvanceSchedulingHours = props.MinimumAdvanceSchedulingHours;
