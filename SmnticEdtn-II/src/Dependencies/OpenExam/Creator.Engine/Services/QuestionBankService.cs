@@ -120,10 +120,10 @@ public sealed class QuestionBankService
                 if (question.IsActive && string.Equals(question.Pool, UnassignedPool, StringComparison.OrdinalIgnoreCase))
                     issues.Add(new QuestionBankIssue(question.Id, "UnassignedQuestion", $"Question '{question.No}' must be assigned to Practice or Real Exam before exam delivery can use it."));
 
-                if (question.Marks < 0)
-                    issues.Add(new QuestionBankIssue(question.Id, "InvalidMarks", $"Question '{question.No}' cannot have negative marks."));
-                if (question.NegativeMarks < 0)
-                    issues.Add(new QuestionBankIssue(question.Id, "InvalidNegativeMarks", $"Question '{question.No}' cannot have a negative-mark deduction below zero."));
+                if (!double.IsFinite(question.Marks) || question.Marks < 0)
+                    issues.Add(new QuestionBankIssue(question.Id, "InvalidMarks", $"Question '{question.No}' must have finite, non-negative marks."));
+                if (!double.IsFinite(question.NegativeMarks) || question.NegativeMarks < 0)
+                    issues.Add(new QuestionBankIssue(question.Id, "InvalidNegativeMarks", $"Question '{question.No}' must have a finite, non-negative negative-mark deduction."));
 
                 if (string.IsNullOrWhiteSpace(question.QuestionType))
                     issues.Add(new QuestionBankIssue(question.Id, "MissingQuestionType", $"Question '{question.No}' has no question type."));
