@@ -72,6 +72,7 @@ public sealed class GitHubPublishDialog : Window
             field.TextChanged += (_, _) => _connectionVerified = false;
 
         var save = new Button { Content = "Save settings" };
+        Action? refreshProvisioningStatus = null;
         var testConnection = new Button { Content = "Test connection" };
         var close = new Button { Content = "Close" };
         var publishSignIn = new Button { Content = "Publish website settings" };
@@ -87,7 +88,7 @@ public sealed class GitHubPublishDialog : Window
                 var settingsToTest = Read();
                 var result = await _providerFactory.Create(settingsToTest).TestConnectionAsync(settingsToTest);
                 _connectionVerified = result.Success;
-                RefreshProvisioningStatus();
+                refreshProvisioningStatus?.Invoke();
                 SetStatus(result.Message + (result.Url is null ? "" : Environment.NewLine + result.Url), warning: !result.Success);
             }
             finally { testConnection.IsEnabled = true; }
@@ -133,6 +134,12 @@ public sealed class GitHubPublishDialog : Window
         AddField(azureTargetFields, "Azure DevOps project", _azureProject, "The Azure DevOps project that contains the Azure Repos Git repository.");
         AddField(azureTargetFields, "Azure Repos repository", _azureRepository, "The Git repository name inside the selected project.");
         repositoryFields.Children.Add(azureTargetFields);
+        var providerGuide = new TextBlock
+        {
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 10),
+            Text = "Choose a task below. For a first-time deployment, start with the provider connection. Creator checks that it can read the selected repository and branch; this check does not prove write access. The first publish is the write-permission check, and Creator will show a review before it changes repository files."
+        };
         void RefreshDeploymentTargetFields()
         {
             var azureSelected = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase);
@@ -177,12 +184,6 @@ public sealed class GitHubPublishDialog : Window
         var provisioningSection = CreateSection("Website provisioning", "Choose what you want to do. Creator will take you directly to the existing settings and publishing action; your saved configuration and signing controls remain unchanged.");
         var provisioningFields = (Panel)provisioningSection.Child!;
         var provisioningChoice = new StackPanel { Spacing = 9 };
-        var providerGuide = new TextBlock
-        {
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 10),
-            Text = "Choose a task below. For a first-time deployment, start with the provider connection. Creator checks that it can read the selected repository and branch; this check does not prove write access. The first publish is the write-permission check, and Creator will show a review before it changes repository files."
-        };
         provisioningFields.Children.Add(providerGuide);
         var choices = new[]
         {
@@ -252,6 +253,7 @@ public sealed class GitHubPublishDialog : Window
                 "Recommended order: connect repository → configure sign-in → optionally configure advertising → sign configuration → publish.");
         }
         RefreshProvisioningStatus();
+        refreshProvisioningStatus = RefreshProvisioningStatus;
         foreach (var field in new[] { _owner, _repo, _branch, _path, _token, _azureOrganization, _azureProject, _azureRepository })
             field.TextChanged += (_, _) => RefreshProvisioningStatus();
         provisioningFields.Children.Add(provisioningStatus);
