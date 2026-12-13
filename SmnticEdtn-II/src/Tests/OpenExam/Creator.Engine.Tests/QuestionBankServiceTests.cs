@@ -764,4 +764,25 @@ public class QuestionBankServiceTests
     }
 
 
+
+    [Fact]
+    public void ValidateForPublishing_RejectsOutOfRangePassMarkAndZeroMarkRealExamQuestions()
+    {
+        var exam = new Exam();
+        exam.Properties.ExamId = "exam";
+        exam.Properties.QuestionBankId = "bank";
+        exam.Properties.Passmark = 1001;
+        var section = new Section { Id = "section", Title = "Assessment" };
+        section.Questions.Add(CreatePublishableQuestion(QuestionBankService.PracticePool, "Practice"));
+        section.Questions.Add(CreatePublishableQuestion(QuestionBankService.RealExamPool, "Unscored real question"));
+        section.Questions[1].Marks = 0;
+        exam.Sections.Add(section);
+
+        var issues = _service.ValidateForPublishing(exam);
+
+        Assert.Contains(issues, issue => issue.Code == "InvalidPassMark");
+        Assert.Contains(issues, issue => issue.Code == "NonPositiveRealExamMarks");
+    }
+
+
 }
