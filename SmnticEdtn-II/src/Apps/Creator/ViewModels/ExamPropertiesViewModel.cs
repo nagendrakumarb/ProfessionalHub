@@ -32,7 +32,7 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
         _maximumFailedRetakes = props.MaximumFailedRetakes;
         _providerId = props.ProviderId;
         _providerName = props.ProviderName;
-        ProviderOptions.Add(new ProviderChoice(string.Empty, "No provider (draft only)"));
+        ProviderOptions.Add(new ProviderChoice(string.Empty, "No provider", "No provider (draft only)"));
         foreach (var provider in new ProviderCatalogService().LoadLocal().Where(p => p.Enabled).OrderBy(p => p.Name))
             ProviderOptions.Add(new ProviderChoice(provider.Id, provider.Name, $"{provider.Name} ({(provider.Published ? "Published" : "Draft")})"));
         if (!string.IsNullOrWhiteSpace(_providerId) && ProviderOptions.All(p => p.Id != _providerId))
