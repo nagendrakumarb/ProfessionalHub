@@ -76,3 +76,23 @@
 .ph-achievement-verification div { display:grid; gap:.2rem; min-width:0; }
 .ph-achievement-verification strong { font-size:.78rem; }
 .ph-achievement-verification small { color:#678277; font-size:.7rem; overflow-wrap:anywhere; }
+
+/* Premium certificate presentation: refined navy, ivory and antique-gold frame. */
+.ph-achievement-card { position:relative; gap:clamp(1.5rem,3vw,2.8rem); padding:clamp(1.5rem,3vw,2.8rem); border:1px solid #c7a96b; border-radius:.35rem; outline:1px solid #17344f; outline-offset:-.45rem; background:linear-gradient(135deg,#fff 0%,#fffdf8 58%,#f7f2e6 100%); box-shadow:0 1.5rem 4rem rgba(16,42,67,.12); }
+.ph-achievement-card:before { content:""; position:absolute; inset:.55rem; border:1px solid rgba(184,148,77,.42); pointer-events:none; }
+.ph-achievement-badge { filter:drop-shadow(0 .8rem 1rem rgba(21,55,76,.16)); }
+.ph-achievement-badge-caption span { color:#9a7839; letter-spacing:.2em; }
+.ph-achievement-title-block { padding-top:1.5rem; }
+.ph-achievement-eyebrow { color:#9a7839; letter-spacing:.2em; }
+.ph-achievement-title-block h1 { color:#142f4b; font-size:clamp(1.8rem,3.2vw,2.65rem); }
+.ph-achievement-issued-row { border-bottom:1px solid #d8c79e; }
+.ph-achievement-issued-row > div strong { color:#173b5a; font:700 1.15rem Georgia,'Times New Roman',serif; }
+.ph-achievement-tags span { border-color:#dfd1ad; border-radius:2px; background:#fbf8ef; color:#806638; }
+.ph-achievement-metrics { border-color:#d8c79e; }
+.ph-achievement-metrics > div + div { border-color:#e3d8bd; }
+.ph-achievement-metrics small { color:#8a7957; }
+.ph-achievement-metrics > div:first-child strong { color:#987435; }
+.ph-achievement-verification { border-color:#d8c79e; border-radius:2px; background:#fbf8ef; color:#665634; }
+.ph-achievement-verification-icon { background:#efe5ca; color:#987435; }
+.ph-achievement-disclosure { border-radius:2px; }
+@media print { .ph-achievement-card { border:1px solid #c7a96b; outline:1px solid #17344f; outline-offset:-.45rem; background:#fffdf8 !important; } }
