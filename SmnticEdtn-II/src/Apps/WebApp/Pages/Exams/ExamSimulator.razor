@@ -844,7 +844,7 @@
             currentCertificate = null;
             _currentCorrect = IsQuestionCorrect(_currentIndex);
 
-            if (!practiceMode)
+            if (!practiceMode && TimeRemaining > TimeSpan.Zero)
             {
                 var schedule = activeSchedules.FirstOrDefault(item => item.OwnerId == CurrentOwnerId
                     && item.ExamId == draft.ExamId && item.Status == "Started");
