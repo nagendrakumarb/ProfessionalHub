@@ -22,7 +22,10 @@ public sealed record ResultsReport(
     int PassMarkScaled,
     bool Passed,
     IReadOnlyList<SectionResult> Sections,
-    IReadOnlyList<ResultsReportQuestion> Questions);
+    IReadOnlyList<ResultsReportQuestion> Questions,
+    double EarnedMarks = 0,
+    double MaximumMarks = 0,
+    double NegativeMarksDeducted = 0);
 
 /// <summary>
 /// One row of the per-question outcome list in a results report.
@@ -57,4 +60,7 @@ public sealed record ResultsReportLabels
     public string Unanswered { get; init; } = "Unanswered";
     public string Sections { get; init; } = "Sections";
     public string Questions { get; init; } = "Questions";
+    public string EarnedMarks { get; init; } = "Marks earned";
+    public string MaximumMarks { get; init; } = "Maximum marks";
+    public string NegativeMarksDeducted { get; init; } = "Negative marks deducted";
 }
