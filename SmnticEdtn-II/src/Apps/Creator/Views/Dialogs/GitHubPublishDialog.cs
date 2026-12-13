@@ -208,9 +208,12 @@ public sealed class GitHubPublishDialog : Window
             var advertisingReady = _adsEnabled.IsChecked != true
                 || (_adsApproved.IsChecked == true && _adsVerification.IsChecked == true
                     && _adsPublisher.Text?.StartsWith("ca-pub-", StringComparison.OrdinalIgnoreCase) == true);
+            var deploymentStatus = repositoryReady
+                ? (azureSelected ? "Azure DevOps configured" : "GitHub configured")
+                : (azureSelected ? "Needs organization, project, repository, branch, folder and PAT" : "Needs owner, repository, branch, folder and token");
             provisioningStatus.Text = string.Join(Environment.NewLine,
                 "READINESS CHECK",
-                $"Deployment target: {(repositoryReady ? azureSelected ? "Azure DevOps configured" : "GitHub configured" : azureSelected ? "Needs organization, project, repository, branch, folder and PAT" : "Needs owner, repository, branch, folder and token")}",
+                $"Deployment target: {deploymentStatus}",
                 $"Website sign-in: {(signInReady ? "Client ID configured" : "Optional — not configured")}",
                 $"Advertising: {(_adsEnabled.IsChecked != true ? "OFF (safe default)" : advertisingReady ? "Settings appear complete; approval and consent obligations must still be confirmed" : "Enabled but incomplete — keep OFF until ready")}",
                 "Recommended order: connect repository → configure sign-in → optionally configure advertising → sign configuration → publish.");
