@@ -447,4 +447,83 @@ public class CreatorDocumentTests
             File.Delete(path);
         }
     }
+
+    [Fact]
+    public void QuestionBank_SaveAndLoad_PreservesExamSectionAndQuestionIdentities()
+    {
+        var doc = CreateDocument();
+        doc.NewDocument();
+        var section = doc.AddSection("Identity");
+        var question = doc.AddQuestion(section.Id);
+        doc.UpdateQuestionText(question.Id, "Stable question");
+        doc.UpdateQuestionBankMetadata(question.Id, "RealExam", "Advanced", "SingleChoice",
+            "Deploy an application", "azure, deployment", 2.5, true);
+
+        var examId = doc.Exam.Properties.ExamId;
+        var bankId = doc.Exam.Properties.QuestionBankId;
+        var sectionId = section.Id;
+        var questionId = question.Id;
+        var path = Path.Combine(Path.GetTempPath(), $"oes-bank-{Guid.NewGuid():N}.oef");
+        try
+        {
+            Assert.True(doc.Save(path).Success);
+            var loaded = CreateDocument();
+            Assert.True(loaded.Load(path).Success);
+
+            Assert.Equal(examId, loaded.Exam.Properties.ExamId);
+            Assert.Equal(bankId, loaded.Exam.Properties.QuestionBankId);
+            Assert.Equal(sectionId, loaded.Exam.Sections[0].Id);
+            Assert.Equal(questionId, loaded.Exam.Sections[0].Questions[0].Id);
+            Assert.Equal("RealExam", loaded.Exam.Sections[0].Questions[0].Pool);
+            Assert.Equal("Advanced", loaded.Exam.Sections[0].Questions[0].Difficulty);
+            Assert.Equal("Deploy an application", loaded.Exam.Sections[0].Questions[0].Objective);
+            Assert.Equal(2.5, loaded.Exam.Sections[0].Questions[0].Marks);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void DuplicateQuestion_GetsNewIdentityButKeepsPoolClassification()
+    {
+        var doc = CreateDocument();
+        doc.NewDocument();
+        var section = doc.AddSection();
+        var original = doc.AddQuestion(section.Id);
+        doc.UpdateQuestionBankMetadata(original.Id, "Practice", "Foundational", "SingleChoice",
+            "Understand the basics", "intro", 1, true);
+
+        doc.DuplicateNode(original.Id);
+
+        var questions = doc.Exam.Sections[0].Questions;
+        Assert.Equal(2, questions.Count);
+        Assert.NotEqual(questions[0].Id, questions[1].Id);
+        Assert.All(questions, q => Assert.Equal("Practice", q.Pool));
+    }
+
+    [Fact]
+    public void QuestionBankService_ReturnsOnlyActiveQuestionsFromRequestedPool()
+    {
+        var doc = CreateDocument();
+        doc.NewDocument();
+        var section = doc.AddSection();
+        var practice = doc.AddQuestion(section.Id);
+        var real = doc.AddQuestion(section.Id);
+        var inactive = doc.AddQuestion(section.Id);
+        doc.UpdateQuestionBankMetadata(real.Id, "RealExam", "Intermediate", "SingleChoice",
+            "", "", 1, true);
+        doc.UpdateQuestionBankMetadata(inactive.Id, "Practice", "Intermediate", "SingleChoice",
+            "", "", 1, false);
+
+        var bank = new QuestionBankService();
+
+        Assert.Equal(new[] { practice.Id }, bank.GetQuestions(doc.Exam, QuestionBankService.PracticePool).Select(x => x.Question.Id));
+        Assert.Equal(new[] { real.Id }, bank.GetQuestions(doc.Exam, QuestionBankService.RealExamPool).Select(x => x.Question.Id));
+        var summary = bank.GetSummary(doc.Exam);
+        Assert.Equal(1, summary.ActivePracticeQuestions);
+        Assert.Equal(1, summary.ActiveRealExamQuestions);
+        Assert.Equal(1, summary.InactiveQuestions);
+    }
 }
