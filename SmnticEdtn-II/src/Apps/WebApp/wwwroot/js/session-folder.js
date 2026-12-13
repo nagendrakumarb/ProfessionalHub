@@ -1013,6 +1013,7 @@ window.professionalHub.sessionFolder = {
         if (!this.handle) return false;
         if (this.provider === "google-drive")
             return await window.professionalHub.googleDrive?.ensureAccess?.() === true;
+        if (request && this.permissionGranted) return true;
 
         // Reads can use an already-restored read grant without prompting. Writes
         // require read/write permission and may request it only from a user action.
