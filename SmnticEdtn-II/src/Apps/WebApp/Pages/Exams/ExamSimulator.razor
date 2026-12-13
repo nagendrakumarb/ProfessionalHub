@@ -403,6 +403,7 @@
     private int _currentIndex;
     private int reviewIndex;
     private DateTimeOffset _attemptStarted;
+    private string currentAttemptId = Guid.NewGuid().ToString("N");
     private TimeSpan TimeRemaining;
     private DateTimeOffset? attemptDeadlineUtc;
     private CandidateAttemptSnapshot? pendingAttemptDraft;
@@ -765,6 +766,7 @@
             var draft = new CandidateAttemptSnapshot
             {
                 OwnerId = CurrentOwnerId,
+                AttemptId = currentAttemptId,
                 ExamId = currentCard.Stored.Id,
                 ExamTitle = currentCard.Exam.Properties.Title,
                 ExamVersion = currentCard.Exam.Properties.Version,
@@ -820,6 +822,7 @@
             if (_questions.Count == 0) throw new InvalidOperationException("The saved attempt contains no questions.");
 
             currentCard = card;
+            currentAttemptId = draft.AttemptId;
             practiceMode = draft.PracticeMode;
             practiceTimed = draft.PracticeTimed;
             timerOverride = draft.TimerOverride;
@@ -1145,7 +1148,7 @@
             for (var i = 0; i < _questions.Count; i++) _questions[i].No = i + 1;
             _answers.Clear(); foreach (var _ in _questions) _answers.Add([]);
             _flagged.Clear(); _checkedQuestions.Clear(); _lockedQuestions.Clear();
-            _currentIndex = 0; paused = false; result = null; currentCertificate = null; _attemptStarted = DateTimeOffset.UtcNow;
+            _currentIndex = 0; paused = false; result = null; currentCertificate = null; currentAttemptId = Guid.NewGuid().ToString("N"); _attemptStarted = DateTimeOffset.UtcNow;
             var minutes = EffectiveTimeLimit;
             TimeRemaining = TimeSpan.FromMinutes(minutes);
             attemptDeadlineUtc = !practiceMode && minutes > 0 ? _attemptStarted.AddMinutes(minutes) : null;
@@ -1559,7 +1562,6 @@
             TimeUsedSeconds = result.TimeUsedSeconds
         };
         await Store.SaveAttemptAsync(storedAttempt);
-        await ClearAttemptDraftAsync();
         if (!practiceMode)
         {
             var active = activeSchedules.FirstOrDefault(x => x.OwnerId == CurrentOwnerId && x.ExamId == currentCard.Stored.Id && x.Status == "Started");
@@ -1569,6 +1571,7 @@
         {
             currentCertificate = new StoredCertificate
             {
+                Id = $"certificate-{currentAttemptId}",
                 OwnerId = CurrentOwnerId,
                 ExamId = currentCard.Stored.Id,
                 ExamCode = currentCard.Exam.Properties.Code,
@@ -1589,6 +1592,9 @@
             };
             await Store.SaveCertificateAsync(currentCertificate);
         }
+        // Clear only after the attempt, schedule and (when earned) certificate are saved.
+        // A refresh during submission can then safely retry with the same stable record ids.
+        await ClearAttemptDraftAsync();
         await LoadLibraryAsync();
         screen = Screen.Results;
             if (timeExpired) ShowMessage("Time is up. Your examination was submitted automatically.");
@@ -1620,7 +1626,7 @@
         for (var i = 0; i < _questions.Count; i++) _questions[i].No = i + 1;
         _answers.Clear(); foreach (var _ in _questions) _answers.Add([]);
         _flagged.Clear(); _checkedQuestions.Clear(); _lockedQuestions.Clear();
-        practiceMode = true; paused = false; result = null; _currentIndex = 0; _attemptStarted = DateTimeOffset.UtcNow; TimeRemaining = TimeSpan.Zero;
+        practiceMode = true; paused = false; result = null; currentAttemptId = Guid.NewGuid().ToString("N"); _currentIndex = 0; _attemptStarted = DateTimeOffset.UtcNow; TimeRemaining = TimeSpan.Zero;
         screen = Screen.Attempt;
     }
     private async Task BackToLibrary()
