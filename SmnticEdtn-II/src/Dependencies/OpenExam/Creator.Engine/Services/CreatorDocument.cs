@@ -537,6 +537,24 @@ public sealed class CreatorDocument
         Revalidate();
     }
 
+    public void UpdateSectionBlueprint(string sectionId, int questionCount, double weightPercent)
+    {
+        if (!_nodes.TryGetValue(sectionId, out var node) || node.Section == null)
+            return;
+
+        var section = node.Section;
+        questionCount = Math.Max(0, questionCount);
+        weightPercent = Math.Clamp(weightPercent, 0, 100);
+        if (section.BlueprintQuestionCount == questionCount
+            && Math.Abs(section.BlueprintWeightPercent - weightPercent) < 0.0001)
+            return;
+
+        PushUndo("Update section blueprint");
+        section.BlueprintQuestionCount = questionCount;
+        section.BlueprintWeightPercent = weightPercent;
+        Revalidate();
+    }
+
     public void UpdateQuestionText(string questionId, string text)
     {
         if (!_nodes.TryGetValue(questionId, out var node) || node.Question == null)
