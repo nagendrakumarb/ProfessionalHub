@@ -34,7 +34,7 @@ public sealed class ProviderManagementView : UserControl
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
     private readonly TextBlock _providerState = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ComboBox _scheduleAction = new() { ItemsSource = new[] { "Publish", "Unpublish" }, SelectedIndex = 0 };
-    private readonly DatePicker _scheduleDate = new() { SelectedDate = DateTimeOffset.Now.Date.AddDays(1), MinYear = DateTimeOffset.Now.Year, MaxYear = DateTimeOffset.Now.Year + 10 };
+    private readonly DatePicker _scheduleDate = new() { SelectedDate = DateTimeOffset.Now.Date.AddDays(1) };
     private readonly TimePicker _scheduleTime = new() { ClockIdentifier = "24HourClock", MinuteIncrement = 15, SelectedTime = TimeSpan.FromHours(9), Width = 176 };
     private readonly TextBox _scheduleTimeZone = new() { Text = TimeZoneInfo.Local.Id };
     private readonly ListBox _scheduleList = new() { Height = 130 };
