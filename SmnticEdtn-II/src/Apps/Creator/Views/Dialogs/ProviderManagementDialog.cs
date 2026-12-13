@@ -26,46 +26,65 @@ public sealed class ProviderManagementDialog : Window
     private readonly CheckBox _enabled = new() { Content = "Provider is enabled", IsChecked = true };
     private readonly CheckBox _published = new() { Content = "Publish this provider on the website" };
     private readonly List<(CheckBox Enabled, TextBox Opens, TextBox Closes)> _days = [];
-    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
+    private readonly TextBlock _providerState = new() { TextWrapping = TextWrapping.Wrap };
 
     public ProviderManagementDialog()
     {
         Title = "Provider Management";
-        Width = 1040; Height = 760; MinWidth = 900; MinHeight = 640;
+        Width = 1120; Height = 820; MinWidth = 960; MinHeight = 680;
         CanResize = true; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         _providers = _catalog.LoadLocal();
         _list.ItemsSource = _providers;
         _list.SelectionChanged += (_, _) => LoadSelected();
+
         var add = new Button { Content = "Add provider" };
-        var delete = new Button { Content = "Remove" };
-        var save = new Button { Content = "Save provider" };
-        var publish = new Button { Content = "Publish catalogue" };
+        var delete = new Button { Content = "Remove provider" };
+        var save = new Button { Content = "Save draft" };
+        var publish = new Button { Content = "Publish website catalogue" };
         add.Click += (_, _) => AddProvider();
         delete.Click += async (_, _) => await RemoveProviderAsync();
         save.Click += (_, _) => SaveProvider();
         publish.Click += async (_, _) => await PublishCatalogueAsync();
 
-        var fields = new StackPanel { Spacing = 8, Margin = new Thickness(16) };
-        fields.Children.Add(Field("Provider name", _name));
-        fields.Children.Add(Field("Provider type", _type));
-        fields.Children.Add(Field("Logo / profile image URL", _logoUrl));
-        fields.Children.Add(Field("Description / background", _description));
-        fields.Children.Add(Field("Website", _website));
-        fields.Children.Add(Field("Contact email", _email));
-        fields.Children.Add(Field("Contact phone", _phone));
-        fields.Children.Add(Field("Location / operating area", _location));
-        fields.Children.Add(Field("Delivery options (comma separated)", _delivery));
-        fields.Children.Add(_enabled);
-        fields.Children.Add(_published);
-        fields.Children.Add(new TextBlock { Text = "Weekly availability", FontSize = 16, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
-        var daysPanel = new Grid { ColumnDefinitions = new ColumnDefinitions("150,*,*"), RowSpacing = 5 };
+        var fields = new StackPanel { Spacing = 10, Margin = new Thickness(18) };
+        fields.Children.Add(new TextBlock
+        {
+            Text = "Create and maintain the people or organisations that offer exams and learning services. Save draft keeps changes on this Windows computer; it does not make them public.",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 14
+        });
+        fields.Children.Add(new Border
+        {
+            Padding = new Thickness(10),
+            CornerRadius = new CornerRadius(6),
+            Background = new SolidColorBrush(Color.Parse("#EAF2F8")),
+            Child = new TextBlock
+            {
+                Text = "Publishing sends enabled providers marked for publication to your configured public website. Review the provider details before publishing.",
+                TextWrapping = TextWrapping.Wrap
+            }
+        });
+        fields.Children.Add(Section("Provider details", "Basic information visitors will see."));
+        fields.Children.Add(Field("Provider name *", _name, "Example: Nagendra Kumar or Acme Learning"));
+        fields.Children.Add(Field("Provider type", _type, "Choose Individual for a person or Organisation for a company or institution."));
+        fields.Children.Add(Field("Logo / profile image URL (optional)", _logoUrl, "Paste a publicly accessible HTTPS image URL. Image upload is not available in this version."));
+        fields.Children.Add(Field("Description (optional)", _description, "Briefly explain who you are and what you provide."));
+        fields.Children.Add(Section("Contact and delivery", "Add the details customers can use to learn more or contact the provider."));
+        fields.Children.Add(Field("Website (optional)", _website, "Example: https://example.com"));
+        fields.Children.Add(Field("Contact email (optional)", _email, "Example: contact@example.com"));
+        fields.Children.Add(Field("Contact phone (optional)", _phone, "Include the country code where relevant."));
+        fields.Children.Add(Field("Location / operating area (optional)", _location, "Example: Hyderabad, India or Online"));
+        fields.Children.Add(Field("Delivery options", _delivery, "Example: Online, In person, Hybrid. Separate multiple options with commas."));
+        fields.Children.Add(Section("Availability", "Select the days and hours when this provider is available. Leave a day unchecked when closed."));
+        var daysPanel = new Grid { ColumnDefinitions = new ColumnDefinitions("150,*,*"), RowSpacing = 6 };
         AddDayHeader(daysPanel);
         var names = new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
         for (var i = 0; i < names.Length; i++)
         {
-            var enabled = new CheckBox { Content = names[i] };
-            var opens = new TextBox { Watermark = "09:00" };
-            var closes = new TextBox { Watermark = "17:00" };
+            var enabled = new CheckBox { Content = names[i], VerticalAlignment = VerticalAlignment.Center };
+            var opens = new TextBox { Watermark = "09:00", HorizontalAlignment = HorizontalAlignment.Stretch };
+            var closes = new TextBox { Watermark = "17:00", HorizontalAlignment = HorizontalAlignment.Stretch };
             _days.Add((enabled, opens, closes));
             daysPanel.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             Grid.SetRow(enabled, i + 1); Grid.SetColumn(enabled, 0); daysPanel.Children.Add(enabled);
@@ -73,11 +92,27 @@ public sealed class ProviderManagementDialog : Window
             Grid.SetRow(closes, i + 1); Grid.SetColumn(closes, 2); daysPanel.Children.Add(closes);
         }
         fields.Children.Add(daysPanel);
+        fields.Children.Add(new TextBlock
+        {
+            Text = "Enter time in 24-hour format (HH:mm), for example 09:00 to 17:30. Availability is descriptive provider information; it is not a live booking system.",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12
+        });
+        fields.Children.Add(Section("Website visibility", "Control whether the provider is active and whether it appears in the public catalogue."));
+        fields.Children.Add(_enabled);
+        fields.Children.Add(_published);
+        fields.Children.Add(_providerState);
         fields.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, publish, delete } });
         fields.Children.Add(_status);
 
         var left = new StackPanel { Spacing = 8, Margin = new Thickness(12) };
-        left.Children.Add(new TextBlock { Text = "Providers", FontSize = 16, FontWeight = FontWeight.SemiBold });
+        left.Children.Add(new TextBlock { Text = "Your providers", FontSize = 16, FontWeight = FontWeight.SemiBold });
+        left.Children.Add(new TextBlock
+        {
+            Text = "Select a provider to view or edit it. Drafts are stored locally on this computer.",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12
+        });
         left.Children.Add(_list);
         left.Children.Add(add);
         var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("270,*") };
@@ -99,10 +134,26 @@ public sealed class ProviderManagementDialog : Window
         else AddProvider();
     }
 
-    private static Control Field(string label, Control editor) => new StackPanel
+    private static Control Section(string title, string description) => new StackPanel
     {
         Spacing = 3,
-        Children = { new TextBlock { Text = label }, editor }
+        Margin = new Thickness(0, 12, 0, 2),
+        Children =
+        {
+            new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeight.SemiBold },
+            new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap, FontSize = 12 }
+        }
+    };
+
+    private static Control Field(string label, Control editor, string hint) => new StackPanel
+    {
+        Spacing = 3,
+        Children =
+        {
+            new TextBlock { Text = label, FontWeight = FontWeight.SemiBold },
+            editor,
+            new TextBlock { Text = hint, TextWrapping = TextWrapping.Wrap, FontSize = 11 }
+        }
     };
 
     private static void AddDayHeader(Grid grid)
@@ -132,6 +183,7 @@ public sealed class ProviderManagementDialog : Window
         _website.Text = p.Website; _email.Text = p.Email; _phone.Text = p.Phone;
         _location.Text = p.Location; _delivery.Text = p.DeliveryOptions;
         _enabled.IsChecked = p.Enabled; _published.IsChecked = p.Published;
+        UpdateProviderState(p);
         for (var i = 0; i < _days.Count; i++)
         {
             var day = p.Availability.FirstOrDefault(x => x.Day == _days[i].Enabled.Content?.ToString());
@@ -144,7 +196,15 @@ public sealed class ProviderManagementDialog : Window
     private bool SaveProvider()
     {
         if (_list.SelectedItem is not ProviderProfile p) return false;
-        if (string.IsNullOrWhiteSpace(_name.Text)) { _status.Text = "Enter a provider name."; return false; }
+        if (string.IsNullOrWhiteSpace(_name.Text)) { _status.Text = "Provider name is required. Enter a person or organisation name."; _name.Focus(); return false; }
+        if (!string.IsNullOrWhiteSpace(_website.Text) && !Uri.TryCreate(_website.Text.Trim(), UriKind.Absolute, out var siteUri))
+        { _status.Text = "Website must be a complete URL, for example https://example.com."; _website.Focus(); return false; }
+        else if (!string.IsNullOrWhiteSpace(_website.Text) && siteUri!.Scheme is not ("http" or "https"))
+        { _status.Text = "Website must start with http:// or https://."; _website.Focus(); return false; }
+        if (!string.IsNullOrWhiteSpace(_logoUrl.Text) && (!Uri.TryCreate(_logoUrl.Text.Trim(), UriKind.Absolute, out var imageUri) || imageUri!.Scheme != "https"))
+        { _status.Text = "Profile image must be a complete HTTPS URL. Leave it blank if you do not have one."; _logoUrl.Focus(); return false; }
+        if (!string.IsNullOrWhiteSpace(_email.Text) && !System.Net.Mail.MailAddress.TryCreate(_email.Text.Trim(), out _))
+        { _status.Text = "Enter a valid contact email address or leave the field blank."; _email.Focus(); return false; }
         for (var i = 0; i < _days.Count; i++)
         {
             if (_days[i].Enabled.IsChecked != true) continue;
@@ -193,7 +253,7 @@ public sealed class ProviderManagementDialog : Window
         var settings = _settingsStore.Load();
         _status.Text = "Publishing provider catalogue...";
         var result = await _catalog.PublishAsync(settings, _providers);
-        _status.Text = result.Message;
+        _status.Text = result.Success ? result.Message : $"Publishing did not complete. {result.Message}";\n        if (result.Success && _list.SelectedItem is ProviderProfile selected) UpdateProviderState(selected);
     }
 
     private async Task<bool> ConfirmRemoveAsync(string providerName)
@@ -230,6 +290,14 @@ public sealed class ProviderManagementDialog : Window
         buttons.Children.Add(remove);
         await dialog.ShowDialog(this);
         return confirmed;
+    }
+
+    private void UpdateProviderState(ProviderProfile p)
+    {
+        var state = !p.Enabled ? "Disabled — visitors will not see this provider."
+            : !p.Published ? "Draft — saved locally, not included in the public catalogue."
+            : "Marked for publication — this provider appears publicly after the catalogue is published.";
+        _providerState.Text = state;
     }
 
     private void ClearEditor()
