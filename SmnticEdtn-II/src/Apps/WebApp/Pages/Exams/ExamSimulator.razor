@@ -256,7 +256,7 @@
         <main class="oes-main oes-narrow"><section class="oes-result-hero"><div class="oes-result-icon @(result.Passed ? "pass" : "fail")">@(result.Passed ? "✓" : "×")</div><div><div class="oes-eyebrow">EXAMINATION RESULT</div><h1>@(result.Passed ? "Congratulations — you passed!" : "Examination completed")</h1><p>@result.ExamTitle · @result.ExamCode</p></div><div class="oes-result-score"><strong>@result.Percent.ToString("0")%</strong><small>@result.ScaledScore / 1000</small></div></section>
             <section class="oes-score-track"><div class="oes-score-fill @(result.Passed ? "pass" : "fail")" style="width:@Math.Clamp(result.Percent, 0, 100)%"></div><i style="left:@Math.Clamp(result.PassMarkPercent, 0, 100)%"></i></section><div class="oes-pass-label">Pass mark: @result.PassMarkPercent.ToString("0.#")%</div>
             <section class="oes-panel oes-result-facts"><div><small>Candidate</small><strong>@result.CandidateName</strong></div><div><small>Completed</small><strong>@FormatDate(result.CompletedUtc)</strong></div><div><small>Time used</small><strong>@TimeSpan.FromSeconds(result.TimeUsedSeconds).ToString(@"hh\:mm\:ss")</strong></div><div><small>Correct answers</small><strong>@result.Correct / @result.Total</strong></div><div><small>Marks earned</small><strong>@result.EarnedMarks.ToString("0.##") / @result.MaximumMarks.ToString("0.##")</strong></div><div><small>Negative marks deducted</small><strong>@result.NegativeMarksDeducted.ToString("0.##")</strong></div></section>
-            <section class="oes-panel"><h2>Section breakdown</h2>@foreach (var section in result.Sections) { <div class="oes-section-result"><div><strong>@section.Title</strong><span>@section.Correct / @section.Total correct · @section.EarnedMarks.ToString("0.##") / @section.MaximumMarks.ToString("0.##") marks · @section.Percent.ToString("0")%</span></div><div class="oes-mini-track"><span style="width:@section.Percent%"></span></div></div> }</section>
+            <section class="oes-panel"><h2>Section breakdown</h2>@foreach (var section in result.Sections) { <div class="oes-section-result"><div><strong>@section.Title</strong><span>@section.Correct / @section.Total correct · @section.EarnedMarks.ToString("0.##") / @section.MaximumMarks.ToString("0.##") marks · penalties @section.NegativeMarksDeducted.ToString("0.##") · @section.Percent.ToString("0.#")%</span></div><div class="oes-mini-track"><span style="width:@Math.Clamp(section.Percent, 0, 100)%"></span></div></div> }</section>
             <div class="oes-result-actions"><button class="oes-button oes-primary" @onclick="ReviewAllAnswers">Review answers</button><button class="oes-button oes-secondary" @onclick="ReviewMissedAnswers" disabled="@(MissedIndices.Count == 0)">Review missed</button>@if (MissedIndices.Count > 0 && !currentCard!.Exam.Properties.HideAnswers) { <button class="oes-button oes-secondary" @onclick="PracticeMissedAgain">Practice missed again</button> }<button class="oes-button oes-secondary" @onclick="Retake">Retake exam</button><button class="oes-button oes-outline" @onclick="PrintResults">Print / Save PDF</button>@if (!practiceMode) { <button class="oes-button oes-primary" @onclick="PrepareResultEmailAsync">Email result</button> }@if (result.Passed && !practiceMode && currentCertificate is not null) { <a class="oes-button oes-primary" href="@CertificateHref(currentCertificate.CertificateNumber)">View achievement page</a><button class="oes-button oes-outline" @onclick="() => PrintCertificateAsync(currentCertificate)">Download / print certificate</button> }<button class="oes-button oes-quiet" @onclick="BackToLibrary">Back to library</button></div>
         </main>
     }
@@ -1210,10 +1210,36 @@
         {
             var indexes = section.Questions.Select(question => _questions.IndexOf(question)).Where(index => index >= 0).ToArray();
             var sectionQuestions = indexes.Select(index => _questions[index]).ToList();
-            var sectionAnswers = indexes.Select(index => objects[index]).ToArray();
-            var sectionGrading = Grader.Grade(sectionAnswers, sectionQuestions, [new Section { Title = section.Title, Questions = sectionQuestions }]);
-            return new SectionScore(section.Title, sectionQuestions.Count, sectionGrading.NumberOfCorrectAnswers,
-                sectionGrading.EarnedMarks, sectionGrading.MaximumMarks, sectionGrading.NegativeMarksDeducted);
+            var sectionCorrect = 0;
+            var sectionEarnedMarks = 0d;
+            var sectionMaximumMarks = 0d;
+            var sectionNegativeMarks = 0d;
+
+            foreach (var index in indexes)
+            {
+                var question = _questions[index];
+                var answer = objects[index];
+                var questionGrading = Grader.Grade([answer], [question], [new Section { Title = section.Title, Questions = [question] }]);
+                var marks = double.IsFinite(question.Marks) && question.Marks >= 0 ? question.Marks : 0d;
+                var penalty = double.IsFinite(question.NegativeMarks) && question.NegativeMarks >= 0 ? question.NegativeMarks : 0d;
+                sectionMaximumMarks += marks;
+
+                if (questionGrading.NumberOfCorrectAnswers == 1)
+                {
+                    sectionCorrect++;
+                    sectionEarnedMarks += marks;
+                }
+                else if (answer is not null)
+                {
+                    // Keep section contributions raw so their sum matches the exam's
+                    // pre-floor score; the overall exam score alone is floored at zero.
+                    sectionEarnedMarks -= penalty;
+                    sectionNegativeMarks += penalty;
+                }
+            }
+
+            return new SectionScore(section.Title, sectionQuestions.Count, sectionCorrect,
+                sectionEarnedMarks, sectionMaximumMarks, sectionNegativeMarks);
         }).ToList();
         result = new AttemptResult
         {
