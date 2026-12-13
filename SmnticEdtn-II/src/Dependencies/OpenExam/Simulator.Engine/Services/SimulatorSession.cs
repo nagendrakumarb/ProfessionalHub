@@ -604,7 +604,7 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
                     throw new InvalidOperationException($"Section '{section.Source.Title}' requires {target} real-exam questions but only {section.Questions.Count} active questions are available.");
             }
 
-            return SelectFromSections(realExamSections, allocations);
+            return SelectFromSections(realExamSections, allocations, applyDifficultyMix: true);
         }
 
         var practiceSections = exam.Sections
@@ -665,7 +665,8 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
 
     private SelectionResult SelectFromSections(
         IReadOnlyList<SectionQuestionSet> sourceSections,
-        IReadOnlyList<int>? targetCounts)
+        IReadOnlyList<int>? targetCounts,
+        bool applyDifficultyMix = false)
     {
         var sections = new List<Section>();
         for (var i = 0; i < sourceSections.Count; i++)
@@ -679,7 +680,7 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
                 item.Source.AdvancedDifficultyPercent
             };
             List<Question> selected;
-            if (difficultyWeights.Any(weight => Math.Abs(weight) > 0.0001))
+            if (applyDifficultyMix && difficultyWeights.Any(weight => Math.Abs(weight) > 0.0001))
             {
                 if (difficultyWeights.Any(weight => !double.IsFinite(weight) || weight < 0 || weight > 100)
                     || Math.Abs(difficultyWeights.Sum() - 100d) > 0.01d)
