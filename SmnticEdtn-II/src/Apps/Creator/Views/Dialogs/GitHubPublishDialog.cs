@@ -112,15 +112,17 @@ public sealed class GitHubPublishDialog : Window
         var provisioningChoice = new StackPanel { Spacing = 9 };
         var choices = new[]
         {
-            ("Connect GitHub repository", "Set the repository, branch, folder and access token.", 1),
-            ("Configure website sign-in", "Set Google sign-in and visitor resume options.", 3),
-            ("Configure advertising", "Review AdSense approval, verification and placement settings.", 3),
-            ("Manage published exams", "Refresh, duplicate or remove exams available to candidates.", 4),
-            ("Manage shared website data", "Clear the optional shared job snapshot.", 5),
-            ("Manage owner signing key", "Create or protect the owner key and export its public key.", 6),
-            ("Sign website configuration", "Create a signed configuration for the website.", 7)
+            ("Connect GitHub repository", "Required first: set the repository, deployment branch, exam folder and fine-grained Contents token.", 1, -1),
+            ("Configure website sign-in", "Set the public Google OAuth client ID and choose the visitor resume experience.", 3, 0),
+            ("Configure advertising", "Optional: keep ads OFF until AdSense approval, publisher ID, placements and consent requirements are ready.", 3, 1),
+            ("Publish an examination", "Choose an exam file and publish it to the configured repository.", 1, -1),
+            ("Manage published exams", "Refresh, duplicate or remove exams available to candidates.", 4, -1),
+            ("Manage shared website data", "Clear the optional shared job snapshot. This does not remove candidate records.", 5, -1),
+            ("Manage owner signing key", "Create or protect the owner key. Keep the private key on this Windows account.", 6, -1),
+            ("Sign website configuration", "Publish a signed configuration after reviewing the website settings.", 7, -1)
         };
         var selectedProvisioningTab = 1;
+        var selectedWebSettingsTab = 0;
         foreach (var choice in choices)
         {
             var radio = new RadioButton
@@ -135,17 +137,17 @@ public sealed class GitHubPublishDialog : Window
                         new TextBlock { Text = choice.Item2, Opacity = 0.72, TextWrapping = Avalonia.Media.TextWrapping.Wrap }
                     }
                 },
-                IsChecked = choice.Item3 == 1
+                IsChecked = choice.Item3 == 1 && choice.Item4 == -1
             };
             radio.IsCheckedChanged += (_, _) =>
             {
-                if (radio.IsChecked == true) selectedProvisioningTab = choice.Item3;
+                if (radio.IsChecked == true) selectedProvisioningTab = choice.Item3; selectedWebSettingsTab = choice.Item4;
             };
             provisioningChoice.Children.Add(radio);
         }
         provisioningFields.Children.Add(provisioningChoice);
         var continueProvisioning = new Button { Content = "Continue", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 110, Margin = new Thickness(0, 12, 0, 0) };
-        continueProvisioning.Click += (_, _) => tabs.SelectedIndex = selectedProvisioningTab;
+        continueProvisioning.Click += (_, _) => { if (selectedProvisioningTab == 3 && selectedWebSettingsTab >= 0) webSettingsTabs.SelectedIndex = selectedWebSettingsTab; tabs.SelectedIndex = selectedProvisioningTab; };
         provisioningFields.Children.Add(continueProvisioning);
         tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE713", "Provision website"), Content = TabScroll(provisioningSection) });
 
