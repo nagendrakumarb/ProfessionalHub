@@ -15,11 +15,14 @@ public sealed class ExamBlueprintService
         if (string.Equals(exam.Properties.BlueprintAllocationMode, WeightMode, StringComparison.OrdinalIgnoreCase))
             return AllocateByWeight(sections, exam.Properties.BlueprintQuestionCount);
 
-        return sections.Select(section => new SectionBlueprintAllocation(
-            section.Id, section.Title, Math.Max(0, section.BlueprintQuestionCount),
-            section.Questions.Count(question => question.IsActive
-                && string.Equals(question.Pool, QuestionBankService.RealExamPool, StringComparison.OrdinalIgnoreCase))))
-            .ToArray();
+        var hasSectionTargets = sections.Any(section => section.BlueprintQuestionCount > 0);
+        return sections.Select(section =>
+        {
+            var available = section.Questions.Count(question => question.IsActive
+                && string.Equals(question.Pool, QuestionBankService.RealExamPool, StringComparison.OrdinalIgnoreCase));
+            var target = hasSectionTargets ? Math.Max(0, section.BlueprintQuestionCount) : available;
+            return new SectionBlueprintAllocation(section.Id, section.Title, target, available);
+        }).ToArray();
     }
 
     public IReadOnlyList<QuestionBankIssue> Validate(Exam exam)
