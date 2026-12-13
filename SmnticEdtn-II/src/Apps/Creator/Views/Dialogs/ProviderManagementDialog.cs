@@ -57,7 +57,7 @@ public sealed class ProviderManagementDialog : Window
         fields.Children.Add(_enabled);
         fields.Children.Add(_published);
         fields.Children.Add(new TextBlock { Text = "Weekly availability", FontSize = 16, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
-        var daysPanel = new Grid { ColumnDefinitions = new ColumnDefinitions("130,70,*,*"), RowSpacing = 5 };
+        var daysPanel = new Grid { ColumnDefinitions = new ColumnDefinitions("150,*,*"), RowSpacing = 5 };
         AddDayHeader(daysPanel);
         var names = new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
         for (var i = 0; i < names.Length; i++)
@@ -68,8 +68,8 @@ public sealed class ProviderManagementDialog : Window
             _days.Add((enabled, opens, closes));
             daysPanel.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             Grid.SetRow(enabled, i + 1); Grid.SetColumn(enabled, 0); daysPanel.Children.Add(enabled);
-            Grid.SetRow(opens, i + 1); Grid.SetColumn(opens, 2); daysPanel.Children.Add(opens);
-            Grid.SetRow(closes, i + 1); Grid.SetColumn(closes, 3); daysPanel.Children.Add(closes);
+            Grid.SetRow(opens, i + 1); Grid.SetColumn(opens, 1); daysPanel.Children.Add(opens);
+            Grid.SetRow(closes, i + 1); Grid.SetColumn(closes, 2); daysPanel.Children.Add(closes);
         }
         fields.Children.Add(daysPanel);
         fields.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, publish, delete } });
@@ -106,7 +106,7 @@ public sealed class ProviderManagementDialog : Window
 
     private static void AddDayHeader(Grid grid)
     {
-        var labels = new[] { "Day", "Available", "Opens", "Closes" };
+        var labels = new[] { "Day", "Opens", "Closes" };
         for (var i = 0; i < labels.Length; i++)
         {
             var text = new TextBlock { Text = labels[i], FontWeight = FontWeight.SemiBold };
