@@ -18,7 +18,8 @@ concurrency:
 jobs:
   verify-canonical-return:
     if: github.ref == 'refs/heads/completion/professionalhub-final'
-    runs-on: ubuntu-latest
+    # Pinned CI runner for the browser-test toolchain; this does not affect the published WebApp runtime.
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: SmnticEdtn-II
