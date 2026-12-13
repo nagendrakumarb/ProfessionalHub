@@ -1,6 +1,9 @@
 name: Process Provider Publication Schedules
 
 on:
+  push:
+    branches:
+      - completion/professionalhub-final
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
@@ -32,8 +35,6 @@ jobs:
             const queuePath = process.env.QUEUE_PATH;
             const catalogPath = process.env.CATALOG_PATH;
             const token = process.env.PUBLISHER_TOKEN;
-            if (!token) throw new Error("PAGES_DEPLOY_TOKEN is not configured.");
-
             const sourceOwner = context.repo.owner;
             const sourceRepo = context.repo.repo;
             const sourceBranch = process.env.QUEUE_BRANCH;
@@ -76,6 +77,7 @@ jobs:
               core.info("No due provider schedules.");
               return;
             }
+            if (!token) throw new Error("PAGES_DEPLOY_TOKEN is not configured.");
 
             if (due.some(item => !item.id || !item.providerId ||
                 !["Publish", "Unpublish"].includes(item.action)))
