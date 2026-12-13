@@ -30,6 +30,7 @@ public sealed class CreatorDocument
     private string? _selectedNodeId;
     private bool _isDirty;
     private bool _isLegacy;
+    private bool _questionBankDirty;
     private bool _hasDocument;
     private DateTime _lastTextEdit = DateTime.MinValue;
     private bool _coalescing;
@@ -107,6 +108,7 @@ public sealed class CreatorDocument
         };
         _filePath = null;
         _isLegacy = false;
+        _questionBankDirty = false;
         RebuildNodes();
         ClearUndoRedo();
         IsDirty = false;
@@ -123,6 +125,7 @@ public sealed class CreatorDocument
         _exam = new Exam();
         _filePath = null;
         _isLegacy = false;
+        _questionBankDirty = false;
         _nodes.Clear();
         ClearUndoRedo();
         Problems = [];
@@ -144,6 +147,7 @@ public sealed class CreatorDocument
         _exam = result.Exam;
         _filePath = filePath;
         _isLegacy = result.IsLegacy;
+        _questionBankDirty = false;
         RebuildNodes();
         ClearUndoRedo();
         IsDirty = false;
@@ -167,6 +171,7 @@ public sealed class CreatorDocument
         _exam = result.Exam;
         _filePath = Path.ChangeExtension(filePath, ".oef");
         _isLegacy = false;
+        _questionBankDirty = false;
         RebuildNodes();
         ClearUndoRedo();
         IsDirty = true;
@@ -189,6 +194,7 @@ public sealed class CreatorDocument
         _exam = result.Exam;
         _filePath = Path.ChangeExtension(filePath, ".oef");
         _isLegacy = false;
+        _questionBankDirty = false;
         RebuildNodes();
         ClearUndoRedo();
         IsDirty = true;
@@ -220,9 +226,20 @@ public sealed class CreatorDocument
         if (string.IsNullOrWhiteSpace(target))
             return DocumentSaveResult.Fail(ExamIoError.WriteFailed, "A file name is required.");
 
+        var previousBankVersion = _exam.Properties.QuestionBankVersion;
+        if (_questionBankDirty)
+            _exam.Properties.QuestionBankVersion = previousBankVersion == int.MaxValue
+                ? int.MaxValue
+                : previousBankVersion + 1;
+
         var result = _writer.ToOef(_exam, target);
         if (!result.Success)
+        {
+            _exam.Properties.QuestionBankVersion = previousBankVersion;
             return DocumentSaveResult.Fail(result.Error, result.Detail);
+        }
+
+        _questionBankDirty = false;
 
         _filePath = target;
         _isLegacy = false;
@@ -486,7 +503,7 @@ public sealed class CreatorDocument
             return;
         }
 
-        PushUndo("Update properties");
+        PushUndo("Update properties", questionBankChanged: false);
         _exam.Properties = properties;
         Revalidate();
     }
@@ -1020,11 +1037,13 @@ public sealed class CreatorDocument
         };
     }
 
-    private void PushUndo(string label)
+    private void PushUndo(string label, bool questionBankChanged = true)
     {
         _redoStack.Clear();
         _undoStack.Add(CaptureSnapshot(label));
         TrimUndoStack();
+        if (questionBankChanged)
+            _questionBankDirty = true;
         IsDirty = true;
         _coalescing = false;
     }
@@ -1053,12 +1072,13 @@ public sealed class CreatorDocument
 
     private DocumentSnapshot CaptureSnapshot(string? label = null)
     {
-        return new DocumentSnapshot(CloneExam(_exam), CaptureNodeIdentities(), _selectedNodeId, label);
+        return new DocumentSnapshot(CloneExam(_exam), CaptureNodeIdentities(), _selectedNodeId, label, _questionBankDirty);
     }
 
     private void RestoreSnapshot(DocumentSnapshot snapshot)
     {
         _exam = snapshot.Exam;
+        _questionBankDirty = snapshot.QuestionBankDirty;
         RebuildNodes(snapshot.Identities);
         RenumberQuestions();
         _selectedNodeId = snapshot.SelectedNodeId;
@@ -1121,5 +1141,5 @@ public sealed class CreatorDocument
 
     private sealed record NodeIdentity(NodeType Type, int SectionIndex, int QuestionIndex);
 
-    private sealed record DocumentSnapshot(Exam Exam, IReadOnlyDictionary<NodeIdentity, string> Identities, string? SelectedNodeId, string? Label);
+    private sealed record DocumentSnapshot(Exam Exam, IReadOnlyDictionary<NodeIdentity, string> Identities, string? SelectedNodeId, string? Label, bool QuestionBankDirty);
 }
