@@ -697,26 +697,34 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
     private static SelectionResult ComposeMissedQuestions(Exam exam, ImmutableArray<int> missedIndices)
     {
         var missedSet = new HashSet<int>(missedIndices);
-        var allQuestions = exam.Sections.SelectMany(s => s.Questions).ToList();
-        var selectedQuestions = missedIndices
-            .Where(i => i >= 0 && i < allQuestions.Count)
-            .Select(i => CloneQuestion(allQuestions[i]))
-            .ToList();
-
-        var index = 0;
+        var allQuestions = exam.Sections.SelectMany(section => section.Questions).ToList();
+        var selectedQuestions = new List<Question>();
         var selectedSections = new List<Section>();
+        var index = 0;
+
         foreach (var section in exam.Sections)
         {
             var sectionQuestions = new List<Question>();
             foreach (var _ in section.Questions)
             {
                 if (missedSet.Contains(index))
-                    sectionQuestions.Add(CloneQuestion(allQuestions[index]));
+                {
+                    var clone = CloneQuestion(allQuestions[index]);
+                    sectionQuestions.Add(clone);
+                    selectedQuestions.Add(clone);
+                }
                 index++;
             }
 
             if (sectionQuestions.Count > 0)
-                selectedSections.Add(new Section { Title = section.Title, Questions = sectionQuestions });
+                selectedSections.Add(new Section
+                {
+                    Id = section.Id,
+                    Title = section.Title,
+                    BlueprintQuestionCount = section.BlueprintQuestionCount,
+                    BlueprintWeightPercent = section.BlueprintWeightPercent,
+                    Questions = sectionQuestions
+                });
         }
 
         return new SelectionResult(selectedSections, selectedQuestions);
