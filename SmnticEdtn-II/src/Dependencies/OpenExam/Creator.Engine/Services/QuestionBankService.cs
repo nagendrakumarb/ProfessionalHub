@@ -53,6 +53,23 @@ public sealed class QuestionBankService
             .Where(question => question.IsActive)
             .ToArray();
 
+        if (!double.IsFinite(exam.Properties.Passmark)
+            || exam.Properties.Passmark < 0
+            || exam.Properties.Passmark > 1000)
+        {
+            issues.Add(new QuestionBankIssue(exam.Properties.ExamId,
+                "InvalidPassMark", "The exam pass mark must be a finite value between 0 and 1000."));
+        }
+
+        var activeRealExamQuestions = activeQuestions
+            .Where(question => string.Equals(question.Pool, RealExamPool, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (activeRealExamQuestions.Any(question => question.Marks <= 0))
+        {
+            issues.Add(new QuestionBankIssue(exam.Properties.QuestionBankId,
+                "NonPositiveRealExamMarks", "Every active Real Exam question must award more than zero marks."));
+        }
+
         if (!activeQuestions.Any(question =>
             string.Equals(question.Pool, RealExamPool, StringComparison.OrdinalIgnoreCase)))
         {
