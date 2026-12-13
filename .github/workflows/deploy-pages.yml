@@ -37,6 +37,12 @@ jobs:
           node --check src/Apps/WebApp/wwwroot/js/google-drive-storage.js
           node --check src/Apps/WebApp/wwwroot/js/professionalhub.js
           node --check src/Apps/WebApp/wwwroot/js/openexam-storage.js
+      - name: Install browser acceptance-test runtime
+        run: |
+          npm install --no-save playwright@1.55.0
+          npx playwright install --with-deps chromium
+      - name: Verify exam certificate in Chromium
+        run: node src/Tests/Browser/certificate-print.mjs
       - name: Build Creator desktop application
         run: dotnet build src/Apps/Creator/Creator.csproj -c Release
       - name: Build Professional Hub web application
