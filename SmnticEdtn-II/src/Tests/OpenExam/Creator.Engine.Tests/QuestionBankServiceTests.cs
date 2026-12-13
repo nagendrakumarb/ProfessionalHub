@@ -273,4 +273,33 @@ public class QuestionBankServiceTests
                 File.Delete(path);
         }
     }
+
+    [Fact]
+    public void WriteRecoveryCopy_UsesNextBankVersionWithoutChangingOpenDocument()
+    {
+        var originalPath = Path.Combine(Path.GetTempPath(), $"oes-bank-original-{Guid.NewGuid():N}.oef");
+        var recoveryPath = Path.Combine(Path.GetTempPath(), $"oes-bank-recovery-{Guid.NewGuid():N}.oef");
+        try
+        {
+            var document = new CreatorDocument(new Reader(), new Writer());
+            document.NewDocument();
+            Assert.True(document.Save(originalPath).Success);
+
+            document.AddSection("Data");
+            Assert.Equal(1, document.Exam.Properties.QuestionBankVersion);
+            Assert.True(document.WriteRecoveryCopy(recoveryPath));
+
+            Assert.Equal(1, document.Exam.Properties.QuestionBankVersion);
+            var recovered = new Reader().FromOefFile(recoveryPath);
+            Assert.True(recovered.Success);
+            Assert.Equal(2, recovered.Exam!.Properties.QuestionBankVersion);
+        }
+        finally
+        {
+            if (File.Exists(originalPath))
+                File.Delete(originalPath);
+            if (File.Exists(recoveryPath))
+                File.Delete(recoveryPath);
+        }
+    }
 }
