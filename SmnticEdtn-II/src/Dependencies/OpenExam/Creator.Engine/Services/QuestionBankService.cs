@@ -122,6 +122,8 @@ public sealed class QuestionBankService
 
                 if (question.Marks < 0)
                     issues.Add(new QuestionBankIssue(question.Id, "InvalidMarks", $"Question '{question.No}' cannot have negative marks."));
+                if (question.NegativeMarks < 0)
+                    issues.Add(new QuestionBankIssue(question.Id, "InvalidNegativeMarks", $"Question '{question.No}' cannot have a negative-mark deduction below zero."));
 
                 if (string.IsNullOrWhiteSpace(question.QuestionType))
                     issues.Add(new QuestionBankIssue(question.Id, "MissingQuestionType", $"Question '{question.No}' has no question type."));
