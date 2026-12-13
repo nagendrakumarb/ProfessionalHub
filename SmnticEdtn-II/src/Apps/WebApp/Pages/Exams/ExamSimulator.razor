@@ -980,9 +980,43 @@
             {
                 if (targets[i] < 0 || targets[i] > available[i].Questions.Count)
                     throw new InvalidOperationException($"Section '{available[i].Source.Title}' needs {targets[i]} real-exam questions, but only {available[i].Questions.Count} active questions are available.");
-                var chosen = targets[i] == available[i].Questions.Count
-                    ? available[i].Questions
-                    : available[i].Questions.OrderBy(_ => random.Next()).Take(targets[i]).ToList();
+                var difficultyWeights = new[]
+                {
+                    available[i].Source.FoundationalDifficultyPercent,
+                    available[i].Source.IntermediateDifficultyPercent,
+                    available[i].Source.AdvancedDifficultyPercent
+                };
+                List<Question> chosen;
+                if (difficultyWeights.Any(weight => Math.Abs(weight) > 0.0001))
+                {
+                    if (difficultyWeights.Any(weight => !double.IsFinite(weight) || weight < 0 || weight > 100)
+                        || Math.Abs(difficultyWeights.Sum() - 100d) > 0.01d)
+                        throw new InvalidOperationException($"Section '{available[i].Source.Title}' has an invalid difficulty mix; the percentages must total 100%.");
+                    var exactDifficultyCounts = difficultyWeights.Select(weight => targets[i] * weight / 100d).ToArray();
+                    var difficultyCounts = exactDifficultyCounts.Select(value => (int)Math.Floor(value)).ToArray();
+                    var remainingDifficultyCount = Math.Max(0, targets[i] - difficultyCounts.Sum());
+                    foreach (var difficultyIndex in Enumerable.Range(0, exactDifficultyCounts.Length)
+                        .OrderByDescending(index => exactDifficultyCounts[index] - Math.Floor(exactDifficultyCounts[index]))
+                        .ThenBy(index => index)
+                        .Take(remainingDifficultyCount))
+                        difficultyCounts[difficultyIndex]++;
+                    var difficultyNames = new[] { "Foundational", "Intermediate", "Advanced" };
+                    chosen = new List<Question>();
+                    for (var difficultyIndex = 0; difficultyIndex < difficultyNames.Length; difficultyIndex++)
+                    {
+                        var candidates = available[i].Questions.Where(question => string.Equals(question.Difficulty, difficultyNames[difficultyIndex], StringComparison.OrdinalIgnoreCase)).ToList();
+                        if (difficultyCounts[difficultyIndex] > candidates.Count)
+                            throw new InvalidOperationException($"Section '{available[i].Source.Title}' requires {difficultyCounts[difficultyIndex]} {difficultyNames[difficultyIndex].ToLowerInvariant()} questions but only {candidates.Count} are available.");
+                        chosen.AddRange(candidates.OrderBy(_ => random.Next()).Take(difficultyCounts[difficultyIndex]));
+                    }
+                    chosen = chosen.OrderBy(_ => random.Next()).ToList();
+                }
+                else
+                {
+                    chosen = targets[i] == available[i].Questions.Count
+                        ? available[i].Questions
+                        : available[i].Questions.OrderBy(_ => random.Next()).Take(targets[i]).ToList();
+                }
                 if (chosen.Count > 0)
                     selectedQuestionSections.Add(new Section
                     {
@@ -990,6 +1024,9 @@
                         Title = available[i].Source.Title,
                         BlueprintQuestionCount = available[i].Source.BlueprintQuestionCount,
                         BlueprintWeightPercent = available[i].Source.BlueprintWeightPercent,
+                        FoundationalDifficultyPercent = available[i].Source.FoundationalDifficultyPercent,
+                        IntermediateDifficultyPercent = available[i].Source.IntermediateDifficultyPercent,
+                        AdvancedDifficultyPercent = available[i].Source.AdvancedDifficultyPercent,
                         Questions = chosen.Select(CloneQuestion).ToList()
                     });
             }
@@ -1036,6 +1073,9 @@
                     Title = section.Source.Title,
                     BlueprintQuestionCount = section.Source.BlueprintQuestionCount,
                     BlueprintWeightPercent = section.Source.BlueprintWeightPercent,
+                    FoundationalDifficultyPercent = section.Source.FoundationalDifficultyPercent,
+                    IntermediateDifficultyPercent = section.Source.IntermediateDifficultyPercent,
+                    AdvancedDifficultyPercent = section.Source.AdvancedDifficultyPercent,
                     Questions = section.Questions.Select(CloneQuestion).ToList()
                 }).ToList();
         }
