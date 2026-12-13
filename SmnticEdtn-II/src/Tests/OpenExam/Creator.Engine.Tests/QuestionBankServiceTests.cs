@@ -627,7 +627,7 @@ public class QuestionBankServiceTests
             Assert.True(new Writer().ToOef(exam, path).Success);
             var read = new Reader().FromOefFile(path);
 
-            Assert.True(read.Success, read.Detail);
+            Assert.True(read.Success);
             Assert.Equal(ExamBlueprintService.WeightMode, read.Exam!.Properties.BlueprintAllocationMode);
             Assert.Equal(25, read.Exam.Properties.BlueprintQuestionCount);
             var section = Assert.Single(read.Exam.Sections);
