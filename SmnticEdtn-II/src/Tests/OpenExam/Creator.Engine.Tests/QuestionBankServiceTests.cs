@@ -302,7 +302,8 @@ public class QuestionBankServiceTests
             "Manage identities",
             "identity,security",
             3,
-            true);
+            true,
+            0.5);
 
         document.DuplicateNode(originalNode.Id);
 
@@ -318,6 +319,7 @@ public class QuestionBankServiceTests
         Assert.Equal(original.Objective, duplicate.Objective);
         Assert.Equal(original.Tags, duplicate.Tags);
         Assert.Equal(original.Marks, duplicate.Marks);
+        Assert.Equal(original.NegativeMarks, duplicate.NegativeMarks);
         Assert.Equal(original.IsActive, duplicate.IsActive);
     }
 
@@ -496,10 +498,11 @@ public class QuestionBankServiceTests
         var document = new CreatorDocument(new Reader(), new Writer());
         document.NewDocument();
         var section = document.AddSection("Security");
+        document.UpdateSectionBlueprint(section.Id, 3, 40, 50, 25, 25);
         var question = document.AddQuestion(section.Id);
         document.UpdateQuestionBankMetadata(
             question.Id, QuestionBankService.RealExamPool, "Advanced", "SingleChoice",
-            "Identity", "iam,security", 3, true);
+            "Identity", "iam,security", 3, true, 0.5);
 
         document.DuplicateNode(section.Id);
 
@@ -512,7 +515,13 @@ public class QuestionBankServiceTests
         Assert.Equal(original.Objective, duplicate.Objective);
         Assert.Equal(original.Tags, duplicate.Tags);
         Assert.Equal(original.Marks, duplicate.Marks);
+        Assert.Equal(original.NegativeMarks, duplicate.NegativeMarks);
         Assert.Equal(original.IsActive, duplicate.IsActive);
+        Assert.Equal(3, document.Exam.Sections[1].BlueprintQuestionCount);
+        Assert.Equal(40, document.Exam.Sections[1].BlueprintWeightPercent);
+        Assert.Equal(50, document.Exam.Sections[1].FoundationalDifficultyPercent);
+        Assert.Equal(25, document.Exam.Sections[1].IntermediateDifficultyPercent);
+        Assert.Equal(25, document.Exam.Sections[1].AdvancedDifficultyPercent);
     }
 
     [Fact]
