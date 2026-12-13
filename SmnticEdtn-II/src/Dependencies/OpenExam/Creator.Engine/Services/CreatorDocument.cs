@@ -539,21 +539,36 @@ public sealed class CreatorDocument
         Revalidate();
     }
 
-    public void UpdateSectionBlueprint(string sectionId, int questionCount, double weightPercent)
+    public void UpdateSectionBlueprint(
+        string sectionId,
+        int questionCount,
+        double weightPercent,
+        double foundationalDifficultyPercent = 0,
+        double intermediateDifficultyPercent = 0,
+        double advancedDifficultyPercent = 0)
     {
         if (!_nodes.TryGetValue(sectionId, out var node) || node.Section == null)
             return;
 
         var section = node.Section;
         questionCount = Math.Max(0, questionCount);
-        weightPercent = Math.Clamp(weightPercent, 0, 100);
+        weightPercent = double.IsFinite(weightPercent) ? Math.Clamp(weightPercent, 0, 100) : 0;
+        foundationalDifficultyPercent = double.IsFinite(foundationalDifficultyPercent) ? Math.Clamp(foundationalDifficultyPercent, 0, 100) : 0;
+        intermediateDifficultyPercent = double.IsFinite(intermediateDifficultyPercent) ? Math.Clamp(intermediateDifficultyPercent, 0, 100) : 0;
+        advancedDifficultyPercent = double.IsFinite(advancedDifficultyPercent) ? Math.Clamp(advancedDifficultyPercent, 0, 100) : 0;
         if (section.BlueprintQuestionCount == questionCount
-            && Math.Abs(section.BlueprintWeightPercent - weightPercent) < 0.0001)
+            && Math.Abs(section.BlueprintWeightPercent - weightPercent) < 0.0001
+            && Math.Abs(section.FoundationalDifficultyPercent - foundationalDifficultyPercent) < 0.0001
+            && Math.Abs(section.IntermediateDifficultyPercent - intermediateDifficultyPercent) < 0.0001
+            && Math.Abs(section.AdvancedDifficultyPercent - advancedDifficultyPercent) < 0.0001)
             return;
 
         PushUndo("Update section blueprint");
         section.BlueprintQuestionCount = questionCount;
         section.BlueprintWeightPercent = weightPercent;
+        section.FoundationalDifficultyPercent = foundationalDifficultyPercent;
+        section.IntermediateDifficultyPercent = intermediateDifficultyPercent;
+        section.AdvancedDifficultyPercent = advancedDifficultyPercent;
         Revalidate();
     }
 
