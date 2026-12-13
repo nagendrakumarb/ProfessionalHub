@@ -227,6 +227,45 @@ public class SimulatorSessionTests : IClassFixture<SimulatorSessionTestFixture>
         savedAttempt.TimeUsedSeconds.Must().BeApproximately(0, 1);
     }
 
+
+    [Fact]
+    public async Task Submit_UsesEarnedMarksForScoreAndPersistsMarkBreakdown()
+    {
+        var session = _fixture.CreateSession();
+        var exam = SimulatorSessionTestFixture.CreateExam(questionsPerSection: 1);
+        exam.Sections[0].Questions[0].Marks = 2.5;
+        exam.Sections[0].Questions[0].NegativeMarks = 0.5;
+        exam.Sections[1].Questions[0].Marks = 3.5;
+        exam.Sections[1].Questions[0].NegativeMarks = 1.25;
+        var examPath = _fixture.SaveExam(exam);
+        SetupEmptyLibrary();
+        ExamAttempt? savedAttempt = null;
+        _fixture.Library.Setup(x => x.SaveAttempt(It.IsAny<ExamAttempt>()))
+            .Callback<ExamAttempt>(attempt => savedAttempt = attempt);
+
+        await session.LoadExamAsync(examPath);
+        await session.UpdatePreExamSettingsAsync(SimulatorSessionTestFixture.ExamSettings());
+        await session.StartAttemptAsync();
+        await session.AnswerQuestionAsync(AnswerSelection.Answered('A'));
+        await session.NavigateNextAsync();
+        await session.AnswerQuestionAsync(AnswerSelection.Answered('A'));
+        var results = await session.SubmitAsync();
+
+        results.CorrectAnswers.Must().Be(1);
+        results.MaximumMarks.Must().Be(6);
+        results.EarnedMarks.Must().Be(1.25);
+        results.NegativeMarksDeducted.Must().Be(1.25);
+        results.ScaledScore.Must().Be(208);
+        results.PercentScore.Must().BeApproximately(20.8333, 0.001);
+        results.Passed.Must().BeFalse();
+
+        savedAttempt.Must().NotBeNull();
+        savedAttempt!.EarnedMarks.Must().Be(1.25);
+        savedAttempt.MaximumMarks.Must().Be(6);
+        savedAttempt.NegativeMarksDeducted.Must().Be(1.25);
+        savedAttempt.Score.Must().Be(208);
+    }
+
     [Fact]
     public async Task Timer_FiveMinuteWarning_IsSet()
     {
