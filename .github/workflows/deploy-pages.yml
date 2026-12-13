@@ -44,6 +44,8 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Verify exam certificate in Chromium
         run: node src/Tests/Browser/certificate-print.mjs
+      - name: Verify local Data Source recovery in Chromium
+        run: node src/Tests/Browser/local-data-source-recovery.mjs
       - name: Build Creator desktop application
         run: dotnet build src/Apps/Creator/Creator.csproj -c Release
       - name: Build Professional Hub web application

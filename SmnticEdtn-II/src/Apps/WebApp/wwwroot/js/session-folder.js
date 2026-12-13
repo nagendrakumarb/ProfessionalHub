@@ -108,7 +108,16 @@ window.professionalHub.sessionFolder = {
                 this.provider = record?.provider || (record?.handle ? "local" : "");
                 if (this.provider === "local") {
                     this.handle = record?.localHandle || record?.handle || null;
-                    this.permissionGranted = this.handle ? await this.probeReadAccess(this.handle) : false;
+                    // Restoring a handle must not open a picker or trigger a permission
+                    // prompt during page initialization. Report write access only when
+                    // the browser already grants read/write permission.
+                    let permission = "prompt";
+                    if (this.handle) {
+                        try { permission = await this.handle.queryPermission({ mode: "readwrite" }); }
+                        catch { permission = "prompt"; }
+                    }
+                    this.permissionGranted = permission === "granted"
+                        && await this.probeReadAccess(this.handle);
                 } else if (this.provider === "google-drive" && record?.driveFolderId) {
                     this.handle = await window.professionalHub.googleDrive.restore(googleClientId, accountId, record.driveFolderId, signedInEmail);
                     this.permissionGranted = !!window.professionalHub.googleDrive?.accessToken
@@ -1004,11 +1013,22 @@ window.professionalHub.sessionFolder = {
         if (!this.handle) return false;
         if (this.provider === "google-drive")
             return await window.professionalHub.googleDrive?.ensureAccess?.() === true;
-        if (this.permissionGranted) return true;
-        // Probe directory access directly rather than calling queryPermission or
-        // requestPermission. Visual Studio's Chromium debugging path can throw an
-        // Illegal invocation from the Permissions API for restored directory handles.
-        this.permissionGranted = await this.probeReadAccess(this.handle);
+
+        // Reads can use an already-restored read grant without prompting. Writes
+        // require read/write permission and may request it only from a user action.
+        if (!request) return await this.probeReadAccess(this.handle);
+
+        let permission = "prompt";
+        try { permission = await this.handle.queryPermission({ mode: "readwrite" }); }
+        catch { /* Older browsers may not expose the Permissions API for this handle. */ }
+
+        if (permission !== "granted") {
+            try { permission = await this.handle.requestPermission({ mode: "readwrite" }); }
+            catch { permission = "denied"; }
+        }
+
+        this.permissionGranted = permission === "granted"
+            && await this.probeReadAccess(this.handle);
         return this.permissionGranted;
     },
 
