@@ -146,25 +146,25 @@ public class ExamComposerTests
 
         var result = _composer.SelectSections(new Exam(), [source]);
 
-        var clonedSection = Assert.Single(result.Sections);
-        var clonedQuestion = Assert.Single(result.Questions);
-        Assert.Equal(source.Id, clonedSection.Id);
-        Assert.Equal(source.BlueprintQuestionCount, clonedSection.BlueprintQuestionCount);
-        Assert.Equal(source.BlueprintWeightPercent, clonedSection.BlueprintWeightPercent);
-        Assert.Equal(source.FoundationalDifficultyPercent, clonedSection.FoundationalDifficultyPercent);
-        Assert.Equal(source.IntermediateDifficultyPercent, clonedSection.IntermediateDifficultyPercent);
-        Assert.Equal(source.AdvancedDifficultyPercent, clonedSection.AdvancedDifficultyPercent);
-        Assert.Equal(question.Id, clonedQuestion.Id);
-        Assert.Equal(question.Pool, clonedQuestion.Pool);
-        Assert.Equal(question.Difficulty, clonedQuestion.Difficulty);
-        Assert.Equal(question.QuestionType, clonedQuestion.QuestionType);
-        Assert.Equal(question.Objective, clonedQuestion.Objective);
-        Assert.Equal(question.Tags, clonedQuestion.Tags);
-        Assert.Equal(question.Marks, clonedQuestion.Marks);
-        Assert.Equal(question.NegativeMarks, clonedQuestion.NegativeMarks);
-        Assert.Equal(question.IsActive, clonedQuestion.IsActive);
-        Assert.Equal(question.ImageData, clonedQuestion.ImageData);
-        Assert.NotSame(question.ImageData, clonedQuestion.ImageData);
+        var clonedSection = Xunit.Assert.Single(result.Sections);
+        var clonedQuestion = Xunit.Assert.Single(result.Questions);
+        Xunit.Assert.Equal(source.Id, clonedSection.Id);
+        Xunit.Assert.Equal(source.BlueprintQuestionCount, clonedSection.BlueprintQuestionCount);
+        Xunit.Assert.Equal(source.BlueprintWeightPercent, clonedSection.BlueprintWeightPercent);
+        Xunit.Assert.Equal(source.FoundationalDifficultyPercent, clonedSection.FoundationalDifficultyPercent);
+        Xunit.Assert.Equal(source.IntermediateDifficultyPercent, clonedSection.IntermediateDifficultyPercent);
+        Xunit.Assert.Equal(source.AdvancedDifficultyPercent, clonedSection.AdvancedDifficultyPercent);
+        Xunit.Assert.Equal(question.Id, clonedQuestion.Id);
+        Xunit.Assert.Equal(question.Pool, clonedQuestion.Pool);
+        Xunit.Assert.Equal(question.Difficulty, clonedQuestion.Difficulty);
+        Xunit.Assert.Equal(question.QuestionType, clonedQuestion.QuestionType);
+        Xunit.Assert.Equal(question.Objective, clonedQuestion.Objective);
+        Xunit.Assert.Equal(question.Tags, clonedQuestion.Tags);
+        Xunit.Assert.Equal(question.Marks, clonedQuestion.Marks);
+        Xunit.Assert.Equal(question.NegativeMarks, clonedQuestion.NegativeMarks);
+        Xunit.Assert.Equal(question.IsActive, clonedQuestion.IsActive);
+        Xunit.Assert.Equal(question.ImageData, clonedQuestion.ImageData);
+        Xunit.Assert.NotSame(question.ImageData, clonedQuestion.ImageData);
     }
 
 
@@ -196,17 +196,17 @@ public class ExamComposerTests
 
         var result = _composer.SelectRandomQuestions(exam, 1, 42);
 
-        var selectedSection = Assert.Single(result.Sections);
-        var selectedQuestion = Assert.Single(result.Questions);
-        Assert.Equal(section.Id, selectedSection.Id);
-        Assert.Equal(section.BlueprintQuestionCount, selectedSection.BlueprintQuestionCount);
-        Assert.Equal(section.BlueprintWeightPercent, selectedSection.BlueprintWeightPercent);
-        Assert.Equal(section.AdvancedDifficultyPercent, selectedSection.AdvancedDifficultyPercent);
-        Assert.Equal(question.Id, selectedQuestion.Id);
-        Assert.Equal(question.Marks, selectedQuestion.Marks);
-        Assert.Equal(question.NegativeMarks, selectedQuestion.NegativeMarks);
-        Assert.Equal(question.Pool, selectedQuestion.Pool);
-        Assert.Equal(question.Difficulty, selectedQuestion.Difficulty);
+        var selectedSection = Xunit.Assert.Single(result.Sections);
+        var selectedQuestion = Xunit.Assert.Single(result.Questions);
+        Xunit.Assert.Equal(section.Id, selectedSection.Id);
+        Xunit.Assert.Equal(section.BlueprintQuestionCount, selectedSection.BlueprintQuestionCount);
+        Xunit.Assert.Equal(section.BlueprintWeightPercent, selectedSection.BlueprintWeightPercent);
+        Xunit.Assert.Equal(section.AdvancedDifficultyPercent, selectedSection.AdvancedDifficultyPercent);
+        Xunit.Assert.Equal(question.Id, selectedQuestion.Id);
+        Xunit.Assert.Equal(question.Marks, selectedQuestion.Marks);
+        Xunit.Assert.Equal(question.NegativeMarks, selectedQuestion.NegativeMarks);
+        Xunit.Assert.Equal(question.Pool, selectedQuestion.Pool);
+        Xunit.Assert.Equal(question.Difficulty, selectedQuestion.Difficulty);
     }
 
 
