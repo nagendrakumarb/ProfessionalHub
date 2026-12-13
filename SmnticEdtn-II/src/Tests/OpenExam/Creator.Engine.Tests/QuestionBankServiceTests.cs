@@ -112,7 +112,9 @@ public class QuestionBankServiceTests
     public void ValidateForPublishing_AcceptsConfiguredActivePoolsAndValidQuestions()
     {
         var exam = new Exam();
-        var section = new Section { Title = "Networking" };
+        exam.Properties.ExamId = "publish-exam";
+        exam.Properties.QuestionBankId = "publish-bank";
+        var section = new Section { Id = "publish-section", Title = "Networking" };
         section.Questions.Add(CreatePublishableQuestion(QuestionBankService.PracticePool, "Practice"));
         section.Questions.Add(CreatePublishableQuestion(QuestionBankService.RealExamPool, "Assessment"));
         exam.Sections.Add(section);
@@ -122,7 +124,7 @@ public class QuestionBankServiceTests
 
     private static Question CreatePublishableQuestion(string pool, string text)
     {
-        var question = new Question { Pool = pool, Text = text };
+        var question = new Question { Id = Guid.NewGuid().ToString("N"), Pool = pool, Text = text };
         question.Options.AddRange(
         [
             new Option { Alphabet = 'A', Text = "Option A" },
