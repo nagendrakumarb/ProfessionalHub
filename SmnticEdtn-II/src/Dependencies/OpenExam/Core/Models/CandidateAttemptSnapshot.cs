@@ -8,6 +8,8 @@ namespace OpenExamSuite.Shared;
 public sealed class CandidateAttemptSnapshot
 {
     public string OwnerId { get; set; } = "";
+    /// <summary>Stable idempotency key reused if a submitted attempt must be recovered after refresh.</summary>
+    public string AttemptId { get; set; } = Guid.NewGuid().ToString("N");
     public string ExamId { get; set; } = "";
     public string ExamTitle { get; set; } = "";
     public int ExamVersion { get; set; }
@@ -31,6 +33,7 @@ public sealed class CandidateAttemptSnapshot
     public bool IsValidFor(string ownerId, string examId, int examVersion, int realExamTimeLimitMinutes)
     {
         if (string.IsNullOrWhiteSpace(ownerId) || OwnerId != ownerId
+            || !Guid.TryParseExact(AttemptId, "N", out _)
             || string.IsNullOrWhiteSpace(examId) || ExamId != examId
             || ExamVersion != examVersion
             || Sections is null || Sections.Count == 0
