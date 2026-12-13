@@ -243,6 +243,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private async Task SaveAsync()
     {
+        if (!HasValidProviderAssignment())
+            return;
+
         if (string.IsNullOrEmpty(FilePath))
         {
             await SaveAsAsync();
@@ -255,6 +258,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private async Task SaveAsAsync()
     {
+        if (!HasValidProviderAssignment())
+            return;
+
         var path = await _shell.Dialogs.PickSaveFileAsync(
             Strings.Get("Dialog_SaveTitle"),
             _shell.Document.Exam.Properties.Title,
@@ -301,6 +307,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private async Task ExportJsonAsync()
     {
+        if (!HasValidProviderAssignment())
+            return;
+
         var path = await _shell.Dialogs.PickSaveFileAsync(
             Strings.Get("Dialog_ExportJsonTitle"),
             _shell.Document.Exam.Properties.Title,
@@ -319,6 +328,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private async Task ExportXmlAsync()
     {
+        if (!HasValidProviderAssignment())
+            return;
+
         var path = await _shell.Dialogs.PickSaveFileAsync(
             Strings.Get("Dialog_ExportXmlTitle"),
             _shell.Document.Exam.Properties.Title,
@@ -337,6 +349,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private async Task ExportPdfAsync()
     {
+        if (!HasValidProviderAssignment())
+            return;
+
         var path = await _shell.Dialogs.PickSaveFileAsync(
             Strings.Get("Dialog_ExportPdfTitle"),
             _shell.Document.Exam.Properties.Title,
@@ -356,11 +371,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private async Task PublishToGitHubAsync()
     {
         var examProperties = _shell.Document.Exam.Properties;
-        if (string.IsNullOrWhiteSpace(examProperties.ProviderId))
-        {
-            _toasts.ShowWarning("Select a provider in Exam properties before publishing. You can still save this exam as a draft without a provider.");
+        if (!HasValidProviderAssignment())
             return;
-        }
         var provider = new ProviderCatalogService().LoadLocal().FirstOrDefault(p => p.Id == examProperties.ProviderId);
         if (provider is null || !provider.Enabled || !provider.Published)
         {
@@ -399,6 +411,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private void TryExam()
     {
+        if (!HasValidProviderAssignment())
+            return;
+
         if (!_shell.Simulator.IsInstalled)
         {
             _toasts.ShowWarning(Strings.Get("Toast_NoSimulator"));
@@ -481,6 +496,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     private async Task ExecuteSaveAsync(string path)
     {
+        if (!HasValidProviderAssignment())
+            return;
+
         var previousKey = RecoveryKey();
         var result = _shell.Document.Save(path);
         if (result.Success)
@@ -608,6 +626,26 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     }
 
     private bool CanEditDocument() => _shell.Document.HasDocument;
+
+    private bool HasValidProviderAssignment()
+    {
+        var providerId = _shell.Document.Exam.Properties.ProviderId;
+        if (string.IsNullOrWhiteSpace(providerId))
+        {
+            _toasts.ShowWarning("Every exam must have a provider. Select an enabled provider in Exam properties before continuing.");
+            return false;
+        }
+
+        var provider = new ProviderCatalogService().LoadLocal()
+            .FirstOrDefault(p => p.Id.Equals(providerId, StringComparison.OrdinalIgnoreCase));
+        if (provider is null || !provider.Enabled)
+        {
+            _toasts.ShowWarning("The selected provider is unavailable or disabled. Choose an enabled provider in Exam properties before continuing.");
+            return false;
+        }
+
+        return true;
+    }
 
     private void UpdateTitle()
     {
