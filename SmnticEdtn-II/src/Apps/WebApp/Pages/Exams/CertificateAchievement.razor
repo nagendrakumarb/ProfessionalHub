@@ -152,6 +152,29 @@
                 return;
             }
 
+            // Newly issued certificates must resolve to the original saved Exam-mode attempt.
+            // Legacy records without AttemptId remain viewable for backwards compatibility.
+            if (!string.IsNullOrWhiteSpace(certificate.AttemptId))
+            {
+                var qualifyingAttempt = (await Store.GetAttemptsAsync()).FirstOrDefault(item =>
+                    item.Id == certificate.AttemptId
+                    && item.OwnerId == ownerId
+                    && item.ExamId == certificate.ExamId
+                    && item.AttemptMode == "Exam"
+                    && item.Passed
+                    && string.Equals(item.CandidateName, certificate.CandidateName, StringComparison.Ordinal)
+                    && string.Equals(item.CompletedUtc, certificate.CompletedUtc, StringComparison.Ordinal)
+                    && Math.Abs(item.Percent - certificate.Percent) < 0.01);
+
+                if (qualifyingAttempt is null)
+                {
+                    certificate = null;
+                    stateTitle = "Certificate record could not be verified";
+                    errorMessage = "The saved examination result linked to this certificate is missing or does not match. No certificate can be displayed for this record.";
+                    return;
+                }
+            }
+
             relatedCertificates = certificates.Where(item => item.OwnerId == ownerId && item.Id != certificate.Id)
                 .OrderByDescending(item => ParseDate(item.CompletedUtc)).Take(3).ToList();
             var storedExam = await Store.GetExamAsync(certificate.ExamId);
