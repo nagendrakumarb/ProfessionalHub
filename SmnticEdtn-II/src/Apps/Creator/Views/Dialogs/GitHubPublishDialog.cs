@@ -147,7 +147,7 @@ public sealed class GitHubPublishDialog : Window
             provisioningChoice.Children.Add(radio);
         }
         provisioningFields.Children.Add(provisioningChoice);
-        var provisioningStatus = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0), Padding = new Thickness(12), Background = new SolidColorBrush(Color.Parse("#EEF4F6")) };
+        var provisioningStatus = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
         void RefreshProvisioningStatus()
         {
             var repositoryReady = !string.IsNullOrWhiteSpace(_owner.Text) && !string.IsNullOrWhiteSpace(_repo.Text)
@@ -157,7 +157,7 @@ public sealed class GitHubPublishDialog : Window
             var advertisingReady = _adsEnabled.IsChecked != true
                 || (_adsApproved.IsChecked == true && _adsVerification.IsChecked == true
                     && _adsPublisher.Text?.StartsWith("ca-pub-", StringComparison.OrdinalIgnoreCase) == true);
-            provisioningStatus.Text = $"READINESS CHECK\\nRepository: {(repositoryReady ? "Configured" : "Needs owner, repository, branch, folder and token")}\\nWebsite sign-in: {(signInReady ? "Client ID configured" : "Optional — not configured")}\\nAdvertising: {(_adsEnabled.IsChecked != true ? "OFF (safe default)" : advertisingReady ? "Settings appear complete; approval and consent obligations must still be confirmed" : "Enabled but incomplete — keep OFF until ready")}\\nRecommended order: connect repository → configure sign-in → optionally configure advertising → sign configuration → publish.";
+            provisioningStatus.Text = $"READINESS CHECK\nRepository: {(repositoryReady ? "Configured" : "Needs owner, repository, branch, folder and token")}\nWebsite sign-in: {(signInReady ? "Client ID configured" : "Optional — not configured")}\nAdvertising: {(_adsEnabled.IsChecked != true ? "OFF (safe default)" : advertisingReady ? "Settings appear complete; approval and consent obligations must still be confirmed" : "Enabled but incomplete — keep OFF until ready")}\nRecommended order: connect repository → configure sign-in → optionally configure advertising → sign configuration → publish.";
         }
         RefreshProvisioningStatus();
         provisioningFields.Children.Add(provisioningStatus);
