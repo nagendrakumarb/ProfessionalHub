@@ -19,7 +19,8 @@ public sealed class ProviderDependencyService(IExamLibraryService library, Reade
         var dependents = new List<string>();
         var unreadable = new List<string>();
 
-        foreach (var entry in library.GetExams(ExamCatalog.Creator))
+        foreach (var catalog in new[] { ExamCatalog.Creator, ExamCatalog.Simulator })
+        foreach (var entry in library.GetExams(catalog))
         {
             if (string.IsNullOrWhiteSpace(entry.FilePath))
                 continue;
