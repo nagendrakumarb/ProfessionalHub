@@ -10,7 +10,7 @@ namespace OpenExamSuite.Creator.Engine.Services;
 public sealed class QuestionBankService
 {
     public const string PracticePool = "Practice";
-    public const string RealExamPool = "RealExam";
+    public const string RealExamPool = "Real Exam";
     public const string UnassignedPool = "Unassigned";
 
     private static readonly HashSet<string> AllowedPools =
