@@ -13,43 +13,18 @@ namespace OpenExamSuite.Simulator.Engine.Tests;
 /// </summary>
 public sealed class CandidateAttemptRecoveryContractTests
 {
-    private sealed class SnapshotContract
-    {
-        public SnapshotContract() { }
-        public string OwnerId { get; set; } = "";
-        public string ExamId { get; set; } = "";
-        public int ExamVersion { get; set; }
-        public List<Section> Sections { get; set; } = [];
-        public List<QuestionPosition> QuestionOrder { get; set; } = [];
-        public List<string> Answers { get; set; } = [];
-        public List<int> Flagged { get; set; } = [];
-        public List<int> Checked { get; set; } = [];
-        public List<int> Locked { get; set; } = [];
-        public int CurrentIndex { get; set; }
-        public DateTimeOffset StartedUtc { get; set; }
-        public DateTimeOffset? DeadlineUtc { get; set; }
-        public double RemainingSeconds { get; set; }
-    }
-
-    private sealed class QuestionPosition
-    {
-        public QuestionPosition() { }
-        public int SectionIndex { get; set; }
-        public int QuestionIndex { get; set; }
-    }
-
     [Fact]
     public void Snapshot_RoundTripsSectionsQuestionsOptionsAndMultipleChoiceAnswers()
     {
         var snapshot = CreateSnapshot();
         var json = JsonSerializer.Serialize(snapshot);
-        var restored = JsonSerializer.Deserialize<SnapshotContract>(json);
+        var restored = JsonSerializer.Deserialize<CandidateAttemptSnapshot>(json);
 
         Assert.NotNull(restored);
         Assert.Equal("candidate-17", restored.OwnerId);
         Assert.Equal("exam-42", restored.ExamId);
         Assert.Equal(3, restored.ExamVersion);
-        Assert.Equal(new[] { "A", "BC" }, restored.Answers);
+        Assert.Equal(new[] { "A", "B" }, restored.Answers);
         Assert.Equal(new[] { 1 }, restored.Flagged);
         Assert.Equal(new[] { 0 }, restored.Checked);
         Assert.Equal(new[] { 1 }, restored.Locked);
@@ -70,7 +45,7 @@ public sealed class CandidateAttemptRecoveryContractTests
     [Fact]
     public void Snapshot_RestoresShuffledQuestionOrderBySectionAndQuestionPosition()
     {
-        var restored = JsonSerializer.Deserialize<SnapshotContract>(JsonSerializer.Serialize(CreateSnapshot()));
+        var restored = JsonSerializer.Deserialize<CandidateAttemptSnapshot>(JsonSerializer.Serialize(CreateSnapshot()));
         Assert.NotNull(restored);
 
         var ordered = restored.QuestionOrder.Select(position =>
@@ -106,22 +81,62 @@ public sealed class CandidateAttemptRecoveryContractTests
     }
 
     [Fact]
+    public void ValidSnapshot_IsAcceptedForItsOwnerExamAndVersion()
+    {
+        var snapshot = CreateSnapshot();
+        Assert.True(snapshot.IsValidFor("candidate-17", "exam-42", 3, 45));
+    }
+
+    [Fact]
     public void Snapshot_RejectsOutOfRangeQuestionPositions()
     {
         var snapshot = CreateSnapshot();
         snapshot.QuestionOrder[0].SectionIndex = 99;
-
-        var restored = JsonSerializer.Deserialize<SnapshotContract>(JsonSerializer.Serialize(snapshot));
-        Assert.NotNull(restored);
-
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-        {
-            var position = restored.QuestionOrder[0];
-            _ = restored.Sections[position.SectionIndex].Questions[position.QuestionIndex];
-        });
+        Assert.False(snapshot.IsValidFor("candidate-17", "exam-42", 3, 45));
     }
 
-    private static SnapshotContract CreateSnapshot()
+    [Fact]
+    public void Snapshot_RejectsDuplicateQuestionPositions()
+    {
+        var snapshot = CreateSnapshot();
+        snapshot.QuestionOrder[1] = new CandidateQuestionPosition
+        {
+            SectionIndex = snapshot.QuestionOrder[0].SectionIndex,
+            QuestionIndex = snapshot.QuestionOrder[0].QuestionIndex
+        };
+        Assert.False(snapshot.IsValidFor("candidate-17", "exam-42", 3, 45));
+    }
+
+    [Fact]
+    public void Snapshot_RejectsMultipleAnswersForSingleChoiceQuestion()
+    {
+        var snapshot = CreateSnapshot();
+        snapshot.Answers[1] = "AB";
+        Assert.False(snapshot.IsValidFor("candidate-17", "exam-42", 3, 45));
+    }
+
+    [Fact]
+    public void RealExamSnapshot_RejectsMissingOrExtendedDeadline()
+    {
+        var snapshot = CreateSnapshot();
+        snapshot.DeadlineUtc = null;
+        Assert.False(snapshot.IsValidFor("candidate-17", "exam-42", 3, 45));
+
+        snapshot = CreateSnapshot();
+        snapshot.DeadlineUtc = snapshot.DeadlineUtc!.Value.AddMinutes(1);
+        Assert.False(snapshot.IsValidFor("candidate-17", "exam-42", 3, 45));
+    }
+
+    [Fact]
+    public void Snapshot_RejectsDifferentOwnerExamOrVersion()
+    {
+        var snapshot = CreateSnapshot();
+        Assert.False(snapshot.IsValidFor("another-candidate", "exam-42", 3, 45));
+        Assert.False(snapshot.IsValidFor("candidate-17", "another-exam", 3, 45));
+        Assert.False(snapshot.IsValidFor("candidate-17", "exam-42", 4, 45));
+    }
+
+    private static CandidateAttemptSnapshot CreateSnapshot()
     {
         var first = new Question
         {
@@ -142,7 +157,7 @@ public sealed class CandidateAttemptRecoveryContractTests
             ImageData = [1, 2, 3]
         };
 
-        return new SnapshotContract
+        return new CandidateAttemptSnapshot
         {
             OwnerId = "candidate-17",
             ExamId = "exam-42",
@@ -154,10 +169,10 @@ public sealed class CandidateAttemptRecoveryContractTests
             ],
             QuestionOrder =
             [
-                new QuestionPosition { SectionIndex = 1, QuestionIndex = 0 },
-                new QuestionPosition { SectionIndex = 0, QuestionIndex = 0 }
+                new CandidateQuestionPosition { SectionIndex = 1, QuestionIndex = 0 },
+                new CandidateQuestionPosition { SectionIndex = 0, QuestionIndex = 0 }
             ],
-            Answers = ["A", "BC"],
+            Answers = ["A", "B"],
             Flagged = [1],
             Checked = [0],
             Locked = [1],

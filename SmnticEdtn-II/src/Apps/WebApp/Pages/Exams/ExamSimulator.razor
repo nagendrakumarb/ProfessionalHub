@@ -578,35 +578,6 @@
     }
 
     private sealed class MemoryCueClaim { public string Id { get; set; } = ""; public int DelayMs { get; set; } = 1500; }
-    private sealed class AttemptDraft
-    {
-        public AttemptDraft() { }
-        public string OwnerId { get; set; } = "";
-        public string ExamId { get; set; } = "";
-        public string ExamTitle { get; set; } = "";
-        public int ExamVersion { get; set; }
-        public bool PracticeMode { get; set; }
-        public bool PracticeTimed { get; set; }
-        public int TimerOverride { get; set; }
-        public string CandidateName { get; set; } = "";
-        public List<Section> Sections { get; set; } = [];
-        public List<QuestionPosition> QuestionOrder { get; set; } = [];
-        public List<string> Answers { get; set; } = [];
-        public List<int> Flagged { get; set; } = [];
-        public List<int> Checked { get; set; } = [];
-        public List<int> Locked { get; set; } = [];
-        public int CurrentIndex { get; set; }
-        public DateTimeOffset StartedUtc { get; set; }
-        public DateTimeOffset? DeadlineUtc { get; set; }
-        public double RemainingSeconds { get; set; }
-        public DateTimeOffset SavedUtc { get; set; }
-    }
-    private sealed class QuestionPosition
-    {
-        public QuestionPosition() { }
-        public int SectionIndex { get; set; }
-        public int QuestionIndex { get; set; }
-    }
     private static string ExamCueMessage(StoredScheduledExam scheduled) => $"Keep this exam in mind: {scheduled.ExamTitle}";
 
     private async Task OpenPracticeFromQueryAsync()
@@ -727,9 +698,8 @@
         if (string.IsNullOrWhiteSpace(json)) return;
         try
         {
-            var draft = System.Text.Json.JsonSerializer.Deserialize<AttemptDraft>(json);
-            if (draft is null || draft.OwnerId != CurrentOwnerId || draft.QuestionOrder.Count == 0
-                || draft.Answers.Count != draft.QuestionOrder.Count)
+            var draft = System.Text.Json.JsonSerializer.Deserialize<CandidateAttemptSnapshot>(json);
+            if (draft is null)
             {
                 await ClearAttemptDraftAsync();
                 return;
@@ -738,6 +708,15 @@
             if (card is null || card.Exam.Properties.Version != draft.ExamVersion)
             {
                 ShowMessage("A saved attempt was found, but its published exam version is no longer available. The saved attempt was not resumed.", true);
+                return;
+            }
+            var realExamTimeLimit = card.Exam.Properties.TimeLimit > 0
+                ? card.Exam.Properties.TimeLimit
+                : StandardExamMinutes;
+            if (!draft.IsValidFor(CurrentOwnerId, card.Stored.Id, card.Exam.Properties.Version, realExamTimeLimit))
+            {
+                await ClearAttemptDraftAsync();
+                ShowMessage("The saved attempt is incomplete or no longer matches this exam. It was not resumed.", true);
                 return;
             }
             draft.ExamTitle = card.Exam.Properties.Title;
@@ -762,7 +741,7 @@
         await attemptDraftSaveGate.WaitAsync();
         try
         {
-            var positions = new List<QuestionPosition>(_questions.Count);
+            var positions = new List<CandidateQuestionPosition>(_questions.Count);
             foreach (var question in _questions)
             {
                 var found = false;
@@ -770,13 +749,13 @@
                 {
                     var questionIndex = _sections[sectionIndex].Questions.FindIndex(item => ReferenceEquals(item, question));
                     if (questionIndex < 0) continue;
-                    positions.Add(new QuestionPosition { SectionIndex = sectionIndex, QuestionIndex = questionIndex });
+                    positions.Add(new CandidateQuestionPosition { SectionIndex = sectionIndex, QuestionIndex = questionIndex });
                     found = true;
                 }
                 if (!found) throw new InvalidOperationException("The selected question is not part of the saved section set.");
             }
 
-            var draft = new AttemptDraft
+            var draft = new CandidateAttemptSnapshot
             {
                 OwnerId = CurrentOwnerId,
                 ExamId = currentCard.Stored.Id,
