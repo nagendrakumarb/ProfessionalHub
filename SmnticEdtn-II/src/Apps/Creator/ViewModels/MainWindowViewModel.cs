@@ -355,6 +355,18 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private async Task PublishToGitHubAsync()
     {
+        var examProperties = _shell.Document.Exam.Properties;
+        if (string.IsNullOrWhiteSpace(examProperties.ProviderId))
+        {
+            _toasts.ShowWarning("Select a provider in Exam properties before publishing. You can still save this exam as a draft without a provider.");
+            return;
+        }
+        var provider = new ProviderCatalogService().LoadLocal().FirstOrDefault(p => p.Id == examProperties.ProviderId);
+        if (provider is null || !provider.Enabled || !provider.Published)
+        {
+            _toasts.ShowWarning("The selected provider is not enabled and published on the website. Publish the provider catalogue first, then publish this exam.");
+            return;
+        }
         var title = _shell.Document.Exam.Properties.Title;
         var safe = string.Concat((string.IsNullOrWhiteSpace(title) ? "exam" : title.Trim())
             .Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
@@ -375,6 +387,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private async Task ManageWebsitePublishingAsync() =>
         await _shell.Dialogs.ShowGitHubPublishAsync();
+
+    [RelayCommand]
+    private async Task ManageProvidersAsync() =>
+        await _shell.Dialogs.ShowGitHubPublishAsync(selectedTab: "Providers");
+
+    [RelayCommand]
+    private async Task ManagePublishedExamsAsync() =>
+        await _shell.Dialogs.ShowGitHubPublishAsync(selectedTab: "Published exams");
 
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private void TryExam()
