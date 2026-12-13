@@ -171,9 +171,13 @@
                     && item.ExamVersion == certificate.ExamVersion
                     && item.AttemptMode == "Exam"
                     && item.Passed
+                    && string.Equals(item.ExamTitle, certificate.ExamTitle, StringComparison.Ordinal)
                     && string.Equals(item.CandidateName, certificate.CandidateName, StringComparison.Ordinal)
                     && string.Equals(item.CompletedUtc, certificate.CompletedUtc, StringComparison.Ordinal)
-                    && Math.Abs(item.Percent - certificate.Percent) < 0.01);
+                    && Math.Abs(item.Percent - certificate.Percent) < 0.01
+                    && Math.Abs(item.EarnedMarks - certificate.EarnedMarks) < 0.01
+                    && Math.Abs(item.MaximumMarks - certificate.MaximumMarks) < 0.01
+                    && (item.PassMarkPercent <= 0 || Math.Abs(item.PassMarkPercent - certificate.PassMarkPercent) < 0.01));
 
                 if (qualifyingAttempt is null)
                 {
