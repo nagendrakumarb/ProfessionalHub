@@ -108,6 +108,14 @@ public sealed class GitHubPublishDialog : Window
         repositoryFields.Children.Add(githubActions);
         tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Website setup"), Content = TabScroll(repositorySection) });
 
+        var providersSection = CreateSection("Provider profiles", "Manage individual and organisation profiles, contact details, delivery options and weekly availability. Save drafts locally, then publish the public provider catalogue when ready.");
+        providersSection.Child = new ProviderManagementView();
+        tabs.Items.Add(new TabItem
+        {
+            Header = CreateTabHeader("\uE716", "Providers"),
+            Content = TabScroll(providersSection)
+        });
+
         var signInSection = CreateSection("Website & sign-in", "Configure the public Google sign-in client ID and the resume experience shown to visitors.");
         var signInFields = (Panel)signInSection.Child!;
         AddField(signInFields, "Google OAuth web client ID", _googleClientId, "Use the public Client ID ending in .apps.googleusercontent.com. Never enter a client secret.");
@@ -141,14 +149,6 @@ public sealed class GitHubPublishDialog : Window
         {
             Header = CreateTabHeader("\uE713", "Web settings"),
             Content = webSettingsTabs
-        });
-
-        var providersSection = CreateSection("Provider profiles", "Manage individual and organisation profiles, contact details, delivery options and weekly availability. Save drafts locally, then publish the public provider catalogue when ready.");
-        providersSection.Child = new ProviderManagementView();
-        tabs.Items.Add(new TabItem
-        {
-            Header = CreateTabHeader("\uE716", "Providers"),
-            Content = TabScroll(providersSection)
         });
 
         var examsSection = CreateSection("Published exams", "Manage exams currently published for candidates. Removed exams do not delete candidates' saved results.");
