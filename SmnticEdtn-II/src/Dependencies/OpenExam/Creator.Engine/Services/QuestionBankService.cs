@@ -43,6 +43,50 @@ public sealed class QuestionBankService
             all.Count(q => !q.IsActive));
     }
 
+    public IReadOnlyList<QuestionBankIssue> ValidateForPublishing(Exam exam)
+    {
+        ArgumentNullException.ThrowIfNull(exam);
+        var issues = Validate(exam).ToList();
+        var activeQuestions = exam.Sections
+            .SelectMany(section => section.Questions)
+            .Where(question => question.IsActive)
+            .ToArray();
+
+        if (!activeQuestions.Any(question =>
+            string.Equals(question.Pool, RealExamPool, StringComparison.OrdinalIgnoreCase)))
+        {
+            issues.Add(new QuestionBankIssue(exam.Properties.QuestionBankId,
+                "MissingRealExamQuestions", "Assign at least one active question to the Real Exam pool before publishing."));
+        }
+
+        if (exam.Properties.RequiredPracticeAttempts > 0
+            && !activeQuestions.Any(question =>
+                string.Equals(question.Pool, PracticePool, StringComparison.OrdinalIgnoreCase)))
+        {
+            issues.Add(new QuestionBankIssue(exam.Properties.QuestionBankId,
+                "MissingPracticeQuestions", "Practice attempts are required, but the Practice pool has no active questions."));
+        }
+
+        foreach (var section in exam.Sections)
+        {
+            foreach (var question in section.Questions.Where(question => question.IsActive))
+            {
+                if (string.IsNullOrWhiteSpace(question.Text))
+                    issues.Add(new QuestionBankIssue(question.Id, "EmptyQuestionText", "An active question has no question text."));
+                if (question.Options.Count < 2)
+                    issues.Add(new QuestionBankIssue(question.Id, "InsufficientOptions", "An active question must have at least two answer options."));
+                if (question.Answers.Length == 0
+                    || question.Answers.All(answer => answer == '\\0')
+                    || question.Answers.Any(answer => !question.Options.Any(option => option.Alphabet == answer)))
+                    issues.Add(new QuestionBankIssue(question.Id, "InvalidCorrectAnswer", "An active question must have a correct answer that matches one of its options."));
+                if (!question.IsMultipleChoice && question.Answers.Where(answer => answer != '\\0').Distinct().Count() > 1)
+                    issues.Add(new QuestionBankIssue(question.Id, "MultipleAnswersForSingleChoice", "A single-choice question can have only one correct answer."));
+            }
+        }
+
+        return issues;
+    }
+
     public IReadOnlyList<QuestionBankIssue> Validate(Exam exam)
     {
         ArgumentNullException.ThrowIfNull(exam);
