@@ -22,5 +22,20 @@
         <NumericUpDown Value="{Binding BlueprintWeightPercent}" Minimum="0" Maximum="100" Increment="1" FormatString="F0"/>
       </StackPanel>
     </Grid>
+    <TextBlock Text="Optional difficulty mix for this section. Leave all values at 0 to use any available difficulty; otherwise the three percentages must total 100%." Classes="caption" TextWrapping="Wrap"/>
+    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+      <StackPanel Grid.Column="0" Spacing="4">
+        <TextBlock Text="Foundational (%)" Classes="label"/>
+        <NumericUpDown Value="{Binding FoundationalDifficultyPercent}" Minimum="0" Maximum="100" Increment="5" FormatString="F0"/>
+      </StackPanel>
+      <StackPanel Grid.Column="1" Spacing="4">
+        <TextBlock Text="Intermediate (%)" Classes="label"/>
+        <NumericUpDown Value="{Binding IntermediateDifficultyPercent}" Minimum="0" Maximum="100" Increment="5" FormatString="F0"/>
+      </StackPanel>
+      <StackPanel Grid.Column="2" Spacing="4">
+        <TextBlock Text="Advanced (%)" Classes="label"/>
+        <NumericUpDown Value="{Binding AdvancedDifficultyPercent}" Minimum="0" Maximum="100" Increment="5" FormatString="F0"/>
+      </StackPanel>
+    </Grid>
   </StackPanel>
 </UserControl>
