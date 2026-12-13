@@ -188,8 +188,8 @@ public sealed class ProviderManagementDialog : Window
         {
             var day = p.Availability.FirstOrDefault(x => x.Day == _days[i].Enabled.Content?.ToString());
             _days[i].Enabled.IsChecked = day?.Enabled ?? false;
-            _days[i].Opens.SelectedTime = TimeSpan.TryParseExact(day?.OpensAt ?? "09:00", @"hh\\:mm", CultureInfo.InvariantCulture, out var opens) ? opens : TimeSpan.FromHours(9);
-            _days[i].Closes.SelectedTime = TimeSpan.TryParseExact(day?.ClosesAt ?? "17:00", @"hh\\:mm", CultureInfo.InvariantCulture, out var closes) ? closes : TimeSpan.FromHours(17);
+            _days[i].Opens.SelectedTime = TimeSpan.TryParseExact(day?.OpensAt ?? "09:00", @"hh\:mm", CultureInfo.InvariantCulture, out var opens) ? opens : TimeSpan.FromHours(9);
+            _days[i].Closes.SelectedTime = TimeSpan.TryParseExact(day?.ClosesAt ?? "17:00", @"hh\:mm", CultureInfo.InvariantCulture, out var closes) ? closes : TimeSpan.FromHours(17);
         }
     }
 
@@ -228,8 +228,8 @@ public sealed class ProviderManagementDialog : Window
         p.Availability = names.Select((day, i) => new ProviderAvailabilityDay
         {
             Day = day, Enabled = _days[i].Enabled.IsChecked == true,
-            OpensAt = (_days[i].Opens.SelectedTime ?? TimeSpan.FromHours(9)).ToString(@"hh\\:mm", CultureInfo.InvariantCulture),
-            ClosesAt = (_days[i].Closes.SelectedTime ?? TimeSpan.FromHours(17)).ToString(@"hh\\:mm", CultureInfo.InvariantCulture)
+            OpensAt = (_days[i].Opens.SelectedTime ?? TimeSpan.FromHours(9)).ToString(@"hh\:mm", CultureInfo.InvariantCulture),
+            ClosesAt = (_days[i].Closes.SelectedTime ?? TimeSpan.FromHours(17)).ToString(@"hh\:mm", CultureInfo.InvariantCulture)
         }).ToList();
         _catalog.SaveLocal(_providers);
         _list.ItemsSource = null; _list.ItemsSource = _providers;
