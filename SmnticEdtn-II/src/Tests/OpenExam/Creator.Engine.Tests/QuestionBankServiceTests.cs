@@ -154,6 +154,7 @@ public class QuestionBankServiceTests
             Objective = "Describe cloud service models",
             Tags = "cloud,azure",
             Marks = 2.5,
+            NegativeMarks = 0.5,
             IsActive = true,
             Text = "Which service model provides a managed runtime?"
         });
@@ -180,6 +181,7 @@ public class QuestionBankServiceTests
             Assert.Equal("Describe cloud service models", restored.Objective);
             Assert.Equal("cloud,azure", restored.Tags);
             Assert.Equal(2.5, restored.Marks);
+            Assert.Equal(0.5, restored.NegativeMarks);
             Assert.True(restored.IsActive);
         }
         finally
