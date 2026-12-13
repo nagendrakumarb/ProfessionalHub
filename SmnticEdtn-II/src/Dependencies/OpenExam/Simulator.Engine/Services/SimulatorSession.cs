@@ -544,29 +544,168 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
 
     private SelectionResult ComposeQuestionSet(Exam exam, PreExamSettings settings)
     {
-        if (settings.QuestionSet == QuestionSetMode.SelectedSections)
+        var allQuestions = exam.Sections.SelectMany(section => section.Questions).ToArray();
+        var hasExplicitPools = allQuestions.Any(question =>
+            string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(question.Pool, "Real Exam", StringComparison.OrdinalIgnoreCase));
+
+        if (settings.Mode == ExamMode.Exam)
         {
-            var selectedSections = exam.Sections.Where(s => settings.SelectedSectionTitles.Contains(s.Title)).ToList();
-            return _composer.SelectSections(exam, selectedSections);
+            // Real examinations always follow the published blueprint and never expose the
+            // candidate's practice-selection controls.
+            var realExamSections = exam.Sections
+                .Select(section => new
+                {
+                    Source = section,
+                    Questions = section.Questions.Where(question => question.IsActive
+                        && string.Equals(question.Pool, "Real Exam", StringComparison.OrdinalIgnoreCase)).ToList()
+                })
+                .ToArray();
+
+            if (!realExamSections.Any(section => section.Questions.Count > 0))
+            {
+                if (hasExplicitPools)
+                    throw new InvalidOperationException("This exam has no active questions in the Real Exam pool.");
+
+                // Backward compatibility for older OEF files that predate question pools.
+                return SelectFromSections(exam.Sections
+                    .Select(section => new { Source = section, Questions = section.Questions.Where(q => q.IsActive).ToList() })
+                    .ToArray(), null);
+            }
+
+            var allocations = new Dictionary<string, int>(StringComparer.Ordinal);
+            if (string.Equals(exam.Properties.BlueprintAllocationMode, "Weight", StringComparison.OrdinalIgnoreCase))
+            {
+                var total = exam.Properties.BlueprintQuestionCount;
+                var weights = realExamSections.Select(section => section.Source.BlueprintWeightPercent).ToArray();
+                if (total <= 0 || weights.Any(weight => !double.IsFinite(weight) || weight < 0 || weight > 100)
+                    || Math.Abs(weights.Sum() - 100d) > 0.01d)
+                    throw new InvalidOperationException("The weighted exam blueprint is invalid. Set a positive total and section weights that add up to 100%.");
+
+                var exact = weights.Select(weight => total * weight / 100d).ToArray();
+                var counts = exact.Select(value => (int)Math.Floor(value)).ToArray();
+                var remaining = total - counts.Sum();
+                foreach (var index in Enumerable.Range(0, exact.Length)
+                    .OrderByDescending(index => exact[index] - Math.Floor(exact[index]))
+                    .ThenBy(index => index)
+                    .Take(remaining))
+                    counts[index]++;
+                for (var i = 0; i < realExamSections.Length; i++)
+                    allocations[realExamSections[i].Source.Id] = counts[i];
+            }
+            else
+            {
+                var hasSectionTargets = realExamSections.Any(section => section.Source.BlueprintQuestionCount > 0);
+                foreach (var section in realExamSections)
+                    allocations[section.Source.Id] = hasSectionTargets
+                        ? section.Source.BlueprintQuestionCount
+                        : section.Questions.Count;
+            }
+
+            foreach (var section in realExamSections)
+            {
+                var target = allocations.GetValueOrDefault(section.Source.Id);
+                if (target < 0 || target > section.Questions.Count)
+                    throw new InvalidOperationException($"Section '{section.Source.Title}' requires {target} real-exam questions but only {section.Questions.Count} active questions are available.");
+            }
+
+            return SelectFromSections(realExamSections, allocations);
         }
-        else if (settings.QuestionSet == QuestionSetMode.RandomN)
+
+        var practiceSections = exam.Sections
+            .Select(section => new
+            {
+                Source = section,
+                Questions = section.Questions.Where(question => question.IsActive
+                    && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)).ToList()
+            })
+            .ToArray();
+
+        if (!practiceSections.Any(section => section.Questions.Count > 0))
         {
-            return _composer.SelectRandomQuestions(exam, settings.RandomQuestionCount, _randomSeed);
+            if (hasExplicitPools)
+                throw new InvalidOperationException("This exam has no active questions in the Practice pool.");
+
+            // Older OEF files without pool metadata continue to work as before.
+            practiceSections = exam.Sections
+                .Select(section => new { Source = section, Questions = section.Questions.Where(q => q.IsActive).ToList() })
+                .ToArray();
         }
-        else if (settings.QuestionSet == QuestionSetMode.MissedQuestions)
+
+        if (settings.QuestionSet == QuestionSetMode.MissedQuestions)
         {
             if (_missedQuestionSelection != null)
                 return CloneSelection(_missedQuestionSelection);
 
-            return ComposeMissedQuestions(exam, settings.MissedQuestionIndices);
+            var filteredExam = new Exam
+            {
+                Properties = exam.Properties,
+                Sections = practiceSections.Select(section => new Section
+                {
+                    Id = section.Source.Id,
+                    Title = section.Source.Title,
+                    Questions = section.Questions.Select(CloneQuestion).ToList()
+                }).ToList()
+            };
+            return ComposeMissedQuestions(filteredExam, settings.MissedQuestionIndices);
         }
-        else
+
+        if (settings.QuestionSet == QuestionSetMode.SelectedSections)
+            practiceSections = practiceSections
+                .Where(section => settings.SelectedSectionTitles.Contains(section.Source.Title))
+                .ToArray();
+
+        if (settings.QuestionSet == QuestionSetMode.RandomN)
         {
-            // All questions
-            var allSections = exam.Sections.Select(CloneSection).ToList();
-            var allQuestions = allSections.SelectMany(s => s.Questions).ToList();
-            return new SelectionResult(allSections, allQuestions);
+            if (settings.RandomQuestionCount <= 0)
+                throw new InvalidOperationException("Choose a positive number of practice questions.");
+            var available = practiceSections.Sum(section => section.Questions.Count);
+            if (settings.RandomQuestionCount > available)
+                throw new InvalidOperationException($"The practice selection requests {settings.RandomQuestionCount} questions but only {available} are available.");
+            var flattened = practiceSections.SelectMany(section => section.Questions).ToList();
+            var chosen = flattened.OrderBy(_ => _random!.Next()).Take(settings.RandomQuestionCount)
+                .ToHashSet(ReferenceEqualityComparer.Instance);
+            practiceSections = practiceSections.Select(section => new
+            {
+                section.Source,
+                Questions = section.Questions.Where(chosen.Contains).ToList()
+            }).ToArray();
         }
+
+        return SelectFromSections(practiceSections, null);
+    }
+
+    private SelectionResult SelectFromSections<TSection>(
+        IReadOnlyList<TSection> sourceSections,
+        IReadOnlyDictionary<string, int>? allocations)
+        where TSection : notnull
+    {
+        // The method is called with the local section projection created above. Keep selection
+        // deterministic for a configured seed while varying real-exam draws for fresh attempts.
+        var sections = new List<Section>();
+        foreach (dynamic item in sourceSections)
+        {
+            Section source = item.Source;
+            List<Question> eligible = item.Questions;
+            var target = allocations == null ? eligible.Count : allocations.GetValueOrDefault(source.Id);
+            var selected = target == eligible.Count
+                ? eligible
+                : eligible.OrderBy(_ => _random!.Next()).Take(target).ToList();
+
+            if (selected.Count == 0)
+                continue;
+
+            sections.Add(new Section
+            {
+                Id = source.Id,
+                Title = source.Title,
+                BlueprintQuestionCount = source.BlueprintQuestionCount,
+                BlueprintWeightPercent = source.BlueprintWeightPercent,
+                Questions = selected.Select(CloneQuestion).ToList()
+            });
+        }
+
+        return new SelectionResult(sections, sections.SelectMany(section => section.Questions).ToList());
     }
 
     private static SelectionResult ComposeMissedQuestions(Exam exam, ImmutableArray<int> missedIndices)
@@ -607,7 +746,10 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
     {
         return new Section
         {
+            Id = section.Id,
             Title = section.Title,
+            BlueprintQuestionCount = section.BlueprintQuestionCount,
+            BlueprintWeightPercent = section.BlueprintWeightPercent,
             Questions = section.Questions.Select(CloneQuestion).ToList()
         };
     }
@@ -616,6 +758,15 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
     {
         return new Question
         {
+            Id = question.Id,
+            Pool = question.Pool,
+            Difficulty = question.Difficulty,
+            QuestionType = question.QuestionType,
+            Objective = question.Objective,
+            Tags = question.Tags,
+            Marks = question.Marks,
+            IsActive = question.IsActive,
+            NegativeMarks = question.NegativeMarks,
             No = question.No,
             Text = question.Text,
             ImageData = question.ImageData,
