@@ -18,7 +18,7 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
         _title = props.Title;
         _code = props.Code;
         _instructions = props.Instructions;
-        _passMark = props.Passmark;
+        _passMark = props.Passmark / 10d;
         _timeLimit = props.TimeLimit;
         _hideAnswers = props.HideAnswers;
         _minimumAdvanceSchedulingHours = props.MinimumAdvanceSchedulingHours;
@@ -124,7 +124,7 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
             Title = Title,
             Code = Code,
             Instructions = Instructions,
-            Passmark = PassMark,
+            Passmark = PassMark * 10d,
             TimeLimit = TimeLimit,
             HideAnswers = HideAnswers,
             MinimumAdvanceSchedulingHours = Math.Clamp(MinimumAdvanceSchedulingHours, 24, 8760),
