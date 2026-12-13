@@ -266,6 +266,78 @@ public class SimulatorSessionTests : IClassFixture<SimulatorSessionTestFixture>
         savedAttempt.Score.Must().Be(208);
     }
 
+
+    [Fact]
+    public async Task StartAttempt_RealExam_UsesSectionBlueprintAndRealExamPool()
+    {
+        var session = _fixture.CreateSession();
+        var exam = SimulatorSessionTestFixture.CreateExam(questionsPerSection: 3);
+        foreach (var section in exam.Sections)
+        {
+            section.BlueprintQuestionCount = 1;
+            foreach (var question in section.Questions)
+            {
+                question.Pool = "Real Exam";
+                question.Marks = 2.5;
+                question.NegativeMarks = 0.5;
+            }
+        }
+
+        var examPath = _fixture.SaveExam(exam);
+        SetupEmptyLibrary();
+        await session.LoadExamAsync(examPath);
+        await session.UpdatePreExamSettingsAsync(SimulatorSessionTestFixture.ExamSettings());
+        var attempt = await session.StartAttemptAsync();
+
+        attempt.Questions.Count.Must().Be(2);
+        attempt.Sections.Count.Must().Be(2);
+        attempt.Sections.All(section => section.Questions.Count == 1).Must().BeTrue();
+        attempt.Questions.All(question => question.Pool == "Real Exam" && question.Marks == 2.5 && question.NegativeMarks == 0.5).Must().BeTrue();
+    }
+
+    [Fact]
+    public async Task StartAttempt_WeightedBlueprint_UsesLargestRemainderAllocation()
+    {
+        var session = _fixture.CreateSession();
+        var exam = SimulatorSessionTestFixture.CreateExam(questionsPerSection: 3);
+        exam.Properties.BlueprintAllocationMode = "Weight";
+        exam.Properties.BlueprintQuestionCount = 5;
+        exam.Sections[0].BlueprintWeightPercent = 50;
+        exam.Sections[1].BlueprintWeightPercent = 50;
+        foreach (var question in exam.Sections.SelectMany(section => section.Questions))
+            question.Pool = "Real Exam";
+
+        var examPath = _fixture.SaveExam(exam);
+        SetupEmptyLibrary();
+        await session.LoadExamAsync(examPath);
+        await session.UpdatePreExamSettingsAsync(SimulatorSessionTestFixture.ExamSettings());
+        var attempt = await session.StartAttemptAsync();
+
+        attempt.Questions.Count.Must().Be(5);
+        attempt.Sections.Select(section => section.Questions.Count).SequenceEqual(new[] { 3, 2 }).Must().BeTrue();
+    }
+
+    [Fact]
+    public async Task StartAttempt_PracticeMode_UsesOnlyPracticePoolQuestions()
+    {
+        var session = _fixture.CreateSession();
+        var exam = SimulatorSessionTestFixture.CreateExam(questionsPerSection: 2);
+        foreach (var section in exam.Sections)
+        {
+            section.Questions[0].Pool = "Practice";
+            section.Questions[1].Pool = "Real Exam";
+        }
+
+        var examPath = _fixture.SaveExam(exam);
+        SetupEmptyLibrary();
+        await session.LoadExamAsync(examPath);
+        await session.UpdatePreExamSettingsAsync(SimulatorSessionTestFixture.PracticeSettings());
+        var attempt = await session.StartAttemptAsync();
+
+        attempt.Questions.Count.Must().Be(2);
+        attempt.Questions.All(question => question.Pool == "Practice").Must().BeTrue();
+    }
+
     [Fact]
     public async Task Timer_FiveMinuteWarning_IsSet()
     {
