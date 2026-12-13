@@ -302,4 +302,70 @@ public class QuestionBankServiceTests
                 File.Delete(recoveryPath);
         }
     }
+
+    [Fact]
+    public void MoveAndReorderQuestions_PreserveQuestionBankClassificationAndIdentity()
+    {
+        var document = new CreatorDocument(new Reader(), new Writer());
+        document.NewDocument();
+        var firstSection = document.AddSection("Fundamentals");
+        var secondSection = document.AddSection("Advanced");
+        var first = document.AddQuestion(firstSection.Id);
+        var second = document.AddQuestion(firstSection.Id);
+
+        document.UpdateQuestionBankMetadata(
+            first.Id, QuestionBankService.RealExamPool, "Advanced", "SingleChoice",
+            "Security", "identity,access", 4, true);
+        document.UpdateQuestionBankMetadata(
+            second.Id, QuestionBankService.PracticePool, "Foundational", "MultipleChoice",
+            "Networking", "tcp,ip", 2, false);
+
+        document.MoveQuestion(first.Id, secondSection.Id, 0);
+        document.ReorderQuestion(second.Id, 0);
+
+        var moved = document.Exam.Sections[1].Questions.Single();
+        var reordered = document.Exam.Sections[0].Questions.Single();
+
+        Assert.Equal(first.Id, moved.Id);
+        Assert.Equal(QuestionBankService.RealExamPool, moved.Pool);
+        Assert.Equal("Advanced", moved.Difficulty);
+        Assert.Equal("Security", moved.Objective);
+        Assert.Equal("identity,access", moved.Tags);
+        Assert.Equal(4, moved.Marks);
+        Assert.True(moved.IsActive);
+
+        Assert.Equal(second.Id, reordered.Id);
+        Assert.Equal(QuestionBankService.PracticePool, reordered.Pool);
+        Assert.Equal("Foundational", reordered.Difficulty);
+        Assert.Equal("Networking", reordered.Objective);
+        Assert.Equal("tcp,ip", reordered.Tags);
+        Assert.Equal(2, reordered.Marks);
+        Assert.False(reordered.IsActive);
+    }
+
+    [Fact]
+    public void DuplicateSection_CreatesNewQuestionIdentitiesAndPreservesClassification()
+    {
+        var document = new CreatorDocument(new Reader(), new Writer());
+        document.NewDocument();
+        var section = document.AddSection("Security");
+        var question = document.AddQuestion(section.Id);
+        document.UpdateQuestionBankMetadata(
+            question.Id, QuestionBankService.RealExamPool, "Advanced", "SingleChoice",
+            "Identity", "iam,security", 3, true);
+
+        document.DuplicateNode(section.Id);
+
+        var original = document.Exam.Sections[0].Questions.Single();
+        var duplicate = document.Exam.Sections[1].Questions.Single();
+        Assert.NotEqual(original.Id, duplicate.Id);
+        Assert.Equal(original.Pool, duplicate.Pool);
+        Assert.Equal(original.Difficulty, duplicate.Difficulty);
+        Assert.Equal(original.QuestionType, duplicate.QuestionType);
+        Assert.Equal(original.Objective, duplicate.Objective);
+        Assert.Equal(original.Tags, duplicate.Tags);
+        Assert.Equal(original.Marks, duplicate.Marks);
+        Assert.Equal(original.IsActive, duplicate.IsActive);
+    }
+
 }
