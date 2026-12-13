@@ -98,7 +98,6 @@ public sealed partial class QuestionEditorViewModel : ViewModelBase
         if (_isSyncing)
             return;
         _shell.Document.SetQuestionMultipleChoice(_questionId, value);
-        CommitBankMetadata();
         ReloadOptions();
     }
 
