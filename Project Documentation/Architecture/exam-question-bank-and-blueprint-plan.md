@@ -106,7 +106,15 @@ The existing browser data store can persist candidate-scoped history. Cross-devi
 The earlier provider/publishing work remains part of the exam platform. The question-bank work is now made explicit and sequenced before delivery changes that depend on it.
 
 ### Batch 1 — Exam content identity and question-bank foundation
-**Status: Not started. This is the next active batch.**
+**Status: Partially implemented; automated foundation coverage has now been added.**
+
+- The shared OEF model already carries stable ExamId, QuestionBankId, QuestionBankVersion, SectionId and QuestionId values.
+- Questions are stored once inside their OEF sections and classified with Pool, Difficulty, QuestionType, Objective, Tags, Marks and IsActive fields. No separate question-bank file or database has been introduced.
+- Creator.Engine already has a QuestionBankService for pool filtering, bank summaries and basic metadata validation.
+- New Creator questions are initially assigned to Practice; questions are still physically stored once in the OEF section collection.
+- New tests now cover pool filtering, section association, bank summary counts, invalid metadata and OEF round-trip persistence of identity/classification fields.
+- Remaining work: verify stable identities for legacy OEF/JSON/XML files when newly added fields are absent; audit all Creator question editing/duplicate/reorder flows for metadata preservation; complete Creator bank-management UX and validate publish-time bank rules.
+- Do not treat this batch as complete until legacy compatibility and Creator authoring flows are verified.
 
 - Introduce stable ExamId, SectionId and QuestionId handling while preserving legacy OEF read compatibility.
 - Define a per-exam, versioned question bank and metadata contract.
