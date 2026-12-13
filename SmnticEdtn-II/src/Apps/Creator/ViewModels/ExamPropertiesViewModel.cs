@@ -2,6 +2,7 @@
 using OpenExamSuite.Creator.Services;
 using OpenExamSuite.Shared;
 using OpenExamSuite.Shared.Avalonia.ViewModels;
+using System.Collections.ObjectModel;
 
 namespace OpenExamSuite.Creator.ViewModels;
 
@@ -29,6 +30,12 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
         _allowPassedRetake = props.AllowPassedRetake;
         _maximumReschedules = props.MaximumReschedules;
         _maximumFailedRetakes = props.MaximumFailedRetakes;
+        _providerId = props.ProviderId;
+        _providerName = props.ProviderName;
+        ProviderOptions.Add(new ProviderChoice(string.Empty, "No provider (draft only)"));
+        foreach (var provider in new ProviderCatalogService().LoadLocal().Where(p => p.Enabled).OrderBy(p => p.Name))
+            ProviderOptions.Add(new ProviderChoice(provider.Id, $"{provider.Name} ({(provider.Published ? "Published" : "Draft")})"));
+        SelectedProvider = ProviderOptions.FirstOrDefault(p => p.Id == _providerId) ?? ProviderOptions[0];
     }
 
     [ObservableProperty] private string _title;
@@ -46,6 +53,16 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
     [ObservableProperty] private bool _allowPassedRetake;
     [ObservableProperty] private int _maximumReschedules = 1;
     [ObservableProperty] private int _maximumFailedRetakes = 2;
+    [ObservableProperty] private string _providerId = string.Empty;
+    [ObservableProperty] private string _providerName = string.Empty;
+    [ObservableProperty] private ProviderChoice? _selectedProvider;
+
+    public ObservableCollection<ProviderChoice> ProviderOptions { get; } = [];
+
+    public sealed record ProviderChoice(string Id, string Name)
+    {
+        public override string ToString() => Name;
+    }
 
     public int ScaledPassMark => (int)PassMark * 10;
 
@@ -64,6 +81,12 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
     partial void OnAllowPassedRetakeChanged(bool value) => Commit();
     partial void OnMaximumReschedulesChanged(int value) => Commit();
     partial void OnMaximumFailedRetakesChanged(int value) => Commit();
+    partial void OnSelectedProviderChanged(ProviderChoice? value)
+    {
+        ProviderId = value?.Id ?? string.Empty;
+        ProviderName = value?.Name ?? string.Empty;
+        Commit();
+    }
 
     private void Commit()
     {
@@ -87,6 +110,8 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
             AllowPassedRetake = AllowPassedRetake,
             MaximumReschedules = Math.Clamp(MaximumReschedules, 0, 20),
             MaximumFailedRetakes = Math.Clamp(MaximumFailedRetakes, 0, 100),
+            ProviderId = ProviderId,
+            ProviderName = ProviderName,
             Version = _shell.Document.Exam.Properties.Version
         });
     }
@@ -108,7 +133,9 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
             || NoShowGraceMinutes != props.NoShowGraceMinutes
             || AllowPassedRetake != props.AllowPassedRetake
             || MaximumReschedules != props.MaximumReschedules
-            || MaximumFailedRetakes != props.MaximumFailedRetakes)
+            || MaximumFailedRetakes != props.MaximumFailedRetakes
+            || ProviderId != props.ProviderId
+            || ProviderName != props.ProviderName)
         {
             _isSyncing = true;
             try
@@ -128,6 +155,9 @@ public sealed partial class ExamPropertiesViewModel : ViewModelBase
                 AllowPassedRetake = props.AllowPassedRetake;
                 MaximumReschedules = props.MaximumReschedules;
                 MaximumFailedRetakes = props.MaximumFailedRetakes;
+                ProviderId = props.ProviderId;
+                ProviderName = props.ProviderName;
+                SelectedProvider = ProviderOptions.FirstOrDefault(p => p.Id == ProviderId) ?? ProviderOptions[0];
             }
             finally
             {
