@@ -493,12 +493,28 @@ public sealed class CreatorDocument
 
     public void UpdateExamProperties(Properties properties)
     {
-        if (Equals(_exam.Properties.Title, properties.Title)
-            && Equals(_exam.Properties.Code, properties.Code)
-            && Equals(_exam.Properties.Instructions, properties.Instructions)
-            && _exam.Properties.Passmark == properties.Passmark
-            && _exam.Properties.TimeLimit == properties.TimeLimit
-            && _exam.Properties.HideAnswers == properties.HideAnswers)
+        var current = _exam.Properties;
+        if (current.Title == properties.Title
+            && current.Code == properties.Code
+            && current.Version == properties.Version
+            && current.Passmark == properties.Passmark
+            && current.TimeLimit == properties.TimeLimit
+            && current.Instructions == properties.Instructions
+            && current.HideAnswers == properties.HideAnswers
+            && current.ExamId == properties.ExamId
+            && current.QuestionBankId == properties.QuestionBankId
+            && current.QuestionBankVersion == properties.QuestionBankVersion
+            && current.MinimumAdvanceSchedulingHours == properties.MinimumAdvanceSchedulingHours
+            && current.FailureCooldownHours == properties.FailureCooldownHours
+            && current.RequiredPracticeAttempts == properties.RequiredPracticeAttempts
+            && current.MinimumPracticePassRatePercent == properties.MinimumPracticePassRatePercent
+            && current.CancellationCutoffHours == properties.CancellationCutoffHours
+            && current.NoShowGraceMinutes == properties.NoShowGraceMinutes
+            && current.AllowPassedRetake == properties.AllowPassedRetake
+            && current.MaximumReschedules == properties.MaximumReschedules
+            && current.MaximumFailedRetakes == properties.MaximumFailedRetakes
+            && current.ProviderId == properties.ProviderId
+            && current.ProviderName == properties.ProviderName)
         {
             return;
         }
