@@ -353,6 +353,35 @@ public sealed class Reader
     /// </summary>
     private static void EnsureStableQuestionBankIdentities(Exam exam)
     {
+        exam.Properties ??= new Properties();
+        exam.Sections ??= [];
+
+        foreach (var section in exam.Sections)
+        {
+            if (section == null)
+                continue;
+
+            section.Title ??= string.Empty;
+            section.Questions ??= [];
+            foreach (var question in section.Questions)
+            {
+                if (question == null)
+                    continue;
+
+                question.Text ??= string.Empty;
+                question.Explanation ??= string.Empty;
+                question.Options ??= [];
+                question.Answers ??= [];
+                question.Objective ??= string.Empty;
+                question.Tags ??= string.Empty;
+                question.Pool = string.IsNullOrWhiteSpace(question.Pool) ? "Unassigned" : question.Pool;
+                question.Difficulty = string.IsNullOrWhiteSpace(question.Difficulty) ? "Intermediate" : question.Difficulty;
+                question.QuestionType = string.IsNullOrWhiteSpace(question.QuestionType)
+                    ? question.IsMultipleChoice ? "MultipleChoice" : "SingleChoice"
+                    : question.QuestionType;
+            }
+        }
+
         var examParts = new List<string?>
         {
             "exam",
@@ -363,9 +392,12 @@ public sealed class Reader
 
         foreach (var section in exam.Sections)
         {
+            if (section == null)
+                continue;
+
             examParts.Add(section.Title);
             examParts.Add(section.Questions.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            examParts.AddRange(section.Questions.Select(question => question.Text));
+            examParts.AddRange(section.Questions.Where(question => question != null).Select(question => question.Text));
         }
 
         if (string.IsNullOrWhiteSpace(exam.Properties.ExamId))
@@ -378,6 +410,9 @@ public sealed class Reader
         for (var sectionIndex = 0; sectionIndex < exam.Sections.Count; sectionIndex++)
         {
             var section = exam.Sections[sectionIndex];
+            if (section == null)
+                continue;
+
             if (string.IsNullOrWhiteSpace(section.Id))
                 section.Id = StableId("section", exam.Properties.ExamId,
                     sectionIndex.ToString(System.Globalization.CultureInfo.InvariantCulture), section.Title);
@@ -385,13 +420,12 @@ public sealed class Reader
             for (var questionIndex = 0; questionIndex < section.Questions.Count; questionIndex++)
             {
                 var question = section.Questions[questionIndex];
+                if (question == null)
+                    continue;
+
                 if (string.IsNullOrWhiteSpace(question.Id))
                     question.Id = StableId("question", section.Id,
                         questionIndex.ToString(System.Globalization.CultureInfo.InvariantCulture), question.Text);
-                if (string.IsNullOrWhiteSpace(question.Pool))
-                    question.Pool = "Unassigned";
-                if (string.IsNullOrWhiteSpace(question.QuestionType))
-                    question.QuestionType = question.IsMultipleChoice ? "MultipleChoice" : "SingleChoice";
             }
         }
     }
