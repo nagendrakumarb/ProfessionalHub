@@ -155,7 +155,7 @@ public sealed class GitHubPublishDialog : Window
         var provisioningChoice = new StackPanel { Spacing = 9 };
         var choices = new[]
         {
-            ("Connect GitHub repository", "Required first: set the repository, deployment branch, exam folder and fine-grained Contents token.", 1, -1),
+            ("Configure deployment provider", "Required first: choose GitHub or Azure DevOps, then set the repository, branch, exam folder and access token.", 1, -1),
             ("Configure website sign-in", "Set the public Google OAuth client ID and choose the visitor resume experience.", 3, 0),
             ("Configure advertising", "Optional: keep ads OFF until AdSense approval, publisher ID, placements and consent requirements are ready.", 3, 1),
             ("Review exam publishing setup", "Check the repository destination. The Publish exam action is available when Creator is opened with an exam selected.", 1, -1),
@@ -196,16 +196,21 @@ public sealed class GitHubPublishDialog : Window
         var provisioningStatus = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
         void RefreshProvisioningStatus()
         {
-            var repositoryReady = !string.IsNullOrWhiteSpace(_owner.Text) && !string.IsNullOrWhiteSpace(_repo.Text)
-                && !string.IsNullOrWhiteSpace(_branch.Text) && !string.IsNullOrWhiteSpace(_path.Text)
-                && !string.IsNullOrWhiteSpace(_token.Text);
+            var azureSelected = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase);
+            var repositoryReady = azureSelected
+                ? !string.IsNullOrWhiteSpace(_azureOrganization.Text) && !string.IsNullOrWhiteSpace(_azureProject.Text)
+                    && !string.IsNullOrWhiteSpace(_azureRepository.Text) && !string.IsNullOrWhiteSpace(_branch.Text)
+                    && !string.IsNullOrWhiteSpace(_path.Text) && !string.IsNullOrWhiteSpace(_token.Text)
+                : !string.IsNullOrWhiteSpace(_owner.Text) && !string.IsNullOrWhiteSpace(_repo.Text)
+                    && !string.IsNullOrWhiteSpace(_branch.Text) && !string.IsNullOrWhiteSpace(_path.Text)
+                    && !string.IsNullOrWhiteSpace(_token.Text);
             var signInReady = !string.IsNullOrWhiteSpace(_googleClientId.Text);
             var advertisingReady = _adsEnabled.IsChecked != true
                 || (_adsApproved.IsChecked == true && _adsVerification.IsChecked == true
                     && _adsPublisher.Text?.StartsWith("ca-pub-", StringComparison.OrdinalIgnoreCase) == true);
             provisioningStatus.Text = string.Join(Environment.NewLine,
                 "READINESS CHECK",
-                $"Repository: {(repositoryReady ? "Configured" : "Needs owner, repository, branch, folder and token")}",
+                $"Deployment target: {(repositoryReady ? azureSelected ? "Azure DevOps configured" : "GitHub configured" : azureSelected ? "Needs organization, project, repository, branch, folder and PAT" : "Needs owner, repository, branch, folder and token")}",
                 $"Website sign-in: {(signInReady ? "Client ID configured" : "Optional — not configured")}",
                 $"Advertising: {(_adsEnabled.IsChecked != true ? "OFF (safe default)" : advertisingReady ? "Settings appear complete; approval and consent obligations must still be confirmed" : "Enabled but incomplete — keep OFF until ready")}",
                 "Recommended order: connect repository → configure sign-in → optionally configure advertising → sign configuration → publish.");
