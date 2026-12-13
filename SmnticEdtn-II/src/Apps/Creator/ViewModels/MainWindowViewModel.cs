@@ -59,6 +59,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public bool IsStartScreen => CurrentScreen is StartViewModel;
 
+    public bool IsWorkspaceScreen => CurrentScreen is WorkspaceViewModel;
+
     public bool ShowProductBar => !IsStartScreen;
 
     public bool IsDirty => _shell.Document.IsDirty;
@@ -107,6 +109,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsStartScreen))]
+    [NotifyPropertyChangedFor(nameof(IsWorkspaceScreen))]
     [NotifyPropertyChangedFor(nameof(ShowProductBar))]
     private object _currentScreen;
 
@@ -184,6 +187,16 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
         Autosave();
     }
+
+    [RelayCommand]
+    private void ShowStart()
+    {
+        _start.RefreshRecents();
+        CurrentScreen = _start;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanEditDocument))]
+    private void ShowEditor() => ShowWorkspace();
 
     [RelayCommand]
     private async Task NewAsync()
