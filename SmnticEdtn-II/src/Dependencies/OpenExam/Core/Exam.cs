@@ -131,8 +131,8 @@ public class Properties
     public bool HideAnswers { get; set; }
 
     // Stable identity and the canonical per-exam question-bank version.
-    [ProtoMember(19)] public string ExamId { get; set; } = Guid.NewGuid().ToString("N");
-    [ProtoMember(20)] public string QuestionBankId { get; set; } = Guid.NewGuid().ToString("N");
+    [ProtoMember(19)] public string ExamId { get; set; } = string.Empty;
+    [ProtoMember(20)] public string QuestionBankId { get; set; } = string.Empty;
     [ProtoMember(21)] public int QuestionBankVersion { get; set; } = 1;
 
     // Creator-authored real-exam policy. These fields travel with the published .oef file.
@@ -155,7 +155,7 @@ public class Properties
 [ProtoContract]
 public class Section
 {
-    [ProtoMember(3)] public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    [ProtoMember(3)] public string Id { get; set; } = string.Empty;
 
     [ProtoMember(1)]
     public string Title { get; set; } = string.Empty;
