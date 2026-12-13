@@ -149,6 +149,11 @@ public class Properties
     // Optional while drafting. Publishing and candidate access require a published provider.
     [ProtoMember(17)] public string ProviderId { get; set; } = string.Empty;
     [ProtoMember(18)] public string ProviderName { get; set; } = string.Empty;
+
+    // Optional exam blueprint. "QuestionCount" uses section targets; "Weight" allocates the
+    // configured total using largest-remainder rounding.
+    [ProtoMember(22)] public string BlueprintAllocationMode { get; set; } = "QuestionCount";
+    [ProtoMember(23)] public int BlueprintQuestionCount { get; set; }
 }
 
 [Serializable]
@@ -162,6 +167,9 @@ public class Section
 
     [ProtoMember(2)]
     public List<Question> Questions { get; set; } = [];
+
+    [ProtoMember(4)] public int BlueprintQuestionCount { get; set; }
+    [ProtoMember(5)] public double BlueprintWeightPercent { get; set; }
 
     public override string ToString()
     {
