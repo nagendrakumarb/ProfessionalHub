@@ -131,6 +131,44 @@ public sealed class GitHubPublisher
         _http = http ?? new HttpClient();
     }
 
+    public async Task<GitHubPublishResult> TestConnectionAsync(
+        GitHubPublishSettings settings, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(settings.Owner) || string.IsNullOrWhiteSpace(settings.Repo)
+            || string.IsNullOrWhiteSpace(settings.Branch) || string.IsNullOrWhiteSpace(settings.Token))
+            return new(false, "Enter the repository owner, repository name, branch and fine-grained token first.");
+
+        try
+        {
+            var repositoryUrl = $"{ApiRoot}/repos/{Uri.EscapeDataString(settings.Owner.Trim())}/{Uri.EscapeDataString(settings.Repo.Trim())}";
+            using var repositoryRequest = CreateRequest(HttpMethod.Get, settings, repositoryUrl);
+            using var repositoryResponse = await _http.SendAsync(repositoryRequest, cancellationToken);
+            var repositoryBody = await repositoryResponse.Content.ReadAsStringAsync(cancellationToken);
+            if (!repositoryResponse.IsSuccessStatusCode)
+            {
+                var detail = "";
+                try { detail = JsonNode.Parse(repositoryBody)?["message"]?.GetValue<string>() ?? ""; } catch { }
+                return new(false, $"GitHub could not access this repository ({(int)repositoryResponse.StatusCode}: {detail}). Check the owner, repository and token access.");
+            }
+
+            var repository = JsonNode.Parse(repositoryBody)?.AsObject();
+            var canPush = repository?["permissions"]?["push"]?.GetValue<bool>() ?? false;
+            if (!canPush)
+                return new(false, "The token can read this repository but does not have confirmed push permission. Grant the minimum required Contents read/write access.");
+
+            var branchUrl = $"{repositoryUrl}/git/ref/heads/{Uri.EscapeDataString(settings.Branch.Trim())}";
+            using var branchRequest = CreateRequest(HttpMethod.Get, settings, branchUrl);
+            using var branchResponse = await _http.SendAsync(branchRequest, cancellationToken);
+            if (!branchResponse.IsSuccessStatusCode)
+                return new(false, $"Repository access is valid, but branch '{settings.Branch}' could not be found or read. Check the branch name and token permissions.");
+
+            var htmlUrl = repository?["html_url"]?.GetValue<string>();
+            return new(true, $"Connection verified. The token can access and push to {settings.Owner}/{settings.Repo} on branch {settings.Branch}.", htmlUrl);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception ex) { return new(false, $"Connection test failed: {ex.Message}"); }
+    }
+
     public async Task<GitHubPublishResult> PublishSignInSettingsAsync(
         GitHubPublishSettings settings, CancellationToken cancellationToken = default)
     {
