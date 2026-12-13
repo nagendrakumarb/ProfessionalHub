@@ -36,6 +36,7 @@ jobs:
           node --check src/Apps/WebApp/wwwroot/js/session-folder.js
           node --check src/Apps/WebApp/wwwroot/js/google-drive-storage.js
           node --check src/Apps/WebApp/wwwroot/js/professionalhub.js
+          node --check src/Apps/WebApp/wwwroot/js/openexam-storage.js
       - name: Build Creator desktop application
         run: dotnet build src/Apps/Creator/Creator.csproj -c Release
       - name: Build Professional Hub web application
