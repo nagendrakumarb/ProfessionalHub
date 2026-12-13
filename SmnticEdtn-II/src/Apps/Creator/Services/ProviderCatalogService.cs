@@ -18,6 +18,7 @@ public sealed class ProviderProfile
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Name { get; set; } = "";
     public string Type { get; set; } = "Individual";
+    public string LogoUrl { get; set; } = "";
     public string Description { get; set; } = "";
     public string Website { get; set; } = "";
     public string Email { get; set; } = "";
@@ -67,8 +68,10 @@ public sealed class ProviderCatalogService
         if (!settings.IsComplete) return new(false, "Complete the GitHub repository and token settings first.");
         var visible = providers.Where(p => p.Enabled && p.Published).ToList();
         var folder = settings.Path.Trim().Trim('/');
-        var webRoot = folder.EndsWith("/exams", StringComparison.OrdinalIgnoreCase) ? folder[..^5].TrimEnd('/') : folder;
-        var path = $"{webRoot}/providers/index.json";
+        var webRoot = folder.Equals("exams", StringComparison.OrdinalIgnoreCase)
+            ? ""
+            : folder.EndsWith("/exams", StringComparison.OrdinalIgnoreCase) ? folder[..^5].TrimEnd('/') : folder;
+        var path = string.IsNullOrEmpty(webRoot) ? "providers/index.json" : $"{webRoot}/providers/index.json";
         try
         {
             var (sha, _) = await GetAsync(settings, path, cancellationToken);
