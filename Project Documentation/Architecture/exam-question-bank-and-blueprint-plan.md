@@ -16,7 +16,7 @@ This document records the current implementation audit and the agreed implementa
 - Each `Question` currently contains question text, image, answer(s), options and explanation. The current question model primarily supports single-choice and multiple-choice questions.
 - Creator already supports adding, renaming, reordering and removing sections, and adding, editing, moving and deleting questions.
 - Therefore, sections are not wholly missing. What is missing is a proper section blueprint and section-level exam configuration: objectives, weight, question allocation, marks, selection rules and delivery rules.
-- Questions are embedded in the exam file. There is no separate centrally managed question-bank catalogue with stable question identities, pool membership, tags or version history.
+- Questions are embedded in the exam file. The question-bank foundation now provides stable question identities, pool membership, tags and version tracking. Creator still needs a consolidated bank-management experience.
 
 ### Current delivery behaviour
 
@@ -67,7 +67,7 @@ Question metadata should support:
 - Active/retired status and content version.
 - Scenario/case-study grouping where relevant.
 
-The existing OEF content must remain readable. Existing questions must not be silently deleted or rewritten. Legacy question identities must be assigned deterministically or persisted on an explicit Creator save, with tests proving that repeated reads do not cause question identities to change.
+All OEF content must remain readable across supported file generations. Optional fields may be absent, empty or populated; readers must handle each case safely. Missing question identities are assigned deterministically and persisted only when the owner explicitly saves. Tests must prove repeated reads do not change identities and that reading never rewrites the source.
 
 ### Section blueprint
 
@@ -113,18 +113,18 @@ The earlier provider/publishing work remains part of the exam platform. The ques
 - Creator.Engine already has a QuestionBankService for pool filtering, bank summaries and basic metadata validation.
 - New Creator questions are initially assigned to Practice; questions are still physically stored once in the OEF section collection.
 - Automated tests cover pool filtering, section association, bank summary counts, invalid metadata, OEF round-trip persistence, and question duplication preserving classification while assigning a new identity.
-- Legacy NRBF `.oef` reads now receive deterministic exam, bank, section and question IDs derived from the legacy content/position. Reading does not rewrite the source file; IDs persist when the owner explicitly saves.
+- OEF files using the NRBF serialization representation receive deterministic exam, bank, section and question IDs derived from their content/position when those fields are absent. Reading does not rewrite the source file; IDs persist when the owner explicitly saves.
 - QuestionBankVersion now advances once when a changed bank is saved, does not advance for repeated no-change saves or exam-property-only edits, and remains monotonic when saved bank changes are undone and saved again.
-- Regression tests cover repeated legacy reads, OEF round trips, pool selection, validation, duplicate-question identity/metadata, and bank-version save/undo behaviour. Other legacy JSON/XML and older protobuf files still need a field-presence compatibility review.
-- Remaining work: audit all Creator question editing/reorder flows for metadata preservation; complete Creator bank-management UX and validate publish-time bank rules.
-- Do not treat this batch as complete until legacy compatibility and Creator authoring flows are verified.
+- Regression tests cover repeated reads, OEF round trips, pool selection, validation, duplicate-question identity/metadata, and bank-version save/undo behaviour. Complete the same absent/empty/populated optional-field review across supported OEF serialization representations.
+- Remaining work: finish OEF optional-field compatibility tests; complete Creator question-bank management UX; validate publish-time bank rules.
+- Do not treat this batch as complete until OEF compatibility and Creator authoring flows are verified.
 
-- Introduce stable ExamId, SectionId and QuestionId handling while preserving legacy OEF read compatibility.
+- Ensure stable ExamId, SectionId and QuestionId handling across supported OEF files, including files where optional identity fields are absent.
 - Define a per-exam, versioned question bank and metadata contract.
 - Separate Practice and RealExam pools.
 - Add Creator bank management: add/edit/retire questions, assign section/objective, pool, difficulty, type and marks.
 - Keep existing question authoring usable; avoid a parallel duplicate editor.
-- Add validation and compatibility tests for legacy OEF files.
+- Add validation and compatibility tests for OEF files with absent, empty and populated optional fields.
 
 ### Batch 2 — Exam blueprint and Creator configuration
 **Status: Partially present; new blueprint work not started.**
