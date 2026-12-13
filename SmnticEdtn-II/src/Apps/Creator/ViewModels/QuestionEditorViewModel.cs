@@ -30,7 +30,15 @@ public sealed partial class QuestionEditorViewModel : ViewModelBase
     [ObservableProperty] private bool _isMultipleChoice;
     [ObservableProperty] private Bitmap? _image;
     [ObservableProperty] private bool _hasImage;
+    [ObservableProperty] private string _pool = "Practice";
+    [ObservableProperty] private string _difficulty = "Intermediate";
+    [ObservableProperty] private string _objective = string.Empty;
+    [ObservableProperty] private string _tags = string.Empty;
+    [ObservableProperty] private double _marks = 1;
+    [ObservableProperty] private bool _isActive = true;
 
+    public ObservableCollection<string> PoolOptions { get; } = ["Practice", "RealExam", "Unassigned"];
+    public ObservableCollection<string> DifficultyOptions { get; } = ["Foundational", "Intermediate", "Advanced"];
     public ObservableCollection<OptionViewModel> Options { get; } = [];
 
     [RelayCommand]
@@ -90,7 +98,31 @@ public sealed partial class QuestionEditorViewModel : ViewModelBase
         if (_isSyncing)
             return;
         _shell.Document.SetQuestionMultipleChoice(_questionId, value);
+        CommitBankMetadata();
         ReloadOptions();
+    }
+
+    partial void OnPoolChanged(string value) => CommitBankMetadata();
+    partial void OnDifficultyChanged(string value) => CommitBankMetadata();
+    partial void OnObjectiveChanged(string value) => CommitBankMetadata();
+    partial void OnTagsChanged(string value) => CommitBankMetadata();
+    partial void OnMarksChanged(double value) => CommitBankMetadata();
+    partial void OnIsActiveChanged(bool value) => CommitBankMetadata();
+
+    private void CommitBankMetadata()
+    {
+        if (_isSyncing)
+            return;
+
+        _shell.Document.UpdateQuestionBankMetadata(
+            _questionId,
+            Pool,
+            Difficulty,
+            IsMultipleChoice ? "MultipleChoice" : "SingleChoice",
+            Objective,
+            Tags,
+            Marks,
+            IsActive);
     }
 
     internal void Reload()
@@ -105,6 +137,12 @@ public sealed partial class QuestionEditorViewModel : ViewModelBase
             Text = question.Text;
             Explanation = question.Explanation;
             IsMultipleChoice = question.IsMultipleChoice;
+            Pool = question.Pool;
+            Difficulty = question.Difficulty;
+            Objective = question.Objective;
+            Tags = question.Tags;
+            Marks = question.Marks;
+            IsActive = question.IsActive;
             ReloadImage(question.ImageData);
             ReloadOptions();
         }
@@ -120,7 +158,9 @@ public sealed partial class QuestionEditorViewModel : ViewModelBase
             return;
 
         var question = node.Question;
-        if (Text != question.Text || Explanation != question.Explanation || IsMultipleChoice != question.IsMultipleChoice)
+        if (Text != question.Text || Explanation != question.Explanation || IsMultipleChoice != question.IsMultipleChoice
+            || Pool != question.Pool || Difficulty != question.Difficulty || Objective != question.Objective
+            || Tags != question.Tags || Math.Abs(Marks - question.Marks) > 0.0001 || IsActive != question.IsActive)
         {
             _isSyncing = true;
             try
@@ -128,6 +168,12 @@ public sealed partial class QuestionEditorViewModel : ViewModelBase
                 Text = question.Text;
                 Explanation = question.Explanation;
                 IsMultipleChoice = question.IsMultipleChoice;
+                Pool = question.Pool;
+                Difficulty = question.Difficulty;
+                Objective = question.Objective;
+                Tags = question.Tags;
+                Marks = question.Marks;
+                IsActive = question.IsActive;
             }
             finally
             {
