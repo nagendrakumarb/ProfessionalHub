@@ -42,6 +42,16 @@ public sealed class DialogService
         await dialog.ShowDialog(owner);
     }
 
+    public async Task ShowProviderManagementAsync()
+    {
+        var owner = Owner;
+        if (owner == null)
+            return;
+
+        var dialog = new ProviderManagementDialog();
+        await dialog.ShowDialog(owner);
+    }
+
     public async Task ShowConfigurationSigningAsync()
     {
         var owner = Owner;
