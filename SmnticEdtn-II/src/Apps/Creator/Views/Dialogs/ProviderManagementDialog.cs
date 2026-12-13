@@ -12,6 +12,7 @@ public sealed class ProviderManagementView : UserControl
 {
     private readonly GitHubSettingsStore _settingsStore = new();
     private readonly ProviderCatalogService _catalog = new();
+    private readonly ProviderScheduleService _scheduleService = new();
     private readonly List<ProviderProfile> _providers;
     private readonly ListBox _list = new() { Width = 250 };
     private readonly TextBox _name = new();
@@ -32,6 +33,11 @@ public sealed class ProviderManagementView : UserControl
     private readonly List<(CheckBox Enabled, TimePicker Opens, TimePicker Closes)> _days = [];
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
     private readonly TextBlock _providerState = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly ComboBox _scheduleAction = new() { ItemsSource = new[] { "Publish", "Unpublish" }, SelectedIndex = 0 };
+    private readonly DatePicker _scheduleDate = new() { SelectedDate = DateTimeOffset.Now.Date.AddDays(1), MinYear = DateTimeOffset.Now.Year, MaxYear = DateTimeOffset.Now.Year + 10 };
+    private readonly TimePicker _scheduleTime = new() { ClockIdentifier = "24HourClock", MinuteIncrement = 15, SelectedTime = TimeSpan.FromHours(9), Width = 176 };
+    private readonly TextBox _scheduleTimeZone = new() { Text = TimeZoneInfo.Local.Id };
+    private readonly ListBox _scheduleList = new() { Height = 130 };
 
     public ProviderManagementView()
     {
@@ -107,6 +113,21 @@ public sealed class ProviderManagementView : UserControl
         fields.Children.Add(_enabled);
         fields.Children.Add(_published);
         fields.Children.Add(_providerState);
+        fields.Children.Add(Section("Scheduled publication", "Schedule a provider to appear or disappear from the public catalogue at a chosen local date and time. The schedule is stored in the private ProfessionalHub repository."));
+        fields.Children.Add(Field("Action", _scheduleAction, "Publish adds the provider to the public catalogue. Unpublish removes it."));
+        fields.Children.Add(Field("Effective date", _scheduleDate, "Choose the local calendar date."));
+        fields.Children.Add(Field("Effective time", _scheduleTime, "24-hour time in 15-minute intervals."));
+        fields.Children.Add(Field("Time zone", _scheduleTimeZone, "Windows time-zone ID, e.g. India Standard Time. The scheduled instant is stored in UTC."));
+        var scheduleButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var schedule = new Button { Content = "Schedule action" };
+        var refreshSchedules = new Button { Content = "Refresh schedules" };
+        var cancelSchedule = new Button { Content = "Cancel selected" };
+        schedule.Click += async (_, _) => await ScheduleProviderActionAsync();
+        refreshSchedules.Click += async (_, _) => await RefreshSchedulesAsync();
+        cancelSchedule.Click += async (_, _) => await CancelSelectedScheduleAsync();
+        scheduleButtons.Children.Add(schedule); scheduleButtons.Children.Add(refreshSchedules); scheduleButtons.Children.Add(cancelSchedule);
+        fields.Children.Add(scheduleButtons);
+        fields.Children.Add(_scheduleList);
         fields.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, publish, delete } });
         fields.Children.Add(_status);
 
@@ -137,6 +158,7 @@ public sealed class ProviderManagementView : UserControl
         Content = layout;
         if (_providers.Count > 0) _list.SelectedIndex = 0;
         else AddProvider();
+        _ = RefreshSchedulesAsync();
     }
 
     private Window OwnerWindow => TopLevel.GetTopLevel(this) as Window ?? throw new InvalidOperationException("Provider settings must be opened inside the Creator settings window.");
@@ -414,6 +436,79 @@ public sealed class ProviderManagementView : UserControl
         buttons.Children.Add(remove);
         await dialog.ShowDialog(OwnerWindow);
         return confirmed;
+    }
+
+
+    private async Task ScheduleProviderActionAsync()
+    {
+        if (_list.SelectedItem is not ProviderProfile provider)
+        {
+            _status.Text = "Select a provider first.";
+            return;
+        }
+        if (!SaveProvider()) return;
+        if (_scheduleDate.SelectedDate is not DateTimeOffset date || _scheduleTime.SelectedTime is not TimeSpan time)
+        {
+            _status.Text = "Choose both a schedule date and time.";
+            return;
+        }
+        var zoneId = _scheduleTimeZone.Text?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(zoneId))
+        {
+            _status.Text = "Enter a valid time-zone ID."; return;
+        }
+        DateTimeOffset effectiveAt;
+        try
+        {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
+            var local = DateTime.SpecifyKind(date.Date.Add(time), DateTimeKind.Unspecified);
+            if (zone.IsInvalidTime(local))
+            {
+                _status.Text = "That local time does not exist because of a daylight-saving clock change. Choose another time."; return;
+            }
+            if (zone.IsAmbiguousTime(local))
+            {
+                _status.Text = "That local time occurs twice because of a daylight-saving clock change. Choose a time outside the repeated hour."; return;
+            }
+            effectiveAt = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, zone));
+        }
+        catch (TimeZoneNotFoundException) { _status.Text = "The time-zone ID was not recognised on this computer."; return; }
+        catch (InvalidTimeZoneException) { _status.Text = "The selected time-zone information is invalid."; return; }
+
+        var settings = _settingsStore.Load();
+        _status.Text = "Saving provider schedule to the private repository...";
+        var result = string.Equals(_scheduleAction.SelectedItem?.ToString(), "Unpublish", StringComparison.Ordinal)
+            ? await _scheduleService.ScheduleUnpublishAsync(settings, provider.Id, effectiveAt, zoneId)
+            : await _scheduleService.SchedulePublishAsync(settings, provider, effectiveAt, zoneId);
+        _status.Text = result.Success ? result.Message : $"Schedule was not saved. {result.Message}";
+        if (result.Success) await RefreshSchedulesAsync();
+    }
+
+    private async Task RefreshSchedulesAsync()
+    {
+        try
+        {
+            var schedules = await _scheduleService.ListAsync(_settingsStore.Load());
+            _scheduleList.ItemsSource = schedules.Select(x =>
+                $"{x.EffectiveAtUtc.ToLocalTime():yyyy-MM-dd HH:mm} local · {x.Action} · {x.ProviderId} · {x.Status} · {x.Id}").ToList();
+        }
+        catch (Exception ex)
+        {
+            _scheduleList.ItemsSource = new[] { $"Could not load private schedules: {ex.Message}" };
+        }
+    }
+
+    private async Task CancelSelectedScheduleAsync()
+    {
+        var selected = _scheduleList.SelectedItem?.ToString();
+        var scheduleId = selected?.Split(" · ", StringSplitOptions.None).LastOrDefault();
+        if (string.IsNullOrWhiteSpace(scheduleId) || scheduleId.StartsWith("Could not", StringComparison.Ordinal))
+        {
+            _status.Text = "Select a pending schedule to cancel."; return;
+        }
+        var result = await _scheduleService.CancelAsync(_settingsStore.Load(), scheduleId);
+        _status.Text = result.Success ? result.Message : result.Message;
+        await RefreshSchedulesAsync();
     }
 
     private void UpdateProviderState(ProviderProfile p)
