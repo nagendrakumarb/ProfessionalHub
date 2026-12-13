@@ -240,7 +240,9 @@ public class QuestionBankServiceTests
     {
         const string json = """
             {
-              "Properties": null,
+              "Properties": {
+                "BlueprintAllocationMode": null
+              },
               "Sections": [
                 null,
                 {
@@ -275,6 +277,7 @@ public class QuestionBankServiceTests
         var question = Assert.Single(section.Questions);
         Assert.False(string.IsNullOrWhiteSpace(result.Exam.Properties.ExamId));
         Assert.False(string.IsNullOrWhiteSpace(result.Exam.Properties.QuestionBankId));
+        Assert.Equal(ExamBlueprintService.QuestionCountMode, result.Exam.Properties.BlueprintAllocationMode);
         Assert.False(string.IsNullOrWhiteSpace(section.Id));
         Assert.False(string.IsNullOrWhiteSpace(question.Id));
         Assert.Equal(QuestionBankService.UnassignedPool, question.Pool);
