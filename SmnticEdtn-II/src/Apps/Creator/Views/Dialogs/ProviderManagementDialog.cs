@@ -8,7 +8,7 @@ using OpenExamSuite.Creator.Services;
 
 namespace OpenExamSuite.Creator.Views.Dialogs;
 
-public sealed class ProviderManagementDialog : Window
+public sealed class ProviderManagementView : UserControl
 {
     private readonly GitHubSettingsStore _settingsStore = new();
     private readonly ProviderCatalogService _catalog = new();
@@ -33,11 +33,8 @@ public sealed class ProviderManagementDialog : Window
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
     private readonly TextBlock _providerState = new() { TextWrapping = TextWrapping.Wrap };
 
-    public ProviderManagementDialog()
+    public ProviderManagementView()
     {
-        Title = "Provider Management";
-        Width = 1120; Height = 820; MinWidth = 960; MinHeight = 680;
-        CanResize = true; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         _providers = _catalog.LoadLocal();
         _list.ItemsSource = _providers;
         _list.SelectionChanged += (_, _) => LoadSelected();
@@ -141,6 +138,8 @@ public sealed class ProviderManagementDialog : Window
         if (_providers.Count > 0) _list.SelectedIndex = 0;
         else AddProvider();
     }
+
+    private Window OwnerWindow => TopLevel.GetTopLevel(this) as Window ?? throw new InvalidOperationException("Provider settings must be opened inside the Creator settings window.");
 
     private static Control Section(string title, string description) => new StackPanel
     {
@@ -376,7 +375,7 @@ public sealed class ProviderManagementDialog : Window
         buttons.Children.Add(cancel);
         buttons.Children.Add(publish);
 
-        await dialog.ShowDialog(this);
+        await dialog.ShowDialog(OwnerWindow);
         return confirmed;
     }
 
@@ -412,7 +411,7 @@ public sealed class ProviderManagementDialog : Window
         remove.Click += (_, _) => { confirmed = true; dialog.Close(); };
         buttons.Children.Add(cancel);
         buttons.Children.Add(remove);
-        await dialog.ShowDialog(this);
+        await dialog.ShowDialog(OwnerWindow);
         return confirmed;
     }
 
