@@ -95,17 +95,63 @@ public sealed class AzureDevOpsPublisher : IExamDeploymentProvider
             if (string.IsNullOrWhiteSpace(oldObjectId))
                 return new(false, $"Branch '{settings.Branch}' was not found. Nothing was published.");
 
-            var itemUrl = $"{repositoryUrl}/items?path={Uri.EscapeDataString(remotePath)}&includeContentMetadata=true&api-version=7.1";
-            using var itemRequest = CreateRequest(HttpMethod.Get, settings, itemUrl);
-            using var itemResponse = await _http.SendAsync(itemRequest, cancellationToken);
-            if (itemResponse.StatusCode != HttpStatusCode.NotFound && !itemResponse.IsSuccessStatusCode)
+            async Task<(bool Exists, string? Content)> ReadRepositoryFileAsync(string repositoryPath)
             {
-                var itemError = await itemResponse.Content.ReadAsStringAsync(cancellationToken);
-                return new(false, $"Could not check the destination file ({(int)itemResponse.StatusCode}): {ReadMessage(itemError)}");
+                var url = $"{repositoryUrl}/items?path={Uri.EscapeDataString(repositoryPath)}&includeContent=true&api-version=7.1";
+                using var request = CreateRequest(HttpMethod.Get, settings, url);
+                using var response = await _http.SendAsync(request, cancellationToken);
+                if (response.StatusCode == HttpStatusCode.NotFound) return (false, null);
+                var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                    throw new HttpRequestException($"Could not read '{repositoryPath}' ({(int)response.StatusCode}): {ReadMessage(body)}");
+                return (true, JsonNode.Parse(body)?["content"]?.GetValue<string>());
             }
-            var changeType = itemResponse.StatusCode == HttpStatusCode.NotFound ? "add" : "edit";
 
-            var bytes = await File.ReadAllBytesAsync(localFile, cancellationToken);
+            var examPath = "/" + string.Join("/", (folder + "/" + fileName).Split('/').Select(Uri.EscapeDataString));
+            var manifestPath = "/" + string.Join("/", (folder + "/index.json").Split('/').Select(Uri.EscapeDataString));
+            var existingExam = await ReadRepositoryFileAsync(examPath);
+            var existingManifest = await ReadRepositoryFileAsync(manifestPath);
+
+            JsonObject manifest;
+            if (!existingManifest.Exists)
+                manifest = new JsonObject();
+            else
+            {
+                if (string.IsNullOrWhiteSpace(existingManifest.Content))
+                    return new(false, "The existing exam index could not be read safely. No files were published.");
+                try { manifest = JsonNode.Parse(existingManifest.Content)?.AsObject() ?? new JsonObject(); }
+                catch (Exception ex) { return new(false, $"The existing exam index is not valid JSON: {ex.Message}. No files were published."); }
+            }
+
+            var examNames = manifest["exams"] as JsonArray ?? new JsonArray();
+            if (!examNames.Any(item => string.Equals(item?.GetValue<string>(), fileName, StringComparison.OrdinalIgnoreCase)))
+                examNames.Add(fileName);
+            manifest["exams"] = examNames;
+
+            var changes = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["changeType"] = existingExam.Exists ? "edit" : "add",
+                    ["item"] = new JsonObject { ["path"] = examPath },
+                    ["newContent"] = new JsonObject
+                    {
+                        ["content"] = Convert.ToBase64String(await File.ReadAllBytesAsync(localFile, cancellationToken)),
+                        ["contentType"] = "base64encoded"
+                    }
+                },
+                new JsonObject
+                {
+                    ["changeType"] = existingManifest.Exists ? "edit" : "add",
+                    ["item"] = new JsonObject { ["path"] = manifestPath },
+                    ["newContent"] = new JsonObject
+                    {
+                        ["content"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(manifest.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }))),
+                        ["contentType"] = "base64encoded"
+                    }
+                }
+            };
+
             var push = new JsonObject
             {
                 ["refUpdates"] = new JsonArray(new JsonObject
@@ -115,17 +161,8 @@ public sealed class AzureDevOpsPublisher : IExamDeploymentProvider
                 }),
                 ["commits"] = new JsonArray(new JsonObject
                 {
-                    ["comment"] = $"Publish exam {fileName}",
-                    ["changes"] = new JsonArray(new JsonObject
-                    {
-                        ["changeType"] = changeType,
-                        ["item"] = new JsonObject { ["path"] = remotePath },
-                        ["newContent"] = new JsonObject
-                        {
-                            ["content"] = Convert.ToBase64String(bytes),
-                            ["contentType"] = "base64encoded"
-                        }
-                    })
+                    ["comment"] = $"Publish exam {fileName} and update exam index",
+                    ["changes"] = changes
                 })
             };
 
