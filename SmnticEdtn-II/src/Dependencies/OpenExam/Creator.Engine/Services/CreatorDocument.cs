@@ -577,6 +577,7 @@ public sealed class CreatorDocument
 
         PushUndo("Toggle multiple choice");
         node.Question.IsMultipleChoice = isMultipleChoice;
+        node.Question.QuestionType = isMultipleChoice ? "MultipleChoice" : "SingleChoice";
         if (!isMultipleChoice)
         {
             var firstCorrect = node.Question.Answers.FirstOrDefault();
