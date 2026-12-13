@@ -1290,7 +1290,10 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
                 d.IsCorrect
                     ? ResultsReportOutcome.Correct
                     : d.IsAnswered ? ResultsReportOutcome.Wrong : ResultsReportOutcome.Unanswered,
-                d.Question.Text))
+                d.Question.Text,
+                d.Question.Marks,
+                d.IsCorrect ? d.Question.Marks : 0d,
+                d.IsAnswered && !d.IsCorrect ? d.Question.NegativeMarks : 0d))
             .ToList();
 
         var limit = results.Settings.Mode == ExamMode.Exam
