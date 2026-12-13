@@ -289,6 +289,11 @@ public sealed class ProviderManagementView : UserControl
     private async Task RemoveProviderAsync()
     {
         if (_list.SelectedItem is not ProviderProfile p) return;
+        if (p.Published)
+        {
+            _status.Text = "This provider is still marked for public listing. Clear 'Publish this provider on the website', publish the updated catalogue, and then remove it. This prevents the public catalogue from retaining a provider that was deleted locally.";
+            return;
+        }
         if (!await ConfirmRemoveAsync(p.Name)) return;
         _providers.Remove(p);
         _catalog.SaveLocal(_providers);
@@ -303,12 +308,6 @@ public sealed class ProviderManagementView : UserControl
         if (_list.SelectedItem is not null && !SaveProvider()) return;
 
         var visible = _providers.Where(p => p.Enabled && p.Published).OrderBy(p => p.Name).ToList();
-        if (visible.Count == 0)
-        {
-            _status.Text = "Nothing is ready to publish. Enable at least one provider and select 'Publish this provider on the website'.";
-            return;
-        }
-
         if (!await ConfirmPublishAsync(visible)) return;
 
         var settings = _settingsStore.Load();
@@ -330,7 +329,9 @@ public sealed class ProviderManagementView : UserControl
         var summary = new StackPanel { Spacing = 6 };
         summary.Children.Add(new TextBlock
         {
-            Text = $"The following {providers.Count} enabled provider(s) will be included in the public website catalogue:",
+            Text = providers.Count == 0
+                ? "No providers are selected for public listing. Confirming will publish an empty catalogue and remove all providers from the website."
+                : $"The following {providers.Count} enabled provider(s) will be included in the public website catalogue:",
             TextWrapping = TextWrapping.Wrap
         });
 
@@ -348,7 +349,7 @@ public sealed class ProviderManagementView : UserControl
 
         summary.Children.Add(new TextBlock
         {
-            Text = "Disabled providers and drafts are excluded. Publishing updates the public catalogue; visitors may be able to view these details.",
+            Text = "Disabled providers and drafts are excluded. Exams that reference a provider removed from the public catalogue will become unavailable to candidates until they are assigned to an available provider and republished, or removed by the site owner.",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12
         });
@@ -369,7 +370,7 @@ public sealed class ProviderManagementView : UserControl
         };
 
         var cancel = new Button { Content = "Go back" };
-        var publish = new Button { Content = $"Publish {providers.Count} provider(s)" };
+        var publish = new Button { Content = providers.Count == 0 ? "Unpublish all providers" : $"Publish {providers.Count} provider(s)" };
         cancel.Click += (_, _) => dialog.Close();
         publish.Click += (_, _) => { confirmed = true; dialog.Close(); };
         buttons.Children.Add(cancel);
