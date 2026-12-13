@@ -46,9 +46,10 @@ public sealed class ExamBlueprintService
             var totalWeight = sections.Sum(section => section.BlueprintWeightPercent);
             if (exam.Properties.BlueprintQuestionCount <= 0)
                 issues.Add(new QuestionBankIssue(string.Empty, "MissingBlueprintTotal", "Set the total number of questions for a weighted blueprint."));
-            if (sections.Any(section => section.BlueprintWeightPercent < 0))
-                issues.Add(new QuestionBankIssue(string.Empty, "InvalidBlueprintWeight", "Section blueprint weights cannot be negative."));
-            if (Math.Abs(totalWeight - 100d) > 0.01d)
+            if (sections.Any(section => !double.IsFinite(section.BlueprintWeightPercent)
+                || section.BlueprintWeightPercent < 0 || section.BlueprintWeightPercent > 100))
+                issues.Add(new QuestionBankIssue(string.Empty, "InvalidBlueprintWeight", "Section blueprint weights must be finite values between 0% and 100%."));
+            if (!double.IsFinite(totalWeight) || Math.Abs(totalWeight - 100d) > 0.01d)
                 issues.Add(new QuestionBankIssue(string.Empty, "InvalidBlueprintWeightTotal", $"Section weights must total 100%. Current total: {totalWeight:0.##}%."));
 
             foreach (var allocation in GetAllocations(exam))
@@ -78,7 +79,8 @@ public sealed class ExamBlueprintService
         {
             Section = section,
             Index = index,
-            Exact = Math.Max(0, totalQuestions * section.BlueprintWeightPercent / 100d)
+            Exact = totalQuestions * (double.IsFinite(section.BlueprintWeightPercent)
+                ? Math.Clamp(section.BlueprintWeightPercent, 0, 100) : 0) / 100d
         }).ToArray();
         var allocations = raw.Select(item => (int)Math.Floor(item.Exact)).ToArray();
         var remaining = Math.Max(0, totalQuestions - allocations.Sum());
