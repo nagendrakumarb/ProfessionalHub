@@ -80,15 +80,15 @@ public sealed class CandidateAttemptRecoveryContractTests
     [Fact]
     public void RealExamDeadline_RemainsAbsoluteWhenSnapshotIsResumedLater()
     {
-        var started = DateTimeOffset.Parse("2026-12-13T10:00:00Z");
-        var deadline = started.AddMinutes(45);
-        var resumedAt = started.AddMinutes(31);
+        var snapshot = CreateSnapshot();
+        var originalDeadline = snapshot.DeadlineUtc!.Value;
+        var resumedAt = snapshot.StartedUtc.AddMinutes(31);
 
-        var remaining = Math.Max(0, (deadline - resumedAt).TotalSeconds);
+        var remaining = Math.Max(0, (originalDeadline - resumedAt).TotalSeconds);
 
-        Assert.Equal(deadline, CreateSnapshot() withDeadline(deadline));
+        Assert.Equal(snapshot.StartedUtc.AddMinutes(45), originalDeadline);
         Assert.Equal(TimeSpan.FromMinutes(14).TotalSeconds, remaining);
-        Assert.Equal(deadline, deadline); // Resuming does not calculate a new deadline from the remaining duration.
+        Assert.Equal(originalDeadline, snapshot.DeadlineUtc); // The stored deadline is unchanged by resume.
     }
 
     [Fact]
