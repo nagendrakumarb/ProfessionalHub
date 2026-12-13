@@ -12,6 +12,7 @@
         <TextBlock Text="Question bank overview" Classes="label"/>
         <TextBlock Text="{Binding QuestionBankSummaryText}" Classes="caption" TextWrapping="Wrap"/>
         <TextBlock Text="Questions are maintained once in this exam's bank. Each question is classified for practice, real exams, or left unassigned until the owner reviews it." Classes="caption" TextWrapping="Wrap"/>
+        <TextBlock Text="{Binding QuestionBankPublishReadinessText}" Classes="caption" TextWrapping="Wrap" Margin="0,6,0,0"/>
       </StackPanel>
     </Border>
 
