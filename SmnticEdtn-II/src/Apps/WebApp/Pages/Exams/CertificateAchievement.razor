@@ -79,6 +79,11 @@
                     <div><small>COMPLETED</small><strong>@FormatDate(certificate.CompletedUtc)</strong><span>Recorded in your Data Source</span></div>
                     <div><small>CERTIFICATE NUMBER</small><strong class="ph-achievement-number">@certificate.CertificateNumber</strong><span>Personal record reference</span></div>
                 </div>
+                <div class="ph-achievement-verification">
+                    <span class="ph-achievement-verification-icon" aria-hidden="true">✓</span>
+                    <div><strong>@(string.IsNullOrWhiteSpace(certificate.AttemptId) ? "Previously issued achievement record" : "Matched to a passed Exam-mode attempt")</strong>
+                    <small>@(string.IsNullOrWhiteSpace(certificate.AttemptId) ? "This older record predates attempt linking." : $"Assessment reference: {certificate.AttemptId}")</small></div>
+                </div>
 
                 @if (relatedCertificates.Count > 0)
                 {
