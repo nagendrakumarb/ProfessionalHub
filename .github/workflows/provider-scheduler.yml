@@ -36,8 +36,7 @@ jobs:
             const sourceOwner = context.repo.owner;
             const sourceRepo = context.repo.repo;
             const sourceBranch = context.ref.replace("refs/heads/", "");
-            const source = github.getOctokit(process.env.GITHUB_TOKEN || "");
-            const publisher = github.getOctokit(token);
+            const source = github;
 
             async function readJson(client, repoOwner, repoName, path, ref) {
               try {
@@ -81,7 +80,20 @@ jobs:
                 !["Publish", "Unpublish"].includes(item.action)))
               throw new Error("A due schedule is missing its ID, provider ID or supported action.");
 
-            const catalogFile = await readJson(publisher, owner, repo, catalogPath, branch);
+            const publisherUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${catalogPath}?ref=${encodeURIComponent(branch)}`;
+            const publisherHeaders = {
+              "Accept": "application/vnd.github+json",
+              "Authorization": `Bearer ${token}`,
+              "X-GitHub-Api-Version": "2022-11-28"
+            };
+            async function readPublisherJson() {
+              const response = await fetch(publisherUrl, { headers: publisherHeaders });
+              if (response.status === 404) return { sha: null, value: null };
+              if (!response.ok) throw new Error(`Publisher read failed: ${response.status} ${await response.text()}`);
+              const file = await response.json();
+              return { sha: file.sha, value: JSON.parse(Buffer.from(file.content.replace(/\\n/g, ""), "base64").toString("utf8")) };
+            }
+            const catalogFile = await readPublisherJson();
             const catalog = catalogFile.value || { schemaVersion: 1, providers: [] };
             if (!Array.isArray(catalog.providers))
               throw new Error("The public provider catalogue has an invalid providers collection.");
@@ -108,13 +120,16 @@ jobs:
             catalog.schemaVersion = 1;
             catalog.updatedUtc = new Date().toISOString();
             const catalogContent = Buffer.from(JSON.stringify(catalog, null, 2) + "\n").toString("base64");
-            await publisher.rest.repos.createOrUpdateFileContents({
-              owner, repo, path: catalogPath,
-              message: `Process ${due.length} provider publication schedule(s)`,
-              branch,
-              content: catalogContent,
-              ...(catalogFile.sha ? { sha: catalogFile.sha } : {})
+            const publishResponse = await fetch(publisherUrl.split("?")[0], {
+              method: "PUT",
+              headers: { ...publisherHeaders, "Content-Type": "application/json" },
+              body: JSON.stringify({
+                message: `Process ${due.length} provider publication schedule(s)`,
+                branch, content: catalogContent,
+                ...(catalogFile.sha ? { sha: catalogFile.sha } : {})
+              })
             });
+            if (!publishResponse.ok) throw new Error(`Publisher write failed: ${publishResponse.status} ${await publishResponse.text()}`);
 
             queue.updatedUtc = new Date().toISOString();
             const queueContent = Buffer.from(JSON.stringify(queue, null, 2) + "\n").toString("base64");
