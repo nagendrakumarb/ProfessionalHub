@@ -33,7 +33,7 @@
       <TextBlock Grid.Row="0" Grid.Column="0" Text="{loc:Loc Editor_PassMark}" Classes="label"/>
       <TextBlock Grid.Row="0" Grid.Column="1" Text="{loc:Loc Editor_TimeLimit}" Classes="label"/>
 
-      <NumericUpDown Grid.Row="1" Grid.Column="0" Value="{Binding PassMark}" Minimum="0" Maximum="100" Increment="1" FormatString="F0"/>
+      <NumericUpDown Grid.Row="1" Grid.Column="0" Value="{Binding PassMark}" Minimum="0" Maximum="100" Increment="0.5" FormatString="F1"/>
       <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding TimeLimit}" Minimum="0" Maximum="999" Increment="1" FormatString="F0"/>
 
       <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding ScaledPassMark, StringFormat='{}Scaled: {0} / 1000'}" Classes="caption"/>
