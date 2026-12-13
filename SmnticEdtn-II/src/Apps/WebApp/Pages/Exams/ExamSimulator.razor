@@ -579,6 +579,7 @@
     private sealed class MemoryCueClaim { public string Id { get; set; } = ""; public int DelayMs { get; set; } = 1500; }
     private sealed class AttemptDraft
     {
+        public AttemptDraft() { }
         public string OwnerId { get; set; } = "";
         public string ExamId { get; set; } = "";
         public string ExamTitle { get; set; } = "";
@@ -601,6 +602,7 @@
     }
     private sealed class QuestionPosition
     {
+        public QuestionPosition() { }
         public int SectionIndex { get; set; }
         public int QuestionIndex { get; set; }
     }
@@ -875,8 +877,15 @@
 
     private async Task ClearAttemptDraftAsync()
     {
-        await Store.SaveSettingAsync(AttemptDraftSetting, string.Empty);
-        pendingAttemptDraft = null;
+        try
+        {
+            await Store.SaveSettingAsync(AttemptDraftSetting, string.Empty);
+            pendingAttemptDraft = null;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not clear the saved exam attempt snapshot.");
+        }
     }
 
     private const string PublishedIdPrefix = "pub-";
@@ -1069,6 +1078,11 @@
 
     private async Task OpenSetup(ExamCardModel card, bool practice)
     {
+        if (pendingAttemptDraft is not null)
+        {
+            ShowMessage("Resume or discard your unfinished examination before starting another attempt.", true);
+            return;
+        }
         if (!IsProviderAvailable(card)) { ShowMessage("This exam is unavailable because its provider is missing, disabled, or not published. Please contact the site owner.", true); return; }
         if (!practice && !HasScheduledStartWindow(card)) { ShowMessage("A real exam must be scheduled at least 24 hours in advance and started during its appointment window.", true); return; }
         if (!HasCertificateProfile)
