@@ -14,6 +14,11 @@ export async function printCertificate(certificate) {
     };
     const popup = window.open('', '_blank', 'width=1100,height=820');
     if (!popup) throw new Error('Allow pop-ups to print your certificate.');
+    const photoDataUrl = typeof certificate.photoDataUrl === 'string'
+        && /^data:image\\/(?:jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(certificate.photoDataUrl)
+        ? certificate.photoDataUrl : '';
+    const candidateInitials = String(certificate.candidateName || 'Candidate')
+        .trim().split(/\\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('') || 'C';
     popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(certificate.examTitle || 'Exam Achievement')} - ${escape(certificate.candidateName || 'Candidate')} - Professional Hub</title>
 <style>
 @page{size:A4 landscape;margin:8mm}
@@ -37,6 +42,7 @@ h1{margin:0;color:#142f4b;font:700 29pt/1.08 Georgia,'Times New Roman',serif;let
 .award-line{margin:0;color:#657487;font:italic 11pt Georgia,serif}
 .candidate{display:flex;align-items:center;justify-content:center;gap:4mm;margin:2mm auto 1mm;min-height:17mm}
 .candidate img{width:15mm;height:15mm;object-fit:cover;border:1px solid #c6a65e;border-radius:50%;padding:1mm;background:#fff}
+.candidate-photo-fallback{display:grid;place-items:center;width:15mm;height:15mm;border:1px solid #c6a65e;border-radius:50%;background:#f5eedc;color:#173b5a;font:700 12pt Georgia,serif}
 .candidate-name{display:inline-block;padding:0 8mm 1.5mm;border-bottom:1px solid #c6a65e;color:#173b5a;font:700 25pt/1.15 Georgia,'Times New Roman',serif}
 .completion{margin:1.5mm 0 1mm;color:#667789;font:italic 10pt Georgia,serif}
 .exam-title{max-width:220mm;margin:0 auto;color:#17344f;font:700 19pt/1.15 Georgia,'Times New Roman',serif}
@@ -64,7 +70,7 @@ h1{margin:0;color:#142f4b;font:700 29pt/1.08 Georgia,'Times New Roman',serif;let
 <p class="kicker">OPEN EXAM SUITE · OFFICIAL ACHIEVEMENT RECORD</p>
 <h1>CERTIFICATE OF ACHIEVEMENT</h1><div class="rule"><span>✦</span></div>
 <p class="award-line">This certificate is proudly presented to</p>
-<div class="candidate">${certificate.photoDataUrl ? `<img src="${escape(certificate.photoDataUrl)}" alt="Candidate portrait">` : ''}<span class="candidate-name">${escape(certificate.candidateName || 'Candidate')}</span></div>
+<div class="candidate">${photoDataUrl ? `<img src="${escape(photoDataUrl)}" alt="Candidate portrait">` : `<span class="candidate-photo-fallback" aria-label="Candidate initials">${escape(candidateInitials)}</span>`}<span class="candidate-name">${escape(certificate.candidateName || 'Candidate')}</span></div>
 <p class="completion">in recognition of successfully passing the examination</p>
 <h2 class="exam-title">${escape(certificate.examTitle || 'Examination')}</h2>
 <p class="exam-meta">Exam mode · Version ${escape(certificate.examVersion || '—')} · Completed ${escape(date(certificate.completedUtc))}</p>
@@ -81,7 +87,7 @@ h1{margin:0;color:#142f4b;font:700 29pt/1.08 Georgia,'Times New Roman',serif;let
 </div>
 <div class="footer"><span>Exam code: ${escape(certificate.examCode || '—')}</span><span>Attempt reference: ${escape(certificate.attemptId || 'Legacy record')}</span><span>Recorded: ${escape(date(certificate.completedUtc))}</span></div>
 <div class="disclaimer">A Professional Hub personal achievement record. This is not a third-party certification, accredited qualification or independently verified public credential.</div>
-</main><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),350));</script></body></html>`);
+</main><script>window.addEventListener('load',async()=>{await Promise.all([...document.images].map(image=>image.decode().catch(()=>{})));if(document.fonts?.ready)await document.fonts.ready;setTimeout(()=>window.print(),250)});</script></body></html>`);
     popup.document.close();
 }
 export async function prepareResultEmail(result, recipient, password) {
