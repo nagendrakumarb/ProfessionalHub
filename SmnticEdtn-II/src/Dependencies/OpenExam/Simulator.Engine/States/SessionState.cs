@@ -130,7 +130,10 @@ public sealed record ResultsState(
     IReadOnlyList<Question>? PresentedQuestions = null,
     IReadOnlyList<Section>? PresentedSections = null,
     IReadOnlyDictionary<int, AnswerSelection>? Answers = null,
-    IReadOnlyList<GradingDetail>? GradingDetails = null) : ISessionState
+    IReadOnlyList<GradingDetail>? GradingDetails = null,
+    double EarnedMarks = 0,
+    double MaximumMarks = 0,
+    double NegativeMarksDeducted = 0) : ISessionState
 {
     public SessionStateKind Kind => SessionStateKind.Results;
 }
