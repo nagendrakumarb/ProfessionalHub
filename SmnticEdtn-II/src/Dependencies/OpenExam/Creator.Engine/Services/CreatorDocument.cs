@@ -847,9 +847,15 @@ public sealed class CreatorDocument
         }
 
         _nodes.Clear();
+        if (string.IsNullOrWhiteSpace(_exam.Properties.QuestionBankId))
+            _exam.Properties.QuestionBankId = Guid.NewGuid().ToString("N");
+        if (_exam.Properties.QuestionBankVersion < 1)
+            _exam.Properties.QuestionBankVersion = 1;
+
         var examId = ResolveId(new NodeIdentity(NodeType.Exam, -1, -1), identityMap,
-            _exam.Properties.ExamId);
+            string.IsNullOrWhiteSpace(_exam.Properties.ExamId) ? Guid.NewGuid().ToString("N") : _exam.Properties.ExamId);
         _exam.Properties.ExamId = examId;
+        var usedNodeIds = new HashSet<string>(StringComparer.Ordinal) { examId };
         var examNode = new DocumentNode(examId, NodeType.Exam);
         _nodes[examId] = examNode;
 
@@ -861,6 +867,11 @@ public sealed class CreatorDocument
                 : null;
             var resolvedSectionId = ResolveId(new NodeIdentity(NodeType.Section, sectionIndex, -1), identityMap,
                 keptSectionId ?? section.Id);
+            if (string.IsNullOrWhiteSpace(resolvedSectionId) || !usedNodeIds.Add(resolvedSectionId))
+            {
+                resolvedSectionId = Guid.NewGuid().ToString("N");
+                usedNodeIds.Add(resolvedSectionId);
+            }
             section.Id = resolvedSectionId;
             var sectionNode = new DocumentNode(resolvedSectionId, NodeType.Section) { Section = section };
             _nodes[resolvedSectionId] = sectionNode;
@@ -875,6 +886,17 @@ public sealed class CreatorDocument
                     new NodeIdentity(NodeType.Question, sectionIndex, questionIndex),
                     identityMap,
                     keptQuestionId ?? question.Id);
+                if (string.IsNullOrWhiteSpace(resolvedQuestionId) || !usedNodeIds.Add(resolvedQuestionId))
+                {
+                    resolvedQuestionId = Guid.NewGuid().ToString("N");
+                    usedNodeIds.Add(resolvedQuestionId);
+                }
+                if (string.IsNullOrWhiteSpace(question.Pool))
+                    question.Pool = QuestionBankService.UnassignedPool;
+                if (string.IsNullOrWhiteSpace(question.QuestionType))
+                    question.QuestionType = question.IsMultipleChoice ? "MultipleChoice" : "SingleChoice";
+                if (question.Marks < 0)
+                    question.Marks = 0;
                 question.Id = resolvedQuestionId;
                 var questionNode = new DocumentNode(resolvedQuestionId, NodeType.Question, resolvedSectionId) { Question = question };
                 _nodes[resolvedQuestionId] = questionNode;
