@@ -16,6 +16,7 @@ public sealed class GitHubPublishDialog : Window
     private readonly GitHubSettingsStore _store;
     private readonly GitHubPublisher _publisher;
     private readonly string? _file;
+    private bool _connectionVerified;
     private readonly TextBox _owner = new();
     private readonly TextBox _repo = new();
     private readonly TextBox _branch = new();
@@ -60,6 +61,8 @@ public sealed class GitHubPublishDialog : Window
         _adsDashboard.Text = settings.AdvertisingDashboardSlot;
         _adsLearning.Text = settings.AdvertisingLearningSlot;
         _adsPractice.Text = settings.AdvertisingPracticeSlot;
+        foreach (var field in new[] { _owner, _repo, _branch, _path, _token })
+            field.TextChanged += (_, _) => _connectionVerified = false;
 
         var save = new Button { Content = "Save settings" };
         var testConnection = new Button { Content = "Test connection" };
@@ -75,6 +78,7 @@ public sealed class GitHubPublishDialog : Window
             try
             {
                 var result = await _publisher.TestConnectionAsync(Read());
+                _connectionVerified = result.Success;
                 SetStatus(result.Message + (result.Url is null ? "" : Environment.NewLine + result.Url), warning: !result.Success);
             }
             finally { testConnection.IsEnabled = true; }
@@ -363,7 +367,13 @@ public sealed class GitHubPublishDialog : Window
 
     private bool SaveSettings()
     {
-        try { _store.Save(Read()); SetStatus("Settings saved."); return true; }
+        var settings = Read();
+        if (settings.IsComplete && !_connectionVerified)
+        {
+            SetStatus("Test the repository connection successfully before saving publishing settings.", warning: true);
+            return false;
+        }
+        try { _store.Save(settings); SetStatus("Settings saved."); return true; }
         catch (Exception ex) { SetStatus($"Could not save settings: {ex.Message}", warning: true); return false; }
     }
 
