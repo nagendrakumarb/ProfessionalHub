@@ -686,6 +686,26 @@ public sealed class CreatorDocument
         CoalesceEdit("Update option text", () => option.Text = text);
     }
 
+    public void UpdateOptionImage(string questionId, string optionId, byte[]? imageData)
+    {
+        if (!_nodes.TryGetValue(questionId, out var node) || node.Question == null)
+            return;
+
+        var option = node.Question.Options.FirstOrDefault(o => o.Alphabet.ToString() == optionId);
+        if (option == null)
+            return;
+
+        if (option.ImageData is null && imageData is null)
+            return;
+        if (option.ImageData is not null && imageData is not null
+            && option.ImageData.AsSpan().SequenceEqual(imageData))
+            return;
+
+        PushUndo("Update option image");
+        option.ImageData = imageData?.ToArray();
+        Revalidate();
+    }
+
     public void SetOptionCorrect(string questionId, string optionId, bool correct)
     {
         if (!_nodes.TryGetValue(questionId, out var node) || node.Question == null)

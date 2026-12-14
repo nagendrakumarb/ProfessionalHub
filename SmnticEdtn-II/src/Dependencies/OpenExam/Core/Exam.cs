@@ -236,4 +236,10 @@ public class Option
 
     [ProtoMember(2)]
     public string Text { get; set; } = string.Empty;
+
+    /// <summary>Optional image associated with this option.</summary>
+    [ProtoMember(3)]
+    [JsonPropertyName("Image")]
+    [XmlElement("ImageBytes")]
+    public byte[]? ImageData { get; set; }
 }

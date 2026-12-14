@@ -54,7 +54,10 @@ public sealed class BulkQuestionDraft
             Options = Options.Select(option => new Option
             {
                 Alphabet = option.Key.Length > 0 ? option.Key[0] : '\0',
-                Text = option.Text
+                Text = option.Text,
+                ImageData = Images.FirstOrDefault(image =>
+                    image.Target == ImportImageTarget.Option
+                    && string.Equals(image.OptionKey, option.Key, StringComparison.OrdinalIgnoreCase))?.Data
             }).ToList(),
             ImageData = Images.FirstOrDefault(image => image.Target == ImportImageTarget.Question)?.Data
         };
