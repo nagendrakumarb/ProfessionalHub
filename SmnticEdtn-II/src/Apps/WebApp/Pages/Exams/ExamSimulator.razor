@@ -432,7 +432,8 @@
         get
         {
             if (currentCard is null) return 0;
-            var questions = currentCard.Exam.Sections.SelectMany(section => section.Questions).Where(question => question.IsActive).ToArray();
+            var questions = currentCard.Exam.Sections.SelectMany(section => section.Questions)
+                .Where(question => question.IsActive && !exposedQuestionIds.Contains(question.Id)).ToArray();
             var practiceCount = questions.Count(question => string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase));
             return practiceCount > 0 ? practiceCount : HasExplicitPools(currentCard.Exam) ? 0 : questions.Length;
         }
@@ -443,7 +444,8 @@
         {
             if (currentCard is null) return 0;
             var exam = currentCard.Exam;
-            var questions = exam.Sections.SelectMany(section => section.Questions).Where(question => question.IsActive).ToArray();
+            var questions = exam.Sections.SelectMany(section => section.Questions)
+                .Where(question => question.IsActive && !exposedQuestionIds.Contains(question.Id)).ToArray();
             var realCount = questions.Count(question => string.Equals(question.Pool, "Real Exam", StringComparison.OrdinalIgnoreCase));
             if (realCount == 0) return HasExplicitPools(exam) ? 0 : questions.Length;
             if (string.Equals(exam.Properties.BlueprintAllocationMode, "Weight", StringComparison.OrdinalIgnoreCase))
@@ -456,6 +458,7 @@
     {
         "Sections" => currentCard!.Exam.Sections.Where(section => selectedSections.Contains(section.Title))
             .Sum(section => section.Questions.Count(question => question.IsActive
+                && !exposedQuestionIds.Contains(question.Id)
                 && (string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)
                     || (!HasExplicitPools(currentCard.Exam) && string.Equals(question.Pool, "Unassigned", StringComparison.OrdinalIgnoreCase))))),
         "Random" => Math.Clamp(randomCount, 0, PracticeQuestionCount),
@@ -1163,11 +1166,17 @@
             return;
         }
         currentCard = card;
+        var bankId = string.IsNullOrWhiteSpace(card.Exam.Properties.QuestionBankId)
+            ? card.Exam.Properties.ExamId
+            : card.Exam.Properties.QuestionBankId;
+        exposedQuestionIds = await Store.GetExposedQuestionIdsAsync(CurrentOwnerId, bankId);
         practiceMode = practice && !card.Exam.Properties.HideAnswers;
         candidateName = profileName.Trim();   // the signed-in candidate's profile name
         practiceTimed = false;
         questionSet = "All";
-        randomCount = Math.Min(10, card.Exam.Sections.SelectMany(section => section.Questions).Count(question => question.IsActive && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)));
+        randomCount = Math.Min(10, card.Exam.Sections.SelectMany(section => section.Questions)
+            .Count(question => question.IsActive && !exposedQuestionIds.Contains(question.Id)
+                && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)));
         if (randomCount == 0 && !HasExplicitPools(card.Exam)) randomCount = Math.Min(10, card.Exam.NumberOfQuestions);
         timerOverride = 0;
         shuffleQuestions = false;
