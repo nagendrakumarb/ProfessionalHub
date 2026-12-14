@@ -39,6 +39,19 @@ public sealed class BrowserExamStore(
     public Task SaveAttemptAsync(StoredAttempt attempt) => SaveEntityAsync(attempt, attempt.Id, attemptsHome, attemptsCreate);
     public Task<List<StoredCertificate>> GetCertificatesAsync() => certificatesCatalog.ReadAllPagesAsync();
     public Task SaveCertificateAsync(StoredCertificate certificate) => SaveEntityAsync(certificate, certificate.Id, certificatesHome, certificatesCreate);
+    public async Task RemoveCertificateAsync(string id, string ownerId)
+    {
+        if (string.IsNullOrWhiteSpace(ownerId))
+            throw new ArgumentException("An owner is required to remove a certificate.", nameof(ownerId));
+
+        var certificate = await certificatesHome.LocateAsync(id);
+        if (certificate is null)
+            return;
+        if (!string.Equals(certificate.OwnerId, ownerId, StringComparison.Ordinal))
+            throw new UnauthorizedAccessException("A certificate can only be removed by its owner.");
+
+        await DeleteEntityAsync(id, certificatesHome, certificatesDelete);
+    }
     public async Task PrintCertificateAsync(StoredCertificate certificate) => await (await GetModuleAsync()).InvokeVoidAsync("printCertificate", certificate);
     public async Task PrepareResultEmailAsync(object result, string recipient, string password) => await (await GetModuleAsync()).InvokeVoidAsync("prepareResultEmail", result, recipient, password);
     public async Task<StorageStatus> GetStorageStatusAsync() { var status = await json.StatusAsync(); return new StorageStatus { Mapped = status.Mapped, PermissionGranted = status.PermissionGranted, FolderName = status.FolderName, Persisted = status.Mapped && status.PermissionGranted }; }
@@ -58,6 +71,19 @@ public sealed class BrowserExamStore(
     }
     public Task<List<StoredScheduledExam>> GetScheduledExamsAsync() => scheduledCatalog.ReadAllPagesAsync();
     public Task SaveScheduledExamAsync(StoredScheduledExam scheduled) => SaveEntityAsync(scheduled, scheduled.Id, scheduledHome, scheduledCreate);
+    public async Task RemoveScheduledExamAsync(string id, string ownerId)
+    {
+        if (string.IsNullOrWhiteSpace(ownerId))
+            throw new ArgumentException("An owner is required to remove a scheduled exam.", nameof(ownerId));
+
+        var scheduled = await scheduledHome.LocateAsync(id);
+        if (scheduled is null)
+            return;
+        if (!string.Equals(scheduled.OwnerId, ownerId, StringComparison.Ordinal))
+            throw new UnauthorizedAccessException("A scheduled exam can only be removed by its owner.");
+
+        await DeleteEntityAsync(id, scheduledHome, scheduledDelete);
+    }
 
     public async Task<string?> GetSettingAsync(string key)
     {
