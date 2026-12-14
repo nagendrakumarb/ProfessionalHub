@@ -42,10 +42,19 @@ public sealed class BrowserExamStore(
     public async Task PrintCertificateAsync(StoredCertificate certificate) => await (await GetModuleAsync()).InvokeVoidAsync("printCertificate", certificate);
     public async Task PrepareResultEmailAsync(object result, string recipient, string password) => await (await GetModuleAsync()).InvokeVoidAsync("prepareResultEmail", result, recipient, password);
     public async Task<StorageStatus> GetStorageStatusAsync() { var status = await json.StatusAsync(); return new StorageStatus { Mapped = status.Mapped, PermissionGranted = status.PermissionGranted, FolderName = status.FolderName, Persisted = status.Mapped && status.PermissionGranted }; }
-    public async Task ClearAttemptsAsync()
+    public async Task ClearAttemptsAsync(string ownerId)
     {
-        var all=await GetAttemptsAsync();
-        foreach(var attempt in all)await DeleteEntityAsync(attempt.Id,attemptsHome,attemptsDelete);
+        if (string.IsNullOrWhiteSpace(ownerId))
+            throw new ArgumentException("An owner is required to clear candidate attempt history.", nameof(ownerId));
+
+        // Attempt history is shared in the canonical collection. Only remove records
+        // belonging to the currently signed-in candidate; never clear another profile.
+        var ownedAttempts = (await GetAttemptsAsync())
+            .Where(attempt => string.Equals(attempt.OwnerId, ownerId, StringComparison.Ordinal))
+            .ToList();
+
+        foreach (var attempt in ownedAttempts)
+            await DeleteEntityAsync(attempt.Id, attemptsHome, attemptsDelete);
     }
     public Task<List<StoredScheduledExam>> GetScheduledExamsAsync() => scheduledCatalog.ReadAllPagesAsync();
     public Task SaveScheduledExamAsync(StoredScheduledExam scheduled) => SaveEntityAsync(scheduled, scheduled.Id, scheduledHome, scheduledCreate);
