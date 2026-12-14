@@ -139,6 +139,34 @@ jobs:
             fi
           done
 
+          # Keep the public RustO payload limited to the runtime bundle, model,
+          # and third-party license. This catches unexpected generated files too.
+          while IFS= read -r ENTRY; do
+            case "$ENTRY" in
+              LICENSE|rusto-web.js|rusto_nn_bg.wasm) ;;
+              *)
+                echo "::error::Unexpected RustO asset in static package: $ENTRY"
+                exit 1
+                ;;
+            esac
+          done < <(find "$RUSTO_DIR" -mindepth 1 -maxdepth 1 -printf '%f\\n')
+
+          echo "Professional Hub publish output verified."
+
+      - name: Report static package size
+        run: |
+          REPORT="publish-output/package-size-report.txt"
+          PUBLISH_DIR="publish-output/wwwroot"
+          {
+            echo "ProfessionalHub static WebAssembly package"
+            echo "Source commit: ${GITHUB_SHA}"
+            echo "Total bytes: $(du -sb "$PUBLISH_DIR" | cut -f1)"
+            echo
+            echo "Largest 20 files (bytes and path):"
+            find "$PUBLISH_DIR" -type f -printf '%s\\t%p\\n' | sort -nr | head -20
+          } > "$REPORT"
+          cat "$REPORT"
+
       - name: Write deployment package manifest
         working-directory: .
         env:
@@ -184,6 +212,7 @@ jobs:
           path: |
             SmnticEdtn-II/publish-output/wwwroot/
             SmnticEdtn-II/publish-output/deployment-manifest.json
+            SmnticEdtn-II/publish-output/package-size-report.txt
           if-no-files-found: error
           retention-days: 14
 
