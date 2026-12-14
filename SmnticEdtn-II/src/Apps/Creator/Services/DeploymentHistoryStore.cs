@@ -62,7 +62,8 @@ public sealed class DeploymentHistoryStore
                 action,
                 success,
                 Sanitize(message),
-                SanitizeUrl(url),\n                partial));
+                SanitizeUrl(url),
+                partial));
             var directory = Path.GetDirectoryName(_file);
             if (!string.IsNullOrWhiteSpace(directory))
                 Directory.CreateDirectory(directory);
