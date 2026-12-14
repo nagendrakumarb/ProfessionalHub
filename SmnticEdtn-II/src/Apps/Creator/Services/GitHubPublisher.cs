@@ -357,7 +357,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
             var manifest = await UpdateManifestAsync(settings, folder, name, cancellationToken);
             return manifest.Success
                 ? new(true, $"Published {name} and updated the exam list in GitHub. The site updates after its deployment workflow completes.", upload.Url)
-                : new(true, $"Published {name}, but index.json was not updated: {manifest.Message}", upload.Url);
+                : new(true, $"PARTIAL PUBLISH: {name} is already in the repository, but {folder}/index.json was not updated. Do not retry blindly—the exam file may already be live in the repository. {manifest.Message}", upload.Url);
         }
         catch (Exception ex)
         {
@@ -462,8 +462,15 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
         var root = new JsonObject();
         if (existing is not null)
         {
-            try { root = JsonNode.Parse(Encoding.UTF8.GetString(existing))?.AsObject() ?? new JsonObject(); }
-            catch (JsonException) { root = new JsonObject(); }
+            try
+            {
+                root = JsonNode.Parse(Encoding.UTF8.GetString(existing))?.AsObject()
+                    ?? throw new JsonException("The exam index root must be a JSON object.");
+            }
+            catch (JsonException ex)
+            {
+                return new(false, $"The exam file was uploaded, but the existing exam index was not changed because it contains invalid JSON: {ex.Message}. Correct {path} in the repository, then publish the exam again to update the list.");
+            }
         }
         var list = root["exams"] as JsonArray ?? new JsonArray();
         if (list.Any(x => string.Equals(x?.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase)))
