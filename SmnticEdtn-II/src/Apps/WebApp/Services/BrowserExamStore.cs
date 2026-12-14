@@ -234,6 +234,19 @@ public sealed class StoredExam : ICanonicalEntity<string>
     public string FileName { get; set; } = "exam.oef";
     public string DataBase64 { get; set; } = string.Empty;
     public string AddedUtc { get; set; } = DateTimeOffset.UtcNow.ToString("O");
+    /// <summary>Append-only OEF versions observed during publication synchronization.</summary>
+    public List<StoredExamVersionSnapshot> HistoricalVersions { get; set; } = [];
+}
+
+public sealed class StoredExamVersionSnapshot
+{
+    public string FileName { get; set; } = string.Empty;
+    public int ExamVersion { get; set; }
+    public string QuestionBankId { get; set; } = string.Empty;
+    public int QuestionBankVersion { get; set; }
+    public string DataBase64 { get; set; } = string.Empty;
+    public string CapturedUtc { get; set; } = DateTimeOffset.UtcNow.ToString("O");
+    public string ContentSha256 { get; set; } = string.Empty;
 }
 
 public sealed class StoredAttempt : ICanonicalEntity<string>
