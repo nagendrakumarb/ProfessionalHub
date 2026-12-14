@@ -54,18 +54,6 @@ public sealed class ImportSourceTextExtractorTests
     }
 
     [Fact]
-    public async Task ExtractTextAsync_ReportsPdfReaderRequirementInsteadOfInventingText()
-    {
-        var path = TempFile(".pdf", "%PDF-1.7");
-        try
-        {
-            var error = await Assert.ThrowsAsync<NotSupportedException>(() => _extractor.ExtractTextAsync(path));
-            Assert.Contains("PDF page text and image extraction", error.Message);
-        }
-        finally { File.Delete(path); }
-    }
-
-    [Fact]
     public async Task ReadImageBytesAsync_ReturnsOriginalImageBytes()
     {
         var bytes = new byte[] { 0x89, 0x50, 0x4e, 0x47 };
@@ -90,7 +78,7 @@ public sealed class ImportSourceTextExtractorTests
         File.WriteAllBytes(path, bytes);
         return path;
     }
-}    [Fact]
+    [Fact]
     public async Task ExtractTextAsync_RejectsMalformedPdf()
     {
         var path = TempFile(".pdf", "%PDF-1.7");
@@ -100,4 +88,4 @@ public sealed class ImportSourceTextExtractorTests
         }
         finally { File.Delete(path); }
     }
-
+}
