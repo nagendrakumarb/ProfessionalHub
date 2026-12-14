@@ -1,0 +1,93 @@
+using System.Text.Json;
+
+namespace OpenExamSuite.Creator.Services;
+
+/// <summary>
+/// Stores a private, local-only audit trail of Creator deployment actions.
+/// Credentials and request payloads are never written to this history.
+/// </summary>
+public sealed class DeploymentHistoryStore
+{
+    private const int MaximumEntries = 100;
+    private static readonly object Gate = new();
+    private readonly string _file = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "OpenExamSuite", "deployment-history.json");
+
+    public IReadOnlyList<DeploymentHistoryEntry> Load()
+    {
+        lock (Gate)
+        {
+            try
+            {
+                if (!File.Exists(_file)) return Array.Empty<DeploymentHistoryEntry>();
+                return JsonSerializer.Deserialize<List<DeploymentHistoryEntry>>(File.ReadAllText(_file))
+                    ?.OrderByDescending(entry => entry.OccurredUtc)
+                    .Take(MaximumEntries)
+                    .ToArray() ?? Array.Empty<DeploymentHistoryEntry>();
+            }
+            catch
+            {
+                // A damaged local history must never prevent Creator from opening.
+                return Array.Empty<DeploymentHistoryEntry>();
+            }
+        }
+    }
+
+    public void Record(DeploymentSettings settings, string action, bool success, string message, string? url = null)
+    {
+        lock (Gate)
+        {
+            var entries = Load().ToList();
+            entries.Insert(0, new DeploymentHistoryEntry(
+                Guid.NewGuid().ToString("N"),
+                DateTimeOffset.UtcNow,
+                string.Equals(settings.DeploymentProvider, "AzureDevOps", StringComparison.OrdinalIgnoreCase)
+                    ? "Azure DevOps" : "GitHub",
+                GetTarget(settings),
+                settings.Branch?.Trim() ?? string.Empty,
+                action,
+                success,
+                Sanitize(message),
+                SanitizeUrl(url)));
+            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+            File.WriteAllText(_file, JsonSerializer.Serialize(
+                entries.Take(MaximumEntries), new JsonSerializerOptions { WriteIndented = true }));
+        }
+    }
+
+    private static string GetTarget(DeploymentSettings settings) =>
+        string.Equals(settings.DeploymentProvider, "AzureDevOps", StringComparison.OrdinalIgnoreCase)
+            ? string.Join("/", new[] { settings.AzureOrganization, settings.AzureProject, settings.AzureRepository }.Where(value => !string.IsNullOrWhiteSpace(value)))
+            : string.Join("/", new[] { settings.Owner, settings.Repo }.Where(value => !string.IsNullOrWhiteSpace(value)));
+
+    private static string Sanitize(string? value)
+    {
+        var text = value?.Trim() ?? string.Empty;
+        if (text.Length > 500) text = text[..500];
+        return System.Text.RegularExpressions.Regex.Replace(text, @"(?i)(token|authorization|password|secret)\s*[:=]\s*[^\s,;]+", "$1=[redacted]");
+    }
+
+    private static string? SanitizeUrl(string? value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+            return null;
+        return uri.GetLeftPart(UriPartial.Path);
+    }
+}
+
+public sealed record DeploymentHistoryEntry(
+    string Id,
+    DateTimeOffset OccurredUtc,
+    string Provider,
+    string Target,
+    string Branch,
+    string Action,
+    bool Success,
+    string Message,
+    string? Url)
+{
+    public override string ToString() =>
+        $"{OccurredUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}  |  {(Success ? "SUCCESS" : "FAILED")}  |  {Provider}  |  {Action}  |  {Target} ({Branch})";
+}
