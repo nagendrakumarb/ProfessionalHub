@@ -99,6 +99,54 @@ public sealed class DeploymentProviderTests
         Assert.Contains("was not found", result.Message);
     }
 
+
+    [Theory]
+    [InlineData("../outside")]
+    [InlineData("exams/../../outside")]
+    [InlineData("/absolute")]
+    [InlineData(@"\rooted")]
+    [InlineData(@"exams\nested")]
+    [InlineData(@"C:\exams")]
+    [InlineData("exams//nested")]
+    [InlineData("exams/./nested")]
+    [InlineData("exams/../nested")]
+    public void DeploymentSettings_RejectsUnsafeRepositoryFolders(string folder)
+    {
+        var settings = new DeploymentSettings { Path = folder };
+
+        Assert.False(settings.HasSafeRepositoryFolder);
+        Assert.False(settings.IsComplete);
+    }
+
+    [Theory]
+    [InlineData("exams")]
+    [InlineData("website/exams")]
+    [InlineData("SmnticEdtn-II/src/Apps/WebApp/wwwroot/exams/")]
+    public void DeploymentSettings_AllowsSafeRepositoryRelativeFolders(string folder)
+    {
+        var settings = new DeploymentSettings
+        {
+            Owner = "owner",
+            Repo = "repository",
+            Branch = "main",
+            Path = folder,
+            Token = "token"
+        };
+
+        Assert.True(settings.HasSafeRepositoryFolder);
+        Assert.True(settings.IsComplete);
+    }
+
+    [Fact]
+    public void ProviderCapabilities_ReflectActualProviderSupport()
+    {
+        var github = new GitHubPublisher(new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK))));
+        var azure = new AzureDevOpsPublisher(new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK))));
+
+        Assert.Equal(new DeploymentCapabilities(true, true, true, true, true), github.Capabilities);
+        Assert.Equal(new DeploymentCapabilities(true, false, false, false, false), azure.Capabilities);
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
