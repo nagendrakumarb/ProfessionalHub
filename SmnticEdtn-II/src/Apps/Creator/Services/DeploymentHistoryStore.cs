@@ -47,7 +47,7 @@ public sealed class DeploymentHistoryStore
         }
     }
 
-    public void Record(DeploymentSettings settings, string action, bool success, string message, string? url = null)
+    public void Record(DeploymentSettings settings, string action, bool success, string message, string? url = null, bool partial = false)
     {
         lock (Gate)
         {
@@ -62,7 +62,7 @@ public sealed class DeploymentHistoryStore
                 action,
                 success,
                 Sanitize(message),
-                SanitizeUrl(url)));
+                SanitizeUrl(url),\n                partial));
             var directory = Path.GetDirectoryName(_file);
             if (!string.IsNullOrWhiteSpace(directory))
                 Directory.CreateDirectory(directory);
@@ -105,5 +105,5 @@ public sealed record DeploymentHistoryEntry(
     string? Url)
 {
     public override string ToString() =>
-        $"{OccurredUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}  |  {(Success ? "SUCCESS" : "FAILED")}  |  {Provider}  |  {Action}  |  {Target} ({Branch})";
+        $"{OccurredUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}  |  {(Partial ? "PARTIAL" : Success ? "SUCCESS" : "FAILED")}  |  {Provider}  |  {Action}  |  {Target} ({Branch})";
 }
