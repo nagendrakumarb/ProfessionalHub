@@ -99,7 +99,11 @@
             var alertJson=preferences.GetValueOrDefault("exceptionAlertRules");
             alertRules=string.IsNullOrWhiteSpace(alertJson)?new List<ExceptionAlertRule>():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionAlertRule>>(alertJson)??new List<ExceptionAlertRule>();
         }
-        catch { savedRules=[]; }
+        catch
+        {
+            savedRules = [];
+            alertRules = [];
+        }
     }
 
     private void ApplySavedRule(ChangeEventArgs args)
@@ -148,9 +152,10 @@
             var current=string.IsNullOrWhiteSpace(json)?new List<ExceptionAlertRule>():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionAlertRule>>(json)??new List<ExceptionAlertRule>();
             current.RemoveAll(x=>x.Name.Equals(name,StringComparison.OrdinalIgnoreCase));
             current.Insert(0,new ExceptionAlertRule(name,dataSet=="Operations"?reportFamilyFilter:family,alertMinimumSeverity,true));
-            alertRules=current.Take(50).ToList();
-            preferences["exceptionAlertRules"]=System.Text.Json.JsonSerializer.Serialize(alertRules);
-            await YamlStore.WriteAsync("user-preferences.yaml",preferences);
+            var updatedRules = current.Take(50).ToList();
+            preferences["exceptionAlertRules"] = System.Text.Json.JsonSerializer.Serialize(updatedRules);
+            await YamlStore.WriteAsync("user-preferences.yaml", preferences);
+            alertRules = updatedRules;
             await Toasts.SuccessAsync($"Alert rule ‘{name}’ saved.");
         }
         catch { await Toasts.ErrorAsync("Could not save this alert rule. Check your Data Source access and try again."); }
