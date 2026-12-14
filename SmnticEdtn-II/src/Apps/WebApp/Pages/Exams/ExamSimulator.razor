@@ -836,9 +836,7 @@
             _currentIndex = Math.Clamp(draft.CurrentIndex, 0, _questions.Count - 1);
             _attemptStarted = draft.StartedUtc;
             attemptDeadlineUtc = draft.DeadlineUtc;
-            TimeRemaining = attemptDeadlineUtc is { } deadline
-                ? TimeSpan.FromSeconds(Math.Max(0, (deadline - DateTimeOffset.UtcNow).TotalSeconds))
-                : TimeSpan.FromSeconds(Math.Max(0, draft.RemainingSeconds));
+            TimeRemaining = draft.GetTimeRemaining(DateTimeOffset.UtcNow);
             paused = false;
             result = null;
             currentCertificate = null;
