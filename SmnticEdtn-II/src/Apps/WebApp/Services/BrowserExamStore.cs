@@ -33,7 +33,21 @@ public sealed class BrowserExamStore(
 
     public Task<List<StoredExam>> GetExamsAsync() => examsCatalog.ReadAllPagesAsync();
     public ValueTask<StoredExam?> GetExamAsync(string id) => examsHome.LocateAsync(id);
-    public Task SaveExamAsync(StoredExam exam) => SaveEntityAsync(exam, exam.Id, examsHome, examsCreate);
+    public async Task SaveExamAsync(StoredExam exam)
+    {
+        var existing = await examsHome.LocateAsync(exam.Id);
+        if (existing is not null)
+        {
+            var snapshots = (existing.HistoricalVersions ?? [])
+                .Concat(exam.HistoricalVersions ?? [])
+                .Where(snapshot => !string.IsNullOrWhiteSpace(snapshot.ContentSha256))
+                .GroupBy(snapshot => snapshot.ContentSha256, StringComparer.Ordinal)
+                .Select(group => group.First())
+                .ToList();
+            exam.HistoricalVersions = snapshots;
+        }
+        await SaveEntityAsync(exam, exam.Id, examsHome, examsCreate);
+    }
     public Task RemoveExamAsync(string id) => DeleteEntityAsync(id, examsHome, examsDelete);
     public Task<List<StoredAttempt>> GetAttemptsAsync() => attemptsCatalog.ReadAllPagesAsync();
 
