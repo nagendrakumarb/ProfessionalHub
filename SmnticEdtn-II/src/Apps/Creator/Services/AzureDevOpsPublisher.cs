@@ -179,8 +179,22 @@ public sealed class AzureDevOpsPublisher : IExamDeploymentProvider
             if (!pushResponse.IsSuccessStatusCode)
                 return new(false, $"Azure Repos rejected the push ({(int)pushResponse.StatusCode}): {ReadMessage(pushBody)}. Confirm the PAT has Code (Read & write) scope and the identity can contribute to this branch.");
 
+            // Azure Repos returns the created commit in the push response. Preserve that
+            // revision in the result so the user can distinguish an accepted push from
+            // a connection test (and can inspect the exact repository change).
+            string? commitId = null;
+            try
+            {
+                commitId = JsonNode.Parse(pushBody)?["commits"]?.AsArray()
+                    .FirstOrDefault()?[ "commitId" ]?.GetValue<string>();
+            }
+            catch (JsonException) { }
+
             var webUrl = $"https://dev.azure.com/{Uri.EscapeDataString(settings.AzureOrganization)}/{Uri.EscapeDataString(settings.AzureProject)}/_git/{Uri.EscapeDataString(settings.AzureRepository)}?path={Uri.EscapeDataString(remotePath)}";
-            return new(true, $"Published and committed {fileName} to Azure Repos. The configured website hosting pipeline must deploy this branch before candidates can see the update.", webUrl);
+            var revision = string.IsNullOrWhiteSpace(commitId)
+                ? "Azure Repos accepted the push, but did not return a commit ID."
+                : $"Azure Repos accepted commit {commitId}.";
+            return new(true, $"{revision} Published {fileName} and updated index.json in the same commit. The configured website hosting pipeline must deploy this branch before candidates can see the update.", webUrl);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) { return new(false, $"Azure DevOps exam publishing failed: {ex.Message}"); }
