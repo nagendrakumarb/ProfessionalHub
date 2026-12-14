@@ -720,9 +720,9 @@ public sealed class GitHubPublishDialog : Window
         if (!SaveSettings()) return;
         SetExamButtons(false);
         SetStatus($"Duplicating {name}…", info: true, autoDismiss: false);
+        var settings = Read();
         try
         {
-            var settings = Read();
             var result = await _publisher.DuplicatePublishedExamAsync(settings, name);
             RecordDeployment(settings, $"Duplicate published exam: {name}", result);
             SetStatus(result.Message, warning: !result.Success);
@@ -749,9 +749,9 @@ public sealed class GitHubPublishDialog : Window
         if (!SaveSettings()) return;
         SetExamButtons(false);
         SetStatus($"Removing {name}…", info: true, autoDismiss: false);
+        var settings = Read();
         try
         {
-            var settings = Read();
             var result = await _publisher.RemovePublishedExamAsync(settings, name);
             RecordDeployment(settings, $"Remove published exam: {name}", result);
             SetStatus(result.Message, warning: !result.Success);
@@ -801,9 +801,9 @@ public sealed class GitHubPublishDialog : Window
         if (!SaveSettings()) return;
         _clearCatalog.IsEnabled = false;
         SetStatus("Removing the shared snapshot…", info: true, autoDismiss: false);
+        var settings = Read();
         try
         {
-            var settings = Read();
             var result = await _publisher.ClearSharedJobCatalogAsync(settings);
             RecordDeployment(settings, "Clear shared job snapshot", result);
             SetStatus(result.Message, warning: !result.Success);
