@@ -103,7 +103,8 @@ public sealed record DeploymentHistoryEntry(
     string Action,
     bool Success,
     string Message,
-    string? Url)
+    string? Url,
+    bool Partial = false)
 {
     public override string ToString() =>
         $"{OccurredUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}  |  {(Partial ? "PARTIAL" : Success ? "SUCCESS" : "FAILED")}  |  {Provider}  |  {Action}  |  {Target} ({Branch})";
