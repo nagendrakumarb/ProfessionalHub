@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
+using UglyToad.PdfPig;
+using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace OpenExamSuite.Creator.Engine.Services;
 
@@ -33,8 +35,7 @@ public sealed class ImportSourceTextExtractor
             ".xlsx" => ExtractXlsx(filePath),
             ".doc" or ".xls" => throw new NotSupportedException(
                 $"The binary {extension} format is not supported by the built-in reader. Save it as { (extension == ".doc" ? ".docx" : ".xlsx") } and retry."),
-            ".pdf" => throw new NotSupportedException(
-                "PDF page text and image extraction requires the PDF rendering reader. This file has not been interpreted or altered."),
+            ".pdf" => ExtractPdfText(filePath),
             _ => throw new NotSupportedException($"Text extraction is not available for '{extension}'.")
         };
     }
@@ -53,7 +54,7 @@ public sealed class ImportSourceTextExtractor
         return bytes;
     }
 
-    private static string ExtractDocx(string path)
+    private static string ExtractPdfText(string path)\n    {\n        using var document = PdfDocument.Open(path);\n        var pages = new List<string>(document.NumberOfPages);\n        foreach (var page in document.GetPages())\n        {\n            var text = ContentOrderTextExtractor.GetText(page);\n            pages.Add(text);\n        }\n\n        return string.Join(Environment.NewLine + Environment.NewLine, pages);\n    }\n\n    private static string ExtractDocx(string path)
     {
         using var archive = ZipFile.OpenRead(path);
         var entry = archive.GetEntry("word/document.xml")
