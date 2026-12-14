@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="DocumentFormat.OpenXml" />
     <PackageReference Include="PDFtoImage" />
     <PackageReference Include="PdfPig" />
   </ItemGroup>
