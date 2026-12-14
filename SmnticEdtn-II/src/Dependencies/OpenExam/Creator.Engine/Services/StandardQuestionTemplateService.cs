@@ -29,17 +29,6 @@ public sealed class StandardQuestionTemplateService
                 header.Append(CreateTextCell(Headers[column], column, 1));
             sheetData.Append(header);
 
-            var example = new Row { RowIndex = 2U };
-            var exampleValues = new[]
-            {
-                "General", "Replace this example with your question",
-                "First option", "Second option", "Third option", "Fourth option",
-                "A", "Optional explanation", "Medium", "sample", "1", "0"
-            };
-            for (var column = 0; column < exampleValues.Length; column++)
-                example.Append(CreateTextCell(exampleValues[column], column, 2));
-            sheetData.Append(example);
-
             var sheets = workbookPart.Workbook.AppendChild(new Sheets());
             sheets.Append(new Sheet
             {
