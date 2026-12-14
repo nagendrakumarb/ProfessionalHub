@@ -69,7 +69,7 @@ public sealed class GitHubPublishDialog : Window
         _adsLearning.Text = settings.AdvertisingLearningSlot;
         _adsPractice.Text = settings.AdvertisingPracticeSlot;
         foreach (var field in new[] { _owner, _repo, _branch, _path, _token, _azureOrganization, _azureProject, _azureRepository })
-            field.TextChanged += (_, _) => _connectionVerified = false;
+            field.TextChanged += (_, _) => _verifiedTargetFingerprint = null;
 
         var save = new Button { Content = "Save settings" };
         Action? refreshProvisioningStatus = null;
@@ -246,9 +246,12 @@ public sealed class GitHubPublishDialog : Window
             var advertisingReady = _adsEnabled.IsChecked != true
                 || (_adsApproved.IsChecked == true && _adsVerification.IsChecked == true
                     && _adsPublisher.Text?.StartsWith("ca-pub-", StringComparison.OrdinalIgnoreCase) == true);
+            var currentSettings = Read();
+            var targetVerified = repositoryReady && string.Equals(
+                _verifiedTargetFingerprint, GetTargetFingerprint(currentSettings), StringComparison.Ordinal);
             var deploymentStatus = !repositoryReady
                 ? (azureSelected ? "Needs organization, project, repository, branch, folder and PAT" : "Needs owner, repository, branch, folder and token")
-                : _connectionVerified
+                : targetVerified
                     ? (azureSelected ? "Azure DevOps connection verified" : "GitHub connection verified")
                     : (azureSelected ? "Details entered — test Azure DevOps connection" : "Details entered — test GitHub connection");
             provisioningStatus.Text = string.Join(Environment.NewLine,
