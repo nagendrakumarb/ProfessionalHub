@@ -215,6 +215,54 @@ public sealed class DeploymentProviderTests
         }
     }
 
+    [Fact]
+    public void DeploymentHistory_RedactsBearerAndNamedCredentialsAndRemovesUrlQuery()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"deployment-history-{Guid.NewGuid():N}.json");
+        try
+        {
+            var store = new DeploymentHistoryStore(file);
+            var settings = new DeploymentSettings { Owner = "owner", Repo = "repository", Branch = "main" };
+
+            store.Record(settings, "Publish", false,
+                "Request failed: Bearer ghp_sensitivevalue token=another-secret password:third-secret",
+                "https://github.com/owner/repository/actions?access_token=private#details");
+
+            var persisted = File.ReadAllText(file);
+            var entry = Assert.Single(store.Load());
+            Assert.DoesNotContain("ghp_sensitivevalue", persisted, StringComparison.Ordinal);
+            Assert.DoesNotContain("another-secret", persisted, StringComparison.Ordinal);
+            Assert.DoesNotContain("third-secret", persisted, StringComparison.Ordinal);
+            Assert.DoesNotContain("access_token", persisted, StringComparison.Ordinal);
+            Assert.Contains("Bearer [redacted]", entry.Message, StringComparison.Ordinal);
+            Assert.Contains("token=[redacted]", entry.Message, StringComparison.Ordinal);
+            Assert.Contains("password=[redacted]", entry.Message, StringComparison.Ordinal);
+            Assert.Equal("https://github.com/owner/repository/actions", entry.Url);
+        }
+        finally
+        {
+            if (File.Exists(file)) File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public void DeploymentHistory_SupportsAFileNameWithoutAParentDirectory()
+    {
+        var file = $"deployment-history-{Guid.NewGuid():N}.json";
+        try
+        {
+            var store = new DeploymentHistoryStore(file);
+            store.Record(new DeploymentSettings { Owner = "owner", Repo = "repository" },
+                "Publish", true, "Completed");
+
+            Assert.Single(store.Load());
+        }
+        finally
+        {
+            if (File.Exists(file)) File.Delete(file);
+        }
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
