@@ -71,6 +71,7 @@
     <PackageVersion Include="PDFsharp" Version="6.2.4" />
     <PackageVersion Include="PDFtoImage" Version="5.4.0" />
     <PackageVersion Include="PdfPig" Version="0.1.16" />
+    <PackageVersion Include="NPOI" Version="2.7.2" />
     <PackageVersion Include="protobuf-net" Version="3.2.56" />
   </ItemGroup>
   <ItemGroup>

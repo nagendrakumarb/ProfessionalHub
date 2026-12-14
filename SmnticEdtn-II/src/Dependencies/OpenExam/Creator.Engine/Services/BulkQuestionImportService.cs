@@ -71,7 +71,12 @@ public sealed class BulkQuestionDraft
             ImageData = Images.FirstOrDefault(image => image.Target == ImportImageTarget.Question)?.Data
         };
 
-        var answers = Answer.Where(char.IsLetter).ToArray();
+        var answers = System.Text.RegularExpressions.Regex.Matches(
+                Answer ?? string.Empty,
+                @"(?i)(?:^|[\s,;|])([A-D])(?=$|[\s,;|])")
+            .Select(match => char.ToUpperInvariant(match.Groups[1].Value[0]))
+            .Distinct()
+            .ToArray();
         question.Answers = answers;
         question.Answer = answers.Length == 1 ? answers[0] : '\0';
         question.IsMultipleChoice = answers.Length > 1;

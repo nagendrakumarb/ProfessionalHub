@@ -3,6 +3,11 @@ using System.Text;
 using System.Xml.Linq;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
+using NPOI.HSSF.UserModel;
+using NPOI.HWPF;
+using NPOI.HWPF.Extractor;
+using NPOI.SS.UserModel;
+using System.Globalization;
 
 namespace OpenExamSuite.Creator.Engine.Services;
 
@@ -33,8 +38,8 @@ public sealed class ImportSourceTextExtractor
             ".csv" => FormatCsv(await File.ReadAllTextAsync(filePath, cancellationToken)),
             ".docx" => ExtractDocx(filePath),
             ".xlsx" => ExtractXlsx(filePath),
-            ".doc" or ".xls" => throw new NotSupportedException(
-                $"The binary {extension} format is not supported by the built-in reader. Save it as { (extension == ".doc" ? ".docx" : ".xlsx") } and retry."),
+            ".doc" => ExtractDoc(filePath),
+            ".xls" => ExtractXls(filePath),
             ".pdf" => ExtractPdfText(filePath),
             _ => throw new NotSupportedException($"Text extraction is not available for '{extension}'.")
         };

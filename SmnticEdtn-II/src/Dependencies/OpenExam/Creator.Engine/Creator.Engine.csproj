@@ -12,6 +12,7 @@
     <PackageReference Include="DocumentFormat.OpenXml" />
     <PackageReference Include="PDFtoImage" />
     <PackageReference Include="PdfPig" />
+    <PackageReference Include="NPOI" />
   </ItemGroup>
 
   <ItemGroup>
