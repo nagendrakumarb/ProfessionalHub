@@ -48,6 +48,8 @@ jobs:
         run: node src/Tests/Browser/local-data-source-recovery.mjs
       - name: Verify Task Center lifecycle in Chromium
         run: node src/Tests/Browser/task-center-lifecycle.mjs
+      - name: Verify signed advertising fail-closed behavior in Chromium
+        run: node src/Tests/Browser/advertising-fail-closed.mjs
       - name: Build Creator desktop application
         run: dotnet build src/Apps/Creator/Creator.csproj -c Release
       - name: Build Professional Hub web application
