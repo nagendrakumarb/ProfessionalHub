@@ -98,7 +98,7 @@ jobs:
           if catalog.is_file():
               data = json.loads(catalog.read_text(encoding="utf-8"))
               catalog.write_text(
-                  json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\\n",
+                  json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n",
                   encoding="utf-8")
           PY
 
@@ -223,7 +223,7 @@ jobs:
           if catalog.is_file():
               data = json.loads(catalog.read_text(encoding="utf-8"))
               catalog.write_text(
-                  json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\\n",
+                  json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n",
                   encoding="utf-8")
           PY
 
