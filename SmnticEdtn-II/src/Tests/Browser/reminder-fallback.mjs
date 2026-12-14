@@ -18,7 +18,7 @@ const page = await browser.newPage();
 try {
   await page.addInitScript(() => {
     window.Worker = class { constructor() { throw new Error("Worker is unavailable in this browser profile."); } };
-    window.Notification = undefined;
+    window.Notification = class { static permission = "denied"; };
   });
   await page.goto(`http://127.0.0.1:${address.port}/`);
   const result = await page.evaluate(async () => {
