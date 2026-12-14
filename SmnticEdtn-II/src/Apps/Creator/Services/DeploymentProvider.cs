@@ -68,6 +68,16 @@ public sealed record DeploymentCapabilities(
     bool PublishedExamManagement,
     bool SharedWebsiteData);
 
+/// <summary>
+/// AdSense live placements are not permitted in the interactive application shell.
+/// Revisit only when separately eligible public editorial pages and consent controls exist.
+/// </summary>
+public static class AdvertisingPublicationPolicy
+{
+    public const string LivePlacementRestriction = "Live AdSense placements are disabled for the interactive ProfessionalHub application. Use only separately approved public editorial pages with the applicable consent controls.";
+    public static bool CanPublishLivePlacements => false;
+}
+
 /// <summary>Common contract for supported exam deployment targets.</summary>
 public interface IExamDeploymentProvider
 {
