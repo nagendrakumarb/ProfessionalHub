@@ -147,6 +147,14 @@ public sealed class DeploymentProviderTests
         Assert.Equal(new DeploymentCapabilities(true, false, false, false, false), azure.Capabilities);
     }
 
+    [Fact]
+    public void AdvertisingPolicy_BlocksLivePlacementsUntilEditorialInventoryIsApproved()
+    {
+        Assert.False(AdvertisingPublicationPolicy.CanPublishLivePlacements);
+        Assert.Contains("public editorial pages", AdvertisingPublicationPolicy.LivePlacementRestriction, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("consent controls", AdvertisingPublicationPolicy.LivePlacementRestriction, StringComparison.OrdinalIgnoreCase);
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
