@@ -29,7 +29,7 @@ public sealed class AzureDevOpsPublisher : IExamDeploymentProvider
         DeploymentSettings settings, CancellationToken cancellationToken = default)
     {
         if (!settings.IsAzureDevOpsComplete)
-            return new(false, "Enter the Azure DevOps organization, project, repository, branch, folder and PAT first.");
+            return new(false, "Enter the Azure DevOps organization, project, repository, branch, folder and PAT. The folder must be a safe repository-relative path; absolute paths and '.' or '..' segments are not allowed.");
 
         try
         {
