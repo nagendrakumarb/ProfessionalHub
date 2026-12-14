@@ -16,6 +16,12 @@ public sealed class AzureDevOpsPublisher : IExamDeploymentProvider
     private readonly HttpClient _http;
 
     public string ProviderId => "AzureDevOps";
+    public DeploymentCapabilities Capabilities { get; } = new(
+        ExamPublishing: true,
+        WebsiteSettings: false,
+        AdvertisingSettings: false,
+        PublishedExamManagement: false,
+        SharedWebsiteData: false);
 
     public AzureDevOpsPublisher(HttpClient? http = null) => _http = http ?? new HttpClient();
 
