@@ -365,7 +365,67 @@ jobs:
           token: ${{ secrets.PAGES_DEPLOY_TOKEN }}
           path: pages-output
 
-      # 10. Prepare published website
+      # 10. Preserve every published OEF payload in the static publisher repository.
+      # The archive is content-addressed, so a later publication cannot overwrite an older bank.
+      - name: Archive published OEF versions
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import shutil
+          from datetime import datetime, timezone
+          from pathlib import Path, PurePosixPath
+
+          web_root = Path("publish-output/wwwroot")
+          exams_root = web_root / "exams"
+          active_manifest = exams_root / "index.json"
+          previous_archive = Path("../pages-output/exams/archive")
+          archive_root = exams_root / "archive"
+          archive_root.mkdir(parents=True, exist_ok=True)
+
+          if previous_archive.is_dir():
+              shutil.copytree(previous_archive, archive_root, dirs_exist_ok=True)
+
+          if active_manifest.is_file():
+              published = json.loads(active_manifest.read_text(encoding="utf-8"))
+              names = published.get("exams", [])
+              archive_manifest_path = archive_root / "index.json"
+              if archive_manifest_path.is_file():
+                  archive_manifest = json.loads(archive_manifest_path.read_text(encoding="utf-8"))
+              else:
+                  archive_manifest = {"schemaVersion": 1, "versions": []}
+
+              known = {item.get("sha256") for item in archive_manifest.get("versions", [])}
+              for name in names:
+                  relative = PurePosixPath(str(name))
+                  if relative.is_absolute() or ".." in relative.parts:
+                      raise SystemExit(f"Unsafe OEF path in publication manifest: {name}")
+                  source = exams_root.joinpath(*relative.parts)
+                  if not source.is_file():
+                      raise SystemExit(f"Published OEF is missing: {source}")
+                  payload = source.read_bytes()
+                  digest = hashlib.sha256(payload).hexdigest()
+                  if digest in known:
+                      continue
+                  destination = archive_root / relative.stem / f"{digest}{relative.suffix or '.oef'}"
+                  destination.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(source, destination)
+                  archive_manifest.setdefault("versions", []).append({
+                      "sourceFile": relative.as_posix(),
+                      "sha256": digest,
+                      "archiveFile": destination.relative_to(exams_root).as_posix(),
+                      "archivedUtc": datetime.now(timezone.utc).isoformat()
+                  })
+                  known.add(digest)
+
+              archive_manifest_path.write_text(
+                  json.dumps(archive_manifest, ensure_ascii=False, indent=2) + "\n",
+                  encoding="utf-8"
+              )
+          print("Published OEF version archive prepared.")
+          PY
+
+      # 11. Prepare published website
       - name: Copy published site
         env:
           BASE_HREF: /
