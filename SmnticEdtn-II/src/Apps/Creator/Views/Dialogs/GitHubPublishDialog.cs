@@ -592,10 +592,12 @@ public sealed class GitHubPublishDialog : Window
         }
         catch (OperationCanceledException)
         {
+            RecordDeployment(settings, $"Publish exam: {Path.GetFileName(_file)}", new DeploymentResult(false, "Publishing was cancelled; verify the remote repository before retrying."));
             SetStatus("Exam publishing was cancelled. Check the repository before retrying because the remote write may already have completed.", warning: true);
         }
         catch (Exception ex)
         {
+            RecordDeployment(settings, $"Publish exam: {Path.GetFileName(_file)}", new DeploymentResult(false, ex.Message));
             SetStatus($"Exam publishing could not be completed: {ex.Message}", warning: true);
         }
         finally { _publish.IsEnabled = true; }
@@ -642,7 +644,16 @@ public sealed class GitHubPublishDialog : Window
             RecordDeployment(settings, "Publish website settings", result);
             SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
         }
-        catch (Exception ex) { SetStatus($"Website sign-in settings could not be published: {ex.Message}", warning: true); }
+        catch (OperationCanceledException)
+        {
+            RecordDeployment(Read(), "Publish website settings", new DeploymentResult(false, "Publishing was cancelled; verify the remote repository before retrying."));
+            SetStatus("Website sign-in settings publishing was cancelled. Verify the repository before retrying.", warning: true);
+        }
+        catch (Exception ex)
+        {
+            RecordDeployment(Read(), "Publish website settings", new DeploymentResult(false, ex.Message));
+            SetStatus($"Website sign-in settings could not be published: {ex.Message}", warning: true);
+        }
         finally { _publish.IsEnabled = true; }
     }
 
@@ -660,7 +671,16 @@ public sealed class GitHubPublishDialog : Window
             RecordDeployment(settings, "Publish signed advertising settings", result);
             SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
         }
-        catch (Exception ex) { SetStatus($"Advertising settings could not be published: {ex.Message}", warning: true); }
+        catch (OperationCanceledException)
+        {
+            RecordDeployment(Read(), "Publish signed advertising settings", new DeploymentResult(false, "Publishing was cancelled; verify the remote repository before retrying."));
+            SetStatus("Advertising settings publishing was cancelled. Verify the repository before retrying.", warning: true);
+        }
+        catch (Exception ex)
+        {
+            RecordDeployment(Read(), "Publish signed advertising settings", new DeploymentResult(false, ex.Message));
+            SetStatus($"Advertising settings could not be published: {ex.Message}", warning: true);
+        }
         finally { _publish.IsEnabled = true; }
     }
 
@@ -707,7 +727,16 @@ public sealed class GitHubPublishDialog : Window
             RecordDeployment(settings, $"Duplicate published exam: {name}", result);
             SetStatus(result.Message, warning: !result.Success);
         }
-        catch (Exception ex) { SetStatus($"'{name}' could not be duplicated: {ex.Message}", warning: true); }
+        catch (OperationCanceledException)
+        {
+            RecordDeployment(settings, $"Duplicate published exam: {name}", new DeploymentResult(false, "Duplication was cancelled; refresh the published-exam list before retrying."));
+            SetStatus($"'{name}' duplication was cancelled. Refresh the published-exam list before retrying.", warning: true);
+        }
+        catch (Exception ex)
+        {
+            RecordDeployment(settings, $"Duplicate published exam: {name}", new DeploymentResult(false, ex.Message));
+            SetStatus($"'{name}' could not be duplicated: {ex.Message}", warning: true);
+        }
         finally { SetExamButtons(true); }
         await RefreshPublishedAsync();
     }
@@ -727,7 +756,16 @@ public sealed class GitHubPublishDialog : Window
             RecordDeployment(settings, $"Remove published exam: {name}", result);
             SetStatus(result.Message, warning: !result.Success);
         }
-        catch (Exception ex) { SetStatus($"'{name}' could not be removed: {ex.Message}", warning: true); }
+        catch (OperationCanceledException)
+        {
+            RecordDeployment(settings, $"Remove published exam: {name}", new DeploymentResult(false, "Removal was cancelled; refresh the published-exam list before retrying."));
+            SetStatus($"Removal of '{name}' was cancelled. Refresh the published-exam list before retrying.", warning: true);
+        }
+        catch (Exception ex)
+        {
+            RecordDeployment(settings, $"Remove published exam: {name}", new DeploymentResult(false, ex.Message));
+            SetStatus($"'{name}' could not be removed: {ex.Message}", warning: true);
+        }
         finally { SetExamButtons(true); }
         await RefreshPublishedAsync();
     }
@@ -770,7 +808,16 @@ public sealed class GitHubPublishDialog : Window
             RecordDeployment(settings, "Clear shared job snapshot", result);
             SetStatus(result.Message, warning: !result.Success);
         }
-        catch (Exception ex) { SetStatus($"The shared job snapshot could not be cleared: {ex.Message}", warning: true); }
+        catch (OperationCanceledException)
+        {
+            RecordDeployment(settings, "Clear shared job snapshot", new DeploymentResult(false, "The operation was cancelled; refresh shared data before retrying."));
+            SetStatus("Clearing the shared job snapshot was cancelled. Refresh shared data before retrying.", warning: true);
+        }
+        catch (Exception ex)
+        {
+            RecordDeployment(settings, "Clear shared job snapshot", new DeploymentResult(false, ex.Message));
+            SetStatus($"The shared job snapshot could not be cleared: {ex.Message}", warning: true);
+        }
         finally { _clearCatalog.IsEnabled = true; }
     }
 
