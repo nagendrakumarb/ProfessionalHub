@@ -154,7 +154,14 @@ jobs:
           # Keep the public RustO payload limited to the runtime bundle, model,
           # and third-party license. This catches unexpected generated files too.
           while IFS= read -r ENTRY; do
-            case "$ENTRY" in
+            # .NET may emit Brotli/gzip sidecars for static assets. Permit
+            # compression variants only when their uncompressed asset is allowed.
+            ASSET="$ENTRY"
+            case "$ASSET" in
+              *.br) ASSET="${ASSET%.br}" ;;
+              *.gz) ASSET="${ASSET%.gz}" ;;
+            esac
+            case "$ASSET" in
               LICENSE|rusto-web.js|rusto_nn_bg.wasm) ;;
               *)
                 echo "::error::Unexpected RustO asset in static package: $ENTRY"
@@ -320,6 +327,22 @@ jobs:
               exit 1
             fi
           done
+
+          # Permit only the active RustO assets and their .br/.gz sidecars.
+          while IFS= read -r ENTRY; do
+            ASSET="$ENTRY"
+            case "$ASSET" in
+              *.br) ASSET="${ASSET%.br}" ;;
+              *.gz) ASSET="${ASSET%.gz}" ;;
+            esac
+            case "$ASSET" in
+              LICENSE|rusto-web.js|rusto_nn_bg.wasm) ;;
+              *)
+                echo "ERROR: Unexpected RustO asset in static package: $ENTRY"
+                exit 1
+                ;;
+            esac
+          done < <(find "$RUSTO_DIR" -mindepth 1 -maxdepth 1 -printf '%f\n')
 
           echo "Professional Hub publish output verified."
 
