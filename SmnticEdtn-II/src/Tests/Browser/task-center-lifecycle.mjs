@@ -4,6 +4,13 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
 
+const appRoot = resolve(process.cwd(), "src/Apps/WebApp");
+const schedulerRoute = await readFile(resolve(appRoot, "Pages/Scheduler.razor"), "utf8");
+const navMenu = await readFile(resolve(appRoot, "Layout/NavMenu.razor"), "utf8");
+assert.match(schedulerRoute, /NavigateTo\("\/task-center",\s*replace:\s*true\)/, "The legacy Scheduler URL should redirect to the single Task Center.");
+assert.match(navMenu, /href="\/task-center"/, "Task Center should remain discoverable in navigation.");
+assert.doesNotMatch(navMenu, /href="\/scheduler"/, "Navigation must not expose a duplicate Scheduler screen.");
+
 const script = await readFile(resolve(process.cwd(), "src/Apps/WebApp/wwwroot/js/professionalhub.js"));
 const server = createServer((request, response) => {
   if (request.url === "/professionalhub.js") {
