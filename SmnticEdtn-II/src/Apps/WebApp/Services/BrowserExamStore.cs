@@ -155,6 +155,19 @@ public sealed class StoredAttempt : ICanonicalEntity<string>
     public double NegativeMarksDeducted { get; set; }
     public bool Passed { get; set; }
     public double TimeUsedSeconds { get; set; }
+    /// <summary>Section-level score breakdown captured at submission for later candidate review.</summary>
+    public List<StoredAttemptSectionScore> Sections { get; set; } = [];
+}
+
+public sealed class StoredAttemptSectionScore
+{
+    public string Title { get; set; } = string.Empty;
+    public int Total { get; set; }
+    public int Correct { get; set; }
+    public double EarnedMarks { get; set; }
+    public double MaximumMarks { get; set; }
+    public double NegativeMarksDeducted { get; set; }
+    public double Percent => MaximumMarks > 0 ? EarnedMarks / MaximumMarks * 100d : 0d;
 }
 
 public sealed class ProfileImportSummary
