@@ -28,7 +28,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Could not install the local RustO archive and esbuild. Check npm registry access and retry this build script.' }
 
     $packageDirectory = Join-Path $buildDirectory 'node_modules\@rustors\web'
-    $esbuildName = if ($IsWindows) { 'esbuild.cmd' } else { 'esbuild' }
+    $isWindowsHost = [System.IO.Path]::DirectorySeparatorChar -eq '\'
+    $esbuildName = if ($isWindowsHost) { 'esbuild.cmd' } else { 'esbuild' }
     $esbuild = Join-Path $buildDirectory (Join-Path 'node_modules/.bin' $esbuildName)
     $wasmSource = Join-Path $packageDirectory 'dist\wasm\rusto_nn_bg.wasm'
     $mainEntry = Join-Path $packageDirectory 'dist\index.js'
