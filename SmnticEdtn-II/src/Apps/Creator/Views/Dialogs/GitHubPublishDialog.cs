@@ -588,7 +588,7 @@ public sealed class GitHubPublishDialog : Window
         {
             var result = await _providerFactory.Create(settings).PublishExamAsync(settings, new ExamDeploymentRequest(_file));
             RecordDeployment(settings, $"Publish exam: {Path.GetFileName(_file)}", result);
-            SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
+            SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success || result.IsPartial);
         }
         catch (OperationCanceledException)
         {
