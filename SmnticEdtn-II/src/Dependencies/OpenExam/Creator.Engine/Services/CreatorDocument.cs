@@ -313,6 +313,43 @@ public sealed class CreatorDocument
         return node;
     }
 
+    /// <summary>
+    /// Adds a complete import batch as one undoable document operation. Existing manual
+    /// question editing remains unchanged; imported questions enter the same canonical OEF.
+    /// </summary>
+    public IReadOnlyList<DocumentNode> ImportQuestions(string sectionId, IEnumerable<BulkQuestionDraft> drafts)
+    {
+        ArgumentNullException.ThrowIfNull(drafts);
+        if (!_nodes.TryGetValue(sectionId, out var sectionNode) || sectionNode.Section == null)
+            throw new ArgumentException("Section not found.", nameof(sectionId));
+
+        var imported = drafts.ToArray();
+        if (imported.Length == 0)
+            return Array.Empty<DocumentNode>();
+        if (imported.Any(draft => draft == null))
+            throw new ArgumentException("Import drafts cannot contain null entries.", nameof(drafts));
+
+        PushUndo($"Import {imported.Length} questions");
+        var section = sectionNode.Section;
+        var nodes = new List<DocumentNode>(imported.Length);
+        foreach (var draft in imported)
+        {
+            var question = draft.ToQuestion(section.Questions.Count + 1);
+            question.Id = Guid.NewGuid().ToString("N");
+            if (question.Options.Count == 0)
+                question.Options = CreateDefaultOptions();
+            question.Pool = "Practice";
+            section.Questions.Add(question);
+            nodes.Add(new DocumentNode(question.Id, NodeType.Question, sectionNode.Id) { Question = question });
+        }
+
+        RenumberQuestions();
+        RebuildNodes();
+        Revalidate();
+        SelectedNodeId = nodes[^1].Id;
+        return nodes;
+    }
+
     public DocumentNode AddQuestion(string sectionId)
     {
         if (!_nodes.TryGetValue(sectionId, out var sectionNode) || sectionNode.Section == null)
