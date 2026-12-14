@@ -149,7 +149,7 @@ jobs:
                 exit 1
                 ;;
             esac
-          done < <(find "$RUSTO_DIR" -mindepth 1 -maxdepth 1 -printf '%f\\n')
+          done < <(find "$RUSTO_DIR" -mindepth 1 -maxdepth 1 -printf '%f\n')
 
           echo "Professional Hub publish output verified."
 
@@ -163,7 +163,7 @@ jobs:
             echo "Total bytes: $(du -sb "$PUBLISH_DIR" | cut -f1)"
             echo
             echo "Largest 20 files (bytes and path):"
-            find "$PUBLISH_DIR" -type f -printf '%s\\t%p\\n' | sort -nr | head -20
+            find "$PUBLISH_DIR" -type f -printf '%s\t%p\n' | sort -nr | head -20
           } > "$REPORT"
           cat "$REPORT"
 
