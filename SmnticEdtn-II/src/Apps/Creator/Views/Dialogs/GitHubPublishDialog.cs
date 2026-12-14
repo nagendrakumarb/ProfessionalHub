@@ -199,17 +199,28 @@ public sealed class GitHubPublishDialog : Window
             Margin = new Thickness(0, 2, 0, 8),
             Child = new StackPanel
             {
-                Spacing = 6,
+                Spacing = 7,
                 Children =
                 {
-                    new TextBlock { Text = "Where do I get this token?", FontWeight = FontWeight.SemiBold },
-                    new TextBlock { Text = "1. Open GitHub token creation. Sign in if asked.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new TextBlock { Text = "2. Give it a name such as “ProfessionalHub Website Publisher” and choose an expiry (90 days is a practical starting point).", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new TextBlock { Text = "3. Under Resource owner, select the account or organisation that owns your website repository.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new TextBlock { Text = "4. Under Repository access, choose “Only select repositories”, then select your website repository.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new TextBlock { Text = "5. Under Repository permissions, set “Contents” to “Read and write”. “Metadata: Read-only” is included automatically. Do not grant other permissions for this setup.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new TextBlock { Text = "6. Select “Generate token”, copy the token immediately, return here and paste it in the access-token box. GitHub shows the full token only once.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new TextBlock { Text = "If the repository belongs to an organisation, the organisation may need to approve the token before it can access that repository. Never share the token or paste it into a message.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.8 }
+                    new TextBlock { Text = "Create your GitHub token — follow these exact steps", FontSize = 16, FontWeight = FontWeight.Bold },
+                    new TextBlock { Text = "A token is a password-like key that lets Creator connect to GitHub. Create a fine-grained token (not a classic token). You only need to do this once, unless the token expires or is revoked.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock { Text = "STEP 1 — Open the correct GitHub page", FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = "Click the “Open GitHub — create fine-grained token” button below this guide. GitHub opens in your browser. If asked, sign in to the GitHub account that can access the website repository.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock { Text = "If you need to find the page yourself: GitHub profile picture (top-right) → Settings → Developer settings (near the bottom of the left menu) → Personal access tokens → Fine-grained tokens → Generate new token.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock { Text = "STEP 2 — Complete the token details", FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = "• Token name: ProfessionalHub Website Publisher\n• Description: Allow Creator to publish website files\n• Expiration: choose 90 days (or the period allowed by your organisation). You can create a replacement token when it expires.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock { Text = "STEP 3 — Choose who owns the repository", FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = "Find “Resource owner”. Open its dropdown and select the GitHub personal account or organisation that owns the website repository. For a repository under your own GitHub profile, select your personal account. Do not select a different account.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock { Text = "STEP 4 — Allow access to only the website repository", FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = "Under “Repository access”, select “Only select repositories”. A repository picker appears. Open it and tick the exact website repository you intend to select later in Creator. Do not choose “All repositories”.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock { Text = "STEP 5 — Give the one required permission", FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = "Scroll to “Repository permissions” and click “Add permissions” if the permission list is not already open. Find “Contents” and set its dropdown to “Read and write”. This is required so Creator can list and publish files. “Metadata: Read-only” is added automatically by GitHub. Leave every other permission unchanged / not set. You do not need Account permissions or Organization permissions for this setup.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock { Text = "STEP 6 — Generate and copy the token", FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = "Scroll to the bottom and click “Generate token”. If GitHub shows a review/confirmation page, check the repository and Contents permission, then confirm “Generate token”. GitHub displays the new token (it normally starts with github_pat_). Click its Copy button immediately. GitHub will not show the full value again.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock { Text = "STEP 7 — Return to Creator and connect", FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = "Come back to this Creator window. Paste the copied value into the “GitHub access token” box above. Click “Connect & load repositories”. Wait for the repository list to load, choose your website repository, and then choose its branch. Creator fills the owner and branch list for you. Finally click “Save settings”.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock { Text = "If you cannot see your repository: check that you selected the correct Resource owner and included the repository in Step 4. If it belongs to an organisation, that organisation may need to approve the token before it can access the repository.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock { Text = "Security: treat this token like your GitHub password. Do not send it to anyone, include it in screenshots, or paste it into chat. If it is exposed, revoke it in GitHub and create a new one.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontWeight = FontWeight.SemiBold }
                 }
             }
         };
