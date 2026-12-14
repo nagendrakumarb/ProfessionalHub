@@ -314,12 +314,12 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
             using var request = CreateRequest(HttpMethod.Delete, settings, ContentsUrl(settings, catalogPath));
             request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
             using var response = await _http.SendAsync(request, cancellationToken);
-            if (!response.IsSuccessStatusCode)
+            if (statusCode is < HttpStatusCode.OK or >= HttpStatusCode.MultipleChoices)
             {
                 var text = await response.Content.ReadAsStringAsync(cancellationToken);
                 var detail = "";
                 try { detail = JsonNode.Parse(text)?["message"]?.GetValue<string>() ?? ""; } catch { }
-                return new(false, $"GitHub returned {(int)response.StatusCode}: {detail}. Check that the token has Contents: read & write access.");
+                return new(false, $"GitHub returned {(int)statusCode}: {detail}. Check that the token has Contents: read & write access.");
             }
             return new(true, "Removed the shared job snapshot from GitHub. The site will update after deployment completes; refresh the site afterward.");
         }
@@ -516,13 +516,13 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
 
         using var request = CreateRequest(HttpMethod.Put, settings, ContentsUrl(settings, remotePath));
         request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
-        HttpResponseMessage response;
+        HttpStatusCode statusCode;
         string text;
         try
         {
-            response = await _http.SendAsync(request, cancellationToken);
-            using (response)
-                text = await response.Content.ReadAsStringAsync(cancellationToken);
+            using var response = await _http.SendAsync(request, cancellationToken);
+            statusCode = response.StatusCode;
+            text = await response.Content.ReadAsStringAsync(cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)
@@ -533,7 +533,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
         {
             var detail = "";
             try { detail = JsonNode.Parse(text)?["message"]?.GetValue<string>() ?? ""; } catch { }
-            var hint = response.StatusCode switch
+            var hint = statusCode switch
             {
                 HttpStatusCode.Unauthorized => " The token is invalid or expired.",
                 HttpStatusCode.Forbidden or HttpStatusCode.NotFound => " Check the owner, repository, branch and that the token has Contents: read & write on this repository.",
