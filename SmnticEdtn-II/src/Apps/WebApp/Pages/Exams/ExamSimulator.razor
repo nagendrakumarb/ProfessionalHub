@@ -982,11 +982,40 @@
                 var base64 = Convert.ToBase64String(bytes);
                 var existing = await Store.GetExamAsync(id);
                 if (existing is not null && existing.DataBase64 == base64) continue;
+
+                // Preserve the exact previously published OEF bytes before replacing the
+                // active library copy. Snapshots are append-only and include bank identity/version.
+                var historicalVersions = existing?.HistoricalVersions ?? [];
+                if (existing is not null && !string.IsNullOrWhiteSpace(existing.DataBase64))
+                {
+                    var previousBytes = Convert.FromBase64String(existing.DataBase64);
+                    var previousHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(previousBytes));
+                    if (!historicalVersions.Any(version => string.Equals(version.ContentSha256, previousHash, StringComparison.Ordinal)))
+                    {
+                        using var previousStream = new MemoryStream(previousBytes);
+                        var previousRead = reader.FromOef(previousStream);
+                        if (previousRead.Success && previousRead.Exam is not null)
+                        {
+                            historicalVersions.Add(new StoredExamVersionSnapshot
+                            {
+                                FileName = existing.FileName,
+                                ExamVersion = previousRead.Exam.Properties.Version,
+                                QuestionBankId = previousRead.Exam.Properties.QuestionBankId,
+                                QuestionBankVersion = previousRead.Exam.Properties.QuestionBankVersion,
+                                DataBase64 = existing.DataBase64,
+                                CapturedUtc = DateTimeOffset.UtcNow.ToString("O"),
+                                ContentSha256 = previousHash
+                            });
+                        }
+                    }
+                }
+
                 await Store.SaveExamAsync(new StoredExam
                 {
                     Id = id,
                     FileName = name,
                     DataBase64 = base64,
+                    HistoricalVersions = historicalVersions,
                     AddedUtc = existing?.AddedUtc ?? DateTimeOffset.UtcNow.ToString("O")
                 });
                 changed = true;
