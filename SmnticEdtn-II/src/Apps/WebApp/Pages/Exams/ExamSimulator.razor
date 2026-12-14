@@ -1477,7 +1477,10 @@
         await attemptSubmitGate.WaitAsync();
         try
         {
-            if (result is not null) return;
+            // Keep the submission retryable until persistence and navigation finish.
+            // A failed attempt/schedule/certificate write leaves the screen on Attempt;
+            // the same stable AttemptId makes a subsequent submit safe to repeat.
+            if (result is not null && screen == Screen.Results) return;
             StopTimer();
         var objects = new object?[_questions.Count];
         for (var i = 0; i < _questions.Count; i++)
