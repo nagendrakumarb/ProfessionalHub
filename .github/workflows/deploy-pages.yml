@@ -140,9 +140,9 @@ jobs:
               ]
           }
 
-          output = Path("SmnticEdtn-II/publish-output/deployment-manifest.json")
+          output = Path("publish-output/deployment-manifest.json")
           output.parent.mkdir(parents=True, exist_ok=True)
-          output.write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
+          output.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
           PY
 
       - name: Upload provider-neutral deployment artifact
