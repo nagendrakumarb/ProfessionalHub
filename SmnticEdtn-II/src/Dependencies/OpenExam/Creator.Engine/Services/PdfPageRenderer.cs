@@ -11,7 +11,8 @@ public sealed class PdfPageRenderer
     public async Task<IReadOnlyList<PuzzleImageAsset>> RenderAsync(
         string filePath,
         int maximumPages = 500,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyCollection<int>? pageNumbers = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         if (!File.Exists(filePath))
@@ -31,8 +32,14 @@ public sealed class PdfPageRenderer
         if (pageCount > maximumPages)
             throw new InvalidDataException("The PDF exceeds the configured page safety limit.");
 
-        var pages = new List<PuzzleImageAsset>(pageCount);
-        for (var page = 0; page < pageCount; page++)
+        var selectedPages = pageNumbers is null
+            ? Enumerable.Range(1, pageCount).ToArray()
+            : pageNumbers.Distinct().Order().ToArray();
+        if (selectedPages.Any(page => page < 1 || page > pageCount))
+            throw new ArgumentOutOfRangeException(nameof(pageNumbers), "Requested PDF page numbers must be within the document.");
+
+        var pages = new List<PuzzleImageAsset>(selectedPages.Length);
+        foreach (var pageNumber in selectedPages)
         {
             cancellationToken.ThrowIfCancellationRequested();
             input.Position = 0;
@@ -40,11 +47,11 @@ public sealed class PdfPageRenderer
                 Path.GetTempPath(), "professionalhub-pdf-" + Guid.NewGuid().ToString("N") + ".png");
             try
             {
-                Conversion.SavePng(temporaryPng, input, page);
+                Conversion.SavePng(temporaryPng, input, pageNumber - 1);
                 var imageBytes = await File.ReadAllBytesAsync(temporaryPng, cancellationToken);
                 if (imageBytes.Length == 0)
-                    throw new InvalidDataException($"PDF page {page + 1} rendered an empty image.");
-                pages.Add(new PuzzleImageAsset(Path.GetFileName(filePath), page + 1, imageBytes, page + 1, "full-page"));
+                    throw new InvalidDataException($"PDF page {pageNumber} rendered an empty image.");
+                pages.Add(new PuzzleImageAsset(Path.GetFileName(filePath), pageNumber, imageBytes, pageNumber, "full-page"));
             }
             finally
             {
