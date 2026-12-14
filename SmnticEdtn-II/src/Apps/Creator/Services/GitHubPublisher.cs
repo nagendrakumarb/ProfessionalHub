@@ -164,6 +164,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
             return new(true, $"Connection verified. The token can access and push to {settings.Owner}/{settings.Repo} on branch {settings.Branch}.", htmlUrl);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) { return new(false, $"Connection test failed: {ex.Message}"); }
     }
 
@@ -223,6 +224,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
                 ? new(true, "Website settings published. The hosting workflow will deploy them when it is configured to watch this branch.", result.Url)
                 : result;
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) { return new(false, $"Could not publish sign-in settings: {ex.Message}"); }
     }
 
@@ -283,6 +285,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
                 ? "Signed advertising settings published. The site will serve ads only after the signed configuration is verified and provider approval is true."
                 : "Signed advertising OFF switch published. The site will stop creating ad placements after deployment/cache refresh.", configResult.Url);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) { return new(false, $"Could not publish advertising settings: {ex.Message}"); }
     }
 
@@ -320,6 +323,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
             }
             return new(true, "Removed the shared job snapshot from GitHub. The site will update after deployment completes; refresh the site afterward.");
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) { return new(false, $"Could not clear the shared job snapshot: {ex.Message}"); }
     }
 
@@ -359,6 +363,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
                 ? new(true, $"Published {name} and updated the exam list in GitHub. The site updates after its deployment workflow completes.", upload.Url)
                 : new(true, $"PARTIAL PUBLISH: {name} is already in the repository, but {folder}/index.json was not updated. Do not retry blindly—the exam file may already be live in the repository. {manifest.Message}", upload.Url);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             return new(false, $"Publish failed: {ex.Message}");
@@ -381,6 +386,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
                 .Select(x => x?.GetValue<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!).ToList() ?? [];
             return (true, $"{names.Count} published exam(s).", names);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) { return (false, $"Could not read the published exam list: {ex.Message}", []); }
     }
 
@@ -409,6 +415,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
                 ? new(true, $"Created {copyName}. The site updates after its deployment workflow completes.", upload.Url)
                 : new(true, $"Created {copyName}, but index.json was not updated: {manifest.Message}", upload.Url);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) { return new(false, $"Duplicate failed: {ex.Message}"); }
     }
 
@@ -451,6 +458,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
             }
             return new(true, $"Removed {name}. Candidates lose it on their next visit after deployment completes.");
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) { return new(false, $"Remove failed: {ex.Message}"); }
     }
 
