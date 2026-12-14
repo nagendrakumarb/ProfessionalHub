@@ -147,7 +147,7 @@ public sealed class GitHubPublishDialog : Window
             azureTargetFields.IsVisible = azureSelected;
             providerGuide.Text = azureSelected
                 ? "Azure DevOps setup: use your organization name, project, Azure Repos repository, branch and repository folder. Create a Personal Access Token with Code (Read & write) scope and a short practical expiry. Test connection checks repository and branch read access only; the first publish is the write-permission check. Azure DevOps currently publishes exam files only; configure a separate website pipeline to deploy them."
-                : "GitHub setup: enter the repository owner, repository name, branch and exam folder. Use a fine-grained token limited to this repository with Contents read/write permission. Test connection checks repository and branch read access only; the first publish is the write-permission check. Website settings, signed advertising settings and published-exam management are currently GitHub-backed.";
+                : "GitHub setup: enter the repository owner, repository name, branch and exam folder. Use a fine-grained token limited to this repository with Contents read/write permission. Test connection checks repository and branch access and GitHub's reported push permission; the first publish confirms that the token can complete the actual write. Website settings, signed advertising settings and published-exam management are currently GitHub-backed.";
         }
         void RefreshProviderCapabilities()
         {
