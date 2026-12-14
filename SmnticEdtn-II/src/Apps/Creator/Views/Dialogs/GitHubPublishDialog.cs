@@ -525,7 +525,9 @@ public sealed class GitHubPublishDialog : Window
             ? "Azure DevOps receives the exam file only. A separate website pipeline or publishing process is required to make that repository content available to candidates."
             : "The file is placed in the configured exam folder. Candidate availability depends on the website's configured publishing workflow.";
         return string.Join(Environment.NewLine,
-            "Creator will publish one exam file. No other repository files are intentionally changed.",
+            azure
+                ? "Creator will publish the exam file and update the exam index in one Azure Repos commit."
+                : "Creator will publish the exam file and update the exam index in GitHub. No unrelated repository files are intentionally changed.",
             "",
             target,
             $"Branch: {settings.Branch}",
@@ -625,7 +627,7 @@ public sealed class GitHubPublishDialog : Window
         try
         {
             var result = await _publisher.RemovePublishedExamAsync(Read(), name);
-            SetStatus(result.Message, warning: !result.Success); 
+            SetStatus(result.Message, warning: !result.Success);
         }
         catch (Exception ex) { SetStatus($"'{name}' could not be removed: {ex.Message}", warning: true); }
         finally { SetExamButtons(true); }
