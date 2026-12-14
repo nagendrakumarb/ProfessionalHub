@@ -53,4 +53,17 @@
 			  Command="dotnet run --project Dependencies/ProfessionalHub/JobCatalogBuilder/JobCatalogBuilder.csproj -c $(Configuration) --no-launch-profile" />
 	</Target>
 	<Import Project="..\..\Dependencies\ProfessionalHub\ProfessionalHub.Advertising\build\ProfessionalHub.Advertising.targets" Condition="Exists('..\..\Dependencies\ProfessionalHub\ProfessionalHub.Advertising\build\ProfessionalHub.Advertising.targets')" />
+
+	<!-- The site loads the self-contained RustO browser bundle and its root NN WebAssembly binary.
+	     Upstream source modules, the duplicate NN binary, alternate backends and worker bundles
+	     remain in the repository for maintenance, but are not required by this app's worker:false,
+	     rusto-nn-only runtime. Keep them out of the public static-site payload. -->
+	<ItemGroup>
+		<Content Remove="wwwroot\\js\\rusto\\index.js" />
+		<Content Remove="wwwroot\\js\\rusto\\rusto-worker.js" />
+		<Content Remove="wwwroot\\js\\rusto\\engine\\**\\*" />
+		<Content Remove="wwwroot\\js\\rusto\\utils\\**\\*" />
+		<Content Remove="wwwroot\\js\\rusto\\worker\\**\\*" />
+		<Content Remove="wwwroot\\js\\rusto\\wasm\\**\\*" />
+	</ItemGroup>
 </Project>
