@@ -36,6 +36,11 @@ try {
         if (-not (Test-Path -LiteralPath $required)) { throw "Required RustO build input is missing: $required" }
     }
 
+    # This directory contains generated publish assets only. Recreate it so an
+    # earlier build cannot leave obsolete worker bundles or alternate backend files.
+    if (Test-Path -LiteralPath $outputDirectory) {
+        Remove-Item -LiteralPath $outputDirectory -Recurse -Force
+    }
     New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
     & $esbuild $mainEntry --bundle --platform=browser --format=esm --target=es2022 --legal-comments=none "--outfile=$(Join-Path $outputDirectory 'rusto-web.js')"
     if ($LASTEXITCODE -ne 0) { throw 'Could not bundle the RustO browser runtime.' }
