@@ -31,18 +31,14 @@ try {
     $esbuild = Join-Path $buildDirectory 'node_modules\.bin\esbuild.cmd'
     $wasmSource = Join-Path $packageDirectory 'dist\wasm\rusto_nn_bg.wasm'
     $mainEntry = Join-Path $packageDirectory 'dist\index.js'
-    $workerEntry = Join-Path $packageDirectory 'dist\worker\ocrWorker.js'
 
-    foreach ($required in @($esbuild, $wasmSource, $mainEntry, $workerEntry)) {
+    foreach ($required in @($esbuild, $wasmSource, $mainEntry)) {
         if (-not (Test-Path -LiteralPath $required)) { throw "Required RustO build input is missing: $required" }
     }
 
     New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
     & $esbuild $mainEntry --bundle --platform=browser --format=esm --target=es2022 --legal-comments=none "--outfile=$(Join-Path $outputDirectory 'rusto-web.js')"
     if ($LASTEXITCODE -ne 0) { throw 'Could not bundle the RustO browser runtime.' }
-
-    & $esbuild $workerEntry --bundle --platform=browser --format=esm --target=es2022 --legal-comments=none "--outfile=$(Join-Path $outputDirectory 'rusto-worker.js')"
-    if ($LASTEXITCODE -ne 0) { throw 'Could not bundle the RustO OCR worker.' }
 
     Copy-Item -LiteralPath $wasmSource -Destination (Join-Path $outputDirectory 'rusto_nn_bg.wasm') -Force
 }
@@ -67,5 +63,5 @@ else {
     Write-Warning 'wwwroot/index.html was not found; update the ProfessionalHub script cache version manually.'
 }
 
-Write-Host 'RustO runtime and worker bundles are ready in wwwroot\js\rusto.' -ForegroundColor Green
+Write-Host 'RustO browser runtime bundle is ready in wwwroot\js\rusto.' -ForegroundColor Green
 Write-Host 'The OCR model files remain cached by the application from the configured Hugging Face model source.'
