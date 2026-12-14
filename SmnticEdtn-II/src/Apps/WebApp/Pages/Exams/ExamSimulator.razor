@@ -79,6 +79,19 @@
                         @foreach (var attempt in VisibleAttempts)
                         {
                             <div class="oes-attempt-row"><strong>@attempt.ExamTitle</strong><span>@attempt.CandidateName</span><span>@FormatDate(attempt.CompletedUtc)</span><span class="@(attempt.Passed ? "text-success" : "text-danger")">@(attempt.Passed ? "Passed" : "Not passed")</span><strong>@attempt.Percent.ToString("0")%</strong></div>
+                            @if (attempt.Sections.Count > 0)
+                            {
+                                <details class="oes-attempt-section-details">
+                                    <summary>View section breakdown</summary>
+                                    @foreach (var section in attempt.Sections)
+                                    {
+                                        <div class="oes-section-result">
+                                            <div><strong>@section.Title</strong><span>@section.Correct / @section.Total correct · @section.EarnedMarks.ToString("0.##") / @section.MaximumMarks.ToString("0.##") marks · penalties @section.NegativeMarksDeducted.ToString("0.##") · @section.Percent.ToString("0.#")%</span></div>
+                                            <div class="oes-mini-track"><span style="width:@Math.Clamp(section.Percent, 0, 100)%"></span></div>
+                                        </div>
+                                    }
+                                </details>
+                            }
                         }
                     </div>
                 </section>
@@ -1572,7 +1585,16 @@
             PassMarkPercent = result.PassMarkPercent,
             NegativeMarksDeducted = grading.NegativeMarksDeducted,
             Passed = result.Passed,
-            TimeUsedSeconds = result.TimeUsedSeconds
+            TimeUsedSeconds = result.TimeUsedSeconds,
+            Sections = sectionScores.Select(section => new StoredAttemptSectionScore
+            {
+                Title = section.Title,
+                Total = section.Total,
+                Correct = section.Correct,
+                EarnedMarks = section.EarnedMarks,
+                MaximumMarks = section.MaximumMarks,
+                NegativeMarksDeducted = section.NegativeMarksDeducted
+            }).ToList()
         };
         await Store.SaveAttemptAsync(storedAttempt);
         if (!practiceMode)
