@@ -91,6 +91,18 @@ public sealed class GitHubPublishDialog : Window
                 refreshProvisioningStatus?.Invoke();
                 SetStatus(result.Message + (result.Url is null ? "" : Environment.NewLine + result.Url), warning: !result.Success);
             }
+            catch (OperationCanceledException)
+            {
+                _verifiedTargetFingerprint = null;
+                refreshProvisioningStatus?.Invoke();
+                SetStatus("The connection check was cancelled. No publishing action was performed.", warning: true);
+            }
+            catch (Exception ex)
+            {
+                _verifiedTargetFingerprint = null;
+                refreshProvisioningStatus?.Invoke();
+                SetStatus($"Could not test the deployment connection: {ex.Message}", warning: true);
+            }
             finally { testConnection.IsEnabled = true; }
         };
         close.Click += (_, _) => Close();
@@ -488,6 +500,14 @@ public sealed class GitHubPublishDialog : Window
             var result = await _providerFactory.Create(settings).PublishExamAsync(settings, new ExamDeploymentRequest(_file));
             SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
         }
+        catch (OperationCanceledException)
+        {
+            SetStatus("Exam publishing was cancelled. Check the repository before retrying because the remote write may already have completed.", warning: true);
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Exam publishing could not be completed: {ex.Message}", warning: true);
+        }
         finally { _publish.IsEnabled = true; }
     }
 
@@ -528,6 +548,7 @@ public sealed class GitHubPublishDialog : Window
             var result = await _publisher.PublishSignInSettingsAsync(Read());
             SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
         }
+        catch (Exception ex) { SetStatus($"Website sign-in settings could not be published: {ex.Message}", warning: true); }
         finally { _publish.IsEnabled = true; }
     }
 
@@ -543,6 +564,7 @@ public sealed class GitHubPublishDialog : Window
             var result = await _publisher.PublishAdvertisingSettingsAsync(Read(), signer);
             SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
         }
+        catch (Exception ex) { SetStatus($"Advertising settings could not be published: {ex.Message}", warning: true); }
         finally { _publish.IsEnabled = true; }
     }
 
@@ -571,6 +593,7 @@ public sealed class GitHubPublishDialog : Window
             _publishedList.ItemsSource = result.Exams.ToList();
             SetStatus(result.Message, warning: !result.Success);
         }
+        catch (Exception ex) { SetStatus($"Published exams could not be loaded: {ex.Message}", warning: true); }
         finally { SetExamButtons(true); }
     }
 
@@ -586,6 +609,7 @@ public sealed class GitHubPublishDialog : Window
             var result = await _publisher.DuplicatePublishedExamAsync(Read(), name);
             SetStatus(result.Message, warning: !result.Success);
         }
+        catch (Exception ex) { SetStatus($"'{name}' could not be duplicated: {ex.Message}", warning: true); }
         finally { SetExamButtons(true); }
         await RefreshPublishedAsync();
     }
@@ -601,8 +625,9 @@ public sealed class GitHubPublishDialog : Window
         try
         {
             var result = await _publisher.RemovePublishedExamAsync(Read(), name);
-            SetStatus(result.Message, warning: !result.Success);
+            SetStatus(result.Message, warning: !result.Success); 
         }
+        catch (Exception ex) { SetStatus($"'{name}' could not be removed: {ex.Message}", warning: true); }
         finally { SetExamButtons(true); }
         await RefreshPublishedAsync();
     }
@@ -643,6 +668,7 @@ public sealed class GitHubPublishDialog : Window
             var result = await _publisher.ClearSharedJobCatalogAsync(Read());
             SetStatus(result.Message, warning: !result.Success);
         }
+        catch (Exception ex) { SetStatus($"The shared job snapshot could not be cleared: {ex.Message}", warning: true); }
         finally { _clearCatalog.IsEnabled = true; }
     }
 
