@@ -93,7 +93,7 @@ public sealed class GitHubPublishDialog : Window
                 var result = await _providerFactory.Create(settingsToTest).TestConnectionAsync(settingsToTest);
                 _verifiedTargetFingerprint = result.Success ? GetTargetFingerprint(settingsToTest) : null;
                 refreshProvisioningStatus?.Invoke();
-                SetStatus(result.Message + (result.Url is null ? "" : Environment.NewLine + result.Url), warning: !result.Success);
+                SetStatus(result.Message + (result.Url is null ? "" : Environment.NewLine + result.Url), warning: !result.Success || result.IsPartial);
             }
             catch (OperationCanceledException)
             {
@@ -565,7 +565,7 @@ public sealed class GitHubPublishDialog : Window
     {
         try
         {
-            _historyStore.Record(settings, action, result.Success, result.Message, result.Url);
+            _historyStore.Record(settings, action, result.Success, result.Message, result.Url, result.IsPartial);
             RefreshDeploymentHistory();
         }
         catch (Exception ex)
