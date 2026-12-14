@@ -40,6 +40,11 @@ public sealed class BulkQuestionDraft
     public string Text { get; set; } = string.Empty;
     public string Explanation { get; set; } = string.Empty;
     public string Answer { get; set; } = string.Empty;
+    public string Section { get; set; } = string.Empty;
+    public string Difficulty { get; set; } = "Intermediate";
+    public string Tags { get; set; } = string.Empty;
+    public double Marks { get; set; } = 1;
+    public double NegativeMarks { get; set; }
     public List<(string Key, string Text)> Options { get; } = [];
     public List<ImportedQuestionImage> Images { get; } = [];
 
@@ -51,6 +56,10 @@ public sealed class BulkQuestionDraft
             Id = Guid.NewGuid().ToString("N"),
             Text = Text,
             Explanation = Explanation,
+            Difficulty = string.IsNullOrWhiteSpace(Difficulty) ? "Intermediate" : Difficulty,
+            Tags = Tags,
+            Marks = Marks,
+            NegativeMarks = NegativeMarks,
             Options = Options.Select(option => new Option
             {
                 Alphabet = option.Key.Length > 0 ? option.Key[0] : '\0',
