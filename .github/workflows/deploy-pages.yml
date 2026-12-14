@@ -395,7 +395,7 @@ jobs:
               else:
                   archive_manifest = {"schemaVersion": 1, "versions": []}
 
-              known = {item.get("sha256") for item in archive_manifest.get("versions", [])}
+              known = {(item.get("sourceFile"), item.get("sha256")) for item in archive_manifest.get("versions", [])}
               for name in names:
                   relative = PurePosixPath(str(name))
                   if relative.is_absolute() or ".." in relative.parts:
@@ -405,7 +405,8 @@ jobs:
                       raise SystemExit(f"Published OEF is missing: {source}")
                   payload = source.read_bytes()
                   digest = hashlib.sha256(payload).hexdigest()
-                  if digest in known:
+                  archive_key = (relative.as_posix(), digest)
+                  if archive_key in known:
                       continue
                   destination = archive_root / relative.stem / f"{digest}{relative.suffix or '.oef'}"
                   destination.parent.mkdir(parents=True, exist_ok=True)
@@ -416,7 +417,7 @@ jobs:
                       "archiveFile": destination.relative_to(exams_root).as_posix(),
                       "archivedUtc": datetime.now(timezone.utc).isoformat()
                   })
-                  known.add(digest)
+                  known.add(archive_key)
 
               archive_manifest_path.write_text(
                   json.dumps(archive_manifest, ensure_ascii=False, indent=2) + "\n",
