@@ -90,4 +90,14 @@ public sealed class ImportSourceTextExtractorTests
         File.WriteAllBytes(path, bytes);
         return path;
     }
-}
+}    [Fact]
+    public async Task ExtractTextAsync_RejectsMalformedPdf()
+    {
+        var path = TempFile(".pdf", "%PDF-1.7");
+        try
+        {
+            await Assert.ThrowsAnyAsync<Exception>(() => _extractor.ExtractTextAsync(path));
+        }
+        finally { File.Delete(path); }
+    }
+
