@@ -78,7 +78,7 @@
                     <div class="oes-attempt-table"><div class="oes-attempt-head"><span>Examination</span><span>Candidate</span><span>Completed</span><span>Result</span><span>Score</span></div>
                         @foreach (var attempt in VisibleAttempts)
                         {
-                            <div class="oes-attempt-row"><strong>@attempt.ExamTitle</strong><span>@attempt.CandidateName</span><span>@FormatDate(attempt.CompletedUtc)</span><span class="@(attempt.Passed ? "text-success" : "text-danger")">@(attempt.Passed ? "Passed" : "Not passed")</span><strong>@attempt.Percent.ToString("0")%</strong></div>
+                            <div class="oes-attempt-row"><div><strong>@attempt.ExamTitle</strong><small>@attempt.AttemptMode</small></div><span>@attempt.CandidateName</span><span>@FormatDate(attempt.CompletedUtc)</span><span class="@(attempt.Passed ? "text-success" : "text-danger")">@(attempt.Passed ? "Passed" : "Not passed")</span><strong>@attempt.Percent.ToString("0")%</strong></div>
                             @if (attempt.Sections.Count > 0)
                             {
                                 <details class="oes-attempt-section-details">
