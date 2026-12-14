@@ -167,7 +167,7 @@ public sealed class StoredAttemptSectionScore
     public double EarnedMarks { get; set; }
     public double MaximumMarks { get; set; }
     public double NegativeMarksDeducted { get; set; }
-    public double Percent => MaximumMarks > 0 ? EarnedMarks / MaximumMarks * 100d : 0d;
+    public double Percent => MaximumMarks > 0 ? Math.Clamp(EarnedMarks / MaximumMarks * 100d, 0d, 100d) : 0d;
 }
 
 public sealed class ProfileImportSummary
