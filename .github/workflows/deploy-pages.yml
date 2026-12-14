@@ -74,6 +74,87 @@ jobs:
             dotnet test "$project" -c Release
           done < <(find src/Tests -name '*.csproj' -print | sort)
 
+      # Package a host-neutral static WebAssembly site after verification.
+      # This branch produces an artifact only; it does not deploy to a hosting provider.
+      - name: Publish static WebAssembly deployment package
+        run: |
+          dotnet publish src/Apps/WebApp/ProfessionalHub.csproj \
+            -c Release \
+            -o publish-output
+
+          PUBLISH_DIR="publish-output/wwwroot"
+          RUSTO_DIR="$PUBLISH_DIR/js/rusto"
+
+          test -s "$PUBLISH_DIR/index.html"
+          REQUIRED_FILES=(
+            "$PUBLISH_DIR/js/professionalhub.js"
+            "$RUSTO_DIR/rusto-web.js"
+            "$RUSTO_DIR/rusto_nn_bg.wasm"
+            "$RUSTO_DIR/engine/webEngine.js"
+            "$RUSTO_DIR/wasm/rusto_nn.js"
+            "$RUSTO_DIR/wasm/rusto_nn_bg.wasm"
+          )
+
+          for FILE in "${REQUIRED_FILES[@]}"; do
+            test -s "$FILE" || {
+              echo "::error::Required published asset missing or empty: $FILE"
+              exit 1
+            }
+          done
+
+          if grep -q 'professionalhub-ocr-worker' "$PUBLISH_DIR/js/professionalhub.js"; then
+            echo "::error::Published app references the removed alternate OCR worker."
+            exit 1
+          fi
+
+      - name: Write deployment package manifest
+        working-directory: .
+        env:
+          SOURCE_BRANCH: ${{ github.ref_name }}
+          SOURCE_COMMIT: ${{ github.sha }}
+          WORKFLOW_RUN_ID: ${{ github.run_id }}
+          WORKFLOW_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          manifest = {
+              "schemaVersion": 1,
+              "application": "ProfessionalHub",
+              "artifactKind": "static-blazor-webassembly-site",
+              "buildConfiguration": "Release",
+              "sourceBranch": os.environ["SOURCE_BRANCH"],
+              "sourceCommit": os.environ["SOURCE_COMMIT"],
+              "workflowRunId": os.environ["WORKFLOW_RUN_ID"],
+              "workflowRunNumber": os.environ["WORKFLOW_RUN_NUMBER"],
+              "createdUtc": datetime.now(timezone.utc).isoformat(),
+              "deploymentState": "artifact-ready-not-deployed",
+              "hostingProvider": None,
+              "notes": [
+                  "This package contains the published static WebAssembly site.",
+                  "Creating this artifact does not deploy it to a hosting provider.",
+                  "A hosting-specific adapter or pipeline must consume this artifact."
+              ]
+          }
+
+          output = Path("SmnticEdtn-II/publish-output/deployment-manifest.json")
+          output.parent.mkdir(parents=True, exist_ok=True)
+          output.write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
+          PY
+
+      - name: Upload provider-neutral deployment artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: professionalhub-webapp-${{ github.sha }}
+          path: |
+            SmnticEdtn-II/publish-output/wwwroot/
+            SmnticEdtn-II/publish-output/deployment-manifest.json
+          if-no-files-found: error
+          retention-days: 14
+
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
