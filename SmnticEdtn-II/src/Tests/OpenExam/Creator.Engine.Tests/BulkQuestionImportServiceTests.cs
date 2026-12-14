@@ -102,4 +102,15 @@ public sealed class BulkQuestionImportServiceTests
         Assert.Throws<ArgumentException>(() => _service.CreatePuzzleImageDrafts(
             [new PuzzleImageAsset("puzzles.pdf", 1, [])]));
     }
+
+    [Fact]
+    public void ToQuestion_ParsesOnlyDelimitedAnswerKeys()
+    {
+        var draft = new BulkQuestionDraft { Text = "Pick answers", Answer = "A, B" };
+        draft.Options.Add(("A", "Alpha"));
+        draft.Options.Add(("B", "Beta"));
+        var question = draft.ToQuestion(1);
+        Assert.Equal(new[] { 'A', 'B' }, question.Answers);
+        Assert.True(question.IsMultipleChoice);
+    }
 }
