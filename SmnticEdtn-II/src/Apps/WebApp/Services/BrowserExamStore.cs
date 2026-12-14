@@ -112,7 +112,24 @@ public sealed class BrowserExamStore(
             if (!lease.IsReleased) await attemptsHome.ReleaseWithoutChangesAsync(lease);
         }
     }
-    public Task SaveAttemptAsync(StoredAttempt attempt) => SaveOwnedEntityAsync(attempt, attempt.Id, attempt.OwnerId, attemptsHome, attemptsCreate);
+    public async Task SaveAttemptAsync(StoredAttempt attempt)
+    {
+        var existing = await attemptsHome.LocateAsync(attempt.Id);
+        if (existing is not null)
+        {
+            // The first-start snapshot is the historical record. Completion may add
+            // result fields, but it cannot replace the bank version or question payload.
+            if (!string.IsNullOrWhiteSpace(existing.PublishedExamSnapshotJson))
+            {
+                attempt.QuestionBankId = existing.QuestionBankId;
+                attempt.QuestionBankVersion = existing.QuestionBankVersion;
+                attempt.QuestionIds = (existing.QuestionIds ?? []).ToList();
+                attempt.PublishedExamSnapshotJson = existing.PublishedExamSnapshotJson;
+                attempt.StartedUtc = existing.StartedUtc;
+            }
+        }
+        await SaveOwnedEntityAsync(attempt, attempt.Id, attempt.OwnerId, attemptsHome, attemptsCreate);
+    }
     public Task<List<StoredCertificate>> GetCertificatesAsync() => certificatesCatalog.ReadAllPagesAsync();
     public Task SaveCertificateAsync(StoredCertificate certificate) => SaveOwnedEntityAsync(certificate, certificate.Id, certificate.OwnerId, certificatesHome, certificatesCreate);
     public async Task RemoveCertificateAsync(string id, string ownerId)
