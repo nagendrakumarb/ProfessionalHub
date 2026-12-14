@@ -46,10 +46,19 @@ public sealed record GitHubPublishResult(bool Success, string Message, string? U
 /// <summary>Provider-neutral request to publish an exam source file.</summary>
 public sealed record ExamDeploymentRequest(string SourceFilePath);
 
+/// <summary>Capabilities exposed by a deployment provider. UI and workflows must use these flags instead of assuming providers are interchangeable.</summary>
+public sealed record DeploymentCapabilities(
+    bool ExamPublishing,
+    bool WebsiteSettings,
+    bool AdvertisingSettings,
+    bool PublishedExamManagement,
+    bool SharedWebsiteData);
+
 /// <summary>Common contract for supported exam deployment targets.</summary>
 public interface IExamDeploymentProvider
 {
     string ProviderId { get; }
+    DeploymentCapabilities Capabilities { get; }
     Task<DeploymentResult> TestConnectionAsync(DeploymentSettings settings, CancellationToken cancellationToken = default);
     Task<DeploymentResult> PublishExamAsync(DeploymentSettings settings, ExamDeploymentRequest request, CancellationToken cancellationToken = default);
 }
