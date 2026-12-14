@@ -59,11 +59,11 @@
 	     remain in the repository for maintenance, but are not required by this app's worker:false,
 	     rusto-nn-only runtime. Keep them out of the public static-site payload. -->
 	<ItemGroup>
-		<Content Remove="wwwroot//js//rusto//index.js" />
-		<Content Remove="wwwroot//js//rusto//rusto-worker.js" />
-		<Content Remove="wwwroot//js//rusto//engine//**//*" />
-		<Content Remove="wwwroot//js//rusto//utils//**//*" />
-		<Content Remove="wwwroot//js//rusto//worker//**//*" />
-		<Content Remove="wwwroot//js//rusto//wasm//**//*" />
+		<Content Remove="wwwroot/js/rusto/index.js" />
+		<Content Remove="wwwroot/js/rusto/rusto-worker.js" />
+		<Content Remove="wwwroot/js/rusto/engine/**/*" />
+		<Content Remove="wwwroot/js/rusto/utils/**/*" />
+		<Content Remove="wwwroot/js/rusto/worker/**/*" />
+		<Content Remove="wwwroot/js/rusto/wasm/**/*" />
 	</ItemGroup>
 </Project>
