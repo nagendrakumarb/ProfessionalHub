@@ -1,9 +1,27 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { readFile, readdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { webcrypto } from "node:crypto";
 import { chromium } from "playwright";
+
+const appRoot = resolve(process.cwd(), "src/Apps/WebApp");
+const appShell = await readFile(resolve(appRoot, "wwwroot/index.html"), "utf8");
+assert.doesNotMatch(appShell, /advertising-loader\.js/i, "The Blazor application shell must not load the AdSense adapter.");
+async function collectRazorFiles(directory) {
+  const files = [];
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const fullPath = join(directory, entry.name);
+    if (entry.isDirectory()) files.push(...await collectRazorFiles(fullPath));
+    else if (entry.isFile() && entry.name.endsWith(".razor")) files.push(fullPath);
+  }
+  return files;
+}
+const razorFiles = await collectRazorFiles(resolve(appRoot, "Pages"));
+for (const file of razorFiles) {
+  const source = await readFile(file, "utf8");
+  assert.doesNotMatch(source, /data-ph-ad-slot/i, `${file} must not expose an AdSense placement in the interactive application.`);
+}
 
 const loader = await readFile(resolve(process.cwd(), "src/Dependencies/ProfessionalHub/ProfessionalHub.Advertising/wwwroot/js/advertising-loader.js"), "utf8");
 const { publicKey, privateKey } = await webcrypto.subtle.generateKey({
