@@ -182,13 +182,28 @@ public sealed class GitHubPublishDialog : Window
             repositoryFields.Children.Add(new TextBlock { Text = $"File to publish: {Path.GetFileName(file)}", FontWeight = FontWeight.SemiBold });
         AddField(repositoryFields, "Deployment provider", _deploymentProvider, "Choose GitHub or Azure DevOps (Azure Repos).");
         var githubTargetFields = new StackPanel { Spacing = 8 };
-        AddField(githubTargetFields, "GitHub owner (user or organisation)", _owner, "The GitHub account or organisation that owns the repository.");
-        AddField(githubTargetFields, "GitHub repository", _repo, "Connect with your token, then select one of the repositories accessible to that GitHub account.");
+        var githubConnectGuide = new TextBlock
+        {
+            Text = "Step 1 — Enter your GitHub access token below. Step 2 — Select “Connect & load repositories”. Step 3 — Choose your website repository; Creator will automatically load its branches. You do not need to type the owner, repository or branch.",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        githubTargetFields.Children.Add(githubConnectGuide);
+        AddField(githubTargetFields, "1. GitHub access token", _token, "Enter a fine-grained GitHub token with Contents read/write access to the website repository. Connecting loads the repository and branch dropdowns automatically.");
+        var connectRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Left };
+        connectRow.Children.Add(testConnection);
+        githubTargetFields.Children.Add(connectRow);
+        AddField(githubTargetFields, "2. Website repository", _repo, "Choose the repository after connecting. The list contains repositories available to the supplied token.");
+        AddField(githubTargetFields, "3. Branch", _branch, "Loaded automatically after selecting a repository. The default branch is selected unless a saved branch is available.");
+        AddField(githubTargetFields, "Repository owner (automatic)", _owner, "Filled automatically from the selected repository. No manual entry is required.");
         repositoryFields.Children.Add(githubTargetFields);
+
         var azureTargetFields = new StackPanel { Spacing = 8 };
-        AddField(azureTargetFields, "Azure DevOps organization", _azureOrganization, "Organization name only, e.g. contoso. PAT is protected in your user profile and works across supported desktop platforms.");
+        AddField(azureTargetFields, "Azure DevOps organization", _azureOrganization, "Organization name only, e.g. contoso.");
         AddField(azureTargetFields, "Azure DevOps project", _azureProject, "The Azure DevOps project that contains the Azure Repos Git repository.");
         AddField(azureTargetFields, "Azure Repos repository", _azureRepository, "The Git repository name inside the selected project.");
+        AddField(azureTargetFields, "Azure Repos branch", _azureBranch, "Enter the branch name in the selected Azure Repos repository.");
+        AddField(azureTargetFields, "Azure DevOps Personal Access Token", _token, "Enter a PAT with Code (Read & write) scope. It is protected in your user profile.");
         repositoryFields.Children.Add(azureTargetFields);
         var providerGuide = new TextBlock
         {
@@ -203,7 +218,7 @@ public sealed class GitHubPublishDialog : Window
             azureTargetFields.IsVisible = azureSelected;
             providerGuide.Text = azureSelected
                 ? "Azure DevOps setup: use your organization name, project, Azure Repos repository, branch and repository folder. Create a Personal Access Token with Code (Read & write) scope and a short practical expiry. Test connection checks repository and branch read access only; the first publish is the write-permission check. Azure DevOps currently publishes exam files only; configure a separate website pipeline to deploy them."
-                : "GitHub setup: enter the repository owner, repository name, branch and exam folder. Use a fine-grained token limited to this repository with Contents read/write permission. Test connection checks repository and branch access and GitHub's reported push permission; the first publish confirms that the token can complete the actual write. Website settings, signed advertising settings and published-exam management are currently GitHub-backed.";
+                : "GitHub setup: first enter your access token and connect. Creator then fills the repository and branch dropdowns for you. Select the website repository and branch, then confirm the website exam folder. You do not need to type the owner, repository or branch. Use a fine-grained token with Contents read/write permission.";
         }
         void RefreshProviderCapabilities()
         {
@@ -233,13 +248,9 @@ public sealed class GitHubPublishDialog : Window
         };
         RefreshDeploymentTargetFields();
         RefreshProviderCapabilities();
-        AddField(githubTargetFields, "Branch", _branch, "Choose a branch from the selected repository. Branches load automatically when you select a repository.");
-        AddField(azureTargetFields, "Branch", _azureBranch, "Enter the Azure Repos branch name.");
-        AddField(repositoryFields, "Repository folder served as /exams", _path, "Repository-relative folder where the website serves exam files.");
-        AddField(repositoryFields, "Access token / Personal Access Token", _token, "GitHub: fine-grained token with Contents read/write. Azure DevOps: PAT with Code (Read & write) scope. Protected in your user profile.");
-        repositoryFields.Children.Add(new TextBlock { Text = "Azure DevOps scope: exam file publishing only. Shared sign-in settings, AdSense configuration, published-exam management and provider catalogue scheduling still use the GitHub repository.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.75, Margin = new Thickness(0, 6, 0, 0) });
+        AddField(repositoryFields, "Website exam folder", _path, "Repository-relative folder where the website serves exam files (normally /exams).");
+        repositoryFields.Children.Add(new TextBlock { Text = "Azure DevOps currently supports exam file publishing only. Website sign-in, AdSense configuration and published-exam management require GitHub.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.75, Margin = new Thickness(0, 6, 0, 0) });
         var githubActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
-        githubActions.Children.Add(testConnection);
         githubActions.Children.Add(save);
         githubActions.Children.Add(disconnect);
         if (!string.IsNullOrWhiteSpace(file)) githubActions.Children.Add(_publish);
