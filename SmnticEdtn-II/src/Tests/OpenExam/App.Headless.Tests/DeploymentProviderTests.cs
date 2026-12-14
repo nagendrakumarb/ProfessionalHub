@@ -307,6 +307,28 @@ public sealed class DeploymentProviderTests
         }
     }
 
+
+    [Fact]
+    public void DeploymentHistory_PreservesPartialOutcomeSeparatelyFromSuccess()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"deployment-history-{Guid.NewGuid():N}.json");
+        try
+        {
+            var store = new DeploymentHistoryStore(file);
+            store.Record(new DeploymentSettings { Owner = "owner", Repo = "repository" },
+                "Publish exam", true, "Exam file saved but manifest update failed.", partial: true);
+
+            var entry = Assert.Single(store.Load());
+            Assert.True(entry.Success);
+            Assert.True(entry.Partial);
+            Assert.Contains("PARTIAL", entry.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (File.Exists(file)) File.Delete(file);
+        }
+    }
+
     [Fact]
     public void DeploymentHistory_SupportsAFileNameWithoutAParentDirectory()
     {
