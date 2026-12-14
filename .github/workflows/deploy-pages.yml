@@ -88,6 +88,20 @@ jobs:
             -c Release \
             -o publish-output
 
+          # The job catalog is a checked-in/generated JSON fallback. Compact only
+          # the published copy; keep the readable source file and its data unchanged.
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          catalog = Path("publish-output/wwwroot/data/jobs.json")
+          if catalog.is_file():
+              data = json.loads(catalog.read_text(encoding="utf-8"))
+              catalog.write_text(
+                  json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\\n",
+                  encoding="utf-8")
+          PY
+
           PUBLISH_DIR="publish-output/wwwroot"
           RUSTO_DIR="$PUBLISH_DIR/js/rusto"
 
@@ -198,6 +212,20 @@ jobs:
           dotnet publish src/Apps/WebApp/ProfessionalHub.csproj \
             -c Release \
             -o publish-output
+
+          # The job catalog is a checked-in/generated JSON fallback. Compact only
+          # the published copy; keep the readable source file and its data unchanged.
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          catalog = Path("publish-output/wwwroot/data/jobs.json")
+          if catalog.is_file():
+              data = json.loads(catalog.read_text(encoding="utf-8"))
+              catalog.write_text(
+                  json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\\n",
+                  encoding="utf-8")
+          PY
 
       # 4. Verify the published site and the OCR runtime actually used by the app
       - name: Verify published output
