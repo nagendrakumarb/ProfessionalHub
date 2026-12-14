@@ -190,7 +190,44 @@ public sealed class GitHubPublishDialog : Window
             Margin = new Thickness(0, 0, 0, 8)
         };
         githubTargetFields.Children.Add(githubConnectGuide);
-        AddField(githubTargetFields, "1. GitHub access token", _token, "Enter a fine-grained GitHub token with Contents read/write access to the website repository. Connecting loads the repository and branch dropdowns automatically.");
+        AddField(githubTargetFields, "1. GitHub access token", _token, "Paste the fine-grained token you create in GitHub. Creator uses it to read your accessible repositories and branches and to publish website files.");
+        var tokenHelp = new Border
+        {
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(12),
+            Margin = new Thickness(0, 2, 0, 8),
+            Child = new StackPanel
+            {
+                Spacing = 6,
+                Children =
+                {
+                    new TextBlock { Text = "Where do I get this token?", FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = "1. Open GitHub token creation. Sign in if asked.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock { Text = "2. Give it a name such as “ProfessionalHub Website Publisher” and choose an expiry (90 days is a practical starting point).", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock { Text = "3. Under Resource owner, select the account or organisation that owns your website repository.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock { Text = "4. Under Repository access, choose “Only select repositories”, then select your website repository.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock { Text = "5. Under Repository permissions, set “Contents” to “Read and write”. “Metadata: Read-only” is included automatically. Do not grant other permissions for this setup.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock { Text = "6. Select “Generate token”, copy the token immediately, return here and paste it in the access-token box. GitHub shows the full token only once.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock { Text = "If the repository belongs to an organisation, the organisation may need to approve the token before it can access that repository. Never share the token or paste it into a message.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.8 }
+                }
+            }
+        };
+        tokenHelp.BorderBrush = new SolidColorBrush(Color.Parse("#64748B"));
+        githubTargetFields.Children.Add(tokenHelp);
+        var openTokenSetup = new Button { Content = "Open GitHub — create fine-grained token" };
+        openTokenSetup.Click += async (_, _) =>
+        {
+            try
+            {
+                var tokenUrl = new Uri("https://github.com/settings/personal-access-tokens/new?name=ProfessionalHub%20Website%20Publisher&description=Publish%20website%20files%20from%20Creator&contents=write");
+                var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+                if (launcher is null) SetStatus("Could not open a browser. Visit GitHub Settings → Developer settings → Personal access tokens → Fine-grained tokens.", warning: true);
+                else await launcher.LaunchUriAsync(tokenUrl);
+            }
+            catch (Exception ex) { SetStatus($"Could not open GitHub token setup: {ex.Message}", warning: true); }
+        };
+        githubTargetFields.Children.Add(openTokenSetup);
         var connectRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Left };
         connectRow.Children.Add(testConnection);
         githubTargetFields.Children.Add(connectRow);
