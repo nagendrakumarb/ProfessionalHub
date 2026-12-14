@@ -106,13 +106,13 @@ public sealed class GitHubPublishDialog : Window
                     var selected = _repositoryOptions.FirstOrDefault(x => string.Equals(x.FullName, _savedRepositoryFullName, StringComparison.OrdinalIgnoreCase));
                     _settingRepositorySelection = true;
                     if (selected is not null) _repo.SelectedItem = selected.FullName;
-                    else _repo.SelectedItem = null;
-                    _settingRepositorySelection = false;
                     else
                     {
+                        _repo.SelectedItem = null;
                         _branch.ItemsSource = Array.Empty<string>();
                         _branch.SelectedItem = null;
                     }
+                    _settingRepositorySelection = false;
 
                     if (_repo.SelectedItem is string)
                     {
@@ -553,8 +553,9 @@ public sealed class GitHubPublishDialog : Window
             SetStatus($"Loading branches for {selected.FullName}…", info: true, autoDismiss: false);
             var branches = await _repositoryCatalog.ListBranchesAsync(_token.Text, selected.Owner, selected.Name);
             _branch.ItemsSource = branches;
-            var preferred = branches.FirstOrDefault(x => string.Equals(x, selected.DefaultBranch, StringComparison.OrdinalIgnoreCase))
-                ?? branches.FirstOrDefault(x => string.Equals(x, _store.Load().Branch, StringComparison.OrdinalIgnoreCase))
+            var savedBranch = _store.Load().Branch;
+            var preferred = branches.FirstOrDefault(x => string.Equals(x, savedBranch, StringComparison.OrdinalIgnoreCase))
+                ?? branches.FirstOrDefault(x => string.Equals(x, selected.DefaultBranch, StringComparison.OrdinalIgnoreCase))
                 ?? branches.FirstOrDefault();
             if (preferred is not null) _branch.SelectedItem = preferred;
             SetStatus($"Loaded {branches.Count} branch(es) for {selected.FullName}. The default branch is selected automatically.");
