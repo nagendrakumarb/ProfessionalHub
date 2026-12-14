@@ -44,7 +44,7 @@ public sealed class PdfPageRenderer
                 var imageBytes = await File.ReadAllBytesAsync(temporaryPng, cancellationToken);
                 if (imageBytes.Length == 0)
                     throw new InvalidDataException($"PDF page {page + 1} rendered an empty image.");
-                pages.Add(new PuzzleImageAsset(imageBytes, page + 1, 1));
+                pages.Add(new PuzzleImageAsset(Path.GetFileName(filePath), page + 1, imageBytes, page + 1, "full-page"));
             }
             finally
             {
