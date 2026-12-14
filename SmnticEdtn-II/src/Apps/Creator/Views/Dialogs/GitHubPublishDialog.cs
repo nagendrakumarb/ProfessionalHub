@@ -15,6 +15,8 @@ public sealed class GitHubPublishDialog : Window
 {
     private readonly GitHubSettingsStore _store;
     private readonly GitHubPublisher _publisher;
+    private readonly GitHubRepositoryCatalog _repositoryCatalog = new();
+    private IReadOnlyList<GitHubRepositoryOption> _repositoryOptions = [];
     private readonly DeploymentProviderFactory _providerFactory = new();
     private readonly DeploymentHistoryStore _historyStore = new();
     private readonly ListBox _deploymentHistoryList = new() { MaxHeight = 430 };
@@ -25,8 +27,9 @@ public sealed class GitHubPublishDialog : Window
     private readonly TextBox _azureProject = new();
     private readonly TextBox _azureRepository = new();
     private readonly TextBox _owner = new();
-    private readonly TextBox _repo = new();
-    private readonly TextBox _branch = new();
+    private readonly ComboBox _repo = new() { MinWidth = 320 };
+    private readonly ComboBox _branch = new() { MinWidth = 260 };
+    private readonly TextBox _azureBranch = new();
     private readonly TextBox _path = new();
     private readonly TextBox _token = new() { PasswordChar = '•' };
     private readonly TextBox _googleClientId = new();
@@ -58,7 +61,7 @@ public sealed class GitHubPublishDialog : Window
         var settings = store.Load();
         _deploymentProvider.SelectedItem = string.Equals(settings.DeploymentProvider, "AzureDevOps", StringComparison.OrdinalIgnoreCase) ? "Azure DevOps" : "GitHub";
         _azureOrganization.Text = settings.AzureOrganization; _azureProject.Text = settings.AzureProject; _azureRepository.Text = settings.AzureRepository;
-        _owner.Text = settings.Owner; _repo.Text = settings.Repo; _branch.Text = settings.Branch;
+        _owner.Text = settings.Owner; _azureBranch.Text = settings.Branch;
         _path.Text = settings.Path; _token.Text = settings.Token;
         _googleClientId.Text = settings.GoogleClientId;
         _showCorrectionOptions.IsChecked = settings.ShowCorrectionOptionsPanel;
@@ -70,13 +73,15 @@ public sealed class GitHubPublishDialog : Window
         _adsDashboard.Text = settings.AdvertisingDashboardSlot;
         _adsLearning.Text = settings.AdvertisingLearningSlot;
         _adsPractice.Text = settings.AdvertisingPracticeSlot;
-        foreach (var field in new[] { _owner, _repo, _branch, _path, _token, _azureOrganization, _azureProject, _azureRepository })
+        foreach (var field in new[] { _owner, _path, _token, _azureOrganization, _azureProject, _azureRepository, _azureBranch })
             field.TextChanged += (_, _) => _verifiedTargetFingerprint = null;
+        _repo.SelectionChanged += async (_, _) => await OnGitHubRepositorySelectedAsync();
+        _branch.SelectionChanged += (_, _) => _verifiedTargetFingerprint = null;
 
         var save = new Button { Content = "Save settings" };
         var disconnect = new Button { Content = "Disconnect & clear saved token" };
         Action? refreshProvisioningStatus = null;
-        var testConnection = new Button { Content = "Test connection" };
+        var testConnection = new Button { Content = "Connect & load repositories" };
         var close = new Button { Content = "Close" };
         var publishSignIn = new Button { Content = "Publish website settings" };
         var publishAdvertising = new Button { Content = "Publish signed advertising settings" };
@@ -86,28 +91,57 @@ public sealed class GitHubPublishDialog : Window
         testConnection.Click += async (_, _) =>
         {
             testConnection.IsEnabled = false;
-            SetStatus("Checking repository, branch and the selected provider's reported publishing permissions…", info: true, autoDismiss: false);
+            _verifiedTargetFingerprint = null;
             try
             {
-                var settingsToTest = Read();
-                var result = await _providerFactory.Create(settingsToTest).TestConnectionAsync(settingsToTest);
-                _verifiedTargetFingerprint = result.Success ? GetTargetFingerprint(settingsToTest) : null;
-                refreshProvisioningStatus?.Invoke();
-                SetStatus(result.Message + (result.Url is null ? "" : Environment.NewLine + result.Url), warning: !result.Success || result.IsPartial);
+                if (!string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase))
+                {
+                    SetStatus("Connecting to GitHub and loading repositories available to this token…", info: true, autoDismiss: false);
+                    _repositoryOptions = await _repositoryCatalog.ListRepositoriesAsync(_token.Text ?? "");
+                    _repo.ItemsSource = _repositoryOptions.Select(x => x.FullName).ToList();
+                    var savedFullName = string.IsNullOrWhiteSpace(_owner.Text) || string.IsNullOrWhiteSpace(_repo.Text)
+                        ? null : $"{_owner.Text.Trim()}/{_repo.Text.Trim()}";
+                    var selected = _repositoryOptions.FirstOrDefault(x => string.Equals(x.FullName, savedFullName, StringComparison.OrdinalIgnoreCase));
+                    if (selected is not null) _repo.SelectedItem = selected.FullName;
+                    else
+                    {
+                        _branch.ItemsSource = Array.Empty<string>();
+                        _branch.SelectedItem = null;
+                    }
+
+                    if (_repo.SelectedItem is string)
+                    {
+                        await OnGitHubRepositorySelectedAsync();
+                        var selectedSettings = Read();
+                        if (selectedSettings.IsComplete)
+                        {
+                            var result = await _publisher.TestConnectionAsync(selectedSettings);
+                            _verifiedTargetFingerprint = result.Success ? GetTargetFingerprint(selectedSettings) : null;
+                            SetStatus(result.Message + Environment.NewLine + $"Loaded {_repositoryOptions.Count} repositories and the selected repository's branches.", warning: !result.Success);
+                        }
+                        else SetStatus($"Connected to GitHub. Loaded {_repositoryOptions.Count} repositories. Select a repository and branch to finish setup.");
+                    }
+                    else SetStatus($"Connected to GitHub. Loaded {_repositoryOptions.Count} repositories. Select the website repository from the list.");
+                }
+                else
+                {
+                    SetStatus("Checking Azure DevOps repository and branch access…", info: true, autoDismiss: false);
+                    var settingsToTest = Read();
+                    var result = await _providerFactory.Create(settingsToTest).TestConnectionAsync(settingsToTest);
+                    _verifiedTargetFingerprint = result.Success ? GetTargetFingerprint(settingsToTest) : null;
+                    SetStatus(result.Message + (result.Url is null ? "" : Environment.NewLine + result.Url), warning: !result.Success || result.IsPartial);
+                }
             }
             catch (OperationCanceledException)
             {
-                _verifiedTargetFingerprint = null;
-                refreshProvisioningStatus?.Invoke();
                 SetStatus("The connection check was cancelled. No publishing action was performed.", warning: true);
             }
             catch (Exception ex)
             {
                 _verifiedTargetFingerprint = null;
-                refreshProvisioningStatus?.Invoke();
-                SetStatus($"Could not test the deployment connection: {ex.Message}", warning: true);
+                SetStatus($"Could not connect or load repository details: {ex.Message}", warning: true);
             }
-            finally { testConnection.IsEnabled = true; }
+            finally { refreshProvisioningStatus?.Invoke(); testConnection.IsEnabled = true; }
         };
         close.Click += (_, _) => Close();
         _publish.Click += async (_, _) => await PublishAsync();
@@ -144,7 +178,7 @@ public sealed class GitHubPublishDialog : Window
         AddField(repositoryFields, "Deployment provider", _deploymentProvider, "Choose GitHub or Azure DevOps (Azure Repos).");
         var githubTargetFields = new StackPanel { Spacing = 8 };
         AddField(githubTargetFields, "GitHub owner (user or organisation)", _owner, "The GitHub account or organisation that owns the repository.");
-        AddField(githubTargetFields, "GitHub repository", _repo, "The repository name only, without the owner or a URL.");
+        AddField(githubTargetFields, "GitHub repository", _repo, "Connect with your token, then select one of the repositories accessible to that GitHub account.");
         repositoryFields.Children.Add(githubTargetFields);
         var azureTargetFields = new StackPanel { Spacing = 8 };
         AddField(azureTargetFields, "Azure DevOps organization", _azureOrganization, "Organization name only, e.g. contoso. PAT is protected in your user profile and works across supported desktop platforms.");
@@ -194,7 +228,8 @@ public sealed class GitHubPublishDialog : Window
         };
         RefreshDeploymentTargetFields();
         RefreshProviderCapabilities();
-        AddField(repositoryFields, "Branch", _branch, "The branch used by the website deployment workflow.");
+        AddField(githubTargetFields, "Branch", _branch, "Choose a branch from the selected repository. Branches load automatically when you select a repository.");
+        AddField(azureTargetFields, "Branch", _azureBranch, "Enter the Azure Repos branch name.");
         AddField(repositoryFields, "Repository folder served as /exams", _path, "Repository-relative folder where the website serves exam files.");
         AddField(repositoryFields, "Access token / Personal Access Token", _token, "GitHub: fine-grained token with Contents read/write. Azure DevOps: PAT with Code (Read & write) scope. Protected in your user profile.");
         repositoryFields.Children.Add(new TextBlock { Text = "Azure DevOps scope: exam file publishing only. Shared sign-in settings, AdSense configuration, published-exam management and provider catalogue scheduling still use the GitHub repository.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.75, Margin = new Thickness(0, 6, 0, 0) });
@@ -288,8 +323,10 @@ public sealed class GitHubPublishDialog : Window
         _adsPublisher.TextChanged += (_, _) => RefreshProvisioningStatus();
         RefreshProvisioningStatus();
         refreshProvisioningStatus = RefreshProvisioningStatus;
-        foreach (var field in new[] { _owner, _repo, _branch, _path, _token, _azureOrganization, _azureProject, _azureRepository })
+        foreach (var field in new[] { _owner, _path, _token, _azureOrganization, _azureProject, _azureRepository, _azureBranch })
             field.TextChanged += (_, _) => RefreshProvisioningStatus();
+        _repo.SelectionChanged += (_, _) => RefreshProvisioningStatus();
+        _branch.SelectionChanged += (_, _) => RefreshProvisioningStatus();
         provisioningFields.Children.Add(provisioningStatus);
         var continueProvisioning = new Button { Content = "Continue", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 110, Margin = new Thickness(0, 12, 0, 0) };
         continueProvisioning.Click += (_, _) => { RefreshProvisioningStatus(); if (selectedProvisioningTab == 3 && selectedWebSettingsTab >= 0) webSettingsTabs!.SelectedIndex = selectedWebSettingsTab; tabs.SelectedIndex = selectedProvisioningTab; };
@@ -477,11 +514,57 @@ public sealed class GitHubPublishDialog : Window
         await dialog.ShowDialog(this);
     }
 
+    private string SelectedGitHubRepositoryName()
+    {
+        var fullName = _repo.SelectedItem as string;
+        if (!string.IsNullOrWhiteSpace(fullName))
+        {
+            var parts = fullName.Split('/', 2);
+            if (parts.Length == 2)
+            {
+                _owner.Text = parts[0];
+                return parts[1];
+            }
+        }
+        return "";
+    }
+
+    private async Task OnGitHubRepositorySelectedAsync()
+    {
+        if (string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase))
+            return;
+        var fullName = _repo.SelectedItem as string;
+        var selected = _repositoryOptions.FirstOrDefault(x => string.Equals(x.FullName, fullName, StringComparison.OrdinalIgnoreCase));
+        if (selected is null) return;
+
+        _owner.Text = selected.Owner;
+        _verifiedTargetFingerprint = null;
+        _branch.ItemsSource = Array.Empty<string>();
+        _branch.SelectedItem = null;
+        if (string.IsNullOrWhiteSpace(_token.Text)) return;
+
+        try
+        {
+            SetStatus($"Loading branches for {selected.FullName}…", info: true, autoDismiss: false);
+            var branches = await _repositoryCatalog.ListBranchesAsync(_token.Text, selected.Owner, selected.Name);
+            _branch.ItemsSource = branches;
+            var preferred = branches.FirstOrDefault(x => string.Equals(x, selected.DefaultBranch, StringComparison.OrdinalIgnoreCase))
+                ?? branches.FirstOrDefault(x => string.Equals(x, _store.Load().Branch, StringComparison.OrdinalIgnoreCase))
+                ?? branches.FirstOrDefault();
+            if (preferred is not null) _branch.SelectedItem = preferred;
+            SetStatus($"Loaded {branches.Count} branch(es) for {selected.FullName}. The default branch is selected automatically.");
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"The repository was selected, but its branches could not be loaded: {ex.Message}", warning: true);
+        }
+    }
+
     private GitHubPublishSettings Read() => new()
     {
         DeploymentProvider = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase) ? "AzureDevOps" : "GitHub",
         AzureOrganization = _azureOrganization.Text?.Trim() ?? "", AzureProject = _azureProject.Text?.Trim() ?? "", AzureRepository = _azureRepository.Text?.Trim() ?? "",
-        Owner = _owner.Text?.Trim() ?? "", Repo = _repo.Text?.Trim() ?? "", Branch = _branch.Text?.Trim() ?? "",
+        Owner = _owner.Text?.Trim() ?? "", Repo = SelectedGitHubRepositoryName(), Branch = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase) ? _azureBranch.Text?.Trim() ?? "" : _branch.SelectedItem as string ?? "",
         Path = _path.Text?.Trim() ?? "", Token = _token.Text?.Trim() ?? "",
         GoogleClientId = _googleClientId.Text?.Trim() ?? "",
         ShowCorrectionOptionsPanel = _showCorrectionOptions.IsChecked == true,
