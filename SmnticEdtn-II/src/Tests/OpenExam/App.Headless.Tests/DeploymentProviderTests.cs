@@ -100,6 +100,68 @@ public sealed class DeploymentProviderTests
     }
 
 
+    [Fact]
+    public async Task GitHubConnection_RequiresConfirmedPushPermission()
+    {
+        var handler = new StubHandler(request =>
+        {
+            var body = request.RequestUri!.AbsolutePath.EndsWith("/git/ref/heads/main", StringComparison.Ordinal)
+                ? "{}"
+                : """{"html_url":"https://github.com/owner/repository","permissions":{"push":false}}""";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            };
+        });
+        var publisher = new GitHubPublisher(new HttpClient(handler));
+        var settings = new DeploymentSettings
+        {
+            Owner = "owner",
+            Repo = "repository",
+            Branch = "main",
+            Path = "exams",
+            Token = "read-only-token"
+        };
+
+        var result = await publisher.TestConnectionAsync(settings);
+
+        Assert.False(result.Success);
+        Assert.Contains("does not have confirmed push permission", result.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task GitHubConnection_ConfirmsRepositoryPushPermissionAndBranch()
+    {
+        var calls = 0;
+        var handler = new StubHandler(request =>
+        {
+            calls++;
+            var body = request.RequestUri!.AbsolutePath.EndsWith("/git/ref/heads/main", StringComparison.Ordinal)
+                ? "{}"
+                : """{"html_url":"https://github.com/owner/repository","permissions":{"push":true}}""";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            };
+        });
+        var publisher = new GitHubPublisher(new HttpClient(handler));
+        var settings = new DeploymentSettings
+        {
+            Owner = "owner",
+            Repo = "repository",
+            Branch = "main",
+            Path = "exams",
+            Token = "write-token"
+        };
+
+        var result = await publisher.TestConnectionAsync(settings);
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(2, calls);
+        Assert.Equal("https://github.com/owner/repository", result.Url);
+    }
+
+
     [Theory]
     [InlineData("../outside")]
     [InlineData("exams/../../outside")]
