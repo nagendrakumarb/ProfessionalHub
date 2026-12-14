@@ -26,7 +26,7 @@ public sealed class StandardQuestionTemplateService
 
             var header = new Row { RowIndex = 1U };
             for (var column = 0; column < Headers.Length; column++)
-                header.Append(CreateTextCell(Headers[column], column));
+                header.Append(CreateTextCell(Headers[column], column, 1));
             sheetData.Append(header);
 
             var example = new Row { RowIndex = 2U };
@@ -37,7 +37,7 @@ public sealed class StandardQuestionTemplateService
                 "A", "Optional explanation", "Medium", "sample", "1", "0"
             };
             for (var column = 0; column < exampleValues.Length; column++)
-                example.Append(CreateTextCell(exampleValues[column], column));
+                example.Append(CreateTextCell(exampleValues[column], column, 2));
             sheetData.Append(example);
 
             var sheets = workbookPart.Workbook.AppendChild(new Sheets());
@@ -129,9 +129,9 @@ public sealed class StandardQuestionTemplateService
         return drafts;
     }
 
-    private static Cell CreateTextCell(string value, int columnIndex) => new()
+    private static Cell CreateTextCell(string value, int columnIndex, int rowNumber) => new()
     {
-        CellReference = GetColumnName(columnIndex) + "1",
+        CellReference = GetColumnName(columnIndex) + rowNumber.ToString(CultureInfo.InvariantCulture),
         DataType = CellValues.InlineString,
         InlineString = new InlineString(new Text(value ?? string.Empty))
     };
