@@ -239,8 +239,8 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
             return new(false, "Enter a valid AdSense publisher ID before publishing site-verification mode.");
         if (settings.AdvertisingEnabled && settings.AdvertisingVerificationMode)
             return new(false, "Turn off site-verification mode before enabling ad placements. Verification mode publishes ownership metadata only.");
-        if (settings.AdvertisingEnabled)
-            return new(false, "Live AdSense placements are disabled for the interactive ProfessionalHub application. Do not place ads on dashboard, learning, practice, sign-in, private-data or other application screens. Publish ownership verification only; live ads require separately approved public editorial pages and the applicable consent controls.");
+        if (settings.AdvertisingEnabled && !AdvertisingPublicationPolicy.CanPublishLivePlacements)
+            return new(false, AdvertisingPublicationPolicy.LivePlacementRestriction);
         if (!string.Equals(settings.AdvertisingProvider, "GoogleAdSense", StringComparison.Ordinal))
             return new(false, "Only Google AdSense has an installed advertising adapter.");
         try
