@@ -101,6 +101,34 @@ public class CreatorDocumentTests
     }
 
     [Fact]
+    public void ImportQuestions_AddsWholeBatchAsOneUndoableOefOperation()
+    {
+        var doc = CreateDocument();
+        doc.NewDocument();
+        var section = doc.AddSection("Imported");
+        var first = new BulkQuestionDraft { Text = "Question one", Answer = "A" };
+        first.Options.Add(("A", "Yes"));
+        first.Options.Add(("B", "No"));
+        var puzzle = new BulkQuestionDraft { SourceName = "puzzles.pdf", SourceIndex = 2 };
+        puzzle.Images.Add(new ImportedQuestionImage(new byte[] { 1, 2, 3 }, ImportImageTarget.Question));
+
+        var imported = doc.ImportQuestions(section.Id, [first, puzzle]);
+
+        Assert.Equal(2, imported.Count);
+        Assert.Equal(2, doc.Exam.Sections.Single().Questions.Count);
+        Assert.Equal("Question one", imported[0].Question!.Text);
+        Assert.Equal('A', imported[0].Question!.Answers.Single());
+        Assert.Empty(imported[1].Question!.Text);
+        Assert.Empty(imported[1].Question!.Options);
+        Assert.Equal(new byte[] { 1, 2, 3 }, imported[1].Question!.ImageData);
+        Assert.Equal(imported[1].Id, doc.SelectedNodeId);
+
+        doc.Undo();
+
+        Assert.Empty(doc.Exam.Sections.Single().Questions);
+    }
+
+    [Fact]
     public void AddQuestion_CreatesQuestionWithTwoOptions()
     {
         var doc = CreateDocument();
