@@ -67,7 +67,7 @@ jobs:
       - name: Build Creator desktop application
         run: dotnet build src/Apps/Creator/Creator.csproj -c Release
       - name: Build Professional Hub web application
-        run: dotnet build src/Apps/WebApp/ProfessionalHub.csproj -c Release
+        run: dotnet build src/Apps/WebApp/ProfessionalHub.csproj -c Release -p:SkipJobCatalogBuild=true
       - name: Build and run supported test projects (report known skips)
         shell: bash
         run: |
