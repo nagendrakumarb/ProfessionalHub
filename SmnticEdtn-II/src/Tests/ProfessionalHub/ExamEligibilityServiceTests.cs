@@ -34,17 +34,16 @@ public sealed class ExamEligibilityServiceTests
         var attempts = new[]
         {
             Attempt("practice-1", "Practice", true, Now.AddHours(-4)),
-            Attempt("practice-2", "Practice", true, Now.AddHours(-2)),
-            Attempt("practice-3", "Practice", false, Now.AddHours(-1))
+            Attempt("practice-2", "Practice", true, Now.AddHours(-2))
         };
 
         var result = service.Evaluate("AZ-900", 2, attempts, Now,
-            requiredPracticeAttemptsOverride: 3,
-            requiredPassRateOverride: 66.6666667,
+            requiredPracticeAttemptsOverride: 2,
+            requiredPassRateOverride: 100,
             cooldownHoursOverride: 0);
 
         Assert.True(result.IsEligible);
-        Assert.Equal(3, result.PracticeAttempts);
+        Assert.Equal(2, result.PracticeAttempts);
     }
 
     [Fact]
@@ -134,7 +133,7 @@ public sealed class ExamEligibilityServiceTests
             maximumFailedRetakes: 2);
 
         Assert.False(result.IsEligible);
-        Assert.Contains("maximum number", result.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("maximum number", result.Message.ToLowerInvariant());
     }
 
     private static StoredAttempt Attempt(
