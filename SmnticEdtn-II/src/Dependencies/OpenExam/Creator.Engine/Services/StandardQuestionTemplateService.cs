@@ -25,8 +25,8 @@ public sealed class StandardQuestionTemplateService
             worksheetPart.Worksheet = new Worksheet(sheetData);
 
             var header = new Row { RowIndex = 1U };
-            foreach (var title in Headers)
-                header.Append(CreateTextCell(title));
+            for (var column = 0; column < Headers.Length; column++)
+                header.Append(CreateTextCell(Headers[column], column));
             sheetData.Append(header);
 
             var example = new Row { RowIndex = 2U };
@@ -36,8 +36,8 @@ public sealed class StandardQuestionTemplateService
                 "First option", "Second option", "Third option", "Fourth option",
                 "A", "Optional explanation", "Medium", "sample", "1", "0"
             };
-            foreach (var value in exampleValues)
-                example.Append(CreateTextCell(value));
+            for (var column = 0; column < exampleValues.Length; column++)
+                example.Append(CreateTextCell(exampleValues[column], column));
             sheetData.Append(example);
 
             var sheets = workbookPart.Workbook.AppendChild(new Sheets());
@@ -63,7 +63,7 @@ public sealed class StandardQuestionTemplateService
             ?? throw new InvalidDataException("The Excel workbook is missing its workbook part.");
         var sheet = workbookPart.Workbook.Sheets?.Elements<Sheet>().FirstOrDefault()
             ?? throw new InvalidDataException("The Excel workbook does not contain a worksheet.");
-        var worksheetPart = (WorksheetPart)workbookPart.GetPartById(sheet.Id!);
+        var worksheetPart = (WorksheetPart)workbookPart.GetPartById(sheet.Id?.Value ?? throw new InvalidDataException("The worksheet relationship is missing."));
         var rows = worksheetPart.Worksheet.GetFirstChild<SheetData>()?.Elements<Row>().ToArray()
             ?? [];
         if (rows.Length == 0)
@@ -129,8 +129,9 @@ public sealed class StandardQuestionTemplateService
         return drafts;
     }
 
-    private static Cell CreateTextCell(string value) => new()
+    private static Cell CreateTextCell(string value, int columnIndex) => new()
     {
+        CellReference = GetColumnName(columnIndex) + "1",
         DataType = CellValues.InlineString,
         InlineString = new InlineString(new Text(value ?? string.Empty))
     };
@@ -152,6 +153,14 @@ public sealed class StandardQuestionTemplateService
             values[index] = value;
         }
         return values;
+    }
+
+    private static string GetColumnName(int zeroBasedIndex)
+    {
+        var value = zeroBasedIndex + 1;
+        var name = string.Empty;
+        while (value > 0) { value--; name = (char)('A' + value % 26) + name; value /= 26; }
+        return name;
     }
 
     private static int GetColumnIndex(string? cellReference)
