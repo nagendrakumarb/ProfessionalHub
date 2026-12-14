@@ -255,9 +255,13 @@ public sealed class GitHubPublishDialog : Window
                     && !string.IsNullOrWhiteSpace(_branch.Text) && !string.IsNullOrWhiteSpace(_path.Text)
                     && !string.IsNullOrWhiteSpace(_token.Text);
             var signInReady = !string.IsNullOrWhiteSpace(_googleClientId.Text);
-            var advertisingReady = _adsEnabled.IsChecked != true
-                || (_adsApproved.IsChecked == true && _adsVerification.IsChecked == true
-                    && _adsPublisher.Text?.StartsWith("ca-pub-", StringComparison.OrdinalIgnoreCase) == true);
+            var advertisingPublisherValid = System.Text.RegularExpressions.Regex.IsMatch(
+                _adsPublisher.Text?.Trim() ?? "", @"^ca-pub-\d{16}$");
+            var advertisingStatus = _adsEnabled.IsChecked != true
+                ? (_adsVerification.IsChecked == true && advertisingPublisherValid
+                    ? "OFF — ownership verification only; no ad requests"
+                    : "OFF — safe default")
+                : "BLOCKED — live placements are disabled on interactive application routes. Use only separately approved public editorial pages with required consent controls.";
             var currentSettings = Read();
             var targetVerified = repositoryReady && string.Equals(
                 _verifiedTargetFingerprint, GetTargetFingerprint(currentSettings), StringComparison.Ordinal);
@@ -270,7 +274,7 @@ public sealed class GitHubPublishDialog : Window
                 "READINESS CHECK",
                 $"Deployment target: {deploymentStatus}",
                 $"Website sign-in: {(signInReady ? "Client ID configured" : "Optional — not configured")}",
-                $"Advertising: {(_adsEnabled.IsChecked != true ? "OFF (safe default)" : advertisingReady ? "Settings appear complete; approval and consent obligations must still be confirmed" : "Enabled but incomplete — keep OFF until ready")}",
+                $"Advertising: {advertisingStatus}",
                 "Recommended order: connect repository → configure sign-in → optionally configure advertising → sign configuration → publish.");
         }
         RefreshProvisioningStatus();
@@ -310,15 +314,23 @@ public sealed class GitHubPublishDialog : Window
         };
         webSettingsTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Website & sign-in"), Content = TabScroll(signInSection) });
 
-        var advertisingSection = CreateSection("Advertising", "Control website-wide Google AdSense from Creator. The Owner key signs each published setting. OFF is the default and remains OFF if verification fails.");
+        var advertisingSection = CreateSection("Advertising", "Creator can publish signed AdSense ownership-verification settings. Live placements are deliberately blocked on the interactive application because AdSense inventory must be limited to eligible public editorial content, with applicable consent controls.");
         var advertisingFields = (Panel)advertisingSection.Child!;
+        _adsEnabled.IsEnabled = false;
+        _adsDashboard.IsEnabled = false;
+        _adsLearning.IsEnabled = false;
+        _adsPractice.IsEnabled = false;
         advertisingFields.Children.Add(_adsEnabled);
         advertisingFields.Children.Add(_adsApproved);
         advertisingFields.Children.Add(_adsVerification);
         AddField(advertisingFields, "AdSense publisher ID (ca-pub-…)", _adsPublisher, "Enter the public publisher ID from AdSense. Never enter account passwords or secrets.");
-        AddField(advertisingFields, "Dashboard ad unit ID", _adsDashboard, "Optional ad unit ID for dashboard placements.");
-        AddField(advertisingFields, "Learning ad unit ID", _adsLearning, "Optional ad unit ID for learning pages.");
-        AddField(advertisingFields, "Practice ad unit ID", _adsPractice, "Optional ad unit ID for practice pages.");
+        advertisingFields.Children.Add(new TextBlock
+        {
+            Text = "Live application placements are disabled. Dashboard, learning and practice are application screens, not eligible editorial inventory. The ad-unit fields are retained only for configuration compatibility and cannot be published as live placements.",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            Opacity = 0.8,
+            Margin = new Thickness(0, 6, 0, 8)
+        });
         advertisingFields.Children.Add(new TextBlock { Text = "Save settings, then publish signed advertising settings. The private Owner key stays in this Creator user profile; only the public verification key and signed configuration are published. Google approval must be completed separately in AdSense. For visitors in the EEA, UK or Switzerland, configure a Google-certified consent management platform (CMP) before enabling ads; this adapter does not provide the CMP itself.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.8 });
         advertisingFields.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { publishAdvertising } });
         webSettingsTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE7F4", "Advertising"), Content = TabScroll(advertisingSection) });
