@@ -10,9 +10,15 @@ public sealed class DeploymentHistoryStore
 {
     private const int MaximumEntries = 100;
     private static readonly object Gate = new();
-    private readonly string _file = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "OpenExamSuite", "deployment-history.json");
+    private readonly string _file;
+
+    public DeploymentHistoryStore(string? filePath = null)
+    {
+        _file = string.IsNullOrWhiteSpace(filePath)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "OpenExamSuite", "deployment-history.json")
+            : filePath;
+    }
 
     public IReadOnlyList<DeploymentHistoryEntry> Load()
     {
