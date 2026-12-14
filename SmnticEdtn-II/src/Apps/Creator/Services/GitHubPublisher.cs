@@ -164,7 +164,6 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
             return new(true, $"Connection verified. The token can access and push to {settings.Owner}/{settings.Repo} on branch {settings.Branch}.", htmlUrl);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) { return new(false, $"Connection test failed: {ex.Message}"); }
     }
 
