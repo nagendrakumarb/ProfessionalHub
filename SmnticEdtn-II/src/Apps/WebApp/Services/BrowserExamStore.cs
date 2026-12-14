@@ -84,6 +84,7 @@ public sealed class BrowserExamStore(
             var ledger = lease.WorkingCopy;
             if (!string.Equals(ledger.OwnerId, ownerId, StringComparison.Ordinal))
                 throw new UnauthorizedAccessException("The question exposure ledger belongs to another owner.");
+            ledger.QuestionIds ??= [];
             var known = ledger.QuestionIds.ToHashSet(StringComparer.Ordinal);
             if (requested.Any(known.Contains)) return false;
             ledger.QuestionIds.AddRange(requested);
@@ -124,7 +125,9 @@ public sealed class BrowserExamStore(
         // Attempt history is shared in the canonical collection. Only remove records
         // belonging to the currently signed-in candidate; never clear another profile.
         var ownedAttempts = (await GetAttemptsAsync())
-            .Where(attempt => string.Equals(attempt.OwnerId, ownerId, StringComparison.Ordinal))
+            .Where(attempt => string.Equals(attempt.OwnerId, ownerId, StringComparison.Ordinal)
+                && !string.Equals(attempt.Status, "ExposureLedger", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(attempt.Status, "InProgress", StringComparison.OrdinalIgnoreCase))
             .ToList();
 
         foreach (var attempt in ownedAttempts)
