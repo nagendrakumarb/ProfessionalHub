@@ -133,6 +133,8 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
         if (string.IsNullOrWhiteSpace(settings.Owner) || string.IsNullOrWhiteSpace(settings.Repo)
             || string.IsNullOrWhiteSpace(settings.Branch) || string.IsNullOrWhiteSpace(settings.Token))
             return new(false, "Enter the repository owner, repository name, branch and fine-grained token first.");
+        if (!settings.HasSafeRepositoryFolder)
+            return new(false, "Enter a safe repository-relative folder. Absolute paths, empty segments, '.' and '..' segments are not allowed.");
 
         try
         {
