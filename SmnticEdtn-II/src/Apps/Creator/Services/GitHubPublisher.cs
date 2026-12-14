@@ -355,7 +355,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
             var manifest = await UpdateManifestAsync(settings, folder, name, cancellationToken);
             return manifest.Success
                 ? new(true, $"Published {name} and updated the exam list in GitHub. The site updates after its deployment workflow completes.", upload.Url)
-                : new(true, $"PARTIAL PUBLISH: {name} is already in the repository, but {folder}/index.json was not updated. Do not retry blindly—the exam file may already be live in the repository. {manifest.Message}", upload.Url);
+                : new GitHubPublishResult(true, $"PARTIAL PUBLISH: {name} is already in the repository, but {folder}/index.json was not updated. Do not retry blindly—the exam file may already be live in the repository. {manifest.Message}", upload.Url) { IsPartial = true };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)
