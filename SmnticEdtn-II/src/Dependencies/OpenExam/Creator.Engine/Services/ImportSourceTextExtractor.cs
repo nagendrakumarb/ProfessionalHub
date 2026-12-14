@@ -9,6 +9,8 @@ namespace OpenExamSuite.Creator.Engine.Services;
 /// Images are returned as original bytes; PDF page rendering is handled by the PDF reader
 /// integration and is intentionally not simulated here.
 /// </summary>
+public sealed record EmbeddedDocumentImage(byte[] Data, string RelationshipId, string MediaPath, string NearbyText, int DocumentOrder);
+
 public sealed class ImportSourceTextExtractor
 {
     private static readonly XNamespace WordNs = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -102,12 +104,8 @@ public sealed class ImportSourceTextExtractor
             if (relationshipId is null || !targets.TryGetValue(relationshipId, out var target))
                 continue;
 
-            var normalized = target.Replace('\\', '/').TrimStart('/');
-            var entryPath = normalized.StartsWith("xl/", StringComparison.Ordinal)
-                ? normalized
-                : "xl/" + normalized;
-            var sheetEntry = archive.GetEntry(entryPath)
-                ?? archive.GetEntry("xl/" + Path.GetFileName(normalized));
+            var entryPath = ResolvePackagePath("xl/workbook.xml", target);
+            var sheetEntry = archive.GetEntry(entryPath);
             if (sheetEntry is null)
                 continue;
 
@@ -130,6 +128,70 @@ public sealed class ImportSourceTextExtractor
         }
 
         return output.ToString().TrimEnd();
+    }
+
+
+    /// <summary>Reads embedded DOCX images in document order and retains nearby paragraph text for review-time association.</summary>
+    public IReadOnlyList<EmbeddedDocumentImage> ExtractDocxImages(string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        if (!File.Exists(filePath))
+            throw new FileNotFoundException("The import source file was not found.", filePath);
+        if (!string.Equals(Path.GetExtension(filePath), ".docx", StringComparison.OrdinalIgnoreCase))
+            throw new NotSupportedException("Embedded image extraction is currently available for DOCX files.");
+
+        using var archive = ZipFile.OpenRead(filePath);
+        var documentEntry = archive.GetEntry("word/document.xml")
+            ?? throw new InvalidDataException("The Word document does not contain its main document part.");
+        var relationshipEntry = archive.GetEntry("word/_rels/document.xml.rels")
+            ?? throw new InvalidDataException("The Word document image relationships are missing.");
+        XDocument document;
+        XDocument relationships;
+        using (var stream = documentEntry.Open()) document = XDocument.Load(stream);
+        using (var stream = relationshipEntry.Open()) relationships = XDocument.Load(stream);
+
+        var targets = relationships.Root?.Elements(PackageRelNs + "Relationship")
+            .Where(rel => (string?)rel.Attribute("Id") is not null
+                && (string?)rel.Attribute("Target") is not null
+                && (string?)rel.Attribute("TargetMode") != "External")
+            .ToDictionary(rel => (string)rel.Attribute("Id")!, rel => (string)rel.Attribute("Target")!, StringComparer.Ordinal)
+            ?? new Dictionary<string, string>();
+
+        var results = new List<EmbeddedDocumentImage>();
+        var order = 0;
+        foreach (var paragraph in document.Descendants(WordNs + "p"))
+        {
+            var nearbyText = string.Concat(paragraph.Descendants(WordNs + "t").Select(t => t.Value));
+            foreach (var blip in paragraph.Descendants(RelNs + "embed"))
+            {
+                var id = blip.Value;
+                if (!targets.TryGetValue(id, out var target)) continue;
+                var mediaPath = ResolvePackagePath("word/document.xml", target);
+                var imageEntry = archive.GetEntry(mediaPath);
+                if (imageEntry is null) continue;
+                using var imageStream = imageEntry.Open();
+                using var buffer = new MemoryStream();
+                imageStream.CopyTo(buffer);
+                results.Add(new EmbeddedDocumentImage(buffer.ToArray(), id, mediaPath, nearbyText, order++));
+            }
+        }
+        return results;
+    }
+
+    private static string ResolvePackagePath(string sourcePart, string target)
+    {
+        var normalizedTarget = target.Replace('\\\\', '/');
+        var combined = normalizedTarget.StartsWith("/", StringComparison.Ordinal)
+            ? normalizedTarget.TrimStart('/')
+            : $"{Path.GetDirectoryName(sourcePart)?.Replace('\\\\', '/')}/{normalizedTarget}";
+        var segments = new List<string>();
+        foreach (var segment in combined.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment == ".") continue;
+            if (segment == "..") { if (segments.Count > 0) segments.RemoveAt(segments.Count - 1); continue; }
+            segments.Add(segment);
+        }
+        return string.Join("/", segments);
     }
 
     private static string FormatCsv(string csv)
