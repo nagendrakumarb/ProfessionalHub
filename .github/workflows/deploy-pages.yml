@@ -26,6 +26,12 @@ jobs:
     steps:
       - name: Check out source repository
         uses: actions/checkout@v4
+      - name: Install Node.js for deterministic RustO asset generation
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate the RustO browser runtime
+        run: pwsh -NoLogo -NoProfile -File src/Apps/WebApp/build-rusto-web.ps1
       - name: Install .NET SDKs
         uses: actions/setup-dotnet@v4
         with:
@@ -229,7 +235,15 @@ jobs:
       - name: Check out source repository
         uses: actions/checkout@v4
 
-      # 2. Install .NET 11
+      # 2. Generate the same deterministic browser runtime used by verification
+      - name: Install Node.js for RustO asset generation
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate the RustO browser runtime
+        run: pwsh -NoLogo -NoProfile -File src/Apps/WebApp/build-rusto-web.ps1
+
+      # 3. Install .NET 11
       - name: Install .NET 11
         uses: actions/setup-dotnet@v4
         with:
