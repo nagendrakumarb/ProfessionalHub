@@ -379,6 +379,7 @@
     private readonly HashSet<int> _flagged = [];
     private readonly HashSet<int> _checkedQuestions = [];
     private readonly HashSet<int> _lockedQuestions = [];
+    private HashSet<string> exposedQuestionIds = new(StringComparer.Ordinal);
     private Screen screen = Screen.Library;
     private ExamCardModel? currentCard;
     private ExamCardModel? propertiesCard;
@@ -683,7 +684,10 @@
     {
         exams.Clear();
         var attempts = await Store.GetAttemptsAsync();
-        recentAttempts = attempts.Where(a => a.OwnerId == CurrentOwnerId).OrderByDescending(a => ParseDate(a.CompletedUtc)).ToList();
+        recentAttempts = attempts.Where(a => a.OwnerId == CurrentOwnerId
+            && !string.Equals(a.Status, "ExposureLedger", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(a.Status, "InProgress", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(a => ParseDate(a.CompletedUtc)).ToList();
         certificates = (await Store.GetCertificatesAsync()).Where(c => c.OwnerId == CurrentOwnerId).ToList();
         foreach (var stored in await Store.GetExamsAsync())
         {
@@ -1159,6 +1163,13 @@
                 practiceTimed = false;
             }
 
+            // Load the synchronized exposure history before selecting questions. Question
+            // identities are bank-wide, so a new published version cannot silently repeat them.
+            var bankId = string.IsNullOrWhiteSpace(currentCard.Exam.Properties.QuestionBankId)
+                ? currentCard.Exam.Properties.ExamId
+                : currentCard.Exam.Properties.QuestionBankId;
+            exposedQuestionIds = await Store.GetExposedQuestionIdsAsync(CurrentOwnerId, bankId);
+
             // Build and validate the complete question set before consuming the appointment.
             BuildQuestionSet();
             if (_questions.Count == 0)
@@ -1173,7 +1184,32 @@
             TimeRemaining = TimeSpan.FromMinutes(minutes);
             attemptDeadlineUtc = !practiceMode && minutes > 0 ? _attemptStarted.AddMinutes(minutes) : null;
 
-            // Mark the appointment as started only after all local exam preparation succeeds.
+            // Claim the selected stable question IDs under a canonical checkout lease.
+            // The claim is shared by browsers/devices using the same selected data source.
+            if (!await Store.ClaimQuestionExposureAsync(CurrentOwnerId, bankId, _questions.Select(question => question.Id).ToArray()))
+                throw new InvalidOperationException("Another active session has already claimed one or more selected questions. Return to the exam setup and try again.");
+
+            // Save the full OEF snapshot before the first question is shown. This record
+            // remains immutable as historical evidence even if the published file changes.
+            await Store.SaveAttemptAsync(new StoredAttempt
+            {
+                Id = currentAttemptId,
+                OwnerId = CurrentOwnerId,
+                ExamId = currentCard.Stored.Id,
+                ExamCode = currentCard.Exam.Properties.Code,
+                ExamTitle = currentCard.Exam.Properties.Title,
+                ExamVersion = currentCard.Exam.Properties.Version,
+                QuestionBankId = bankId,
+                QuestionBankVersion = currentCard.Exam.Properties.QuestionBankVersion,
+                QuestionIds = _questions.Select(question => question.Id).ToList(),
+                PublishedExamSnapshotJson = System.Text.Json.JsonSerializer.Serialize(currentCard.Exam),
+                Status = "InProgress",
+                StartedUtc = _attemptStarted.ToString("O"),
+                AttemptMode = practiceMode ? "Practice" : "Exam",
+                CandidateName = candidateName
+            });
+
+            // Mark the appointment as started only after the exposure claim and snapshot persist.
             if (scheduled is not null)
             {
                 scheduled.Status = "Started";
@@ -1217,6 +1253,7 @@
             {
                 Source = section,
                 Questions = section.Questions.Where(question => question.IsActive
+                    && !exposedQuestionIds.Contains(question.Id)
                     && string.Equals(question.Pool, "Real Exam", StringComparison.OrdinalIgnoreCase)).ToList()
             }).ToArray();
 
@@ -1226,7 +1263,8 @@
                 available = exam.Sections.Select(section => new
                 {
                     Source = section,
-                    Questions = section.Questions.Where(question => question.IsActive).ToList()
+                    Questions = section.Questions.Where(question => question.IsActive
+                        && !exposedQuestionIds.Contains(question.Id)).ToList()
                 }).ToArray();
             }
 
@@ -1316,6 +1354,7 @@
             {
                 Source = section,
                 Questions = section.Questions.Where(question => question.IsActive
+                    && !exposedQuestionIds.Contains(question.Id)
                     && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)).ToList()
             }).ToArray();
             if (!available.Any(section => section.Questions.Count > 0))
@@ -1324,7 +1363,8 @@
                 available = exam.Sections.Select(section => new
                 {
                     Source = section,
-                    Questions = section.Questions.Where(question => question.IsActive).ToList()
+                    Questions = section.Questions.Where(question => question.IsActive
+                        && !exposedQuestionIds.Contains(question.Id)).ToList()
                 }).ToArray();
             }
 
@@ -1570,6 +1610,12 @@
             ExamId = currentCard.Stored.Id,
             ExamCode = currentCard.Exam.Properties.Code,
             ExamVersion = currentCard.Exam.Properties.Version,
+            QuestionBankId = currentCard.Exam.Properties.QuestionBankId,
+            QuestionBankVersion = currentCard.Exam.Properties.QuestionBankVersion,
+            QuestionIds = _questions.Select(question => question.Id).ToList(),
+            PublishedExamSnapshotJson = System.Text.Json.JsonSerializer.Serialize(currentCard.Exam),
+            Status = "Completed",
+            StartedUtc = _attemptStarted.ToString("O"),
             AttemptMode = practiceMode ? "Practice" : "Exam",
             ExamTitle = result.ExamTitle,
             CandidateName = result.CandidateName,
