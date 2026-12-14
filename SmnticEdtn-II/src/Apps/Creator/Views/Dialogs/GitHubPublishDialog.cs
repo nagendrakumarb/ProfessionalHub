@@ -277,6 +277,9 @@ public sealed class GitHubPublishDialog : Window
                 $"Advertising: {advertisingStatus}",
                 "Recommended order: connect repository → configure sign-in → optionally configure advertising → sign configuration → publish.");
         }
+        foreach (var checkBox in new[] { _adsApproved, _adsVerification })
+            checkBox.IsCheckedChanged += (_, _) => RefreshProvisioningStatus();
+        _adsPublisher.TextChanged += (_, _) => RefreshProvisioningStatus();
         RefreshProvisioningStatus();
         refreshProvisioningStatus = RefreshProvisioningStatus;
         foreach (var field in new[] { _owner, _repo, _branch, _path, _token, _azureOrganization, _azureProject, _azureRepository })
