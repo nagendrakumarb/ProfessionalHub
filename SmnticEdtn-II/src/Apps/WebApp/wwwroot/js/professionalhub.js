@@ -1023,9 +1023,32 @@ Object.assign(window.professionalHub, {
             } catch {
                 // Minimal main-thread scheduling for browsers that disallow workers.
                 const evaluate = () => {
-                    const now = new Date(), key = now.getFullYear()+"-"+(now.getMonth()+1)+"-"+now.getDate()+"-"+now.getHours()+"-"+now.getMinutes();
-                    const due = this._notes.filter(note => note.isScheduled && note.repeatMode !== "once" && this.validate(note.cron) && this._matches(note.cron,now) && !this._lastFired.has(note.id+":"+key));
-                    due.forEach(note => this._lastFired.add(note.id+":"+key)); this._notifyDue(due);
+                    const now = new Date();
+                    const minuteKey = now.getFullYear()+"-"+(now.getMonth()+1)+"-"+now.getDate()+"-"+now.getHours()+"-"+now.getMinutes();
+                    const inWindow = note => {
+                        const day = [now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
+                        return day >= (note.startDate || "0000-00-00") && (note.noExpiry || day <= (note.endDate || "9999-99-99"));
+                    };
+                    const due = this._notes.filter(note => {
+                        if (!note.isScheduled || !inWindow(note)) return false;
+                        if (note.repeatMode === "once") {
+                            if (!note.scheduledAtLocal) return false;
+                            const planned = new Date(note.scheduledAtLocal);
+                            if (Number.isNaN(planned.getTime()) || planned.getFullYear() !== now.getFullYear() ||
+                                planned.getMonth() !== now.getMonth() || planned.getDate() !== now.getDate() ||
+                                planned.getHours() !== now.getHours() || planned.getMinutes() !== now.getMinutes()) return false;
+                            const onceKey = note.id + ":once";
+                            if (this._lastFired.has(onceKey)) return false;
+                            this._lastFired.add(onceKey);
+                            return true;
+                        }
+                        if (!this.validate(note.cron) || !this._matches(note.cron, now)) return false;
+                        const repeatKey = note.id + ":" + minuteKey;
+                        if (this._lastFired.has(repeatKey)) return false;
+                        this._lastFired.add(repeatKey);
+                        return true;
+                    });
+                    this._notifyDue(due);
                 };
                 evaluate(); this._timer = window.setInterval(evaluate, 15000);
             }
