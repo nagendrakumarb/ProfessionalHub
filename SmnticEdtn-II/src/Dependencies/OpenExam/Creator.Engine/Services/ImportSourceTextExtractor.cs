@@ -98,7 +98,20 @@ public sealed class ImportSourceTextExtractor
         return images;
     }
 
-    private static string ExtractPdfText(string path)\n    {\n        using var document = PdfDocument.Open(path);\n        var pages = new List<string>(document.NumberOfPages);\n        foreach (var page in document.GetPages())\n        {\n            var text = ContentOrderTextExtractor.GetText(page);\n            pages.Add(text);\n        }\n\n        return string.Join(Environment.NewLine + Environment.NewLine, pages);\n    }\n\n    private static string ExtractDocx(string path)
+    private static string ExtractPdfText(string path)
+    {
+        using var document = PdfDocument.Open(path);
+        var pages = new List<string>(document.NumberOfPages);
+        foreach (var page in document.GetPages())
+        {
+            var text = ContentOrderTextExtractor.GetText(page);
+            pages.Add(text);
+        }
+
+        return string.Join(Environment.NewLine + Environment.NewLine, pages);
+    }
+
+    private static string ExtractDocx(string path)
     {
         using var archive = ZipFile.OpenRead(path);
         var entry = archive.GetEntry("word/document.xml")
