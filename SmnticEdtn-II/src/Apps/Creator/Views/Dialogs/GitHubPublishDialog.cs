@@ -16,6 +16,8 @@ public sealed class GitHubPublishDialog : Window
     private readonly GitHubSettingsStore _store;
     private readonly GitHubPublisher _publisher;
     private readonly DeploymentProviderFactory _providerFactory = new();
+    private readonly DeploymentHistoryStore _historyStore = new();
+    private readonly ListBox _deploymentHistoryList = new() { MaxHeight = 430 };
     private readonly string? _file;
     private string? _verifiedTargetFingerprint;
     private readonly ComboBox _deploymentProvider = new() { ItemsSource = new[] { "GitHub", "Azure DevOps" }, SelectedIndex = 0 };
@@ -112,6 +114,7 @@ public sealed class GitHubPublishDialog : Window
         publishSignIn.Click += async (_, _) => await PublishSignInSettingsAsync();
         publishAdvertising.Click += async (_, _) => await PublishAdvertisingSettingsAsync();
         _clearCatalog.Click += async (_, _) => await ClearJobCatalogAsync();
+        Opened += (_, _) => RefreshDeploymentHistory();
         _refreshPublished.Click += async (_, _) => await RefreshPublishedAsync();
         _duplicatePublished.Click += async (_, _) => await DuplicatePublishedAsync();
         _removePublished.Click += async (_, _) => await RemovePublishedAsync();
@@ -294,6 +297,22 @@ public sealed class GitHubPublishDialog : Window
         tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE713", "Provision website"), Content = TabScroll(provisioningSection) });
 
         tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Website setup"), Content = TabScroll(repositorySection) });
+
+        var historySection = CreateSection("Deployment history", "A local record of recent publishing actions on this Creator profile. Access tokens and request payloads are never stored here.");
+        var historyFields = (Panel)historySection.Child!;
+        var refreshHistory = new Button { Content = "Refresh history", HorizontalAlignment = HorizontalAlignment.Right };
+        refreshHistory.Click += (_, _) => RefreshDeploymentHistory();
+        historyFields.Children.Add(refreshHistory);
+        historyFields.Children.Add(_deploymentHistoryList);
+        var historyDetails = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.8 };
+        _deploymentHistoryList.SelectionChanged += (_, _) =>
+        {
+            if (_deploymentHistoryList.SelectedItem is DeploymentHistoryEntry entry)
+                historyDetails.Text = $"{entry.Message}{(string.IsNullOrWhiteSpace(entry.Url) ? "" : Environment.NewLine + entry.Url)}";
+            else historyDetails.Text = "";
+        };
+        historyFields.Children.Add(historyDetails);
+        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE81C", "Deployment history"), Content = TabScroll(historySection) });
 
         var providersSection = CreateSection("Provider profiles", "Manage individual and organisation profiles, contact details, delivery options and weekly availability. Save drafts locally, then publish the public provider catalogue when ready.");
         providersSection.Child = new ProviderManagementView();
@@ -537,6 +556,25 @@ public sealed class GitHubPublishDialog : Window
         }
     }
 
+    private void RefreshDeploymentHistory()
+    {
+        _deploymentHistoryList.ItemsSource = _historyStore.Load();
+    }
+
+    private void RecordDeployment(DeploymentSettings settings, string action, DeploymentResult result)
+    {
+        try
+        {
+            _historyStore.Record(settings, action, result.Success, result.Message, result.Url);
+            RefreshDeploymentHistory();
+        }
+        catch (Exception ex)
+        {
+            // History is helpful but must never turn a successful deployment into a failure.
+            SetStatus($"Deployment completed, but its local history entry could not be saved: {ex.Message}", warning: true);
+        }
+    }
+
     private async Task PublishAsync()
     {
         if (string.IsNullOrWhiteSpace(_file)) return;
@@ -549,6 +587,7 @@ public sealed class GitHubPublishDialog : Window
         try
         {
             var result = await _providerFactory.Create(settings).PublishExamAsync(settings, new ExamDeploymentRequest(_file));
+            RecordDeployment(settings, $"Publish exam: {Path.GetFileName(_file)}", result);
             SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
         }
         catch (OperationCanceledException)
@@ -598,7 +637,9 @@ public sealed class GitHubPublishDialog : Window
         SetStatus("Publishing shared sign-in settings...", info: true, autoDismiss: false);
         try
         {
-            var result = await _publisher.PublishSignInSettingsAsync(Read());
+            var settings = Read();
+            var result = await _publisher.PublishSignInSettingsAsync(settings);
+            RecordDeployment(settings, "Publish website settings", result);
             SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
         }
         catch (Exception ex) { SetStatus($"Website sign-in settings could not be published: {ex.Message}", warning: true); }
@@ -614,7 +655,9 @@ public sealed class GitHubPublishDialog : Window
         SetStatus("Signing and publishing advertising settings…", info: true, autoDismiss: false);
         try
         {
-            var result = await _publisher.PublishAdvertisingSettingsAsync(Read(), signer);
+            var settings = Read();
+            var result = await _publisher.PublishAdvertisingSettingsAsync(settings, signer);
+            RecordDeployment(settings, "Publish signed advertising settings", result);
             SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
         }
         catch (Exception ex) { SetStatus($"Advertising settings could not be published: {ex.Message}", warning: true); }
@@ -659,7 +702,9 @@ public sealed class GitHubPublishDialog : Window
         SetStatus($"Duplicating {name}…", info: true, autoDismiss: false);
         try
         {
-            var result = await _publisher.DuplicatePublishedExamAsync(Read(), name);
+            var settings = Read();
+            var result = await _publisher.DuplicatePublishedExamAsync(settings, name);
+            RecordDeployment(settings, $"Duplicate published exam: {name}", result);
             SetStatus(result.Message, warning: !result.Success);
         }
         catch (Exception ex) { SetStatus($"'{name}' could not be duplicated: {ex.Message}", warning: true); }
@@ -677,7 +722,9 @@ public sealed class GitHubPublishDialog : Window
         SetStatus($"Removing {name}…", info: true, autoDismiss: false);
         try
         {
-            var result = await _publisher.RemovePublishedExamAsync(Read(), name);
+            var settings = Read();
+            var result = await _publisher.RemovePublishedExamAsync(settings, name);
+            RecordDeployment(settings, $"Remove published exam: {name}", result);
             SetStatus(result.Message, warning: !result.Success);
         }
         catch (Exception ex) { SetStatus($"'{name}' could not be removed: {ex.Message}", warning: true); }
@@ -718,7 +765,9 @@ public sealed class GitHubPublishDialog : Window
         SetStatus("Removing the shared snapshot…", info: true, autoDismiss: false);
         try
         {
-            var result = await _publisher.ClearSharedJobCatalogAsync(Read());
+            var settings = Read();
+            var result = await _publisher.ClearSharedJobCatalogAsync(settings);
+            RecordDeployment(settings, "Clear shared job snapshot", result);
             SetStatus(result.Message, warning: !result.Success);
         }
         catch (Exception ex) { SetStatus($"The shared job snapshot could not be cleared: {ex.Message}", warning: true); }
