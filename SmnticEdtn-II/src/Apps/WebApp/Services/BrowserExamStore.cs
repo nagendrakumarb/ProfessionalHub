@@ -48,7 +48,7 @@ public sealed class BrowserExamStore(
         var ledger = await attemptsHome.LocateAsync(ExposureLedgerId(ownerId, questionBankId));
         if (ledger is null || !string.Equals(ledger.OwnerId, ownerId, StringComparison.Ordinal))
             return new HashSet<string>(StringComparer.Ordinal);
-        return ledger.QuestionIds.Where(id => !string.IsNullOrWhiteSpace(id)).ToHashSet(StringComparer.Ordinal);
+        return (ledger.QuestionIds ?? []).Where(id => !string.IsNullOrWhiteSpace(id)).ToHashSet(StringComparer.Ordinal);
     }
 
     /// <summary>
