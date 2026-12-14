@@ -516,8 +516,19 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
 
         using var request = CreateRequest(HttpMethod.Put, settings, ContentsUrl(settings, remotePath));
         request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
-        using var response = await _http.SendAsync(request, cancellationToken);
-        var text = await response.Content.ReadAsStringAsync(cancellationToken);
+        HttpResponseMessage response;
+        string text;
+        try
+        {
+            response = await _http.SendAsync(request, cancellationToken);
+            using (response)
+                text = await response.Content.ReadAsStringAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            return new(false, $"GitHub could not confirm whether '{remotePath}' was written: {ex.Message}. Check the target branch for this file before retrying; the server may have accepted the write before the connection was interrupted.");
+        }
         if (!response.IsSuccessStatusCode)
         {
             var detail = "";
