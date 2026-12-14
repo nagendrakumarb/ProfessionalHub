@@ -1177,7 +1177,9 @@
         randomCount = Math.Min(10, card.Exam.Sections.SelectMany(section => section.Questions)
             .Count(question => question.IsActive && !exposedQuestionIds.Contains(question.Id)
                 && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)));
-        if (randomCount == 0 && !HasExplicitPools(card.Exam)) randomCount = Math.Min(10, card.Exam.NumberOfQuestions);
+        if (randomCount == 0 && !HasExplicitPools(card.Exam))
+            randomCount = Math.Min(10, card.Exam.Sections.SelectMany(section => section.Questions)
+                .Count(question => question.IsActive && !exposedQuestionIds.Contains(question.Id)));
         timerOverride = 0;
         shuffleQuestions = false;
         shuffleOptions = false;
