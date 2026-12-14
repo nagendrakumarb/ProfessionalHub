@@ -34,6 +34,7 @@ public sealed class GitHubPublishDialog : Window
     private readonly TextBox _azureBranch = new();
     private readonly TextBox _path = new();
     private readonly TextBox _token = new() { PasswordChar = '•' };
+    private readonly TextBox _azureToken = new() { PasswordChar = '•' };
     private readonly TextBox _googleClientId = new();
     private readonly CheckBox _showCorrectionOptions = new() { Content = "Show resume correction options panel" };
     private readonly CheckBox _showJobMatchImprovements = new() { Content = "Show job-match improvement suggestions panel" };
@@ -66,7 +67,7 @@ public sealed class GitHubPublishDialog : Window
         _owner.Text = settings.Owner; _azureBranch.Text = settings.Branch;
         _savedRepositoryFullName = string.IsNullOrWhiteSpace(settings.Owner) || string.IsNullOrWhiteSpace(settings.Repo) ? "" : $"{settings.Owner}/{settings.Repo}";
         _owner.IsReadOnly = true;
-        _path.Text = settings.Path; _token.Text = settings.Token;
+        _path.Text = settings.Path; _token.Text = settings.Token; _azureToken.Text = settings.Token;
         _googleClientId.Text = settings.GoogleClientId;
         _showCorrectionOptions.IsChecked = settings.ShowCorrectionOptionsPanel;
         _showJobMatchImprovements.IsChecked = settings.ShowJobMatchImprovementsPanel;
@@ -77,7 +78,7 @@ public sealed class GitHubPublishDialog : Window
         _adsDashboard.Text = settings.AdvertisingDashboardSlot;
         _adsLearning.Text = settings.AdvertisingLearningSlot;
         _adsPractice.Text = settings.AdvertisingPracticeSlot;
-        foreach (var field in new[] { _owner, _path, _token, _azureOrganization, _azureProject, _azureRepository, _azureBranch })
+        foreach (var field in new[] { _owner, _path, _token, _azureToken, _azureOrganization, _azureProject, _azureRepository, _azureBranch })
             field.TextChanged += (_, _) => _verifiedTargetFingerprint = null;
         _repo.SelectionChanged += async (_, _) => { if (!_settingRepositorySelection) await OnGitHubRepositorySelectedAsync(); };
         _branch.SelectionChanged += (_, _) => _verifiedTargetFingerprint = null;
@@ -203,7 +204,7 @@ public sealed class GitHubPublishDialog : Window
         AddField(azureTargetFields, "Azure DevOps project", _azureProject, "The Azure DevOps project that contains the Azure Repos Git repository.");
         AddField(azureTargetFields, "Azure Repos repository", _azureRepository, "The Git repository name inside the selected project.");
         AddField(azureTargetFields, "Azure Repos branch", _azureBranch, "Enter the branch name in the selected Azure Repos repository.");
-        AddField(azureTargetFields, "Azure DevOps Personal Access Token", _token, "Enter a PAT with Code (Read & write) scope. It is protected in your user profile.");
+        AddField(azureTargetFields, "Azure DevOps Personal Access Token", _azureToken, "Enter a PAT with Code (Read & write) scope. It is protected in your user profile.");
         repositoryFields.Children.Add(azureTargetFields);
         var providerGuide = new TextBlock
         {
@@ -307,7 +308,7 @@ public sealed class GitHubPublishDialog : Window
             var repositoryReady = azureSelected
                 ? !string.IsNullOrWhiteSpace(_azureOrganization.Text) && !string.IsNullOrWhiteSpace(_azureProject.Text)
                     && !string.IsNullOrWhiteSpace(_azureRepository.Text) && !string.IsNullOrWhiteSpace(_azureBranch.Text)
-                    && !string.IsNullOrWhiteSpace(_path.Text) && !string.IsNullOrWhiteSpace(_token.Text)
+                    && !string.IsNullOrWhiteSpace(_path.Text) && !string.IsNullOrWhiteSpace(_azureToken.Text)
                 : !string.IsNullOrWhiteSpace(_owner.Text) && _repo.SelectedItem is string
                     && _branch.SelectedItem is string && !string.IsNullOrWhiteSpace(_path.Text)
                     && !string.IsNullOrWhiteSpace(_token.Text);
@@ -339,7 +340,7 @@ public sealed class GitHubPublishDialog : Window
         _adsPublisher.TextChanged += (_, _) => RefreshProvisioningStatus();
         RefreshProvisioningStatus();
         refreshProvisioningStatus = RefreshProvisioningStatus;
-        foreach (var field in new[] { _owner, _path, _token, _azureOrganization, _azureProject, _azureRepository, _azureBranch })
+        foreach (var field in new[] { _owner, _path, _token, _azureToken, _azureOrganization, _azureProject, _azureRepository, _azureBranch })
             field.TextChanged += (_, _) => RefreshProvisioningStatus();
         _repo.SelectionChanged += (_, _) => RefreshProvisioningStatus();
         _branch.SelectionChanged += (_, _) => RefreshProvisioningStatus();
@@ -582,7 +583,7 @@ public sealed class GitHubPublishDialog : Window
         DeploymentProvider = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase) ? "AzureDevOps" : "GitHub",
         AzureOrganization = _azureOrganization.Text?.Trim() ?? "", AzureProject = _azureProject.Text?.Trim() ?? "", AzureRepository = _azureRepository.Text?.Trim() ?? "",
         Owner = _owner.Text?.Trim() ?? "", Repo = SelectedGitHubRepositoryName(), Branch = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase) ? _azureBranch.Text?.Trim() ?? "" : _branch.SelectedItem as string ?? "",
-        Path = _path.Text?.Trim() ?? "", Token = _token.Text?.Trim() ?? "",
+        Path = _path.Text?.Trim() ?? "", Token = (string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase) ? _azureToken.Text : _token.Text)?.Trim() ?? "",
         GoogleClientId = _googleClientId.Text?.Trim() ?? "",
         ShowCorrectionOptionsPanel = _showCorrectionOptions.IsChecked == true,
         ShowJobMatchImprovementsPanel = _showJobMatchImprovements.IsChecked == true,
@@ -644,7 +645,7 @@ public sealed class GitHubPublishDialog : Window
         {
             settings.Token = "";
             _store.Save(settings);
-            _token.Text = "";
+            _token.Text = ""; _azureToken.Text = "";
             _verifiedTargetFingerprint = null;
             // Keep repository and website settings so reconnecting requires only
             // a fresh token and a new connection check.
