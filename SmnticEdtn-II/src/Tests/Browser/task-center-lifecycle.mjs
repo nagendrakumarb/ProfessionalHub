@@ -36,7 +36,7 @@ const server = createServer((request, response) => {
         sessionFolder: {
           async readCanonicalCollectionPage(_file, offset, limit, cutoff) {
             window.__lastPageRequest = { offset, limit, cutoff };
-            const eligible = records.filter(x => Date.parse(x.updatedUtc) >= Date.parse(cutoff) || ["Queued", "Pending", "Running"].includes(x.status));
+            const eligible = cutoff ? records.filter(x => Date.parse(x.updatedUtc) >= Date.parse(cutoff) || ["Queued", "Pending", "Running"].includes(x.status)) : records.slice();
             return { items: eligible.slice(offset, offset + limit), total: eligible.length, hasMore: offset + limit < eligible.length };
           },
           async readCanonicalCollectionItem(_file, id) { return records.find(x => x.id === id) || null; },
