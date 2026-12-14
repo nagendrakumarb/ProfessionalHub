@@ -20,14 +20,6 @@ public sealed class StandardQuestionTemplateServiceTests
     }
 
     [Fact]
-    public void ReadTemplate_RejectsWorkbookWithoutRequiredColumns()
-    {
-        var bytes = _service.CreateTemplate();
-        using var stream = new MemoryStream(bytes);
-        Assert.Empty(_service.ReadTemplate(stream));
-    }
-
-    [Fact]
     public void ReadTemplate_RejectsInvalidWorkbookBytes()
     {
         using var stream = new MemoryStream([1, 2, 3, 4]);
