@@ -336,8 +336,6 @@ public sealed class CreatorDocument
         {
             var question = draft.ToQuestion(section.Questions.Count + 1);
             question.Id = Guid.NewGuid().ToString("N");
-            if (question.Options.Count == 0)
-                question.Options = CreateDefaultOptions();
             question.Pool = "Practice";
             section.Questions.Add(question);
             nodes.Add(new DocumentNode(question.Id, NodeType.Question, sectionNode.Id) { Question = question });
