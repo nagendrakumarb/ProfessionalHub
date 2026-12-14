@@ -29,6 +29,16 @@ public sealed class CandidateAttemptSnapshot
     public double RemainingSeconds { get; set; }
     public DateTimeOffset SavedUtc { get; set; }
 
+    /// <summary>Returns the remaining duration using the original absolute deadline when one exists.</summary>
+    /// <remarks>Real exams cannot gain time while the browser is closed. Untimed practice resumes from its last saved duration.</remarks>
+    public TimeSpan GetTimeRemaining(DateTimeOffset now)
+    {
+        var seconds = DeadlineUtc is { } deadline
+            ? (deadline - now).TotalSeconds
+            : RemainingSeconds;
+        return TimeSpan.FromSeconds(Math.Max(0, seconds));
+    }
+
     /// <summary>Validates the snapshot before restoration. Real exams must retain their original deadline.</summary>
     public bool IsValidFor(string ownerId, string examId, int examVersion, int realExamTimeLimitMinutes)
     {
