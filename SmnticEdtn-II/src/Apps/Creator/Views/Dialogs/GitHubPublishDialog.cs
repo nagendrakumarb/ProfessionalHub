@@ -72,6 +72,7 @@ public sealed class GitHubPublishDialog : Window
             field.TextChanged += (_, _) => _verifiedTargetFingerprint = null;
 
         var save = new Button { Content = "Save settings" };
+        var disconnect = new Button { Content = "Disconnect & clear saved token" };
         Action? refreshProvisioningStatus = null;
         var testConnection = new Button { Content = "Test connection" };
         var close = new Button { Content = "Close" };
@@ -79,6 +80,7 @@ public sealed class GitHubPublishDialog : Window
         var publishAdvertising = new Button { Content = "Publish signed advertising settings" };
         _publish.IsVisible = !string.IsNullOrWhiteSpace(file);
         save.Click += (_, _) => SaveSettings();
+        disconnect.Click += async (_, _) => await DisconnectProviderAsync();
         testConnection.Click += async (_, _) =>
         {
             testConnection.IsEnabled = false;
@@ -196,6 +198,7 @@ public sealed class GitHubPublishDialog : Window
         var githubActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         githubActions.Children.Add(testConnection);
         githubActions.Children.Add(save);
+        githubActions.Children.Add(disconnect);
         if (!string.IsNullOrWhiteSpace(file)) githubActions.Children.Add(_publish);
         repositoryFields.Children.Add(githubActions);
         TabControl? webSettingsTabs = null;
@@ -499,6 +502,39 @@ public sealed class GitHubPublishDialog : Window
         }
         try { _store.Save(settings); SetStatus("Settings saved."); return true; }
         catch (Exception ex) { SetStatus($"Could not save settings: {ex.Message}", warning: true); return false; }
+    }
+
+    private async Task DisconnectProviderAsync()
+    {
+        var settings = Read();
+        if (string.IsNullOrWhiteSpace(settings.Token))
+        {
+            SetStatus("No saved provider token is present. Repository details were kept.", info: true);
+            return;
+        }
+
+        var providerName = string.Equals(settings.DeploymentProvider, "AzureDevOps", StringComparison.OrdinalIgnoreCase)
+            ? "Azure DevOps" : "GitHub";
+        var confirmed = await ConfirmAsync(
+            $"Disconnect {providerName}",
+            $"Remove the saved {providerName} token from this Creator profile? Repository details and website settings will be kept. This does not revoke the token at {providerName}; revoke it separately in the provider account if it should no longer be valid.",
+            "Clear saved token");
+        if (!confirmed) return;
+
+        try
+        {
+            settings.Token = "";
+            _store.Save(settings);
+            _token.Text = "";
+            _verifiedTargetFingerprint = null;
+            // Keep repository and website settings so reconnecting requires only
+            // a fresh token and a new connection check.
+            SetStatus($"Disconnected from {providerName}. The saved token was cleared from this Creator profile. Revoke it separately in {providerName} if it should no longer be valid.");
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"The saved token could not be cleared: {ex.Message}", warning: true);
+        }
     }
 
     private async Task PublishAsync()
