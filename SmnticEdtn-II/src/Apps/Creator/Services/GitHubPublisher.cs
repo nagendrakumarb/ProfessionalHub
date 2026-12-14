@@ -113,6 +113,12 @@ public sealed class GitHubSettingsStore
 public sealed class GitHubPublisher : IExamDeploymentProvider
 {
     public string ProviderId => "GitHub";
+    public DeploymentCapabilities Capabilities { get; } = new(
+        ExamPublishing: true,
+        WebsiteSettings: true,
+        AdvertisingSettings: true,
+        PublishedExamManagement: true,
+        SharedWebsiteData: true);
     private const string ApiRoot = "https://api.github.com";
     private readonly HttpClient _http;
 
