@@ -74,9 +74,9 @@
             {
             @if (recentAttempts.Count > 0)
             {
-                <section class="oes-recent"><div class="oes-section-title"><h2>Recent attempts</h2><button class="oes-text-button" @onclick="ClearHistoryAsync">Clear history</button></div>
+                <section class="oes-recent"><div class="oes-section-title"><h2>@(showAllAttempts ? "All attempts" : "Recent attempts") <span>@recentAttempts.Count</span></h2><div class="oes-modal-actions">@if (recentAttempts.Count > 8) { <button class="oes-text-button" @onclick="ToggleAttemptHistory">@(showAllAttempts ? "Show recent" : $"Show all ({recentAttempts.Count})")</button> }<button class="oes-text-button" @onclick="ClearHistoryAsync">Clear history</button></div></div>
                     <div class="oes-attempt-table"><div class="oes-attempt-head"><span>Examination</span><span>Candidate</span><span>Completed</span><span>Result</span><span>Score</span></div>
-                        @foreach (var attempt in recentAttempts.OrderByDescending(a => ParseDate(a.CompletedUtc)).Take(8))
+                        @foreach (var attempt in VisibleAttempts)
                         {
                             <div class="oes-attempt-row"><strong>@attempt.ExamTitle</strong><span>@attempt.CandidateName</span><span>@FormatDate(attempt.CompletedUtc)</span><span class="@(attempt.Passed ? "text-success" : "text-danger")">@(attempt.Passed ? "Passed" : "Not passed")</span><strong>@attempt.Percent.ToString("0")%</strong></div>
                         }
@@ -349,6 +349,9 @@
     private readonly HashSet<string> availableProviderIds = new(StringComparer.OrdinalIgnoreCase);
     private bool providerCatalogueLoaded;
     private List<StoredAttempt> recentAttempts = [];
+    private bool showAllAttempts;
+    private IEnumerable<StoredAttempt> VisibleAttempts => (showAllAttempts ? recentAttempts : recentAttempts.Take(8))
+        .OrderByDescending(attempt => ParseDate(attempt.CompletedUtc));
     private List<StoredCertificate> certificates = [];
     private List<StoredScheduledExam> activeSchedules = [];
     private ExamCardModel? scheduleCard;
@@ -1646,6 +1649,8 @@
         await LoadLibraryAsync();
         await LoadPendingAttemptDraftAsync();
     }
+    private void ToggleAttemptHistory() => showAllAttempts = !showAllAttempts;
+
     private async Task ClearHistoryAsync()
     {
         if (!await JS.InvokeAsync<bool>("confirm", "Clear your saved exam attempt history? This does not affect certificates or other candidate profiles."))
@@ -1653,6 +1658,7 @@
 
         await Store.ClearAttemptsAsync(CurrentOwnerId);
         recentAttempts.Clear();
+        showAllAttempts = false;
         foreach (var card in exams)
             card.LastAttempt = null;
 
