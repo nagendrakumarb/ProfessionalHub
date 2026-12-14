@@ -133,6 +133,94 @@ public sealed class CandidateAttemptRecoveryContractTests
     }
 
     [Fact]
+    public void UntimedPractice_ResumesFromLastSavedRemainingDuration()
+    {
+        var snapshot = CreateSnapshot();
+        snapshot.PracticeMode = true;
+        snapshot.DeadlineUtc = null;
+        snapshot.RemainingSeconds = 1234.5;
+
+        Assert.Equal(TimeSpan.FromSeconds(1234.5), snapshot.GetTimeRemaining(snapshot.StartedUtc.AddHours(2)));
+    }
+
+    [Fact]
+    public void TimedPractice_UsesAbsoluteDeadlineAfterRefresh()
+    {
+        var snapshot = CreateSnapshot();
+        snapshot.PracticeMode = true;
+        snapshot.DeadlineUtc = snapshot.StartedUtc.AddMinutes(30);
+        snapshot.RemainingSeconds = 1800;
+
+        Assert.Equal(TimeSpan.FromMinutes(10), snapshot.GetTimeRemaining(snapshot.StartedUtc.AddMinutes(20)));
+    }
+
+    [Fact]
+    public void ExpiredTimedPractice_ResumesWithZeroTime()
+    {
+        var snapshot = CreateSnapshot();
+        snapshot.PracticeMode = true;
+        snapshot.DeadlineUtc = snapshot.StartedUtc.AddMinutes(30);
+
+        Assert.Equal(TimeSpan.Zero, snapshot.GetTimeRemaining(snapshot.StartedUtc.AddMinutes(31)));
+    }
+
+    [Fact]
+    public void PracticeSnapshot_RejectsDeadlineBeforeAttemptStart()
+    {
+        var snapshot = CreateSnapshot();
+        snapshot.PracticeMode = true;
+        snapshot.DeadlineUtc = snapshot.StartedUtc.AddSeconds(-1);
+
+        Assert.False(snapshot.IsValidFor("candidate-17", "exam-42", 3, 45));
+    }
+
+    [Fact]
+    public void Snapshot_RejectsDuplicateAnswerOptions()
+    {
+        var snapshot = CreateSnapshot();
+        snapshot.Answers[0] = "AA";
+
+        Assert.False(snapshot.IsValidFor("candidate-17", "exam-42", 3, 45));
+    }
+
+    [Fact]
+    public void Snapshot_RejectsAnswerOptionNotPresentInQuestion()
+    {
+        var snapshot = CreateSnapshot();
+        snapshot.Answers[0] = "Z";
+
+        Assert.False(snapshot.IsValidFor("candidate-17", "exam-42", 3, 45));
+    }
+
+    [Fact]
+    public void Snapshot_RejectsOutOfRangeFlaggedCheckedAndLockedIndices()
+    {
+        var snapshot = CreateSnapshot();
+        snapshot.Flagged.Add(snapshot.QuestionOrder.Count);
+        Assert.False(snapshot.IsValidFor("candidate-17", "exam-42", 3, 45));
+
+        snapshot = CreateSnapshot();
+        snapshot.Checked.Add(-1);
+        Assert.False(snapshot.IsValidFor("candidate-17", "exam-42", 3, 45));
+
+        snapshot = CreateSnapshot();
+        snapshot.Locked.Add(snapshot.QuestionOrder.Count);
+        Assert.False(snapshot.IsValidFor("candidate-17", "exam-42", 3, 45));
+    }
+
+    [Fact]
+    public void Snapshot_RejectsInvalidRemainingDurationAndQuestionIndex()
+    {
+        var snapshot = CreateSnapshot();
+        snapshot.RemainingSeconds = double.NaN;
+        Assert.False(snapshot.IsValidFor("candidate-17", "exam-42", 3, 45));
+
+        snapshot = CreateSnapshot();
+        snapshot.QuestionOrder[0].QuestionIndex = 99;
+        Assert.False(snapshot.IsValidFor("candidate-17", "exam-42", 3, 45));
+    }
+
+    [Fact]
     public void Snapshot_RejectsOutOfRangeQuestionPositions()
     {
         var snapshot = CreateSnapshot();
