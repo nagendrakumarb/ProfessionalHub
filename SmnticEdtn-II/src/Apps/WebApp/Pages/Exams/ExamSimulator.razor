@@ -336,7 +336,7 @@
     private sealed record SectionScore(
         string Title, int Total, int Correct, double EarnedMarks, double MaximumMarks, double NegativeMarksDeducted)
     {
-        public double Percent => MaximumMarks > 0 ? EarnedMarks / MaximumMarks * 100d : 0d;
+        public double Percent => MaximumMarks > 0 ? Math.Clamp(EarnedMarks / MaximumMarks * 100d, 0d, 100d) : 0d;
     }
     private sealed class AttemptResult
     {
