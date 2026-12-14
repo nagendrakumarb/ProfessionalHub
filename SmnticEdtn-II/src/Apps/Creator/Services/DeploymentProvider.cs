@@ -7,9 +7,23 @@ public class DeploymentSettings
     public string AzureOrganization { get; set; } = "";
     public string AzureProject { get; set; } = "";
     public string AzureRepository { get; set; } = "";
+    public bool HasSafeRepositoryFolder
+    {
+        get
+        {
+            var folder = Path?.Trim() ?? "";
+            if (folder.Length == 0 || folder.StartsWith('/') || folder.StartsWith('\\')
+                || folder.Contains('\\') || folder.Contains(':') || folder.Any(char.IsControl))
+                return false;
+            folder = folder.TrimEnd('/');
+            var segments = folder.Split('/');
+            return segments.Length > 0 && segments.All(segment =>
+                !string.IsNullOrWhiteSpace(segment) && segment != "." && segment != "..");
+        }
+    }
     public bool IsAzureDevOpsComplete => !string.IsNullOrWhiteSpace(AzureOrganization)
         && !string.IsNullOrWhiteSpace(AzureProject) && !string.IsNullOrWhiteSpace(AzureRepository)
-        && !string.IsNullOrWhiteSpace(Branch) && !string.IsNullOrWhiteSpace(Path) && !string.IsNullOrWhiteSpace(Token);
+        && !string.IsNullOrWhiteSpace(Branch) && HasSafeRepositoryFolder && !string.IsNullOrWhiteSpace(Token);
     public bool IsDeploymentComplete => string.Equals(DeploymentProvider, "AzureDevOps", StringComparison.OrdinalIgnoreCase)
         ? IsAzureDevOpsComplete : IsComplete;
     public string Owner { get; set; } = "";
@@ -30,7 +44,7 @@ public class DeploymentSettings
     public string AdvertisingLearningSlot { get; set; } = "";
     public string AdvertisingPracticeSlot { get; set; } = "";
     public bool IsComplete => !string.IsNullOrWhiteSpace(Owner) && !string.IsNullOrWhiteSpace(Repo)
-        && !string.IsNullOrWhiteSpace(Branch) && !string.IsNullOrWhiteSpace(Path) && !string.IsNullOrWhiteSpace(Token);
+        && !string.IsNullOrWhiteSpace(Branch) && HasSafeRepositoryFolder && !string.IsNullOrWhiteSpace(Token);
 }
 
 /// <summary>Compatibility name retained for existing Creator settings and website workflows.</summary>
