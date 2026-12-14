@@ -17,7 +17,7 @@ public sealed class GitHubPublishDialog : Window
     private readonly GitHubPublisher _publisher;
     private readonly DeploymentProviderFactory _providerFactory = new();
     private readonly string? _file;
-    private bool _connectionVerified;
+    private string? _verifiedTargetFingerprint;
     private readonly ComboBox _deploymentProvider = new() { ItemsSource = new[] { "GitHub", "Azure DevOps" }, SelectedIndex = 0 };
     private readonly TextBox _azureOrganization = new();
     private readonly TextBox _azureProject = new();
@@ -82,12 +82,12 @@ public sealed class GitHubPublishDialog : Window
         testConnection.Click += async (_, _) =>
         {
             testConnection.IsEnabled = false;
-            SetStatus("Checking repository and branch read access. This does not test push permission…", info: true, autoDismiss: false);
+            SetStatus("Checking repository, branch and the selected provider's reported publishing permissions…", info: true, autoDismiss: false);
             try
             {
                 var settingsToTest = Read();
                 var result = await _providerFactory.Create(settingsToTest).TestConnectionAsync(settingsToTest);
-                _connectionVerified = result.Success;
+                _verifiedTargetFingerprint = result.Success ? GetTargetFingerprint(settingsToTest) : null;
                 refreshProvisioningStatus?.Invoke();
                 SetStatus(result.Message + (result.Url is null ? "" : Environment.NewLine + result.Url), warning: !result.Success);
             }
@@ -170,7 +170,7 @@ public sealed class GitHubPublishDialog : Window
         }
         _deploymentProvider.SelectionChanged += (_, _) =>
         {
-            _connectionVerified = false;
+            _verifiedTargetFingerprint = null;
             RefreshDeploymentTargetFields();
             RefreshProviderCapabilities();
             refreshProvisioningStatus?.Invoke();
@@ -443,12 +443,28 @@ public sealed class GitHubPublishDialog : Window
         AdvertisingPracticeSlot = _adsPractice.Text?.Trim() ?? ""
     };
 
+    private static string GetTargetFingerprint(DeploymentSettings settings)
+    {
+        // Include the secret only in this in-memory comparison; never persist or display the fingerprint.
+        var target = string.Join("\n",
+            settings.DeploymentProvider.Trim(),
+            settings.AzureOrganization.Trim(),
+            settings.AzureProject.Trim(),
+            settings.AzureRepository.Trim(),
+            settings.Owner.Trim(),
+            settings.Repo.Trim(),
+            settings.Branch.Trim(),
+            settings.Path.Trim().Trim('/'),
+            settings.Token);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(target)));
+    }
+
     private bool SaveSettings()
     {
         var settings = Read();
-        if (settings.IsDeploymentComplete && !_connectionVerified)
+        if (settings.IsDeploymentComplete && !string.Equals(_verifiedTargetFingerprint, GetTargetFingerprint(settings), StringComparison.Ordinal))
         {
-            SetStatus("Test the selected deployment connection successfully before saving publishing settings.", warning: true);
+            SetStatus("The deployment target has changed since it was tested. Test this exact provider, repository, branch, folder and token again before saving or publishing.", warning: true);
             return false;
         }
         try { _store.Save(settings); SetStatus("Settings saved."); return true; }
