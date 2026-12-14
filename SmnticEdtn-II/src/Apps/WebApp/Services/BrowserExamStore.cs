@@ -36,9 +36,9 @@ public sealed class BrowserExamStore(
     public Task SaveExamAsync(StoredExam exam) => SaveEntityAsync(exam, exam.Id, examsHome, examsCreate);
     public Task RemoveExamAsync(string id) => DeleteEntityAsync(id, examsHome, examsDelete);
     public Task<List<StoredAttempt>> GetAttemptsAsync() => attemptsCatalog.ReadAllPagesAsync();
-    public Task SaveAttemptAsync(StoredAttempt attempt) => SaveEntityAsync(attempt, attempt.Id, attemptsHome, attemptsCreate);
+    public Task SaveAttemptAsync(StoredAttempt attempt) => SaveOwnedEntityAsync(attempt, attempt.Id, attempt.OwnerId, attemptsHome, attemptsCreate);
     public Task<List<StoredCertificate>> GetCertificatesAsync() => certificatesCatalog.ReadAllPagesAsync();
-    public Task SaveCertificateAsync(StoredCertificate certificate) => SaveEntityAsync(certificate, certificate.Id, certificatesHome, certificatesCreate);
+    public Task SaveCertificateAsync(StoredCertificate certificate) => SaveOwnedEntityAsync(certificate, certificate.Id, certificate.OwnerId, certificatesHome, certificatesCreate);
     public async Task RemoveCertificateAsync(string id, string ownerId)
     {
         if (string.IsNullOrWhiteSpace(ownerId))
@@ -70,7 +70,7 @@ public sealed class BrowserExamStore(
             await DeleteEntityAsync(attempt.Id, attemptsHome, attemptsDelete);
     }
     public Task<List<StoredScheduledExam>> GetScheduledExamsAsync() => scheduledCatalog.ReadAllPagesAsync();
-    public Task SaveScheduledExamAsync(StoredScheduledExam scheduled) => SaveEntityAsync(scheduled, scheduled.Id, scheduledHome, scheduledCreate);
+    public Task SaveScheduledExamAsync(StoredScheduledExam scheduled) => SaveOwnedEntityAsync(scheduled, scheduled.Id, scheduled.OwnerId, scheduledHome, scheduledCreate);
     public async Task RemoveScheduledExamAsync(string id, string ownerId)
     {
         if (string.IsNullOrWhiteSpace(ownerId))
@@ -96,6 +96,25 @@ public sealed class BrowserExamStore(
         var settings = await json.ReadAsync<Dictionary<string, string>>("candidate-profile.yaml") ?? new(StringComparer.Ordinal);
         settings[key] = value;
         await json.WriteAsync("candidate-profile.yaml", settings);
+    }
+
+    private static async Task SaveOwnedEntityAsync<T>(T item, string id, string ownerId,
+        ICanonicalHome<string,T> home, ICanonicalCreatableHome<string,T> createHome)
+        where T : class
+    {
+        if (string.IsNullOrWhiteSpace(ownerId))
+            throw new ArgumentException("An owner is required to save this exam record.", nameof(ownerId));
+
+        var existing = await home.LocateAsync(id);
+        if (existing is not null)
+        {
+            var ownerProperty = typeof(T).GetProperty("OwnerId");
+            var existingOwner = ownerProperty?.GetValue(existing) as string;
+            if (!string.Equals(existingOwner, ownerId, StringComparison.Ordinal))
+                throw new UnauthorizedAccessException("This exam record belongs to another owner.");
+        }
+
+        await SaveEntityAsync(item, id, home, createHome);
     }
 
     private static async Task SaveEntityAsync<T>(T item,string id,ICanonicalHome<string,T> home,ICanonicalCreatableHome<string,T> createHome) where T:class
