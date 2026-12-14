@@ -1646,7 +1646,18 @@
         await LoadLibraryAsync();
         await LoadPendingAttemptDraftAsync();
     }
-    private async Task ClearHistoryAsync() { if (await JS.InvokeAsync<bool>("confirm", "Clear all saved exam attempt history?")) { await Store.ClearAttemptsAsync(); recentAttempts.Clear(); foreach (var card in exams) card.LastAttempt = null; ShowMessage("Attempt history cleared."); } }
+    private async Task ClearHistoryAsync()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Clear your saved exam attempt history? This does not affect certificates or other candidate profiles."))
+            return;
+
+        await Store.ClearAttemptsAsync(CurrentOwnerId);
+        recentAttempts.Clear();
+        foreach (var card in exams)
+            card.LastAttempt = null;
+
+        ShowMessage("Your exam attempt history was cleared. Other candidate profiles and certificates were not changed.");
+    }
     private void ShowProperties(ExamCardModel card) => propertiesCard = card;
     private async Task PrintResults() => await JS.InvokeVoidAsync("print");
     private async Task PrintCertificateAsync(StoredCertificate certificate)
