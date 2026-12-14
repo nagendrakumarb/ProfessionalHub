@@ -68,6 +68,7 @@ public sealed class AzureDevOpsPublisher : IExamDeploymentProvider
         if (!File.Exists(localFile))
             return new(false, "The exam file to publish was not found.");
 
+        var pushAttempted = false;
         try
         {
             var read = new Reader().FromOefFile(localFile);
@@ -174,6 +175,7 @@ public sealed class AzureDevOpsPublisher : IExamDeploymentProvider
 
             using var pushRequest = CreateRequest(HttpMethod.Post, settings, $"{repositoryUrl}/pushes?api-version=7.1");
             pushRequest.Content = new StringContent(push.ToJsonString(), Encoding.UTF8, "application/json");
+            pushAttempted = true;
             using var pushResponse = await _http.SendAsync(pushRequest, cancellationToken);
             var pushBody = await pushResponse.Content.ReadAsStringAsync(cancellationToken);
             if (!pushResponse.IsSuccessStatusCode)
@@ -197,7 +199,11 @@ public sealed class AzureDevOpsPublisher : IExamDeploymentProvider
             return new(true, $"{revision} Published {fileName} and updated index.json in the same commit. The configured website hosting pipeline must deploy this branch before candidates can see the update.", webUrl);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (Exception ex) { return new(false, $"Azure DevOps exam publishing failed: {ex.Message}"); }
+        catch (Exception ex) when (pushAttempted)
+        {
+            return new(false, $"Azure DevOps could not confirm the push result: {ex.Message}. The server may have accepted the commit before the connection was interrupted. Check the target branch commit history for the exam publish commit before retrying.");
+        }
+        catch (Exception ex) { return new(false, $"Azure DevOps exam publishing failed before the push was submitted: {ex.Message}"); }
     }
 
 
