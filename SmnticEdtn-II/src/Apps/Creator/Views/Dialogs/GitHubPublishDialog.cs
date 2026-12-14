@@ -151,16 +151,22 @@ public sealed class GitHubPublishDialog : Window
         }
         void RefreshProviderCapabilities()
         {
-            var githubSelected = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "GitHub", StringComparison.OrdinalIgnoreCase);
-            publishSignIn.IsEnabled = githubSelected;
-            publishAdvertising.IsEnabled = githubSelected;
-            _refreshPublished.IsEnabled = githubSelected;
-            _duplicatePublished.IsEnabled = githubSelected;
-            _removePublished.IsEnabled = githubSelected;
-            _clearCatalog.IsEnabled = githubSelected;
-            _publishedList.IsEnabled = githubSelected;
-            if (!githubSelected)
-                SetStatus("Azure DevOps currently supports exam publishing only. Website sign-in, advertising, published-exam management, shared data and provider catalogue remain GitHub-backed.", warning: true);
+            var capabilities = _providerFactory.Create(Read()).Capabilities;
+            publishSignIn.IsEnabled = capabilities.WebsiteSettings;
+            publishAdvertising.IsEnabled = capabilities.AdvertisingSettings;
+            _refreshPublished.IsEnabled = capabilities.PublishedExamManagement;
+            _duplicatePublished.IsEnabled = capabilities.PublishedExamManagement;
+            _removePublished.IsEnabled = capabilities.PublishedExamManagement;
+            _clearCatalog.IsEnabled = capabilities.SharedWebsiteData;
+            _publishedList.IsEnabled = capabilities.PublishedExamManagement;
+
+            var unsupported = new List<string>();
+            if (!capabilities.WebsiteSettings) unsupported.Add("website sign-in");
+            if (!capabilities.AdvertisingSettings) unsupported.Add("advertising settings");
+            if (!capabilities.PublishedExamManagement) unsupported.Add("published-exam management");
+            if (!capabilities.SharedWebsiteData) unsupported.Add("shared website data");
+            if (unsupported.Count > 0)
+                SetStatus($"{_providerFactory.Create(Read()).ProviderId} does not currently provide: {string.Join(", ", unsupported)}. These options remain available when you select a provider that supports them.", warning: true);
         }
         _deploymentProvider.SelectionChanged += (_, _) =>
         {
