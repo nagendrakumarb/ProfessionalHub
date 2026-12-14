@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace OpenExamSuite.Creator.Services;
 
@@ -10,6 +11,12 @@ public sealed class DeploymentHistoryStore
 {
     private const int MaximumEntries = 100;
     private static readonly object Gate = new();
+    private static readonly Regex CredentialPattern = new(
+        @"(?i)(?<label>token|authorization|password|secret|pat)\s*[:=]\s*(?:bearer\s+)?[^\s,;]+",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex BearerPattern = new(
+        @"(?i)\bbearer\s+[A-Za-z0-9._~+/-]+=*",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private readonly string _file;
 
     public DeploymentHistoryStore(string? filePath = null)
@@ -56,7 +63,9 @@ public sealed class DeploymentHistoryStore
                 success,
                 Sanitize(message),
                 SanitizeUrl(url)));
-            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+            var directory = Path.GetDirectoryName(_file);
+            if (!string.IsNullOrWhiteSpace(directory))
+                Directory.CreateDirectory(directory);
             File.WriteAllText(_file, JsonSerializer.Serialize(
                 entries.Take(MaximumEntries), new JsonSerializerOptions { WriteIndented = true }));
         }
@@ -70,8 +79,9 @@ public sealed class DeploymentHistoryStore
     private static string Sanitize(string? value)
     {
         var text = value?.Trim() ?? string.Empty;
-        if (text.Length > 500) text = text[..500];
-        return System.Text.RegularExpressions.Regex.Replace(text, @"(?i)(token|authorization|password|secret)\s*[:=]\s*[^\s,;]+", "$1=[redacted]");
+        text = CredentialPattern.Replace(text, match => $"{match.Groups["label"].Value}=[redacted]");
+        text = BearerPattern.Replace(text, "Bearer [redacted]");
+        return text.Length > 500 ? text[..500] : text;
     }
 
     private static string? SanitizeUrl(string? value)
