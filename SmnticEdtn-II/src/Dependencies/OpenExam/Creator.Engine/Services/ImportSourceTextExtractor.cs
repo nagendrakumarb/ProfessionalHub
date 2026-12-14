@@ -162,9 +162,9 @@ public sealed class ImportSourceTextExtractor
         foreach (var paragraph in document.Descendants(WordNs + "p"))
         {
             var nearbyText = string.Concat(paragraph.Descendants(WordNs + "t").Select(t => t.Value));
-            foreach (var blip in paragraph.Descendants(RelNs + "embed"))
+            foreach (var embed in paragraph.Descendants().Attributes(RelNs + "embed"))
             {
-                var id = blip.Value;
+                var id = embed.Value;
                 if (!targets.TryGetValue(id, out var target)) continue;
                 var mediaPath = ResolvePackagePath("word/document.xml", target);
                 var imageEntry = archive.GetEntry(mediaPath);
