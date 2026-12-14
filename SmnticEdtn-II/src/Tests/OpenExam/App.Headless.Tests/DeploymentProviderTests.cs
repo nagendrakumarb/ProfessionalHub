@@ -293,6 +293,7 @@ public sealed class DeploymentProviderTests
             var persisted = File.ReadAllText(file);
             var entry = Assert.Single(store.Load());
             Assert.DoesNotContain("ghp_sensitivevalue", persisted, StringComparison.Ordinal);
+            Assert.DoesNotContain("_sensitivevalue", persisted, StringComparison.Ordinal);
             Assert.DoesNotContain("another-secret", persisted, StringComparison.Ordinal);
             Assert.DoesNotContain("third-secret", persisted, StringComparison.Ordinal);
             Assert.DoesNotContain("access_token", persisted, StringComparison.Ordinal);
