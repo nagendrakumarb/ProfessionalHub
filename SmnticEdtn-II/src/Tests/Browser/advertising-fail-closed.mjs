@@ -28,7 +28,7 @@ const server = createServer((request, response) => {
   if (request.url === "/advertising-loader.js") { response.writeHead(200, { "content-type": "text/javascript" }); response.end(loader); return; }
   response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
   response.end(`<!doctype html><html><head><meta charset="utf-8"></head><body>
-    <div id="dashboard-slot" data-ph-ad-slot data-ph-ad-slot="dashboard"></div>
+    <div id="dashboard-slot" data-ph-ad-slot="dashboard"></div>
     <script src="/advertising-loader.js"></script>
   </body></html>`);
 });
