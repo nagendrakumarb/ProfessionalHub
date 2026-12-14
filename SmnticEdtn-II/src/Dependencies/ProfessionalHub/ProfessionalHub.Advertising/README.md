@@ -24,7 +24,7 @@ Official policy references:
 - No public application screen contains an active AdSense placement.
 - The AdSense ownership meta tag is published in the homepage `<head>`.
 - The authorized seller declaration is published at the website root as `/ads.txt`.
-- The loader and signature-verification code remain in this repository as an inactive prototype. The Creator-side Advertising configuration and publication workflow is **not yet implemented end to end**. Owner signing-key tools alone do not mean that workflow is available.
+- The loader and signature-verification code remain in this repository as an inactive prototype. Creator now exposes a Web Settings > Advertising workflow that signs and publishes the owner-verification configuration and public verification key. Live ad placement publication is explicitly blocked for the interactive application routes; the dashboard, learning and practice slot controls are disabled. The signed loader remains inactive in the Blazor application shell. A future live-ad release requires separately eligible public editorial pages, a page-level allowlist, Google approval, and applicable consent controls.
 
 ## Future implementation requirements
 
