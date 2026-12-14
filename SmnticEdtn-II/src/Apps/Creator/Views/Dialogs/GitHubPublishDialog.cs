@@ -17,6 +17,8 @@ public sealed class GitHubPublishDialog : Window
     private readonly GitHubPublisher _publisher;
     private readonly GitHubRepositoryCatalog _repositoryCatalog = new();
     private IReadOnlyList<GitHubRepositoryOption> _repositoryOptions = [];
+    private string _savedRepositoryFullName = "";
+    private bool _settingRepositorySelection;
     private readonly DeploymentProviderFactory _providerFactory = new();
     private readonly DeploymentHistoryStore _historyStore = new();
     private readonly ListBox _deploymentHistoryList = new() { MaxHeight = 430 };
@@ -62,6 +64,8 @@ public sealed class GitHubPublishDialog : Window
         _deploymentProvider.SelectedItem = string.Equals(settings.DeploymentProvider, "AzureDevOps", StringComparison.OrdinalIgnoreCase) ? "Azure DevOps" : "GitHub";
         _azureOrganization.Text = settings.AzureOrganization; _azureProject.Text = settings.AzureProject; _azureRepository.Text = settings.AzureRepository;
         _owner.Text = settings.Owner; _azureBranch.Text = settings.Branch;
+        _savedRepositoryFullName = string.IsNullOrWhiteSpace(settings.Owner) || string.IsNullOrWhiteSpace(settings.Repo) ? "" : $"{settings.Owner}/{settings.Repo}";
+        _owner.IsReadOnly = true;
         _path.Text = settings.Path; _token.Text = settings.Token;
         _googleClientId.Text = settings.GoogleClientId;
         _showCorrectionOptions.IsChecked = settings.ShowCorrectionOptionsPanel;
@@ -75,7 +79,7 @@ public sealed class GitHubPublishDialog : Window
         _adsPractice.Text = settings.AdvertisingPracticeSlot;
         foreach (var field in new[] { _owner, _path, _token, _azureOrganization, _azureProject, _azureRepository, _azureBranch })
             field.TextChanged += (_, _) => _verifiedTargetFingerprint = null;
-        _repo.SelectionChanged += async (_, _) => await OnGitHubRepositorySelectedAsync();
+        _repo.SelectionChanged += async (_, _) => { if (!_settingRepositorySelection) await OnGitHubRepositorySelectedAsync(); };
         _branch.SelectionChanged += (_, _) => _verifiedTargetFingerprint = null;
 
         var save = new Button { Content = "Save settings" };
@@ -99,10 +103,11 @@ public sealed class GitHubPublishDialog : Window
                     SetStatus("Connecting to GitHub and loading repositories available to this token…", info: true, autoDismiss: false);
                     _repositoryOptions = await _repositoryCatalog.ListRepositoriesAsync(_token.Text ?? "");
                     _repo.ItemsSource = _repositoryOptions.Select(x => x.FullName).ToList();
-                    var savedFullName = string.IsNullOrWhiteSpace(_owner.Text) || string.IsNullOrWhiteSpace(_repo.Text)
-                        ? null : $"{_owner.Text.Trim()}/{_repo.Text.Trim()}";
-                    var selected = _repositoryOptions.FirstOrDefault(x => string.Equals(x.FullName, savedFullName, StringComparison.OrdinalIgnoreCase));
+                    var selected = _repositoryOptions.FirstOrDefault(x => string.Equals(x.FullName, _savedRepositoryFullName, StringComparison.OrdinalIgnoreCase));
+                    _settingRepositorySelection = true;
                     if (selected is not null) _repo.SelectedItem = selected.FullName;
+                    else _repo.SelectedItem = null;
+                    _settingRepositorySelection = false;
                     else
                     {
                         _branch.ItemsSource = Array.Empty<string>();
@@ -290,10 +295,10 @@ public sealed class GitHubPublishDialog : Window
             var azureSelected = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase);
             var repositoryReady = azureSelected
                 ? !string.IsNullOrWhiteSpace(_azureOrganization.Text) && !string.IsNullOrWhiteSpace(_azureProject.Text)
-                    && !string.IsNullOrWhiteSpace(_azureRepository.Text) && !string.IsNullOrWhiteSpace(_branch.Text)
+                    && !string.IsNullOrWhiteSpace(_azureRepository.Text) && !string.IsNullOrWhiteSpace(_azureBranch.Text)
                     && !string.IsNullOrWhiteSpace(_path.Text) && !string.IsNullOrWhiteSpace(_token.Text)
-                : !string.IsNullOrWhiteSpace(_owner.Text) && !string.IsNullOrWhiteSpace(_repo.Text)
-                    && !string.IsNullOrWhiteSpace(_branch.Text) && !string.IsNullOrWhiteSpace(_path.Text)
+                : !string.IsNullOrWhiteSpace(_owner.Text) && _repo.SelectedItem is string
+                    && _branch.SelectedItem is string && !string.IsNullOrWhiteSpace(_path.Text)
                     && !string.IsNullOrWhiteSpace(_token.Text);
             var signInReady = !string.IsNullOrWhiteSpace(_googleClientId.Text);
             var advertisingPublisherValid = System.Text.RegularExpressions.Regex.IsMatch(
