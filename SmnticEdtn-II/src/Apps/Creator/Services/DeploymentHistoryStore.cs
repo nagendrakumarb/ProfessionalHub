@@ -15,7 +15,7 @@ public sealed class DeploymentHistoryStore
         @"(?i)(?<label>token|authorization|password|secret|pat)\s*[:=]\s*(?:bearer\s+)?[^\s,;]+",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex BearerPattern = new(
-        @"(?i)\bbearer\s+[A-Za-z0-9._~+/-]+=*",
+        @"(?i)\bbearer\s+[A-Za-z0-9._~+/_-]+=*",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private readonly string _file;
 
