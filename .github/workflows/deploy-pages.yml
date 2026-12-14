@@ -56,7 +56,7 @@ jobs:
         run: dotnet build src/Apps/Creator/Creator.csproj -c Release
       - name: Build Professional Hub web application
         run: dotnet build src/Apps/WebApp/ProfessionalHub.csproj -c Release
-      - name: Build and run all test projects
+      - name: Build and run supported test projects (report known skips)
         shell: bash
         run: |
           set -euo pipefail
