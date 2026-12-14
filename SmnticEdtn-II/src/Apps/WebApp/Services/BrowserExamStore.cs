@@ -36,6 +36,67 @@ public sealed class BrowserExamStore(
     public Task SaveExamAsync(StoredExam exam) => SaveEntityAsync(exam, exam.Id, examsHome, examsCreate);
     public Task RemoveExamAsync(string id) => DeleteEntityAsync(id, examsHome, examsDelete);
     public Task<List<StoredAttempt>> GetAttemptsAsync() => attemptsCatalog.ReadAllPagesAsync();
+
+    private static string ExposureLedgerId(string ownerId, string questionBankId)
+    {
+        var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{ownerId}:{questionBankId}"));
+        return "exposure-" + Convert.ToHexString(bytes).ToLowerInvariant();
+    }
+
+    public async Task<HashSet<string>> GetExposedQuestionIdsAsync(string ownerId, string questionBankId)
+    {
+        var ledger = await attemptsHome.LocateAsync(ExposureLedgerId(ownerId, questionBankId));
+        if (ledger is null || !string.Equals(ledger.OwnerId, ownerId, StringComparison.Ordinal))
+            return new HashSet<string>(StringComparer.Ordinal);
+        return ledger.QuestionIds.Where(id => !string.IsNullOrWhiteSpace(id)).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Atomically reserves question identities for an owner and bank. The canonical checkout
+    /// lease serializes claims across tabs/devices sharing the same data source.
+    /// </summary>
+    public async Task<bool> ClaimQuestionExposureAsync(string ownerId, string questionBankId, IReadOnlyCollection<string> questionIds)
+    {
+        if (string.IsNullOrWhiteSpace(ownerId) || string.IsNullOrWhiteSpace(questionBankId))
+            throw new ArgumentException("An owner and question-bank identity are required.");
+        var requested = questionIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToArray();
+        if (requested.Length == 0) throw new ArgumentException("At least one question identity is required.", nameof(questionIds));
+
+        var id = ExposureLedgerId(ownerId, questionBankId);
+        var existing = await attemptsHome.LocateAsync(id);
+        if (existing is null)
+        {
+            var created = new StoredAttempt
+            {
+                Id = id, OwnerId = ownerId, ExamId = questionBankId,
+                AttemptMode = "ExposureLedger", Status = "ExposureLedger",
+                QuestionBankId = questionBankId, QuestionIds = requested.ToList(),
+                StartedUtc = DateTimeOffset.UtcNow.ToString("O")
+            };
+            var result = await attemptsCreate.CreateAsync(created);
+            if (result.Success) return true;
+            if (!result.ConflictDetected) throw new IOException("Could not create the question exposure ledger.");
+        }
+
+        var lease = await attemptsHome.CheckoutAsync(id, "Question exposure claim");
+        try
+        {
+            var ledger = lease.WorkingCopy;
+            if (!string.Equals(ledger.OwnerId, ownerId, StringComparison.Ordinal))
+                throw new UnauthorizedAccessException("The question exposure ledger belongs to another owner.");
+            var known = ledger.QuestionIds.ToHashSet(StringComparer.Ordinal);
+            if (requested.Any(known.Contains)) return false;
+            ledger.QuestionIds.AddRange(requested);
+            ledger.QuestionIds = ledger.QuestionIds.Distinct(StringComparer.Ordinal).ToList();
+            var returned = await attemptsHome.ReturnAsync(lease, ledger);
+            if (!returned.Success) throw new CanonicalConflictException(id);
+            return true;
+        }
+        finally
+        {
+            if (!lease.IsReleased) await attemptsHome.ReleaseWithoutChangesAsync(lease);
+        }
+    }
     public Task SaveAttemptAsync(StoredAttempt attempt) => SaveOwnedEntityAsync(attempt, attempt.Id, attempt.OwnerId, attemptsHome, attemptsCreate);
     public Task<List<StoredCertificate>> GetCertificatesAsync() => certificatesCatalog.ReadAllPagesAsync();
     public Task SaveCertificateAsync(StoredCertificate certificate) => SaveOwnedEntityAsync(certificate, certificate.Id, certificate.OwnerId, certificatesHome, certificatesCreate);
@@ -186,7 +247,15 @@ public sealed class StoredAttempt : ICanonicalEntity<string>
     public string ExamTitle { get; set; } = string.Empty;
     public string ExamCode { get; set; } = string.Empty;
     public int ExamVersion { get; set; }
-    /// <summary>"Practice" or "Exam".</summary>
+    public string QuestionBankId { get; set; } = string.Empty;
+    public int QuestionBankVersion { get; set; }
+    /// <summary>Stable question identities actually exposed in this attempt.</summary>
+    public List<string> QuestionIds { get; set; } = [];
+    /// <summary>Full immutable OEF exam/bank snapshot captured when the attempt starts.</summary>
+    public string PublishedExamSnapshotJson { get; set; } = string.Empty;
+    public string Status { get; set; } = "Completed";
+    public string StartedUtc { get; set; } = string.Empty;
+    /// <summary>"Practice", "Exam", or the internal "ExposureLedger" record.</summary>
     public string AttemptMode { get; set; } = "Practice";
     public string CandidateName { get; set; } = string.Empty;
     public string CompletedUtc { get; set; } = DateTimeOffset.UtcNow.ToString("O");
