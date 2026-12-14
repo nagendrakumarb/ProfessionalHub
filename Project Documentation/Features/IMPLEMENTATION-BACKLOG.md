@@ -291,20 +291,23 @@ This requirement is now explicitly tracked. It was not present in the previous p
 
 ## Batch 5 follow-up — Guided deployment setup and provider-neutral publishing
 
-**New requirement from user — add to Batch 5 follow-up; not implemented yet.**
+**Implementation status: partially implemented; remaining provider acceptance is explicit.**
 
-The current Creator screen for deploying/publishing to Git is too technical and unclear. The owner has not used it because the required inputs, permissions, and consequences are not explained. Replace the hard-coded Git-focused experience with a guided deployment setup that a non-specialist can understand.
+- Creator now provides a plain-language provisioning flow with task choices for provider setup, sign-in, advertising, exam publishing, published-exam management, shared data, owner signing, and configuration signing.
+- GitHub and Azure DevOps are represented through a provider-neutral exam deployment contract and capability discovery. The UI shows provider-specific setup guidance, connection testing, target fingerprint re-verification, capability limitations, progress/error feedback, and a pre-publish exam summary.
+- GitHub supports exam publishing, website settings, signed advertising configuration, published-exam management, and shared website data. Azure DevOps supports exam publishing only; it does not yet support website settings, advertising, published-exam management, or shared website data.
+- Provider test connection is read-only. Actual write permission is confirmed only by a successful publish. Azure DevOps requires a separate hosting pipeline; Creator does not claim that a repository push deploys the website.
+- Credentials remain in the Creator user profile through the existing protected settings store; tokens are not shown in publishing summaries or committed to the public site.
+- Deployment path validation rejects absolute paths, traversal segments, backslashes, drive prefixes, control characters, and empty path segments. Automated tests cover accepted and rejected paths and provider capability declarations.
+- Remaining implementation/acceptance: first-time user walkthrough with real GitHub and Azure DevOps accounts; explicit disconnect/revoke flow; build/pipeline configuration and deployment history are not yet provider-neutral features; test actual push permissions and branch policies.
 
-- Start with a plain-language choice of what the user wants to do: connect a source-control account, choose an existing project/repository, configure a build, publish/deploy, or manage an existing deployment.
-- Explain each required input in context: what it means, why it is needed, where to find it, whether it is optional, and what Creator will do with it.
-- Provide a guided connection and permission check before saving configuration. Never ask users to paste secrets into source files or expose credentials in logs, UI state, generated static files, or commits.
-- Separate the deployment workflow from the hosting/source-control provider. Use a provider-neutral contract and capability discovery so GitHub is one adapter rather than a hard-coded assumption.
-- Plan a first-class Microsoft Azure DevOps adapter alongside GitHub, including organization/project/repository selection and the relevant pipeline/build/deployment capabilities. Do not assume every provider supports identical features; show only supported options.
-- Keep provider connection, repository/project selection, build configuration, deployment target, and deployment history/status as understandable stages. Reuse saved configuration and explain how to edit, test, disconnect, or change providers.
-- Include a safe validation/test-connection step and a clear pre-deployment summary/confirmation that identifies the target, branch, build action, files affected, and expected public destination.
-- Show actionable progress, success/failure details, and a safe retry path. Do not claim a deployment succeeded until the provider confirms it.
-- Keep credentials in an appropriate secure local credential store and request only the minimum permissions required. Document provider-specific prerequisites in the UI rather than assuming users know Git terminology.
-- Preserve existing GitHub publishing behavior during the transition; do not break current publishing while introducing the provider abstraction.
-- Acceptance: a first-time Creator user can connect and deploy using guided explanations without needing to understand Git internals; GitHub works end-to-end; Azure DevOps can be configured and exercised through its adapter; provider-specific unsupported capabilities are clearly explained.
+### Advertising safety boundary
 
-This is a Batch 5 follow-up enhancement. It does not change the completed Batch 5 source/CI close-out above, and it must be included in the next Creator/publishing UX implementation pass.
+- Creator can publish signed AdSense ownership-verification settings. Live ad placement publishing is blocked for the interactive ProfessionalHub application; dashboard, learning and practice placements are not treated as eligible editorial inventory.
+- The advertising loader remains inactive in the Blazor application shell and the default configuration remains disabled.
+- Live monetization must wait for separately eligible public editorial pages, a strict page allowlist, Google approval, publisher-specific ad units, and applicable consent controls/CMP. Do not enable ads on application, sign-in, personal-data, finance, health, exam, or workflow screens.
+
+### Current verification
+
+- The latest change set is committed on `completion/professionalhub-final`; CI is running. Do not mark these changes verified until the workflow completes successfully.
+- No deployment or merge to `main` has been performed.
