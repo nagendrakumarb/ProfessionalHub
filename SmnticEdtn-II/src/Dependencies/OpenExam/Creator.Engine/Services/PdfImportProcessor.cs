@@ -1,3 +1,5 @@
+using UglyToad.PdfPig;
+
 namespace OpenExamSuite.Creator.Engine.Services;
 
 /// <summary>
@@ -36,29 +38,27 @@ public sealed class PdfImportProcessor
 
         var embeddedImages = _textExtractor.ExtractPdfImages(filePath).ToList();
         var renderedFallbackUsed = false;
+        int pageCount;
+        using (var document = PdfDocument.Open(filePath))
+            pageCount = document.NumberOfPages;
 
-        if (embeddedImages.Count == 0)
-        {
-            embeddedImages.AddRange(await _pageRenderer.RenderAsync(
-                filePath, maximumPages, cancellationToken));
-            renderedFallbackUsed = true;
-        }
-        else
-        {
-            var pagesWithEmbeddedImages = embeddedImages
-                .Where(image => image.SourcePage.HasValue)
-                .Select(image => image.SourcePage!.Value)
-                .ToHashSet();
+        if (pageCount > maximumPages)
+            throw new InvalidDataException("The PDF exceeds the configured page safety limit.");
 
-            // Preserve vector-only pages in mixed PDFs without duplicating pages that
-            // already yielded embedded image objects.
+        var pagesWithEmbeddedImages = embeddedImages
+            .Where(image => image.SourcePage.HasValue)
+            .Select(image => image.SourcePage!.Value)
+            .ToHashSet();
+        var pagesNeedingFallback = Enumerable.Range(1, pageCount)
+            .Where(page => !pagesWithEmbeddedImages.Contains(page))
+            .ToArray();
+
+        if (pagesNeedingFallback.Length > 0)
+        {
             var renderedPages = await _pageRenderer.RenderAsync(
-                filePath, maximumPages, cancellationToken);
-            var missingPageFallbacks = renderedPages
-                .Where(page => page.SourcePage.HasValue
-                    && !pagesWithEmbeddedImages.Contains(page.SourcePage.Value));
-            embeddedImages.AddRange(missingPageFallbacks);
-            renderedFallbackUsed = missingPageFallbacks.Any();
+                filePath, maximumPages, cancellationToken, pagesNeedingFallback);
+            embeddedImages.AddRange(renderedPages);
+            renderedFallbackUsed = true;
         }
 
         return new PdfImportSourceResult(text, embeddedImages, renderedFallbackUsed);
