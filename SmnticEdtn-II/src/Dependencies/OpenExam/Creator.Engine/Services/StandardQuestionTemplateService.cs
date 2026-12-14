@@ -99,8 +99,13 @@ public sealed class StandardQuestionTemplateService
                 SourceName = sourceName,
                 SourceIndex = rowIndex + 1,
                 Text = questionText,
+                Section = Get("Section"),
                 Explanation = Get("Explanation"),
-                Answer = Get("Correct Answer(s)")
+                Answer = Get("Correct Answer(s)"),
+                Difficulty = string.IsNullOrWhiteSpace(Get("Difficulty")) ? "Intermediate" : Get("Difficulty"),
+                Tags = Get("Tags"),
+                Marks = double.TryParse(Get("Marks"), NumberStyles.Number, CultureInfo.InvariantCulture, out var marks) ? marks : 1,
+                NegativeMarks = double.TryParse(Get("Negative Marks"), NumberStyles.Number, CultureInfo.InvariantCulture, out var negativeMarks) ? negativeMarks : 0
             };
             foreach (var (key, text) in options.Where(option => !string.IsNullOrWhiteSpace(option.Item2)))
                 draft.Options.Add((key, text));
