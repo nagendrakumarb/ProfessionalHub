@@ -54,6 +54,50 @@ public sealed class ImportSourceTextExtractor
         return bytes;
     }
 
+
+    /// <summary>
+    /// Extracts original embedded PDF image objects with their page and placement bounds.
+    /// Images that PdfPig cannot decode to PNG are retained in their original encoded form.
+    /// </summary>
+    public IReadOnlyList<PuzzleImageAsset> ExtractPdfImages(string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        if (!File.Exists(filePath))
+            throw new FileNotFoundException("The PDF source file was not found.", filePath);
+        if (!string.Equals(Path.GetExtension(filePath), ".pdf", StringComparison.OrdinalIgnoreCase))
+            throw new NotSupportedException("Embedded image extraction requires a .pdf source file.");
+
+        using var document = PdfDocument.Open(filePath);
+        var images = new List<PuzzleImageAsset>();
+        foreach (var page in document.GetPages())
+        {
+            var imageIndex = 0;
+            foreach (var image in page.GetImages())
+            {
+                byte[]? bytes = null;
+                if (image.TryGetPng(out var pngBytes) && pngBytes is { Length: > 0 })
+                    bytes = pngBytes;
+                else if (!image.RawMemory.IsEmpty)
+                    bytes = image.RawMemory.ToArray();
+
+                if (bytes is not { Length: > 0 })
+                    continue;
+
+                var bounds = image.BoundingBox;
+                var region = FormattableString.Invariant(
+                    $"x={bounds.Left:0.##};y={bounds.Bottom:0.##};w={bounds.Width:0.##};h={bounds.Height:0.##}");
+                images.Add(new PuzzleImageAsset(
+                    Path.GetFileName(filePath),
+                    ++imageIndex,
+                    bytes,
+                    page.Number,
+                    region));
+            }
+        }
+
+        return images;
+    }
+
     private static string ExtractPdfText(string path)\n    {\n        using var document = PdfDocument.Open(path);\n        var pages = new List<string>(document.NumberOfPages);\n        foreach (var page in document.GetPages())\n        {\n            var text = ContentOrderTextExtractor.GetText(page);\n            pages.Add(text);\n        }\n\n        return string.Join(Environment.NewLine + Environment.NewLine, pages);\n    }\n\n    private static string ExtractDocx(string path)
     {
         using var archive = ZipFile.OpenRead(path);
