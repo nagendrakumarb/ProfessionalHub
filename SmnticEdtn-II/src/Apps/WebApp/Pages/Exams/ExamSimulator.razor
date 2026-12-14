@@ -419,6 +419,7 @@
     private int reviewIndex;
     private DateTimeOffset _attemptStarted;
     private string currentAttemptId = Guid.NewGuid().ToString("N");
+    private string currentPublishedExamSnapshotJson = string.Empty;
     private TimeSpan TimeRemaining;
     private DateTimeOffset? attemptDeadlineUtc;
     private CandidateAttemptSnapshot? pendingAttemptDraft;
@@ -844,6 +845,11 @@
 
             currentCard = card;
             currentAttemptId = draft.AttemptId;
+            var savedAttempt = (await Store.GetAttemptsAsync()).FirstOrDefault(attempt =>
+                attempt.Id == draft.AttemptId && attempt.OwnerId == CurrentOwnerId);
+            currentPublishedExamSnapshotJson = !string.IsNullOrWhiteSpace(savedAttempt?.PublishedExamSnapshotJson)
+                ? savedAttempt.PublishedExamSnapshotJson
+                : System.Text.Json.JsonSerializer.Serialize(card.Exam);
             practiceMode = draft.PracticeMode;
             practiceTimed = draft.PracticeTimed;
             timerOverride = draft.TimerOverride;
@@ -1228,6 +1234,7 @@
                 ? currentCard.Exam.Properties.ExamId
                 : currentCard.Exam.Properties.QuestionBankId;
             exposedQuestionIds = await Store.GetExposedQuestionIdsAsync(CurrentOwnerId, bankId);
+            currentPublishedExamSnapshotJson = System.Text.Json.JsonSerializer.Serialize(currentCard.Exam);
 
             // Build and validate the complete question set before consuming the appointment.
             BuildQuestionSet();
@@ -1261,7 +1268,7 @@
                 QuestionBankId = bankId,
                 QuestionBankVersion = currentCard.Exam.Properties.QuestionBankVersion,
                 QuestionIds = _questions.Select(question => question.Id).ToList(),
-                PublishedExamSnapshotJson = System.Text.Json.JsonSerializer.Serialize(currentCard.Exam),
+                PublishedExamSnapshotJson = currentPublishedExamSnapshotJson,
                 Status = "InProgress",
                 StartedUtc = _attemptStarted.ToString("O"),
                 AttemptMode = practiceMode ? "Practice" : "Exam",
@@ -1672,7 +1679,7 @@
             QuestionBankId = currentCard.Exam.Properties.QuestionBankId,
             QuestionBankVersion = currentCard.Exam.Properties.QuestionBankVersion,
             QuestionIds = _questions.Select(question => question.Id).ToList(),
-            PublishedExamSnapshotJson = System.Text.Json.JsonSerializer.Serialize(currentCard.Exam),
+            PublishedExamSnapshotJson = currentPublishedExamSnapshotJson,
             Status = "Completed",
             StartedUtc = _attemptStarted.ToString("O"),
             AttemptMode = practiceMode ? "Practice" : "Exam",
