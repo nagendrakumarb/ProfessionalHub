@@ -51,7 +51,11 @@ public class DeploymentSettings
 public sealed class GitHubPublishSettings : DeploymentSettings { }
 
 /// <summary>Provider-neutral result returned by a deployment adapter.</summary>
-public record DeploymentResult(bool Success, string Message, string? Url = null)\n{\n    /// <summary>True when a remote operation made a change but did not complete every requested step.</summary>\n    public bool IsPartial { get; init; }\n}
+public record DeploymentResult(bool Success, string Message, string? Url = null)
+{
+    /// <summary>True when a remote operation made a change but did not complete every requested step.</summary>
+    public bool IsPartial { get; init; }
+}
 
 /// <summary>Compatibility result retained by existing GitHub-specific website operations.</summary>
 public sealed record GitHubPublishResult(bool Success, string Message, string? Url = null)
