@@ -155,6 +155,66 @@ public sealed class DeploymentProviderTests
         Assert.Contains("consent controls", AdvertisingPublicationPolicy.LivePlacementRestriction, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void DeploymentHistory_StoresRecentActionsWithoutCredentials()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"deployment-history-{Guid.NewGuid():N}.json");
+        try
+        {
+            var store = new DeploymentHistoryStore(file);
+            var settings = new DeploymentSettings
+            {
+                DeploymentProvider = "GitHub",
+                Owner = "owner",
+                Repo = "repository",
+                Branch = "release",
+                Token = "do-not-store-this-token"
+            };
+
+            store.Record(settings, "Publish exam", true, "Published successfully", "https://github.com/owner/repository");
+
+            var persisted = File.ReadAllText(file);
+            var entries = store.Load();
+
+            Assert.DoesNotContain("do-not-store-this-token", persisted, StringComparison.Ordinal);
+            Assert.Single(entries);
+            Assert.Equal("GitHub", entries[0].Provider);
+            Assert.Equal("owner/repository", entries[0].Target);
+            Assert.Equal("release", entries[0].Branch);
+            Assert.Equal("Publish exam", entries[0].Action);
+            Assert.True(entries[0].Success);
+            Assert.Equal("https://github.com/owner/repository", entries[0].Url);
+        }
+        finally
+        {
+            if (File.Exists(file)) File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public void DeploymentHistory_KeepsOnlyTheLatestOneHundredEntries()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"deployment-history-{Guid.NewGuid():N}.json");
+        try
+        {
+            var store = new DeploymentHistoryStore(file);
+            var settings = new DeploymentSettings { Owner = "owner", Repo = "repository", Branch = "main" };
+
+            for (var index = 0; index < 105; index++)
+                store.Record(settings, $"Action {index}", true, "Completed");
+
+            var entries = store.Load();
+
+            Assert.Equal(100, entries.Count);
+            Assert.Equal("Action 104", entries[0].Action);
+            Assert.Equal("Action 5", entries[^1].Action);
+        }
+        finally
+        {
+            if (File.Exists(file)) File.Delete(file);
+        }
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
