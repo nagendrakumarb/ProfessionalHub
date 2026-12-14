@@ -113,10 +113,10 @@ public sealed class CandidateAttemptRecoveryContractTests
         var originalDeadline = snapshot.DeadlineUtc!.Value;
         var resumedAt = snapshot.StartedUtc.AddMinutes(31);
 
-        var remaining = Math.Max(0, (originalDeadline - resumedAt).TotalSeconds);
+        var remaining = snapshot.GetTimeRemaining(resumedAt);
 
         Assert.Equal(snapshot.StartedUtc.AddMinutes(45), originalDeadline);
-        Assert.Equal(TimeSpan.FromMinutes(14).TotalSeconds, remaining);
+        Assert.Equal(TimeSpan.FromMinutes(14), remaining);
         Assert.Equal(originalDeadline, snapshot.DeadlineUtc);
     }
 
@@ -126,9 +126,9 @@ public sealed class CandidateAttemptRecoveryContractTests
         var snapshot = CreateSnapshot();
         var resumedAt = snapshot.StartedUtc.AddMinutes(46);
 
-        var remaining = Math.Max(0, (snapshot.DeadlineUtc!.Value - resumedAt).TotalSeconds);
+        var remaining = snapshot.GetTimeRemaining(resumedAt);
 
-        Assert.Equal(0, remaining);
+        Assert.Equal(TimeSpan.Zero, remaining);
         Assert.Equal(snapshot.StartedUtc.AddMinutes(45), snapshot.DeadlineUtc);
     }
 
