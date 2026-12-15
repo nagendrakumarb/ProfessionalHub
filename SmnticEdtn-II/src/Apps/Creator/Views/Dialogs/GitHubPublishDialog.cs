@@ -557,7 +557,7 @@ public sealed class GitHubPublishDialog : Window
             BorderThickness = new Thickness(1),
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right
         };
-        button.Click += async (_, _) => await ShowHelpAsync(title, help);
+        button.Click += (_, _) => ShowHelpAsync(button, title, help);
         // Subtle, short attention pulse; it stops automatically and never flashes continuously.
         var ticks = 0;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(520) };
@@ -570,26 +570,37 @@ public sealed class GitHubPublishDialog : Window
         return button;
     }
 
-    private async Task ShowHelpAsync(string title, string help)
+    private void ShowHelpAsync(Button anchor, string title, string help)
     {
-        var close = new Button { Content = "Got it", MinWidth = 88, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right };
-        var body = new StackPanel { Margin = new Thickness(22), Spacing = 18 };
-        body.Children.Add(new TextBlock { Text = help, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 13, LineHeight = 20 });
-        body.Children.Add(close);
-        var dialog = new Window
+        var popup = new Popup
         {
-            Title = title, Width = 470, SizeToContent = SizeToContent.Height,
-            CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = new SolidColorBrush(Color.Parse("#FAFBFE")),
-            Content = new Border
+            PlacementTarget = anchor,
+            Placement = PlacementMode.Bottom,
+            HorizontalOffset = 0,
+            VerticalOffset = 7,
+            IsLightDismissEnabled = true,
+            Child = new Border
             {
-                CornerRadius = new CornerRadius(12),
-                Background = Brushes.White,
-                Child = body
+                MaxWidth = 340,
+                Padding = new Thickness(14, 11),
+                CornerRadius = new CornerRadius(10),
+                BorderThickness = new Thickness(1),
+                BorderBrush = new SolidColorBrush(Color.Parse("#C8D9F5")),
+                Background = new SolidColorBrush(Color.Parse("#FFFFFF")),
+                BoxShadow = new BoxShadows(new BoxShadow { Blur = 18, Spread = 1, Color = Color.Parse("#260B2447") }),
+                Child = new StackPanel
+                {
+                    Spacing = 5,
+                    Children =
+                    {
+                        new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(Color.Parse("#173B70")) },
+                        new TextBlock { Text = help, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12, LineHeight = 18, MaxWidth = 310 }
+                    }
+                }
             }
         };
-        close.Click += (_, _) => dialog.Close();
-        await dialog.ShowDialog(this);
+        popup.Closed += (_, _) => { };
+        popup.IsOpen = true;
     }
 
     private string SelectedGitHubRepositoryName()
