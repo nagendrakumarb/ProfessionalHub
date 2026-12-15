@@ -383,7 +383,35 @@ public sealed class GitHubPublishDialog : Window
         creatorTabs.Items.Add(CreateNavigationTab("\uE8D7", "Sign website settings", signConfigSection));
         creatorTabs.Items.Add(CreateNavigationTab("\uE81C", "Publishing activity", historySection));
 
-        // Website navigation: six clearly named destinations, all at the same level.
+        // Website navigation is grouped into two clear workflows. Each group has
+        // its own native sub-navigation so every destination remains visible and
+        // reachable without crowding the primary navigation.
+        var visitorOptionsTabs = new TabControl
+        {
+            TabStripPlacement = Dock.Left,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
+        ApplyPremiumNavigationStyle(visitorOptionsTabs);
+        visitorOptionsTabs.Items.Add(CreateNavigationTab("\uE713", "Connect & verify website", repositorySection));
+        visitorOptionsTabs.Items.Add(CreateNavigationTab("\uE774", "Sign-in & visitor options",
+            CreatePrerequisiteSection(signInSection, "Configure visitor options anyway",
+                "Prepare visitor options before connecting. Publishing remains locked until the deployment target is verified.")));
+
+        var websiteManagementTabs = new TabControl
+        {
+            TabStripPlacement = Dock.Left,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
+        ApplyPremiumNavigationStyle(websiteManagementTabs);
+        websiteManagementTabs.Items.Add(CreateNavigationTab("\uE8D7", "Advertising & ownership", advertisingSection));
+        websiteManagementTabs.Items.Add(CreateNavigationTab("\uE716", "Provider catalogue",
+            CreatePrerequisiteSection(providersSection, "Manage provider catalogue anyway",
+                "Prepare provider catalogue changes independently. Publishing still requires a verified website connection.")));
+        websiteManagementTabs.Items.Add(CreateNavigationTab("\uE8A5", "Published exams", examsSection));
+        websiteManagementTabs.Items.Add(CreateNavigationTab("\uE753", "Shared job data", snapshotSection));
+
         websiteTabs = new TabControl
         {
             TabStripPlacement = Dock.Left,
@@ -391,12 +419,8 @@ public sealed class GitHubPublishDialog : Window
             VerticalAlignment = VerticalAlignment.Stretch
         };
         ApplyPremiumNavigationStyle(websiteTabs);
-        websiteTabs.Items.Add(CreateNavigationTab("\uE713", "Connect & verify website", repositorySection));
-        websiteTabs.Items.Add(CreateNavigationTab("\uE774", "Sign-in & visitor options", CreatePrerequisiteSection(signInSection, "Configure visitor options anyway", "These options can be prepared before connecting the website. Publishing remains locked until the deployment target is verified.")));
-        websiteTabs.Items.Add(CreateNavigationTab("\uE8D7", "Advertising & ownership", advertisingSection));
-        websiteTabs.Items.Add(CreateNavigationTab("\uE716", "Provider catalogue", CreatePrerequisiteSection(providersSection, "Manage provider catalogue anyway", "You can prepare provider catalogue changes independently. Publishing them still requires a verified website connection.")));
-        websiteTabs.Items.Add(CreateNavigationTab("\uE8A5", "Published exams", examsSection));
-        websiteTabs.Items.Add(CreateNavigationTab("\uE753", "Shared job data", snapshotSection));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE713", "Website setup & visitor options", visitorOptionsTabs));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE8A5", "Website content & management", websiteManagementTabs));
 
         var setupHelp = CreateHelpButton(
             "Website setup",
@@ -453,11 +477,19 @@ public sealed class GitHubPublishDialog : Window
             {
                 websiteTabs.SelectedIndex = requestedTab switch
                 {
+                    "Advertising" or "Providers" or "Published exams" or "Shared data" => 1,
+                    _ => 0
+                };
+                visitorOptionsTabs.SelectedIndex = requestedTab switch
+                {
                     "Web settings" or "Website & sign-in" => 1,
-                    "Advertising" => 2,
-                    "Providers" => 3,
-                    "Published exams" => 4,
-                    "Shared data" => 5,
+                    _ => 0
+                };
+                websiteManagementTabs.SelectedIndex = requestedTab switch
+                {
+                    "Providers" => 1,
+                    "Published exams" => 2,
+                    "Shared data" => 3,
                     _ => 0
                 };
             }
