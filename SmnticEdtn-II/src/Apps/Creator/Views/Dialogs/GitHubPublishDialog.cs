@@ -22,7 +22,7 @@ public sealed class GitHubPublishDialog : Window
     private bool _settingRepositorySelection;
     private readonly DeploymentProviderFactory _providerFactory = new();
     private readonly DeploymentHistoryStore _historyStore = new();
-    private readonly ListBox _deploymentHistoryList = new() { MaxHeight = 430 };
+    private readonly ListBox _deploymentHistoryList = new() { MaxHeight = 520 };
     private readonly string? _file;
     private string? _verifiedTargetFingerprint;
     private readonly ComboBox _deploymentProvider = new() { ItemsSource = new[] { "GitHub", "Azure DevOps" }, SelectedIndex = 0 };
@@ -50,7 +50,7 @@ public sealed class GitHubPublishDialog : Window
     private readonly Border _statusToast = new() { IsVisible = false, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 9), BorderThickness = new Thickness(1) };
     private readonly Button _publish = new() { Content = "Publish exam" };
     private readonly Button _clearCatalog = new() { Content = "Clear shared job snapshot" };
-    private readonly ListBox _publishedList = new() { MaxHeight = 160 };
+    private readonly ListBox _publishedList = new() { MaxHeight = 220 };
     private readonly Button _refreshPublished = new() { Content = "Refresh list" };
     private readonly Button _duplicatePublished = new() { Content = "Duplicate selected" };
     private readonly Button _removePublished = new() { Content = "Remove selected" };
@@ -59,7 +59,7 @@ public sealed class GitHubPublishDialog : Window
     {
         _store = store; _publisher = publisher; _file = file;
         Title = string.IsNullOrWhiteSpace(file) ? "Website & sign-in settings" : "Publish exam to GitHub";
-        Width = 780; Height = 650; MinWidth = 680; MinHeight = 520; CanResize = true;
+        Width = 1040; Height = 760; MinWidth = 900; MinHeight = 640; CanResize = true;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         var settings = store.Load();
@@ -528,7 +528,7 @@ public sealed class GitHubPublishDialog : Window
         // controls. This keeps the settings form compact and aligned.
         var row = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"),
+            ColumnDefinitions = new ColumnDefinitions("190,Auto,*"),
             ColumnSpacing = 10,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             Margin = new Thickness(0, 2, 0, 2)
@@ -537,7 +537,7 @@ public sealed class GitHubPublishDialog : Window
         {
             Text = label,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            TextWrapping = Avalonia.Media.TextWrapping.NoWrap
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap
         };
         row.Children.Add(caption);
         var helpButton = CreateHelpButton(label, help);
