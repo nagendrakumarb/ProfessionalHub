@@ -222,7 +222,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
             var configPath = $"{WebRootPath}/appsettings.json";
             var (existing, _) = await GetFileAsync(settings, configPath, cancellationToken);
             if (existing is null)
-                return new(false, $"Could not find the WebApp configuration at {configPath}. Check the exam folder setting.");
+                return new(false, $"Could not find the WebApp configuration at {configPath}. Verify that the selected repository contains the WebApp project.");
 
             var root = JsonNode.Parse(Encoding.UTF8.GetString(existing))?.AsObject()
                 ?? throw new JsonException("The WebApp settings file is not a JSON object.");
@@ -230,9 +230,15 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
             auth.Remove("Microsoft");
             var google = auth["Google"] as JsonObject ?? new JsonObject();
             if (!string.IsNullOrWhiteSpace(settings.GoogleClientId))
+            {
                 google["ClientId"] = settings.GoogleClientId.Trim();
-            google["Authority"] = "https://accounts.google.com";
-            auth["Google"] = google;
+                google["Authority"] = "https://accounts.google.com";
+                auth["Google"] = google;
+            }
+            else
+            {
+                auth.Remove("Google");
+            }
             root["Authentication"] = auth;
             var resumeSettings = root["ResumeSettings"] as JsonObject ?? new JsonObject();
             resumeSettings["ShowCorrectionOptionsPanel"] = settings.ShowCorrectionOptionsPanel;
