@@ -505,10 +505,59 @@ public sealed class GitHubPublishDialog : Window
         var websiteWorkspace = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Children = { setupGuide, websiteWorkspaceNavigation.Surface } };
         Grid.SetRow(websiteWorkspaceNavigation.Surface, 1);
 
-        rootTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
-        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D4", "1  Creator  ·  This computer"), Content = creatorWorkspace.Surface });
-        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "2  Website  ·  What visitors see"), Content = websiteWorkspace });
-        tabs = rootTabs;
+        // Make the two work areas unmistakable. These large, descriptive selectors
+        // remain visible above the workspace instead of relying on compact tab labels.
+        var creatorButton = new Button
+        {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            MinHeight = 68, Padding = new Thickness(16, 10),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
+            Content = new StackPanel { Spacing = 3, Children =
+            {
+                new TextBlock { Text = "CREATOR  ·  THIS COMPUTER", FontSize = 14, FontWeight = FontWeight.Bold },
+                new TextBlock { Text = "Create your signing key, sign files and review publishing activity.", FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.82 }
+            }}
+        };
+        var websiteButton = new Button
+        {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            MinHeight = 68, Padding = new Thickness(16, 10),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
+            Content = new StackPanel { Spacing = 3, Children =
+            {
+                new TextBlock { Text = "WEBSITE  ·  WHAT VISITORS SEE", FontSize = 14, FontWeight = FontWeight.Bold },
+                new TextBlock { Text = "Connect your website, choose visitor options and manage published content.", FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.82 }
+            }}
+        };
+        var topNavigation = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,*"),
+            ColumnSpacing = 12,
+            Margin = new Thickness(14, 12, 14, 8),
+            Children = { creatorButton, websiteButton }
+        };
+        Grid.SetColumn(websiteButton, 1);
+
+        var workspaceContent = new Grid
+        {
+            Children = { creatorWorkspace.Surface, websiteWorkspace },
+            ClipToBounds = true
+        };
+        void ShowWorkspace(bool showCreator)
+        {
+            creatorWorkspace.Surface.IsVisible = showCreator;
+            websiteWorkspace.IsVisible = !showCreator;
+            creatorButton.Background = new SolidColorBrush(Color.Parse(showCreator ? "#E8F0FC" : "#F8FAFD"));
+            creatorButton.BorderBrush = new SolidColorBrush(Color.Parse(showCreator ? "#8FB5E8" : "#E1E8F0"));
+            creatorButton.Foreground = new SolidColorBrush(Color.Parse(showCreator ? "#174A8B" : "#334155"));
+            websiteButton.Background = new SolidColorBrush(Color.Parse(showCreator ? "#F8FAFD" : "#E8F0FC"));
+            websiteButton.BorderBrush = new SolidColorBrush(Color.Parse(showCreator ? "#E1E8F0" : "#8FB5E8"));
+            websiteButton.Foreground = new SolidColorBrush(Color.Parse(showCreator ? "#334155" : "#174A8B"));
+        }
+        creatorButton.Click += (_, _) => ShowWorkspace(true);
+        websiteButton.Click += (_, _) => ShowWorkspace(false);
 
         var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 8, 14, 12) };
         var closeButton = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 90 };
@@ -518,14 +567,15 @@ public sealed class GitHubPublishDialog : Window
         footer.Children.Add(_statusToast);
         Content = new Grid
         {
-            RowDefinitions = new RowDefinitions("*,Auto"),
-            Children = { rootTabs, footer }
+            RowDefinitions = new RowDefinitions("Auto,*,Auto"),
+            Children = { topNavigation, workspaceContent, footer }
         };
-        Grid.SetRow(footer, 1);
+        Grid.SetRow(workspaceContent, 1);
+        Grid.SetRow(footer, 2);
         if (!string.IsNullOrWhiteSpace(requestedTab))
         {
             var isCreator = requestedTab is "Owner key" or "Sign configuration" or "Security" or "Deployment history" or "Activity" or "Workflows";
-            rootTabs.SelectedIndex = isCreator ? 0 : 1;
+            ShowWorkspace(isCreator);
             if (isCreator)
             {
                 selectCreatorPage(requestedTab switch
@@ -557,7 +607,7 @@ public sealed class GitHubPublishDialog : Window
 
     private void RefreshWorkflowAccess()
     {
-            if (rootTabs is null || ownerSigningView is null)
+            if (ownerSigningView is null)
                 return;
 
             var currentSettings = Read();
