@@ -42,8 +42,8 @@ public sealed class GitHubSettingsStore
         try
         {
             if (!File.Exists(_file)) return settings;
-            var node = JsonNode.Parse(File.ReadAllText(_file))?.AsObject();
-            if (node is null) return settings;
+            var node = JsonNode.Parse(File.ReadAllText(_file))?.AsObject()
+                ?? throw new InvalidDataException("The saved settings file is empty or is not a JSON object.");
             settings.DeploymentProvider = node["deploymentProvider"]?.GetValue<string>() ?? "GitHub";
             settings.AzureOrganization = node["azureOrganization"]?.GetValue<string>() ?? "";
             settings.AzureProject = node["azureProject"]?.GetValue<string>() ?? "";
@@ -69,7 +69,11 @@ public sealed class GitHubSettingsStore
             else if (protectedToken.Length > 0 && OperatingSystem.IsWindows())
             {
                 try { settings.Token = UnprotectLegacyWindows(protectedToken); }
-                catch { settings.Token = ""; }
+                catch (Exception ex)
+                {
+                    LastLoadError = $"The legacy saved provider token could not be decrypted: {ex.Message}. Repository and website settings were loaded, but reconnect with a replacement token.";
+                    settings.Token = "";
+                }
             }
         }
         catch (Exception ex)
@@ -109,7 +113,18 @@ public sealed class GitHubSettingsStore
                 ? ""
                 : PortableTokenPrefix + _protector.Protect(settings.Token.Trim())
         };
-        File.WriteAllText(_file, node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        // Replace atomically so an interrupted shutdown cannot leave a truncated
+        // settings file (which previously made all saved fields appear to vanish).
+        var temporaryFile = _file + ".new";
+        try
+        {
+            File.WriteAllText(temporaryFile, node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(temporaryFile, _file, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporaryFile)) File.Delete(temporaryFile);
+        }
     }
 
     [SupportedOSPlatform("windows")]
