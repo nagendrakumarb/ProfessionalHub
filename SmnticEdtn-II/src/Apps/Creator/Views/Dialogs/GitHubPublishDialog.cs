@@ -51,7 +51,7 @@ public sealed class GitHubPublishDialog : Window
     private readonly Button _publish = new() { Content = "Publish exam" };
     private Button? _publishSignIn;
     private Button? _publishAdvertising;
-    private Button? _testConnection;
+    private TextBlock? _setupProgress;
     private readonly Button _clearCatalog = new() { Content = "Clear shared job snapshot" };
     private readonly ListBox _publishedList = new() { MaxHeight = 220 };
     private readonly Button _refreshPublished = new() { Content = "Refresh list" };
@@ -412,8 +412,8 @@ public sealed class GitHubPublishDialog : Window
             Child = new StackPanel { Spacing = 5, Children =
             {
                 new TextBlock { Text = "A simple setup path", FontWeight = FontWeight.SemiBold, FontSize = 13 },
-                new TextBlock { Text = "1 Connect and verify  →  2 Set up visitor options  →  3 Add or manage website content", FontSize = 12, FontWeight = FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                new TextBlock { Text = "You can prepare settings in any order. Creator only asks you to connect before publishing to the website. Advertising and signed settings also need the owner key under Creator → Security tools.", FontSize = 11, Opacity = 0.78, TextWrapping = Avalonia.Media.TextWrapping.Wrap }
+                (_setupProgress = new TextBlock { Text = "STEP 1 · Connect and verify the website. You can prepare other settings while you do this.", FontSize = 12, FontWeight = FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap }),
+                new TextBlock { Text = "After connecting, choose either visitor options or website content next — they do not depend on each other. Only publishing actions wait for the required connection. Advertising and signing also need the owner key under Creator → Security tools.", FontSize = 11, Opacity = 0.78, TextWrapping = Avalonia.Media.TextWrapping.Wrap }
             }}
         };
         var websiteWorkspace = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Children = { setupGuide, websiteTabs } };
@@ -478,6 +478,11 @@ public sealed class GitHubPublishDialog : Window
             var githubDeployment = deploymentVerified
                 && string.Equals(currentSettings.DeploymentProvider, "GitHub", StringComparison.OrdinalIgnoreCase);
             var ownerKeyReady = new ConfigurationSigningService().HasKey;
+
+            if (_setupProgress is not null)
+                _setupProgress.Text = deploymentVerified
+                    ? "STEP 1 · Connected and verified ✓   NEXT · Set up visitor options or manage website content — either can come first."
+                    : "STEP 1 · Connect and verify the website. You can prepare visitor and content settings now; publishing will wait until the connection is verified.";
 
             // Navigation stays open: prerequisites apply to publishing actions, not to browsing or preparing settings.
             visitorTab.IsEnabled = true;
