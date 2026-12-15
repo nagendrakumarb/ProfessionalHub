@@ -86,7 +86,6 @@ public sealed class GitHubPublishDialog : Window
 
         var save = new Button { Content = "Save settings" };
         var disconnect = new Button { Content = "Disconnect & clear saved token" };
-        Action? refreshProvisioningStatus = null;
         var testConnection = new Button { Content = "Connect & load repositories" };
         var close = new Button { Content = "Close" };
         var publishSignIn = new Button { Content = "Publish website settings" };
@@ -372,7 +371,7 @@ public sealed class GitHubPublishDialog : Window
         workflowOverview.Children.Add(CreateWorkflowCard("03", "Advertising & ownership verification", "OPTIONAL · OWNER KEY REQUIRED",
             "1 Create owner key  →  2 Enter AdSense publisher ID  →  3 Enable verification mode  →  4 Publish signed settings",
             "Publishes wwwroot/ads.txt, the public owner key and the signed advertising configuration. Live placements remain disabled by policy.",
-            "Configure advertising", () => { tabs.SelectedIndex = 2; }));
+            "Start with owner key", () => { tabs.SelectedIndex = 4; securityTabs.SelectedIndex = 0; }));
         workflowOverview.Children.Add(CreateWorkflowCard("04", "Manage website content & data", "INDEPENDENT MAINTENANCE TASKS",
             "Provider catalogue  •  Published exams  •  Shared job snapshot",
             "Changes the public provider catalogue, the exam files/index candidates see, or the shared wwwroot/data/jobs.json snapshot. These tasks do not depend on one another.",
