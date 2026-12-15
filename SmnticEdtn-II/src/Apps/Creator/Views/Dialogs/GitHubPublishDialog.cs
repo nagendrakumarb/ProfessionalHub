@@ -1490,7 +1490,7 @@ public sealed class GitHubPublishDialog : Window
         {
             var result = await _providerFactory.Create(settings).PublishExamAsync(settings, new ExamDeploymentRequest(_file));
             RecordDeployment(settings, $"Publish exam: {Path.GetFileName(_file)}", result);
-            SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success || result.IsPartial);
+            SetStatus(result.Success && !result.IsPartial ? $"✓ Exam published successfully.\n{result.Message}" + (result.Url is null ? "" : $"\n{result.Url}") : result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success || result.IsPartial, autoDismiss: !result.Success || result.IsPartial);
         }
         catch (OperationCanceledException)
         {
@@ -1664,7 +1664,7 @@ public sealed class GitHubPublishDialog : Window
             RecordDeployment(settings, "Publish website settings", result);
             if (result.Success) MarkSignInVisitorSettingsPublished(settings);
             RefreshWorkflowAccess();
-            SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
+            SetStatus(result.Success ? $"✓ Website sign-in and visitor settings published successfully.\n{result.Message}" + (result.Url is null ? "" : $"\n{result.Url}") : result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success, autoDismiss: !result.Success);
         }
         catch (OperationCanceledException)
         {
@@ -1692,7 +1692,7 @@ public sealed class GitHubPublishDialog : Window
             RecordDeployment(settings, "Publish advertising settings", result);
             if (result.Success) MarkAdvertisingSettingsPublished(settings);
             RefreshWorkflowAccess();
-            SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
+            SetStatus(result.Success ? $"✓ Advertising settings published successfully.\n{result.Message}" + (result.Url is null ? "" : $"\n{result.Url}") : result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success, autoDismiss: !result.Success);
         }
         catch (OperationCanceledException)
         {
