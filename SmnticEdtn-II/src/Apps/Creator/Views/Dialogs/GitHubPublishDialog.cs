@@ -67,6 +67,7 @@ public sealed class GitHubPublishDialog : Window
 
     public GitHubPublishDialog(GitHubSettingsStore store, GitHubPublisher publisher, string? file, string? selectedTab = null)
     {
+        RemoveLegacyOwnerSigningMaterial();
         _store = store; _publisher = publisher; _file = file;
         Title = string.IsNullOrWhiteSpace(file) ? "Website & sign-in settings" : "Publish exam to GitHub";
         Width = 1040; Height = 760; MinWidth = 900; MinHeight = 640; CanResize = true;
@@ -450,6 +451,22 @@ public sealed class GitHubPublishDialog : Window
         RefreshWorkflowAccess();
         if (!string.IsNullOrWhiteSpace(store.LastLoadError))
             SetStatus(store.LastLoadError + " Check the local settings file and encryption key before reconnecting.", warning: true);
+    }
+
+    private static void RemoveLegacyOwnerSigningMaterial()
+    {
+        var directory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "OpenExamSuite", "Creator", "Signing");
+        try
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Could not remove obsolete Creator signing material: {ex.Message}");
+        }
     }
 
     private void RefreshWorkflowAccess()
