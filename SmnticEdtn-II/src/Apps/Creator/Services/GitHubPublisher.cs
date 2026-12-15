@@ -50,6 +50,9 @@ public sealed class GitHubSettingsStore
             settings.AzureRepository = node["azureRepository"]?.GetValue<string>() ?? "";
             settings.Owner = node["owner"]?.GetValue<string>() ?? "";
             settings.Repo = node["repo"]?.GetValue<string>() ?? "";
+            settings.AllowedGitHubRepositories = node["allowedGitHubRepositories"] is JsonArray allowed
+                ? allowed.Select(x => x?.GetValue<string>() ?? "").Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                : [];
             settings.Branch = node["branch"]?.GetValue<string>() ?? "main";
             settings.Path = node["path"]?.GetValue<string>() ?? settings.Path;
             settings.GoogleClientId = node["googleClientId"]?.GetValue<string>() ?? "";
@@ -96,6 +99,7 @@ public sealed class GitHubSettingsStore
             ["azureRepository"] = settings.AzureRepository.Trim(),
             ["owner"] = settings.Owner.Trim(),
             ["repo"] = settings.Repo.Trim(),
+            ["allowedGitHubRepositories"] = new JsonArray(settings.AllowedGitHubRepositories.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).Select(x => (JsonNode?)JsonValue.Create(x.Trim())).ToArray()),
             ["branch"] = settings.Branch.Trim(),
             ["path"] = settings.Path.Trim().Trim('/'),
             ["googleClientId"] = settings.GoogleClientId.Trim(),
