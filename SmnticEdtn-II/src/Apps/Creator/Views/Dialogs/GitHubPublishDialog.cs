@@ -56,9 +56,12 @@ public sealed class GitHubPublishDialog : Window
     private readonly TextBlock _status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly Border _statusToast = new() { IsVisible = false, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 9), BorderThickness = new Thickness(1) };
     private readonly Button _publish = new() { Content = "Publish exam" };
-    private Button? _publishSignIn;
-    private Button? _publishAdvertising;
-    private Button? _publishWebsiteChanges;
+    private readonly Button _chooseExamAction = new() { Content = "Choose an exam…", HorizontalContentAlignment = HorizontalAlignment.Left };
+    private readonly Button _publishWebsiteAction = new() { Content = "Publish website changes", HorizontalContentAlignment = HorizontalAlignment.Left };
+    private readonly Button _publishProvidersAction = new() { Content = "Publish provider catalogue", HorizontalContentAlignment = HorizontalAlignment.Left };
+    private readonly Popup _publishMenuPopup = new() { Placement = PlacementMode.Bottom, IsLightDismissEnabled = true };
+    private ProviderManagementView? _providerManagementView;
+    private TextBlock? _examSelectionLabel;
     private string _deployedWebsiteSettingsFingerprint = "";
     private GitHubPublishSettings? _publishedWebsiteSettingsBaseline;
     private TextBlock? _pendingChangesLabel;
@@ -123,13 +126,18 @@ public sealed class GitHubPublishDialog : Window
         var close = new Button { Content = "Close" };
         var manageAllowedRepositories = new Button { Content = "Choose permitted repositories…" };
         manageAllowedRepositories.Click += async (_, _) => await ManageAllowedGitHubRepositoriesAsync();
-        var publishSignIn = new Button { Content = "Publish website settings" };
-        var publishAdvertising = new Button { Content = "Publish advertising settings" };
-        _publishSignIn = publishSignIn;
-        _publishAdvertising = publishAdvertising;
+        _publish.Content = "Publish selected exam";
         _publish.IsVisible = true;
-        _publish.Content = string.IsNullOrWhiteSpace(file) ? "Open an exam to publish" : "Publish exam";
         _publish.IsEnabled = !string.IsNullOrWhiteSpace(file);
+        _chooseExamAction.Click += async (_, _) => { _publishMenuPopup.IsOpen = false; await ChooseExamFileAsync(); };
+        _publish.Click += async (_, _) => { _publishMenuPopup.IsOpen = false; await PublishAsync(); };
+        _publishWebsiteAction.Click += async (_, _) => { _publishMenuPopup.IsOpen = false; await PublishWebsiteChangesAsync(); };
+        _publishProvidersAction.Click += async (_, _) =>
+        {
+            _publishMenuPopup.IsOpen = false;
+            if (_providerManagementView is not null)
+                await _providerManagementView.PublishCatalogueFromCentralAsync();
+        };
         save.Click += (_, _) => SaveSettings();
         disconnect.Click += async (_, _) => await DisconnectProviderAsync();
         testConnection.Click += async (_, _) =>
@@ -222,15 +230,6 @@ public sealed class GitHubPublishDialog : Window
                 System.Diagnostics.Trace.TraceError($"Creator website settings could not be saved on close: {ex}");
             }
         };
-        _publish.Click += async (_, _) =>
-        {
-            if (string.IsNullOrWhiteSpace(_file))
-                await ChooseExamFileAsync();
-            else
-                await PublishAsync();
-        };
-        publishSignIn.Click += async (_, _) => await PublishSignInSettingsAsync();
-        publishAdvertising.Click += async (_, _) => await PublishAdvertisingSettingsAsync();
         _clearCatalog.Click += async (_, _) => await ClearJobCatalogAsync();
         Opened += (_, _) => RefreshDeploymentHistory();
         _refreshPublished.Click += async (_, _) => await RefreshPublishedAsync();
@@ -265,16 +264,6 @@ public sealed class GitHubPublishDialog : Window
         var repositorySection = CreateSection("Connect the website repository",
             "This is the required deployment connection. Choose one provider, authenticate, select the website repository and branch, set the exam folder, then verify the exact target.");
         var repositoryFields = (Panel)repositorySection.Child!;
-        var examPublishRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 12) };
-        examPublishRow.Children.Add(_publish);
-        examPublishRow.Children.Add(new TextBlock
-        {
-            Text = string.IsNullOrWhiteSpace(file) ? "Open an exam first to enable publishing." : $"Ready to publish: {Path.GetFileName(file)}",
-            VerticalAlignment = VerticalAlignment.Center,
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-            Opacity = 0.78
-        });
-        repositoryFields.Children.Add(examPublishRow);
         AddField(repositoryFields, "Deployment provider", _deploymentProvider, "GitHub supports the complete website workflow. Azure DevOps currently supports exam-file publishing only.");
         var githubTargetFields = new StackPanel { Spacing = 8 };
         AddField(githubTargetFields, "GitHub access token", _token, "A fine-grained token with Contents read/write access. It is protected in this Creator profile.");
@@ -355,8 +344,6 @@ public sealed class GitHubPublishDialog : Window
             Opacity = 0.78,
             Margin = new Thickness(0, 4, 0, 8)
         });
-        var signInActions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0), Children = { publishSignIn } };
-        googleSignInFields.Children.Add(signInActions);
 
         var visitorExperienceSection = CreateSection("Visitor experience options",
             "Choose which optional resume assistance features are displayed to people using the website. These switches only show or hide the corresponding panels; they do not configure sign-in or change who can access the website.");
@@ -376,8 +363,6 @@ public sealed class GitHubPublishDialog : Window
         advertisingFields.Children.Add(CreateOptionRow(_adsApproved, "AdSense site approval", "Select only after Google has approved the deployed website."));
         advertisingFields.Children.Add(CreateOptionRow(_adsVerification, "Publish ownership verification", "Publishes the AdSense ownership record and signed verification configuration without creating live ad placements."));
         AddField(advertisingFields, "AdSense publisher ID", _adsPublisher, "Public ID in the format ca-pub- followed by 16 digits. Never enter an account password or secret. A valid ID is required for ownership verification.");
-        var advertisingActions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0), Children = { publishAdvertising } };
-        advertisingFields.Children.Add(advertisingActions);
 
         var historySection = CreateSection("Publishing activity",
             "A polished local record of publishing actions made from this Creator profile. Select an activity to review its destination and result.");
@@ -488,7 +473,8 @@ public sealed class GitHubPublishDialog : Window
 
         var providersSection = CreateSection("Provider catalogue",
             "Create or update the people and organisations shown in the public provider catalogue. Drafts are local until you publish the catalogue from this section.");
-        providersSection.Child = new ProviderManagementView();
+        _providerManagementView = new ProviderManagementView();
+        providersSection.Child = _providerManagementView;
 
         var examsSection = CreateSection("Published exams",
             "These are the exam files listed for candidates by the website exam index. Publishing, duplicating or removing an exam updates the repository files and exam index.");
@@ -573,18 +559,49 @@ public sealed class GitHubPublishDialog : Window
         var resetChanges = new Button { Content = "Reset changes", MinWidth = 120, Padding = new Thickness(13, 9), CornerRadius = new CornerRadius(9) };
         _resetWebsiteChanges = resetChanges;
         resetChanges.Click += (_, _) => ResetWebsiteChanges();
-        var publishChanges = new Button { Content = "Publish changes", MinWidth = 170, Padding = new Thickness(16, 9), CornerRadius = new CornerRadius(9), FontWeight = FontWeight.SemiBold };
-        _publishWebsiteChanges = publishChanges;
-        publishChanges.Click += async (_, _) => await PublishWebsiteChangesAsync();
         _pendingChangesLabel = new TextBlock { Text = "No unpublished changes", FontSize = 12, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"), Margin = new Thickness(14, 8, 14, 12), ColumnSpacing = 10 };
+        _examSelectionLabel = new TextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(_file) ? "No exam selected" : $"Exam: {Path.GetFileName(_file)}",
+            FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.78,
+            TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis, MaxWidth = 220
+        };
+        var publishMenuButton = new Button
+        {
+            Content = "Publish  ▾", MinWidth = 150, Padding = new Thickness(16, 9),
+            CornerRadius = new CornerRadius(9), FontWeight = FontWeight.SemiBold
+        };
+        var publishMenuItems = new StackPanel { Spacing = 5, MinWidth = 250 };
+        foreach (var action in new[] { _chooseExamAction, _publish, _publishWebsiteAction, _publishProvidersAction })
+        {
+            action.HorizontalAlignment = HorizontalAlignment.Stretch;
+            action.Padding = new Thickness(12, 9);
+            action.Background = Brushes.Transparent;
+            action.BorderThickness = new Thickness(0);
+            publishMenuItems.Children.Add(action);
+        }
+        _publishMenuPopup.PlacementTarget = publishMenuButton;
+        _publishMenuPopup.Placement = PlacementMode.Bottom;
+        _publishMenuPopup.Child = new Border
+        {
+            Padding = new Thickness(7), CornerRadius = new CornerRadius(11),
+            Background = new SolidColorBrush(Color.Parse("#FFFFFF")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#D8E1ED")),
+            BorderThickness = new Thickness(1),
+            BoxShadow = new BoxShadows(new BoxShadow { Blur = 18, Spread = 1, Color = Color.Parse("#260B2447") }),
+            Child = publishMenuItems
+        };
+        publishMenuButton.Click += (_, _) => _publishMenuPopup.IsOpen = !_publishMenuPopup.IsOpen;
+        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto"), Margin = new Thickness(14, 8, 14, 12), ColumnSpacing = 10 };
         footer.Children.Add(resetChanges);
         Grid.SetColumn(_pendingChangesLabel, 1);
         footer.Children.Add(_pendingChangesLabel);
-        Grid.SetColumn(_statusToast, 2);
+        Grid.SetColumn(_examSelectionLabel, 2);
+        footer.Children.Add(_examSelectionLabel);
+        Grid.SetColumn(_statusToast, 3);
         footer.Children.Add(_statusToast);
-        Grid.SetColumn(publishChanges, 3);
-        footer.Children.Add(publishChanges);
+        Grid.SetColumn(publishMenuButton, 4);
+        footer.Children.Add(publishMenuButton);
         var closeButton = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 90 };
         closeButton.Click += (_, _) => Close();
         Grid.SetColumn(closeButton, 2);
@@ -672,26 +689,18 @@ public sealed class GitHubPublishDialog : Window
             // override for local preparation; remote publishing actions remain gated.
 
             var capabilities = _providerFactory.Create(currentSettings).Capabilities;
-            if (_publishSignIn is not null)
-                _publishSignIn.IsEnabled = githubDeployment && capabilities.WebsiteSettings;
-            if (_publishAdvertising is not null)
-                _publishAdvertising.IsVisible = false;
-            if (_publishSignIn is not null)
-                _publishSignIn.IsVisible = false;
-            if (_publishWebsiteChanges is not null)
+            var changedCount = CountWebsiteSettingChanges(currentSettings);
+            var hasChanges = changedCount > 0;
+            _publishWebsiteAction.IsEnabled = githubDeployment && capabilities.WebsiteSettings && hasChanges;
+            _publishWebsiteAction.Content = hasChanges ? $"Publish website changes · {changedCount}" : "Publish website changes";
+            _publishProvidersAction.IsEnabled = deploymentVerified;
+            if (_pendingChangesLabel is not null)
             {
-                var changedCount = CountWebsiteSettingChanges(currentSettings);
-                var hasChanges = changedCount > 0;
-                _publishWebsiteChanges.IsEnabled = githubDeployment && capabilities.WebsiteSettings && hasChanges;
-                _publishWebsiteChanges.Content = hasChanges ? $"Publish changes  ·  {changedCount}" : "Publish changes";
-                if (_pendingChangesLabel is not null)
-                {
-                    _pendingChangesLabel.Text = hasChanges ? $"●  {changedCount} setting{(changedCount == 1 ? "" : "s")} modified — not published" : "✓  All website settings are up to date";
-                    _pendingChangesLabel.Foreground = new SolidColorBrush(Color.Parse(hasChanges ? "#B45309" : "#16804A"));
-                }
-                if (_resetWebsiteChanges is not null)
-                    _resetWebsiteChanges.IsEnabled = hasChanges;
+                _pendingChangesLabel.Text = hasChanges ? $"●  {changedCount} setting{(changedCount == 1 ? "" : "s")} modified — not published" : "✓  All website settings are up to date";
+                _pendingChangesLabel.Foreground = new SolidColorBrush(Color.Parse(hasChanges ? "#B45309" : "#16804A"));
             }
+            if (_resetWebsiteChanges is not null)
+                _resetWebsiteChanges.IsEnabled = hasChanges;
 
             // Each action waits only for the capability and prerequisite it actually needs.
             var canManageExams = deploymentVerified && capabilities.PublishedExamManagement;
@@ -700,9 +709,9 @@ public sealed class GitHubPublishDialog : Window
             _removePublished.IsEnabled = canManageExams;
             _publishedList.IsEnabled = canManageExams;
             _clearCatalog.IsEnabled = deploymentVerified && capabilities.SharedWebsiteData;
-            _publish.IsEnabled = deploymentVerified;
-            _publish.Content = string.IsNullOrWhiteSpace(_file) ? "Open an exam…" : "Publish exam";
+            _publish.Content = "Publish selected exam";
             _publish.IsEnabled = deploymentVerified && !string.IsNullOrWhiteSpace(_file);
+            _chooseExamAction.IsEnabled = true;
     }
 
     private static Border CreateWorkflowCard(string number, string title, string relationship, string sequence, string webEffect, string actionText, Action action)
@@ -1456,7 +1465,7 @@ public sealed class GitHubPublishDialog : Window
             }
 
             _file = path;
-            _publish.Content = "Publish exam";
+            if (_examSelectionLabel is not null) _examSelectionLabel.Text = $"Exam: {Path.GetFileName(path)}";
             RefreshWorkflowAccess();
             SetStatus($"Ready to publish: {Path.GetFileName(path)}", info: true);
         }
