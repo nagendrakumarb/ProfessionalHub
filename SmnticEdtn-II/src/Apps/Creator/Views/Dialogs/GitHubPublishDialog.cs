@@ -57,6 +57,8 @@ public sealed class GitHubPublishDialog : Window
     private readonly Button _publish = new() { Content = "Publish exam" };
     private Button? _publishSignIn;
     private Button? _publishAdvertising;
+    private Button? _publishWebsiteChanges;
+    private string _deployedWebsiteSettingsFingerprint = "";
     private TextBlock? _setupProgress;
     private readonly Button _clearCatalog = new() { Content = "Clear shared job snapshot" };
     private readonly ListBox _publishedList = new() { MaxHeight = 220 };
@@ -96,6 +98,7 @@ public sealed class GitHubPublishDialog : Window
         _adsDashboard.Text = settings.AdvertisingDashboardSlot;
         _adsLearning.Text = settings.AdvertisingLearningSlot;
         _adsPractice.Text = settings.AdvertisingPracticeSlot;
+        _deployedWebsiteSettingsFingerprint = GetWebsiteSettingsFingerprint(Read());
         foreach (var field in new[] { _owner, _path, _token, _azureToken, _azureOrganization, _azureProject, _azureRepository, _azureBranch })
             field.TextChanged += (_, _) => { _verifiedTargetFingerprint = null; RefreshWorkflowAccess(); };
         _repo.SelectionChanged += async (_, _) => { if (!_settingRepositorySelection) await OnGitHubRepositorySelectedAsync(); RefreshWorkflowAccess(); };
@@ -538,12 +541,17 @@ public sealed class GitHubPublishDialog : Window
         rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D4", "Creator  ·  This computer"), Content = creatorTabs });
         rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Website  ·  What visitors see"), Content = websiteWorkspace });
 
-        var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 8, 14, 12) };
+        var publishChanges = new Button { Content = "Publish website changes", MinWidth = 190, Padding = new Thickness(16, 9), CornerRadius = new CornerRadius(9), FontWeight = FontWeight.SemiBold };
+        _publishWebsiteChanges = publishChanges;
+        publishChanges.Click += async (_, _) => await PublishWebsiteChangesAsync();
+        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(14, 8, 14, 12), ColumnSpacing = 12 };
+        footer.Children.Add(publishChanges);
+        Grid.SetColumn(_statusToast, 1);
+        footer.Children.Add(_statusToast);
         var closeButton = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 90 };
         closeButton.Click += (_, _) => Close();
-        DockPanel.SetDock(closeButton, Dock.Right);
+        Grid.SetColumn(closeButton, 2);
         footer.Children.Add(closeButton);
-        footer.Children.Add(_statusToast);
         Content = new Grid
         {
             RowDefinitions = new RowDefinitions("*,Auto"),
@@ -623,7 +631,15 @@ public sealed class GitHubPublishDialog : Window
             if (_publishSignIn is not null)
                 _publishSignIn.IsEnabled = githubDeployment && capabilities.WebsiteSettings;
             if (_publishAdvertising is not null)
-                _publishAdvertising.IsEnabled = githubDeployment && capabilities.AdvertisingSettings;
+                _publishAdvertising.IsVisible = false;
+            if (_publishSignIn is not null)
+                _publishSignIn.IsVisible = false;
+            if (_publishWebsiteChanges is not null)
+            {
+                var hasChanges = !string.Equals(_deployedWebsiteSettingsFingerprint, GetWebsiteSettingsFingerprint(currentSettings), StringComparison.Ordinal);
+                _publishWebsiteChanges.IsEnabled = githubDeployment && capabilities.WebsiteSettings && hasChanges;
+                _publishWebsiteChanges.Content = hasChanges ? "Publish website changes  •  Changes pending" : "Website is up to date";
+            }
 
             // Each action waits only for the capability and prerequisite it actually needs.
             var canManageExams = deploymentVerified && capabilities.PublishedExamManagement;
@@ -1400,6 +1416,62 @@ public sealed class GitHubPublishDialog : Window
             "The access token is not included in this summary.");
     }
 
+    private static string GetWebsiteSettingsFingerprint(DeploymentSettings settings) => string.Join("\n",
+        settings.GoogleClientId.Trim(),
+        settings.ShowCorrectionOptionsPanel,
+        settings.ShowJobMatchImprovementsPanel,
+        settings.AdvertisingEnabled,
+        settings.AdvertisingSiteApproved,
+        settings.AdvertisingVerificationMode,
+        settings.AdvertisingPublisherId.Trim(),
+        settings.AdvertisingDashboardSlot.Trim(),
+        settings.AdvertisingLearningSlot.Trim(),
+        settings.AdvertisingPracticeSlot.Trim());
+
+    private async Task PublishWebsiteChangesAsync()
+    {
+        var current = Read();
+        if (!current.IsDeploymentComplete || !string.Equals(_verifiedTargetFingerprint, GetTargetFingerprint(current), StringComparison.Ordinal))
+        {
+            SetStatus("Connect and verify the website publishing destination before deploying changes.", warning: true);
+            return;
+        }
+
+        var baseline = _deployedWebsiteSettingsFingerprint;
+        var currentFingerprint = GetWebsiteSettingsFingerprint(current);
+        if (string.Equals(baseline, currentFingerprint, StringComparison.Ordinal))
+        {
+            RefreshWorkflowAccess();
+            SetStatus("There are no website changes to publish.", info: true);
+            return;
+        }
+
+        var signInAndVisitorChanged = !string.Equals(
+            string.Join("\n", baseline.Split('\n').Take(3)),
+            string.Join("\n", currentFingerprint.Split('\n').Take(3)), StringComparison.Ordinal);
+        var advertisingChanged = !string.Equals(
+            string.Join("\n", baseline.Split('\n').Skip(3)),
+            string.Join("\n", currentFingerprint.Split('\n').Skip(3)), StringComparison.Ordinal);
+
+        if (signInAndVisitorChanged)
+        {
+            await PublishSignInSettingsAsync();
+            if (!string.Equals(_deployedWebsiteSettingsFingerprint, baseline, StringComparison.Ordinal))
+            {
+                // Sign-in publishing also deploys both visitor-experience switches.
+                var afterSignIn = Read();
+                _deployedWebsiteSettingsFingerprint = GetWebsiteSettingsFingerprint(afterSignIn);
+            }
+        }
+        if (advertisingChanged)
+        {
+            await PublishAdvertisingSettingsAsync();
+            // Each publisher records its result; only mark advertising clean when the operation succeeded.
+            // The final fingerprint is updated by the successful publishing method below.
+        }
+        RefreshWorkflowAccess();
+    }
+
     private async Task PublishSignInSettingsAsync()
     {
         if (!IsGitHubSelected("Website sign-in publishing")) return;
@@ -1411,6 +1483,8 @@ public sealed class GitHubPublishDialog : Window
             var settings = Read();
             var result = await _publisher.PublishSignInSettingsAsync(settings);
             RecordDeployment(settings, "Publish website settings", result);
+            if (result.Success) _deployedWebsiteSettingsFingerprint = GetWebsiteSettingsFingerprint(settings);
+            RefreshWorkflowAccess();
             SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
         }
         catch (OperationCanceledException)
@@ -1437,6 +1511,8 @@ public sealed class GitHubPublishDialog : Window
             var settings = Read();
             var result = await _publisher.PublishAdvertisingSettingsAsync(settings);
             RecordDeployment(settings, "Publish advertising settings", result);
+            if (result.Success) _deployedWebsiteSettingsFingerprint = GetWebsiteSettingsFingerprint(settings);
+            RefreshWorkflowAccess();
             SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
         }
         catch (OperationCanceledException)
