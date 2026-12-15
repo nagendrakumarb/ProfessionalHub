@@ -375,9 +375,9 @@ public sealed class GitHubPublishDialog : Window
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch
         };
-        creatorTabs.Items.Add(CreateNavigationTab("\\uE72E", "Create & protect owner key", ownerKeySection));
-        creatorTabs.Items.Add(CreateNavigationTab("\\uE8D7", "Sign website settings", signConfigSection));
-        creatorTabs.Items.Add(CreateNavigationTab("\\uE81C", "Publishing activity", historySection));
+        creatorTabs.Items.Add(CreateNavigationTab("\uE72E", "Create & protect owner key", ownerKeySection));
+        creatorTabs.Items.Add(CreateNavigationTab("\uE8D7", "Sign website settings", signConfigSection));
+        creatorTabs.Items.Add(CreateNavigationTab("\uE81C", "Publishing activity", historySection));
 
         // Website navigation: six clearly named destinations, all at the same level.
         websiteTabs = new TabControl
@@ -386,12 +386,12 @@ public sealed class GitHubPublishDialog : Window
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch
         };
-        websiteTabs.Items.Add(CreateNavigationTab("\\uE713", "Connect & verify website", repositorySection));
-        websiteTabs.Items.Add(CreateNavigationTab("\\uE774", "Sign-in & visitor options", signInSection));
-        websiteTabs.Items.Add(CreateNavigationTab("\\uE8D7", "Advertising & ownership", advertisingSection));
-        websiteTabs.Items.Add(CreateNavigationTab("\\uE716", "Provider catalogue", providersSection));
-        websiteTabs.Items.Add(CreateNavigationTab("\\uE8A5", "Published exams", examsSection));
-        websiteTabs.Items.Add(CreateNavigationTab("\\uE753", "Shared job data", snapshotSection));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE713", "Connect & verify website", repositorySection));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE774", "Sign-in & visitor options", signInSection));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE8D7", "Advertising & ownership", advertisingSection));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE716", "Provider catalogue", providersSection));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE8A5", "Published exams", examsSection));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE753", "Shared job data", snapshotSection));
 
         var setupHelp = CreateHelpButton(
             "Website setup",
