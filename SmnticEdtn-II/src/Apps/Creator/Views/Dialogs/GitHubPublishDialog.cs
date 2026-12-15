@@ -97,6 +97,19 @@ public sealed class GitHubPublishDialog : Window
         {
             testConnection.IsEnabled = false;
             _verifiedTargetFingerprint = null;
+            // Persist the entered credentials and repository choices before the network check.
+            // Previously, closing this dialog after Connect (without a separate Save click)
+            // discarded the token, even when repository discovery succeeded.
+            try
+            {
+                _store.Save(Read());
+            }
+            catch (Exception ex)
+            {
+                SetStatus($"Could not securely save provider settings: {ex.Message}", warning: true);
+                testConnection.IsEnabled = true;
+                return;
+            }
             try
             {
                 if (!string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase))
