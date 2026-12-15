@@ -4,8 +4,6 @@ using System.Xml.Linq;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 using NPOI.HSSF.UserModel;
-using NPOI.HWPF;
-using NPOI.HWPF.Extractor;
 using NPOI.SS.UserModel;
 using System.Globalization;
 
@@ -114,6 +112,55 @@ public sealed class ImportSourceTextExtractor
         }
 
         return string.Join(Environment.NewLine + Environment.NewLine, pages);
+    }
+
+    /// <summary>
+    /// Legacy binary .doc files require the optional HWPF reader, which is not part of the
+    /// NPOI package referenced by Creator.Engine. Fail clearly rather than referencing an
+    /// unavailable namespace or silently returning empty content.
+    /// </summary>
+    private static string ExtractDoc(string path)
+    {
+        throw new NotSupportedException(
+            "Legacy .doc files are not supported by the current Creator.Engine dependencies. Save the document as .docx and import it again.");
+    }
+
+    /// <summary>Extracts cell values from legacy Excel .xls workbooks.</summary>
+    private static string ExtractXls(string path)
+    {
+        using var stream = File.OpenRead(path);
+        using var workbook = new HSSFWorkbook(stream);
+        var formatter = new DataFormatter(CultureInfo.InvariantCulture);
+        var output = new StringBuilder();
+
+        for (var sheetIndex = 0; sheetIndex < workbook.NumberOfSheets; sheetIndex++)
+        {
+            var sheet = workbook.GetSheetAt(sheetIndex);
+            if (sheetIndex > 0)
+                output.AppendLine();
+
+            output.AppendLine($"[{sheet.SheetName}]");
+            var evaluator = workbook.GetCreationHelper().CreateFormulaEvaluator();
+            for (var rowIndex = sheet.FirstRowNum; rowIndex <= sheet.LastRowNum; rowIndex++)
+            {
+                var row = sheet.GetRow(rowIndex);
+                if (row is null)
+                {
+                    output.AppendLine();
+                    continue;
+                }
+
+                var values = Enumerable.Range(0, Math.Max(row.LastCellNum, (short)0))
+                    .Select(cellIndex =>
+                    {
+                        var cell = row.GetCell(cellIndex);
+                        return cell is null ? string.Empty : formatter.FormatCellValue(cell, evaluator);
+                    });
+                output.AppendLine(string.Join("\t", values));
+            }
+        }
+
+        return output.ToString().TrimEnd();
     }
 
     private static string ExtractDocx(string path)
