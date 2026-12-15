@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using Avalonia.Controls.Primitives;
 using Avalonia.Animation;
 using Avalonia.Layout;
@@ -574,11 +575,15 @@ public sealed class GitHubPublishDialog : Window
         Margin = new Thickness(14, 10)
     };
 
-    private static Border CreateSection(string title, string description)
+    private Border CreateSection(string title, string description)
     {
-        var content = new StackPanel { Spacing = 7 };
-        content.Children.Add(new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeight.SemiBold });
-        content.Children.Add(new TextBlock { Text = description, Opacity = 0.75, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 3) });
+        var content = new StackPanel { Spacing = 9 };
+        var heading = new DockPanel { LastChildFill = true };
+        var help = CreateHelpButton("Section guide", description);
+        DockPanel.SetDock(help, Dock.Right);
+        heading.Children.Add(help);
+        heading.Children.Add(new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeight.SemiBold, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
+        content.Children.Add(heading);
         return new Border
         {
             BorderBrush = new SolidColorBrush(Color.Parse("#B8C2CC")),
@@ -593,31 +598,59 @@ public sealed class GitHubPublishDialog : Window
     {
         var labelRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         labelRow.Children.Add(new TextBlock { Text = label });
-        var helpIcon = new Button { Content = "ⓘ", Padding = new Thickness(3, 0), MinWidth = 24, MinHeight = 22 };
-        helpIcon.Click += async (_, _) => await ShowHelpAsync(label, help);
-        labelRow.Children.Add(helpIcon);
+        labelRow.Children.Add(CreateHelpButton(label, help));
         panel.Children.Add(labelRow);
         panel.Children.Add(box);
     }
 
+    private Button CreateHelpButton(string title, string help)
+    {
+        var button = new Button
+        {
+            Content = "ⓘ  Help",
+            Padding = new Thickness(9, 3),
+            MinWidth = 66,
+            MinHeight = 25,
+            FontSize = 11,
+            CornerRadius = new CornerRadius(13),
+            Background = new SolidColorBrush(Color.Parse("#EAF2FF")),
+            Foreground = new SolidColorBrush(Color.Parse("#2457A7")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#C8D9F5")),
+            BorderThickness = new Thickness(1),
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right
+        };
+        button.Click += async (_, _) => await ShowHelpAsync(title, help);
+        // Subtle, short attention pulse; it stops automatically and never flashes continuously.
+        var ticks = 0;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(520) };
+        timer.Tick += (_, _) =>
+        {
+            button.Opacity = button.Opacity > 0.85 ? 0.68 : 1;
+            if (++ticks >= 6) { timer.Stop(); button.Opacity = 1; }
+        };
+        timer.Start();
+        return button;
+    }
+
     private async Task ShowHelpAsync(string title, string help)
     {
+        var close = new Button { Content = "Got it", MinWidth = 88, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right };
+        var body = new StackPanel { Margin = new Thickness(22), Spacing = 18 };
+        body.Children.Add(new TextBlock { Text = help, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 13, LineHeight = 20 });
+        body.Children.Add(close);
         var dialog = new Window
         {
-            Title = $"Help: {title}", Width = 440, SizeToContent = SizeToContent.Height,
+            Title = title, Width = 470, SizeToContent = SizeToContent.Height,
             CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel
+            Background = new SolidColorBrush(Color.Parse("#FAFBFE")),
+            Content = new Border
             {
-                Margin = new Thickness(20), Spacing = 16,
-                Children =
-                {
-                    new TextBlock { Text = help, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right }
-                }
+                CornerRadius = new CornerRadius(12),
+                Background = Brushes.White,
+                Child = body
             }
         };
-        if (dialog.Content is StackPanel content && content.Children[1] is Button close)
-            close.Click += (_, _) => dialog.Close();
+        close.Click += (_, _) => dialog.Close();
         await dialog.ShowDialog(this);
     }
 
