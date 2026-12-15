@@ -307,8 +307,6 @@ public sealed class GitHubPublishDialog : Window
         void RefreshProviderCapabilities()
         {
             var capabilities = _providerFactory.Create(Read()).Capabilities;
-            publishSignIn.IsEnabled = capabilities.WebsiteSettings;
-            publishAdvertising.IsEnabled = capabilities.AdvertisingSettings;
             _refreshPublished.IsEnabled = capabilities.PublishedExamManagement;
             _duplicatePublished.IsEnabled = capabilities.PublishedExamManagement;
             _removePublished.IsEnabled = capabilities.PublishedExamManagement;
