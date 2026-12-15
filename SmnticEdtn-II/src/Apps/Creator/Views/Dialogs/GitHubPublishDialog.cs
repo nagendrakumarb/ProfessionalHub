@@ -59,6 +59,9 @@ public sealed class GitHubPublishDialog : Window
     private Button? _publishAdvertising;
     private Button? _publishWebsiteChanges;
     private string _deployedWebsiteSettingsFingerprint = "";
+    private GitHubPublishSettings? _publishedWebsiteSettingsBaseline;
+    private TextBlock? _pendingChangesLabel;
+    private Button? _resetWebsiteChanges;
     private TextBlock? _setupProgress;
     private readonly Button _clearCatalog = new() { Content = "Clear shared job snapshot" };
     private readonly ListBox _publishedList = new() { MaxHeight = 220 };
@@ -98,7 +101,8 @@ public sealed class GitHubPublishDialog : Window
         _adsDashboard.Text = settings.AdvertisingDashboardSlot;
         _adsLearning.Text = settings.AdvertisingLearningSlot;
         _adsPractice.Text = settings.AdvertisingPracticeSlot;
-        _deployedWebsiteSettingsFingerprint = GetWebsiteSettingsFingerprint(Read());
+        _publishedWebsiteSettingsBaseline = Read();
+        _deployedWebsiteSettingsFingerprint = GetWebsiteSettingsFingerprint(_publishedWebsiteSettingsBaseline);
         foreach (var field in new[] { _owner, _path, _token, _azureToken, _azureOrganization, _azureProject, _azureRepository, _azureBranch })
             field.TextChanged += (_, _) => { _verifiedTargetFingerprint = null; RefreshWorkflowAccess(); };
         foreach (var field in new[] { _googleClientId, _adsPublisher, _adsDashboard, _adsLearning, _adsPractice })
@@ -548,13 +552,21 @@ public sealed class GitHubPublishDialog : Window
         rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D4", "Creator  ·  This computer"), Content = creatorTabs });
         rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Website  ·  What visitors see"), Content = websiteWorkspace });
 
-        var publishChanges = new Button { Content = "Publish website changes", MinWidth = 190, Padding = new Thickness(16, 9), CornerRadius = new CornerRadius(9), FontWeight = FontWeight.SemiBold };
+        var resetChanges = new Button { Content = "Reset changes", MinWidth = 120, Padding = new Thickness(13, 9), CornerRadius = new CornerRadius(9) };
+        _resetWebsiteChanges = resetChanges;
+        resetChanges.Click += (_, _) => ResetWebsiteChanges();
+        var publishChanges = new Button { Content = "Publish changes", MinWidth = 170, Padding = new Thickness(16, 9), CornerRadius = new CornerRadius(9), FontWeight = FontWeight.SemiBold };
         _publishWebsiteChanges = publishChanges;
         publishChanges.Click += async (_, _) => await PublishWebsiteChangesAsync();
-        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(14, 8, 14, 12), ColumnSpacing = 12 };
-        footer.Children.Add(publishChanges);
-        Grid.SetColumn(_statusToast, 1);
+        _pendingChangesLabel = new TextBlock { Text = "No unpublished changes", FontSize = 12, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"), Margin = new Thickness(14, 8, 14, 12), ColumnSpacing = 10 };
+        footer.Children.Add(resetChanges);
+        Grid.SetColumn(_pendingChangesLabel, 1);
+        footer.Children.Add(_pendingChangesLabel);
+        Grid.SetColumn(_statusToast, 2);
         footer.Children.Add(_statusToast);
+        Grid.SetColumn(publishChanges, 3);
+        footer.Children.Add(publishChanges);
         var closeButton = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 90 };
         closeButton.Click += (_, _) => Close();
         Grid.SetColumn(closeButton, 2);
@@ -643,9 +655,17 @@ public sealed class GitHubPublishDialog : Window
                 _publishSignIn.IsVisible = false;
             if (_publishWebsiteChanges is not null)
             {
-                var hasChanges = !string.Equals(_deployedWebsiteSettingsFingerprint, GetWebsiteSettingsFingerprint(currentSettings), StringComparison.Ordinal);
+                var changedCount = CountWebsiteSettingChanges(currentSettings);
+                var hasChanges = changedCount > 0;
                 _publishWebsiteChanges.IsEnabled = githubDeployment && capabilities.WebsiteSettings && hasChanges;
-                _publishWebsiteChanges.Content = hasChanges ? "Publish website changes  •  Changes pending" : "Website is up to date";
+                _publishWebsiteChanges.Content = hasChanges ? $"Publish changes  ·  {changedCount}" : "Publish changes";
+                if (_pendingChangesLabel is not null)
+                {
+                    _pendingChangesLabel.Text = hasChanges ? $"●  {changedCount} setting{(changedCount == 1 ? "" : "s")} modified — not published" : "✓  All website settings are up to date";
+                    _pendingChangesLabel.Foreground = new SolidColorBrush(Color.Parse(hasChanges ? "#B45309" : "#16804A"));
+                }
+                if (_resetWebsiteChanges is not null)
+                    _resetWebsiteChanges.IsEnabled = hasChanges;
             }
 
             // Each action waits only for the capability and prerequisite it actually needs.
@@ -1437,6 +1457,12 @@ public sealed class GitHubPublishDialog : Window
 
     private void MarkSignInVisitorSettingsPublished(DeploymentSettings settings)
     {
+        if (_publishedWebsiteSettingsBaseline is not null)
+        {
+            _publishedWebsiteSettingsBaseline.GoogleClientId = settings.GoogleClientId;
+            _publishedWebsiteSettingsBaseline.ShowCorrectionOptionsPanel = settings.ShowCorrectionOptionsPanel;
+            _publishedWebsiteSettingsBaseline.ShowJobMatchImprovementsPanel = settings.ShowJobMatchImprovementsPanel;
+        }
         var current = _deployedWebsiteSettingsFingerprint.Split('\n');
         var next = GetWebsiteSettingsFingerprint(settings).Split('\n');
         for (var i = 0; i < Math.Min(3, next.Length); i++) current[i] = next[i];
@@ -1445,10 +1471,56 @@ public sealed class GitHubPublishDialog : Window
 
     private void MarkAdvertisingSettingsPublished(DeploymentSettings settings)
     {
+        if (_publishedWebsiteSettingsBaseline is not null)
+        {
+            _publishedWebsiteSettingsBaseline.AdvertisingEnabled = settings.AdvertisingEnabled;
+            _publishedWebsiteSettingsBaseline.AdvertisingSiteApproved = settings.AdvertisingSiteApproved;
+            _publishedWebsiteSettingsBaseline.AdvertisingVerificationMode = settings.AdvertisingVerificationMode;
+            _publishedWebsiteSettingsBaseline.AdvertisingPublisherId = settings.AdvertisingPublisherId;
+            _publishedWebsiteSettingsBaseline.AdvertisingDashboardSlot = settings.AdvertisingDashboardSlot;
+            _publishedWebsiteSettingsBaseline.AdvertisingLearningSlot = settings.AdvertisingLearningSlot;
+            _publishedWebsiteSettingsBaseline.AdvertisingPracticeSlot = settings.AdvertisingPracticeSlot;
+        }
         var current = _deployedWebsiteSettingsFingerprint.Split('\n');
         var next = GetWebsiteSettingsFingerprint(settings).Split('\n');
         for (var i = 3; i < Math.Min(current.Length, next.Length); i++) current[i] = next[i];
         _deployedWebsiteSettingsFingerprint = string.Join("\n", current);
+    }
+
+    private int CountWebsiteSettingChanges(DeploymentSettings current)
+    {
+        var baseline = _publishedWebsiteSettingsBaseline;
+        if (baseline is null) return 0;
+        var count = 0;
+        if (!string.Equals(current.GoogleClientId, baseline.GoogleClientId, StringComparison.Ordinal)) count++;
+        if (current.ShowCorrectionOptionsPanel != baseline.ShowCorrectionOptionsPanel) count++;
+        if (current.ShowJobMatchImprovementsPanel != baseline.ShowJobMatchImprovementsPanel) count++;
+        if (current.AdvertisingEnabled != baseline.AdvertisingEnabled) count++;
+        if (current.AdvertisingSiteApproved != baseline.AdvertisingSiteApproved) count++;
+        if (current.AdvertisingVerificationMode != baseline.AdvertisingVerificationMode) count++;
+        if (!string.Equals(current.AdvertisingPublisherId, baseline.AdvertisingPublisherId, StringComparison.Ordinal)) count++;
+        if (!string.Equals(current.AdvertisingDashboardSlot, baseline.AdvertisingDashboardSlot, StringComparison.Ordinal)) count++;
+        if (!string.Equals(current.AdvertisingLearningSlot, baseline.AdvertisingLearningSlot, StringComparison.Ordinal)) count++;
+        if (!string.Equals(current.AdvertisingPracticeSlot, baseline.AdvertisingPracticeSlot, StringComparison.Ordinal)) count++;
+        return count;
+    }
+
+    private void ResetWebsiteChanges()
+    {
+        var baseline = _publishedWebsiteSettingsBaseline;
+        if (baseline is null) return;
+        _googleClientId.Text = baseline.GoogleClientId;
+        _showCorrectionOptions.IsChecked = baseline.ShowCorrectionOptionsPanel;
+        _showJobMatchImprovements.IsChecked = baseline.ShowJobMatchImprovementsPanel;
+        _adsEnabled.IsChecked = baseline.AdvertisingEnabled;
+        _adsApproved.IsChecked = baseline.AdvertisingSiteApproved;
+        _adsVerification.IsChecked = baseline.AdvertisingVerificationMode;
+        _adsPublisher.Text = baseline.AdvertisingPublisherId;
+        _adsDashboard.Text = baseline.AdvertisingDashboardSlot;
+        _adsLearning.Text = baseline.AdvertisingLearningSlot;
+        _adsPractice.Text = baseline.AdvertisingPracticeSlot;
+        RefreshWorkflowAccess();
+        SetStatus("Unpublished website changes have been reset to the last published values.", info: true);
     }
 
     private async Task PublishWebsiteChangesAsync()
