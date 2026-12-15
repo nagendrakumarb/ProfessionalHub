@@ -1,46 +1,21 @@
 (function (window, document) {
     "use strict";
 
-    // Published site settings are accepted only when signed by the Creator Owner key.
-    // No visitor-controlled localStorage overrides are read or written.
-    const CONFIG_URL = "_content/ProfessionalHub.Advertising/advertising-config.signed.json";
-    const KEY_URL = "_content/ProfessionalHub.Advertising/owner-public-key.pem";
-    const state = { config: null, verified: false, ready: null, providerScript: null };
+    // Read-only published settings. No visitor-controlled localStorage overrides are used.
+    const CONFIG_URL = "_content/ProfessionalHub.Advertising/advertising-config.json";
+    const state = { config: null, valid: false, ready: null, providerScript: null };
 
-    function decodeBase64(value) {
-        const binary = atob(value);
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-        return bytes;
-    }
-    function pemBytes(pem) {
-        const clean = String(pem || "").replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\s/g, "");
-        return decodeBase64(clean);
-    }
-    async function verifyPublishedConfiguration() {
-        if (!window.crypto || !crypto.subtle) throw new Error("Secure signature verification is unavailable.");
-        const [configResponse, keyResponse] = await Promise.all([
-            fetch(new URL(CONFIG_URL, document.baseURI), { cache: "no-store" }),
-            fetch(new URL(KEY_URL, document.baseURI), { cache: "no-store" })
-        ]);
-        // No signed publication means advertising is intentionally OFF. Treat the
-        // expected 404s as a normal disabled state rather than a console warning.
-        if (configResponse.status === 404 || keyResponse.status === 404) return null;
-        if (!configResponse.ok || !keyResponse.ok) throw new Error("Signed advertising settings could not be loaded.");
-        const envelope = await configResponse.json();
-        const pem = await keyResponse.text();
-        if (envelope.format !== "OpenExamSuite.SignedConfiguration" ||
-            envelope.version !== 1 || envelope.algorithm !== "RSA-PSS-SHA256" ||
-            !envelope.payload || !envelope.signature) throw new Error("Signed advertising settings have an unsupported format.");
-        const key = await crypto.subtle.importKey("spki", pemBytes(pem),
-            { name: "RSA-PSS", hash: "SHA-256" }, false, ["verify"]);
-        const payload = decodeBase64(envelope.payload);
-        const valid = await crypto.subtle.verify({ name: "RSA-PSS", saltLength: 32 },
-            key, decodeBase64(envelope.signature), payload);
-        if (!valid) throw new Error("Advertising settings signature is invalid.");
-        const config = JSON.parse(new TextDecoder().decode(payload));
+    async function loadPublishedConfiguration() {
+        const response = await fetch(new URL(CONFIG_URL, document.baseURI), { cache: "no-store" });
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error("Advertising settings could not be loaded.");
+        const config = await response.json();
         if (config.provider !== "GoogleAdSense" ||
-            typeof config.enabled !== "boolean" || typeof config.siteApproved !== "boolean")
+            typeof config.enabled !== "boolean" ||
+            typeof config.siteApproved !== "boolean" ||
+            typeof config.verificationMode !== "boolean" ||
+            typeof config.publisherId !== "string" ||
+            !config.ads || typeof config.ads !== "object")
             throw new Error("Advertising settings are invalid.");
         return config;
     }
@@ -76,7 +51,7 @@
     }
     async function mount(element, slotName) {
         const config = state.config;
-        if (!state.verified || !config || !config.enabled || !config.siteApproved || config.verificationMode) {
+        if (!state.valid || !config || !config.enabled || !config.siteApproved || config.verificationMode) {
             element.hidden = true; element.replaceChildren(); return false;
         }
         const slot = config.ads && config.ads[slotName];
@@ -101,7 +76,7 @@
     }
     async function refresh() {
         await state.ready;
-        if (!state.verified || !state.config || !state.config.enabled || !state.config.siteApproved || state.config.verificationMode) {
+        if (!state.valid || !state.config || !state.config.enabled || !state.config.siteApproved || state.config.verificationMode) {
             clearPlacements(); return false;
         }
         await Promise.all(Array.from(document.querySelectorAll("[data-ph-ad-slot]"))
@@ -110,8 +85,8 @@
     }
     async function reloadPublishedConfiguration() {
         try {
-            state.config = await verifyPublishedConfiguration();
-            state.verified = !!state.config;
+            state.config = await loadPublishedConfiguration();
+            state.valid = !!state.config;
             if (!state.config) {
                 clearPlacements();
                 return true;
@@ -126,11 +101,11 @@
             } else clearPlacements();
         } catch (error) {
             state.config = null;
-            state.verified = false;
+            state.valid = false;
             clearPlacements();
             console.warn("[ProfessionalHub advertising] Disabled:", error.message);
         }
-        if (state.verified && state.config && state.config.enabled && state.config.siteApproved && !state.config.verificationMode)
+        if (state.valid && state.config && state.config.enabled && state.config.siteApproved && !state.config.verificationMode)
             await Promise.all(Array.from(document.querySelectorAll("[data-ph-ad-slot]"))
                 .map(element => mount(element, element.dataset.phAdSlot)));
         return true;
@@ -147,7 +122,7 @@
         status: async () => {
             await state.ready;
             const c = state.config || {};
-            return { verified: state.verified, enabled: !!(state.verified && c.enabled && c.siteApproved && !c.verificationMode),
+            return { valid: state.valid, enabled: !!(state.valid && c.enabled && c.siteApproved && !c.verificationMode),
                 provider: c.provider || null, siteApproved: !!c.siteApproved,
                 verificationMode: !!c.verificationMode, publisherConfigured: validPublisherId(c.publisherId) };
         }
