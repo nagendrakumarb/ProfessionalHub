@@ -167,6 +167,17 @@ public sealed class GitHubPublishDialog : Window
             finally { refreshProvisioningStatus?.Invoke(); testConnection.IsEnabled = true; }
         };
         close.Click += (_, _) => Close();
+        // Always persist the editable draft when the settings window is closed,
+        // including the title-bar close button. This is intentionally independent
+        // of connection verification: partial setup must survive between sessions.
+        Closed += (_, _) =>
+        {
+            try { _store.Save(Read()); }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError($"Creator website settings could not be saved on close: {ex}");
+            }
+        };
         _publish.Click += async (_, _) => await PublishAsync();
         publishSignIn.Click += async (_, _) => await PublishSignInSettingsAsync();
         publishAdvertising.Click += async (_, _) => await PublishAdvertisingSettingsAsync();
