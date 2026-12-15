@@ -7,7 +7,7 @@
         Icon="avares://OpenExamSuite.Creator/Assets/CreatorAppIcon.ico"
         Width="1280" Height="820" MinWidth="960" MinHeight="640"
         WindowStartupLocation="CenterScreen">
-  <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*">
     <Grid.Styles>
       <Style Selector="ToggleButton.creator-nav-tab">
         <Setter Property="MinWidth" Value="126"/>
@@ -144,7 +144,11 @@
       </StackPanel>
     </Border>
 
-    <Panel Grid.Row="4">
+    <Border Grid.Row="4" IsVisible="{Binding HasDocument}" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,7">
+      <TextBlock Text="{Binding CurrentExamDisplay}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+    </Border>
+
+    <Panel Grid.Row="5">
       <ContentControl Content="{Binding CurrentScreen}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
 
       <ItemsControl ItemsSource="{Binding Toasts}" HorizontalAlignment="Center" VerticalAlignment="Top"
