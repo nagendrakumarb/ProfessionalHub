@@ -131,6 +131,8 @@
         <Button Classes="creator-nav-tab" IsEnabled="{Binding HasDocument}" Command="{Binding TryExamCommand}"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets"/><TextBlock Text="Preview"/></StackPanel></Button>
         <Button Classes="creator-nav-tab" Command="{Binding ManageWebsitePublishingCommand}"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets"/><TextBlock Text="Website"/></StackPanel></Button>
         <Button Classes="creator-nav-tab" Command="{Binding ManageProvidersCommand}"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="&#xE716;" FontFamily="Segoe MDL2 Assets"/><TextBlock Text="Providers"/></StackPanel></Button>
+        <Button Classes="creator-nav-tab" IsEnabled="{Binding HasDocument}" Command="{Binding PublishToGitHubCommand}" AutomationProperties.Name="Publish exam"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="&#xE72A;" FontFamily="Segoe MDL2 Assets"/><TextBlock Text="Publish exam"/></StackPanel></Button>
+        
         <Button Classes="creator-nav-tab" Command="{Binding ManagePublishedExamsCommand}"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets"/><TextBlock Text="Published exams"/></StackPanel></Button>
       </WrapPanel>
     </Border>
