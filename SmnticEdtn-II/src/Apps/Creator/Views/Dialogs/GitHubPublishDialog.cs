@@ -103,7 +103,6 @@ public sealed class GitHubPublishDialog : Window
         var save = new Button { Content = "Save settings" };
         var disconnect = new Button { Content = "Disconnect & clear saved token" };
         var testConnection = new Button { Content = "Connect & load repositories" };
-        _testConnection = testConnection;
         var close = new Button { Content = "Close" };
         var publishSignIn = new Button { Content = "Publish website settings" };
         var publishAdvertising = new Button { Content = "Publish signed advertising settings" };
