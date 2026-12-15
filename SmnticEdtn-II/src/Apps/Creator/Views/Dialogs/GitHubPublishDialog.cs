@@ -136,7 +136,11 @@ public sealed class GitHubPublishDialog : Window
         {
             _publishMenuPopup.IsOpen = false;
             if (_providerManagementView is not null)
+            {
+                if (rootTabs is not null) rootTabs.SelectedIndex = 1;
+                if (websiteTabs is not null) websiteTabs.SelectedIndex = 3;
                 await _providerManagementView.PublishCatalogueFromCentralAsync();
+            }
         };
         save.Click += (_, _) => SaveSettings();
         disconnect.Click += async (_, _) => await DisconnectProviderAsync();
@@ -632,7 +636,7 @@ public sealed class GitHubPublishDialog : Window
         else if (!string.IsNullOrWhiteSpace(file))
         {
             // When opened with an exam ready to publish, take the user
-            // straight to the Website tab where the Publish exam action lives.
+            // straight to the Website tab with the exam selected for the central Publish menu.
             rootTabs.SelectedIndex = 1;
             websiteTabs.SelectedIndex = 0;
         }
