@@ -220,9 +220,6 @@ public sealed class ProviderManagementView : UserControl
     private void UpdateRemoveButtonState()
     {
         _removeButton.IsEnabled = _providers.Count > 1 && _list.SelectedItem is ProviderProfile;
-        _removeButton.ToolTip = _providers.Count <= 1
-            ? "At least one provider must remain in Creator."
-            : "Remove the selected provider.";
     }
 
     private Window OwnerWindow => TopLevel.GetTopLevel(this) as Window ?? throw new InvalidOperationException("Provider settings must be opened inside the Creator settings window.");
