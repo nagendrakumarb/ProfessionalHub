@@ -414,7 +414,7 @@ public sealed class GitHubPublishDialog : Window
 
         rootTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
         rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D4", "Creator — desktop tools & local security"), Content = creatorTabs });
-        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\uE774", "Website — Blazor settings & visitor content"), Content = websiteTabs });
+        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Website — Blazor settings & visitor content"), Content = websiteTabs });
 
         var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 8, 14, 12) };
         var closeButton = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 90 };
@@ -461,7 +461,7 @@ public sealed class GitHubPublishDialog : Window
 
     private void RefreshWorkflowAccess()
     {
-            if (signInTab is null || advertisingTab is null || signConfigurationTab is null || ownerSigningView is null || visitorTabs is null || securityTabs is null)
+            if (rootTabs is null || websiteTabs is null || creatorTabs is null || visitorTab is null || contentTab is null || signInTab is null || advertisingTab is null || signConfigurationTab is null || ownerSigningView is null || visitorTabs is null || securityTabs is null)
                 return;
 
             var currentSettings = Read();
