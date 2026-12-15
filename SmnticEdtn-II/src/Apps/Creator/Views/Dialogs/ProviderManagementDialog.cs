@@ -57,11 +57,9 @@ public sealed class ProviderManagementView : UserControl
         var add = new Button { Content = "Add provider" };
         var delete = _removeButton;
         var save = new Button { Content = "Save draft" };
-        var publish = new Button { Content = "Publish website catalogue" };
         add.Click += (_, _) => AddProvider();
         delete.Click += async (_, _) => await RemoveProviderAsync();
         save.Click += (_, _) => SaveProvider();
-        publish.Click += async (_, _) => await PublishCatalogueAsync();
 
         var fields = new StackPanel { Spacing = 16, Margin = new Thickness(26, 22, 52, 28), MinWidth = 760, HorizontalAlignment = HorizontalAlignment.Stretch };
         fields.Children.Add(Section("Provider details", "Basic information visitors will see."));
@@ -110,7 +108,7 @@ public sealed class ProviderManagementView : UserControl
         scheduleButtons.Children.Add(schedule); scheduleButtons.Children.Add(refreshSchedules); scheduleButtons.Children.Add(cancelSchedule);
         fields.Children.Add(scheduleButtons);
         fields.Children.Add(_scheduleList);
-        fields.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, publish } });
+        fields.Children.Add(save);
         fields.Children.Add(_status);
 
         var left = new StackPanel { Spacing = 8, Margin = new Thickness(12), MinWidth = 250 };
@@ -427,6 +425,8 @@ public sealed class ProviderManagementView : UserControl
             _status.Text = $"Provider was not removed because an error occurred: {ex.Message}";
         }
     }
+
+    public Task PublishCatalogueFromCentralAsync() => PublishCatalogueAsync();
 
     private async Task PublishCatalogueAsync()
     {
