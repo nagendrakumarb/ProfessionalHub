@@ -304,14 +304,26 @@ public sealed class GitHubPublishDialog : Window
         if (!string.IsNullOrWhiteSpace(file)) githubActions.Children.Add(_publish);
         repositoryFields.Children.Add(githubActions);
 
-        var signInSection = CreateSection("Google sign-in & visitor experience",
-            "These settings update the Blazor WebApp wwwroot/appsettings.json file: Authentication.Google.ClientId and ResumeSettings display options. They are independent of the repository connection, but require a verified GitHub deployment target to publish.");
-        var signInFields = (Panel)signInSection.Child!;
-        AddField(signInFields, "Google web client ID", _googleClientId, "Public OAuth Client ID ending in .apps.googleusercontent.com. Do not enter a client secret.");
-        signInFields.Children.Add(CreateOptionRow(_showCorrectionOptions, "Resume correction panel", "Controls whether visitors see the optional resume-correction panel."));
-        signInFields.Children.Add(CreateOptionRow(_showJobMatchImprovements, "Job-match suggestions", "Controls whether visitors see optional job-match improvement suggestions."));
+        var googleSignInSection = CreateSection("Google account sign-in",
+            "Connect your website to Google Identity so visitors can sign in with their Google account. This is optional and is NOT needed to publish or use the website's public pages. Enter a Google OAuth Web application Client ID only if you want to offer Google sign-in. Creator saves it locally and publishes it to the website configuration when you choose Publish Google sign-in.");
+        var googleSignInFields = (Panel)googleSignInSection.Child!;
+        AddField(googleSignInFields, "Google OAuth Client ID (Web application)", _googleClientId,
+            "A public identifier ending in .apps.googleusercontent.com, created in Google Cloud Console → Google Auth Platform → Clients. It identifies your website to Google; it is not a password or client secret. Leave blank if you do not want Google sign-in.");
+        googleSignInFields.Children.Add(new TextBlock
+        {
+            Text = "Purpose: enables the Google sign-in button and Google authentication for website visitors. It does not control website publishing, visitor permissions, roles or subscriptions.",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            Opacity = 0.78,
+            Margin = new Thickness(0, 4, 0, 8)
+        });
         var signInActions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0), Children = { publishSignIn } };
-        signInFields.Children.Add(signInActions);
+        googleSignInFields.Children.Add(signInActions);
+
+        var visitorExperienceSection = CreateSection("Visitor experience options",
+            "Choose which optional resume assistance features are displayed to people using the website. These switches only show or hide the corresponding panels; they do not configure sign-in or change who can access the website.");
+        var visitorExperienceFields = (Panel)visitorExperienceSection.Child!;
+        visitorExperienceFields.Children.Add(CreateOptionRow(_showCorrectionOptions, "Show resume correction options", "Displays the optional resume-correction panel to website visitors."));
+        visitorExperienceFields.Children.Add(CreateOptionRow(_showJobMatchImprovements, "Show job-match suggestions", "Displays optional suggestions that help visitors improve how their resume matches a job."));
 
         var advertisingSection = CreateSection("Advertising & site ownership verification",
             "Optional workflow. Advertising settings are published as a plain JSON configuration under wwwroot/_content/ProfessionalHub.Advertising, and wwwroot/ads.txt is updated when a valid publisher ID is supplied. Live ad placements remain disabled on interactive application routes.");
@@ -387,9 +399,12 @@ public sealed class GitHubPublishDialog : Window
         };
         ApplyPremiumNavigationStyle(websiteTabs);
         websiteTabs.Items.Add(CreateNavigationTab("\uE713", "Connect & verify website", repositorySection));
-        websiteTabs.Items.Add(CreateNavigationTab("\uE774", "Sign-in & visitor options",
-            CreatePrerequisiteSection(signInSection, "Configure visitor options anyway",
-                "Prepare visitor options before connecting. Publishing remains locked until the deployment target is verified.")));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE774", "Google account sign-in",
+            CreatePrerequisiteSection(googleSignInSection, "Configure Google sign-in anyway",
+                "You can enter or clear the Google Client ID now. Publishing this setting requires a verified GitHub website connection. Google sign-in itself is optional.")));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE8D7", "Visitor experience",
+            CreatePrerequisiteSection(visitorExperienceSection, "Configure visitor options anyway",
+                "Choose which optional resume assistance panels visitors can see. Publishing these options requires a verified GitHub website connection.")));
         websiteTabs.Items.Add(CreateNavigationTab("\uE8D7", "Advertising & site ownership", advertisingSection));
         websiteTabs.Items.Add(CreateNavigationTab("\uE716", "Provider catalogue",
             CreatePrerequisiteSection(providersSection, "Configure provider catalogue anyway",
