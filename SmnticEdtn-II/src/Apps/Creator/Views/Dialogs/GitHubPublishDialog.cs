@@ -62,6 +62,8 @@ public sealed class GitHubPublishDialog : Window
     private TabControl? creatorTabs;
     private TabControl? websiteTabs;
     private ConfigurationSigningView? ownerSigningView;
+    private readonly List<(Control Section, Button Override)> _prerequisiteSections = [];
+    private readonly HashSet<Control> _manuallyEnabledSections = [];
 
     public GitHubPublishDialog(GitHubSettingsStore store, GitHubPublisher publisher, string? file, string? selectedTab = null)
     {
@@ -386,9 +388,9 @@ public sealed class GitHubPublishDialog : Window
         };
         ApplyPremiumNavigationStyle(websiteTabs);
         websiteTabs.Items.Add(CreateNavigationTab("\uE713", "Connect & verify website", repositorySection));
-        websiteTabs.Items.Add(CreateNavigationTab("\uE774", "Sign-in & visitor options", signInSection));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE774", "Sign-in & visitor options", CreatePrerequisiteSection(signInSection, "Configure visitor options anyway", "These options can be prepared before connecting the website. Publishing remains locked until the deployment target is verified.")));
         websiteTabs.Items.Add(CreateNavigationTab("\uE8D7", "Advertising & ownership", advertisingSection));
-        websiteTabs.Items.Add(CreateNavigationTab("\uE716", "Provider catalogue", providersSection));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE716", "Provider catalogue", CreatePrerequisiteSection(providersSection, "Manage provider catalogue anyway", "You can prepare provider catalogue changes independently. Publishing them still requires a verified website connection.")));
         websiteTabs.Items.Add(CreateNavigationTab("\uE8A5", "Published exams", examsSection));
         websiteTabs.Items.Add(CreateNavigationTab("\uE753", "Shared job data", snapshotSection));
 
@@ -408,7 +410,7 @@ public sealed class GitHubPublishDialog : Window
             Child = new StackPanel { Spacing = 5, Children =
             {
                 setupHeading,
-                (_setupProgress = new TextBlock { Text = "STEP 1 · Connect and verify the website. You can prepare other settings while you do this.", FontSize = 12, FontWeight = FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap })
+                (_setupProgress = new TextBlock { Text = "1 · Connect and verify the website.  2 · Configure sign-in and visitor options.  3 · Manage website content. Steps 2 and 3 are independent and can be completed in either order. Use each section’s override to prepare it before connecting.", FontSize = 12, FontWeight = FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap })
             }}
         };
         var websiteWorkspace = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Children = { setupGuide, websiteTabs } };
@@ -476,10 +478,18 @@ public sealed class GitHubPublishDialog : Window
 
             if (_setupProgress is not null)
                 _setupProgress.Text = deploymentVerified
-                    ? "STEP 1 · Connected and verified ✓   NEXT · Set up visitor options or manage website content — either can come first."
-                    : "STEP 1 · Connect and verify the website. You can prepare visitor and content settings now; publishing will wait until the connection is verified.";
+                    ? "1 · Website connection verified ✓   2 · Visitor options   3 · Website content. Steps 2 and 3 are independent; continue in either order."
+                    : "1 · Connect and verify the website.   2 · Configure sign-in and visitor options.   3 · Manage website content. Steps 2 and 3 are independent; use Configure Anyway in either section to prepare it before connecting.";
 
-            // Navigation remains available; prerequisites gate publishing actions only.
+            foreach (var (section, overrideButton) in _prerequisiteSections)
+            {
+                var manuallyEnabled = _manuallyEnabledSections.Contains(section);
+                section.IsEnabled = deploymentVerified || manuallyEnabled;
+                overrideButton.IsVisible = !deploymentVerified && !manuallyEnabled;
+            }
+
+            // All destinations remain visible. Independent sections offer an explicit
+            // override for local preparation; remote publishing actions remain gated.
 
             var capabilities = _providerFactory.Create(currentSettings).Capabilities;
             if (_publishSignIn is not null)
@@ -872,11 +882,43 @@ public sealed class GitHubPublishDialog : Window
         }
     }
 
+    private string SavedRepositoryName()
+    {
+        if (!string.IsNullOrWhiteSpace(_savedRepositoryFullName))
+        {
+            var parts = _savedRepositoryFullName.Split('/', 2);
+            if (parts.Length == 2)
+            {
+                if (string.IsNullOrWhiteSpace(_owner.Text)) _owner.Text = parts[0];
+                return parts[1];
+            }
+        }
+        return _store.Load().Repo;
+    }
+
+    private Control CreatePrerequisiteSection(Control section, string overrideText, string explanation)
+    {
+        var overrideButton = new Button { Content = overrideText, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) };
+        overrideButton.Click += (_, _) =>
+        {
+            _manuallyEnabledSections.Add(section);
+            section.IsEnabled = true;
+            overrideButton.IsVisible = false;
+            SetStatus("This section is open for independent preparation. Publishing still requires a verified website connection.", info: true);
+        };
+        _prerequisiteSections.Add((section, overrideButton));
+        var wrapper = new StackPanel { Spacing = 6 };
+        wrapper.Children.Add(new TextBlock { Text = explanation, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12, Opacity = 0.8 });
+        wrapper.Children.Add(overrideButton);
+        wrapper.Children.Add(section);
+        return new StackPanel { Spacing = 6, Children = { wrapper } };
+    }
+
     private GitHubPublishSettings Read() => new()
     {
         DeploymentProvider = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase) ? "AzureDevOps" : "GitHub",
         AzureOrganization = _azureOrganization.Text?.Trim() ?? "", AzureProject = _azureProject.Text?.Trim() ?? "", AzureRepository = _azureRepository.Text?.Trim() ?? "",
-        Owner = _owner.Text?.Trim() ?? "", Repo = SelectedGitHubRepositoryName(), Branch = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase) ? _azureBranch.Text?.Trim() ?? "" : _branch.SelectedItem as string ?? "",
+        Owner = _owner.Text?.Trim() ?? "", Repo = SelectedGitHubRepositoryName() is { Length: > 0 } selectedRepository ? selectedRepository : SavedRepositoryName(), Branch = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase) ? _azureBranch.Text?.Trim() ?? "" : _branch.SelectedItem as string ?? _store.Load().Branch,
         Path = _path.Text?.Trim() ?? "", Token = (string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase) ? _azureToken.Text : _token.Text)?.Trim() ?? "",
         GoogleClientId = _googleClientId.Text?.Trim() ?? "",
         ShowCorrectionOptionsPanel = _showCorrectionOptions.IsChecked == true,
