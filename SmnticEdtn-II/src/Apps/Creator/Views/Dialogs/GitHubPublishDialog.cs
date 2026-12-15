@@ -150,6 +150,10 @@ public sealed class GitHubPublishDialog : Window
                     _verifiedTargetFingerprint = result.Success ? GetTargetFingerprint(settingsToTest) : null;
                     SetStatus(result.Message + (result.Url is null ? "" : Environment.NewLine + result.Url), warning: !result.Success || result.IsPartial);
                 }
+
+                // Save again after repository/branch discovery, so the final selections
+                // survive closing the settings window.
+                _store.Save(Read());
             }
             catch (OperationCanceledException)
             {
