@@ -402,6 +402,13 @@ public sealed class GitHubPublishDialog : Window
         contentTab.Content = contentTabs;
         websiteTabs.Items.Add(contentTab);
 
+        var setupHelp = CreateHelpButton(
+            "Website setup",
+            "First connect the deployment provider and verify the exact website repository, branch and folder. Then configure visitor options or manage website content; those two areas are independent and can be completed in either order. Publishing waits for a verified connection. Advertising and signing also require the owner key under Creator → Security tools.");
+        var setupHeading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        setupHeading.Children.Add(new TextBlock { Text = "Website setup", FontWeight = FontWeight.SemiBold, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
+        Grid.SetColumn(setupHelp, 1);
+        setupHeading.Children.Add(setupHelp);
         var setupGuide = new Border
         {
             Margin = new Thickness(12, 10, 12, 4), Padding = new Thickness(12, 9),
@@ -410,9 +417,8 @@ public sealed class GitHubPublishDialog : Window
             Background = new SolidColorBrush(Color.Parse("#F7FAFE")),
             Child = new StackPanel { Spacing = 5, Children =
             {
-                new TextBlock { Text = "A simple setup path", FontWeight = FontWeight.SemiBold, FontSize = 13 },
-                (_setupProgress = new TextBlock { Text = "STEP 1 · Connect and verify the website. You can prepare other settings while you do this.", FontSize = 12, FontWeight = FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap }),
-                new TextBlock { Text = "After connecting, choose either visitor options or website content next — they do not depend on each other. Only publishing actions wait for the required connection. Advertising and signing also need the owner key under Creator → Security tools.", FontSize = 11, Opacity = 0.78, TextWrapping = Avalonia.Media.TextWrapping.Wrap }
+                setupHeading,
+                (_setupProgress = new TextBlock { Text = "STEP 1 · Connect and verify the website. You can prepare other settings while you do this.", FontSize = 12, FontWeight = FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap })
             }}
         };
         var websiteWorkspace = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Children = { setupGuide, websiteTabs } };
