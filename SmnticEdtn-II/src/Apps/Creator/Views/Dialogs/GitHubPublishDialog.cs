@@ -407,8 +407,10 @@ public sealed class GitHubPublishDialog : Window
         advertisingTab = new TabItem { Header = CreateTabHeader("\uE8D7", "Set up AdSense & verify site ownership"), Content = TabScroll(advertisingSection) };
         visitorTabs.Items.Add(signInTab);
         visitorTabs.Items.Add(advertisingTab);
-        websiteTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Choose what visitors see"), Content = visitorTabs });
-        websiteTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE716", "Manage website content"), Content = contentTabs });
+        visitorTab.Content = visitorTabs;
+        websiteTabs.Items.Add(visitorTab);
+        contentTab.Content = contentTabs;
+        websiteTabs.Items.Add(contentTab);
 
         rootTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
         rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D4", "Creator — desktop tools & local security"), Content = creatorTabs });
