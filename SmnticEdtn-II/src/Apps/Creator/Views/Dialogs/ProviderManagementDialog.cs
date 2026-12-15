@@ -63,23 +63,6 @@ public sealed class ProviderManagementView : UserControl
         publish.Click += async (_, _) => await PublishCatalogueAsync();
 
         var fields = new StackPanel { Spacing = 10, Margin = new Thickness(18) };
-        fields.Children.Add(new TextBlock
-        {
-            Text = "Create and maintain the people or organisations that offer exams and learning services. Save draft keeps changes on this Windows computer; it does not make them public.",
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = 14
-        });
-        fields.Children.Add(new Border
-        {
-            Padding = new Thickness(10),
-            CornerRadius = new CornerRadius(6),
-            Background = new SolidColorBrush(Color.Parse("#EAF2F8")),
-            Child = new TextBlock
-            {
-                Text = "Publishing sends enabled providers marked for publication to your configured public website. Review the provider details before publishing.",
-                TextWrapping = TextWrapping.Wrap
-            }
-        });
         fields.Children.Add(Section("Provider details", "Basic information visitors will see."));
         fields.Children.Add(Field("Provider name *", _name, "Example: Nagendra Kumar or Acme Learning"));
         fields.Children.Add(Field("Provider type", _type, "Choose Individual for a person or Organisation for a company or institution."));
@@ -107,12 +90,6 @@ public sealed class ProviderManagementView : UserControl
             Grid.SetRow(closes, i + 1); Grid.SetColumn(closes, 2); daysPanel.Children.Add(closes);
         }
         fields.Children.Add(daysPanel);
-        fields.Children.Add(new TextBlock
-        {
-            Text = "Choose opening and closing times from the time picker. Times are shown in 24-hour format with 15-minute intervals. Availability is descriptive provider information; it is not a live booking system.",
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = 12
-        });
         fields.Children.Add(Section("Website visibility", "Control whether the provider is active and whether it appears in the public catalogue."));
         fields.Children.Add(_enabled);
         fields.Children.Add(_published);
@@ -137,12 +114,6 @@ public sealed class ProviderManagementView : UserControl
 
         var left = new StackPanel { Spacing = 8, Margin = new Thickness(12) };
         left.Children.Add(new TextBlock { Text = "Your providers", FontSize = 16, FontWeight = FontWeight.SemiBold });
-        left.Children.Add(new TextBlock
-        {
-            Text = "Select a provider to view or edit it. Drafts are stored locally on this computer.",
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = 12
-        });
         left.Children.Add(_list);
         left.Children.Add(add);
         var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("270,*") };
