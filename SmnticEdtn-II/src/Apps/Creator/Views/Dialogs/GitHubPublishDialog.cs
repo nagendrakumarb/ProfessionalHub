@@ -375,49 +375,41 @@ public sealed class GitHubPublishDialog : Window
         securityTabs.Items.Add(signConfigurationTab);
         ownerSigningView.OwnerKeyStateChanged += (_, _) => RefreshWorkflowAccess();
 
+        // Keep Creator-only tools separate from settings that change the Blazor website.
         var workflowOverview = new StackPanel { Spacing = 14, Margin = new Thickness(18, 14) };
-        workflowOverview.Children.Add(new TextBlock { Text = "Website setup workflows", FontSize = 22, FontWeight = FontWeight.SemiBold });
+        workflowOverview.Children.Add(new TextBlock { Text = "Welcome to Creator", FontSize = 22, FontWeight = FontWeight.SemiBold });
         workflowOverview.Children.Add(new TextBlock
         {
-            Text = "There are five separate workflows below. Only the steps shown with arrows are sequential; provider, exam and shared-data maintenance are independent tasks.",
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 13, Opacity = 0.78
+            Text = "Creator is your local desktop tool. Use this area for Creator-side security tools and to review publishing activity. Use Website settings when you want to change what the Blazor website publishes or what visitors see.",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 13, Opacity = 0.82
         });
-        workflowOverview.Children.Add(CreateWorkflowCard("01", "Connect & deploy the website", "REQUIRED · SEQUENTIAL",
-            "1 Choose provider  →  2 Connect token  →  3 Select repository and branch  →  4 Set exam folder  →  5 Verify and save",
-            "Establishes where Creator writes the Blazor WebApp files and exam content. GitHub enables all website workflows; Azure DevOps currently supports exam files only.",
-            "Open deployment", () => tabs.SelectedIndex = 1));
-        workflowOverview.Children.Add(CreateWorkflowCard("02", "Configure visitor sign-in & experience", "INDEPENDENT AFTER DEPLOYMENT",
-            "1 Set Google Client ID  →  2 Choose visitor panels  →  3 Publish website settings",
-            "Updates wwwroot/appsettings.json → Authentication.Google.ClientId and ResumeSettings.ShowCorrectionOptionsPanel / ShowJobMatchImprovementsPanel.",
-            "Configure visitor experience", () => tabs.SelectedIndex = 2));
-        workflowOverview.Children.Add(CreateWorkflowCard("03", "Advertising & ownership verification", "OPTIONAL · OWNER KEY REQUIRED",
-            "1 Create owner key  →  2 Enter AdSense publisher ID  →  3 Enable verification mode  →  4 Publish signed settings",
-            "Publishes wwwroot/ads.txt, the public owner key and the signed advertising configuration. Live placements remain disabled by policy.",
-            "Start with owner key", () => { tabs.SelectedIndex = 4; securityTabs.SelectedIndex = 0; }));
-        workflowOverview.Children.Add(CreateWorkflowCard("04", "Manage website content & data", "INDEPENDENT MAINTENANCE TASKS",
-            "Provider catalogue  •  Published exams  •  Shared job snapshot",
-            "Changes the public provider catalogue, the exam files/index candidates see, or the shared wwwroot/data/jobs.json snapshot. These tasks do not depend on one another.",
-            "Manage website content", () => tabs.SelectedIndex = 3));
-        workflowOverview.Children.Add(CreateWorkflowCard("05", "Security & configuration signing", "SEQUENTIAL WHEN SIGNING",
-            "1 Create/protect owner key  →  2 Select WebApp configuration  →  3 Sign configuration",
-            "Keeps the private key on this computer. Signing creates a local signed file; publishing is a separate deployment action.",
-            "Open security", () => tabs.SelectedIndex = 4));
+        workflowOverview.Children.Add(CreateWorkflowCard("01", "Protect the website owner key", "CREATOR · THIS COMPUTER",
+            "Create or protect the private owner key. The private key stays on this computer; only its public verification key is published.",
+            "This is a Creator security tool. You need the key before you can publish signed advertising settings or sign a WebApp configuration file.",
+            "Open owner-key tools", () => { rootTabs.SelectedIndex = 0; creatorTabs.SelectedIndex = 1; securityTabs.SelectedIndex = 0; }));
+        workflowOverview.Children.Add(CreateWorkflowCard("02", "Review publishing activity", "CREATOR · LOCAL HISTORY",
+            "See publishing actions and their results recorded by this Creator installation.",
+            "This history helps you check what Creator attempted to publish. It does not change the live website.",
+            "Open publishing history", () => rootTabs.SelectedIndex = 0; creatorTabs.SelectedIndex = 2));
 
-        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE9CE", "Start here — understand each area"), Content = TabScroll(workflowOverview) });
-        deploymentTab.Content = TabScroll(repositorySection);
-        tabs.Items.Add(deploymentTab);
+        var creatorTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        creatorTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\uE9CE", "Start here — what Creator does"), Content = TabScroll(workflowOverview) });
+        creatorTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\u72E", "Protect keys & sign website files"), Content = securityTabs });
+        creatorTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\u81C", "See Creator publishing history"), Content = TabScroll(historySection) });
+
+        var websiteTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        websiteTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\u713", "Connect website & choose where it publishes"), Content = TabScroll(repositorySection) });
         visitorTabs = new TabControl { Margin = new Thickness(0, 4, 0, 0) };
-        signInTab = new TabItem { Header = CreateTabHeader("\uE774", "Set up Google sign-in & visitor options"), Content = TabScroll(signInSection) };
-        advertisingTab = new TabItem { Header = CreateTabHeader("\uE8D7", "Set up AdSense & verify site ownership") , Content = TabScroll(advertisingSection) };
+        signInTab = new TabItem { Header = CreateTabHeader("\\u774", "Set up Google sign-in & visitor options"), Content = TabScroll(signInSection) };
+        advertisingTab = new TabItem { Header = CreateTabHeader("\\u8D7", "Set up AdSense & verify site ownership"), Content = TabScroll(advertisingSection) };
         visitorTabs.Items.Add(signInTab);
         visitorTabs.Items.Add(advertisingTab);
-        visitorTab.Content = visitorTabs;
-        tabs.Items.Add(visitorTab);
-        contentTab.Content = contentTabs;
-        tabs.Items.Add(contentTab);
-        securityTab.Content = securityTabs;
-        tabs.Items.Add(securityTab);
-        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE81C", "See publishing history"), Content = TabScroll(historySection) });
+        websiteTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\uE774", "Choose what visitors see"), Content = visitorTabs });
+        websiteTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\uE716", "Manage website content"), Content = contentTabs });
+
+        var rootTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\uE8D4", "Creator — desktop tools & local security"), Content = creatorTabs });
+        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\uE774", "Website — Blazor settings & visitor content"), Content = websiteTabs });
 
         var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 8, 14, 12) };
         var closeButton = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 90 };
@@ -428,29 +420,34 @@ public sealed class GitHubPublishDialog : Window
         Content = new Grid
         {
             RowDefinitions = new RowDefinitions("*,Auto"),
-            Children = { tabs, footer }
+            Children = { rootTabs, footer }
         };
         Grid.SetRow(footer, 1);
         if (!string.IsNullOrWhiteSpace(requestedTab))
         {
-            var index = requestedTab switch
+            var isCreator = requestedTab is "Owner key" or "Sign configuration" or "Security" or "Deployment history" or "Activity" or "Workflows";
+            rootTabs.SelectedIndex = isCreator ? 0 : 1;
+            if (isCreator)
             {
-                "Providers" or "Published exams" or "Shared data" => 3,
-                "Website setup" or "Deployment" => 1,
-                "Web settings" or "Website & sign-in" or "Advertising" => 2,
-                "Owner key" or "Sign configuration" or "Security" => 4,
-                "Deployment history" or "Activity" => 5,
-                "Workflows" => 0,
-                _ => 0
-            };
-            tabs.SelectedIndex = index;
-            if (requestedTab == "Providers") contentTabs.SelectedIndex = 0;
-            else if (requestedTab == "Published exams") contentTabs.SelectedIndex = 1;
-            else if (requestedTab == "Shared data") contentTabs.SelectedIndex = 2;
-            if (requestedTab == "Owner key") securityTabs.SelectedIndex = 0;
-            else if (requestedTab == "Sign configuration") securityTabs.SelectedIndex = 1;
+                creatorTabs.SelectedIndex = requestedTab is "Deployment history" or "Activity" ? 2 : requestedTab == "Workflows" ? 0 : 1;
+                if (requestedTab == "Owner key") securityTabs.SelectedIndex = 0;
+                else if (requestedTab == "Sign configuration") securityTabs.SelectedIndex = 1;
+            }
+            else
+            {
+                websiteTabs.SelectedIndex = requestedTab switch
+                {
+                    "Website setup" or "Deployment" => 0,
+                    "Web settings" or "Website & sign-in" or "Advertising" => 1,
+                    "Providers" or "Published exams" or "Shared data" => 2,
+                    _ => 0
+                };
+                if (requestedTab == "Advertising") visitorTabs.SelectedIndex = 1;
+                if (requestedTab == "Providers") contentTabs.SelectedIndex = 0;
+                else if (requestedTab == "Published exams") contentTabs.SelectedIndex = 1;
+                else if (requestedTab == "Shared data") contentTabs.SelectedIndex = 2;
+            }
         }
-
 
         RefreshWorkflowAccess();
         if (!string.IsNullOrWhiteSpace(store.LastLoadError))
@@ -477,12 +474,12 @@ public sealed class GitHubPublishDialog : Window
 
             // If a prerequisite becomes invalid while its dependent page is open,
             // move the user to the prerequisite instead of leaving a disabled page selected.
-            if (!visitorTab.IsEnabled && tabs.SelectedItem == visitorTab) tabs.SelectedIndex = 1;
+            
             if (!contentTab.IsEnabled && tabs.SelectedItem == contentTab) tabs.SelectedIndex = 1;
             if (!signInTab.IsEnabled && visitorTabs.SelectedItem == signInTab && tabs.SelectedItem == visitorTab) tabs.SelectedIndex = 1;
-            if (!advertisingTab.IsEnabled && visitorTabs.SelectedItem == advertisingTab && tabs.SelectedItem == visitorTab)
+            if (!advertisingTab.IsEnabled && visitorTabs.SelectedItem == advertisingTab && websiteTabs.SelectedIndex == 1)
                 visitorTabs.SelectedItem = signInTab;
-            if (!signConfigurationTab.IsEnabled && securityTabs.SelectedItem == signConfigurationTab && tabs.SelectedItem == securityTab)
+            if (!signConfigurationTab.IsEnabled && securityTabs.SelectedItem == signConfigurationTab && rootTabs.SelectedIndex == 0)
                 securityTabs.SelectedIndex = 0;
     }
 
