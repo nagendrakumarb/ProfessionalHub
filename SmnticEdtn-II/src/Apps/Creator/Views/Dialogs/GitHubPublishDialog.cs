@@ -49,6 +49,9 @@ public sealed class GitHubPublishDialog : Window
     private readonly TextBlock _status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly Border _statusToast = new() { IsVisible = false, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 9), BorderThickness = new Thickness(1) };
     private readonly Button _publish = new() { Content = "Publish exam" };
+    private Button? _publishSignIn;
+    private Button? _publishAdvertising;
+    private Button? _testConnection;
     private readonly Button _clearCatalog = new() { Content = "Clear shared job snapshot" };
     private readonly ListBox _publishedList = new() { MaxHeight = 220 };
     private readonly Button _refreshPublished = new() { Content = "Refresh list" };
@@ -100,9 +103,12 @@ public sealed class GitHubPublishDialog : Window
         var save = new Button { Content = "Save settings" };
         var disconnect = new Button { Content = "Disconnect & clear saved token" };
         var testConnection = new Button { Content = "Connect & load repositories" };
+        _testConnection = testConnection;
         var close = new Button { Content = "Close" };
         var publishSignIn = new Button { Content = "Publish website settings" };
         var publishAdvertising = new Button { Content = "Publish signed advertising settings" };
+        _publishSignIn = publishSignIn;
+        _publishAdvertising = publishAdvertising;
         _publish.IsVisible = !string.IsNullOrWhiteSpace(file);
         save.Click += (_, _) => SaveSettings();
         disconnect.Click += async (_, _) => await DisconnectProviderAsync();
@@ -397,9 +403,25 @@ public sealed class GitHubPublishDialog : Window
         contentTab.Content = contentTabs;
         websiteTabs.Items.Add(contentTab);
 
+        var setupGuide = new Border
+        {
+            Margin = new Thickness(12, 10, 12, 4), Padding = new Thickness(12, 9),
+            CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1),
+            BorderBrush = new SolidColorBrush(Color.Parse("#DCE5EF")),
+            Background = new SolidColorBrush(Color.Parse("#F7FAFE")),
+            Child = new StackPanel { Spacing = 5, Children =
+            {
+                new TextBlock { Text = "A simple setup path", FontWeight = FontWeight.SemiBold, FontSize = 13 },
+                new TextBlock { Text = "1 Connect and verify  →  2 Set up visitor options  →  3 Add or manage website content", FontSize = 12, FontWeight = FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                new TextBlock { Text = "You can prepare settings in any order. Creator only asks you to connect before publishing to the website. Advertising and signed settings also need the owner key under Creator → Security tools.", FontSize = 11, Opacity = 0.78, TextWrapping = Avalonia.Media.TextWrapping.Wrap }
+            }}
+        };
+        var websiteWorkspace = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Children = { setupGuide, websiteTabs } };
+        Grid.SetRow(websiteTabs, 1);
+
         rootTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
         rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D4", "Creator  ·  This computer"), Content = creatorTabs });
-        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Website  ·  What visitors see"), Content = websiteTabs });
+        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Website  ·  What visitors see"), Content = websiteWorkspace });
         tabs = rootTabs;
 
         var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 8, 14, 12) };
@@ -457,22 +479,27 @@ public sealed class GitHubPublishDialog : Window
                 && string.Equals(currentSettings.DeploymentProvider, "GitHub", StringComparison.OrdinalIgnoreCase);
             var ownerKeyReady = new ConfigurationSigningService().HasKey;
 
-            visitorTab.IsEnabled = githubDeployment;
-            signInTab.IsEnabled = githubDeployment;
-            contentTab.IsEnabled = githubDeployment;
-            advertisingTab.IsEnabled = githubDeployment && ownerKeyReady;
-            signConfigurationTab.IsEnabled = ownerKeyReady;
+            // Navigation stays open: prerequisites apply to publishing actions, not to browsing or preparing settings.
+            visitorTab.IsEnabled = true;
+            signInTab.IsEnabled = true;
+            contentTab.IsEnabled = true;
+            advertisingTab.IsEnabled = true;
+            signConfigurationTab.IsEnabled = true;
 
-            // If a prerequisite becomes invalid while its dependent page is open,
-            // move the user to the prerequisite instead of leaving a disabled page selected.
-            
-            if (!visitorTab.IsEnabled && rootTabs.SelectedIndex == 1 && websiteTabs.SelectedIndex == 1) websiteTabs.SelectedIndex = 0;
-            if (!contentTab.IsEnabled && rootTabs.SelectedIndex == 1 && websiteTabs.SelectedIndex == 2) websiteTabs.SelectedIndex = 0;
-            if (!signInTab.IsEnabled && visitorTabs.SelectedItem == signInTab && rootTabs.SelectedIndex == 1 && websiteTabs.SelectedIndex == 1) websiteTabs.SelectedIndex = 0;
-            if (!advertisingTab.IsEnabled && visitorTabs.SelectedItem == advertisingTab && websiteTabs.SelectedIndex == 1)
-                visitorTabs.SelectedItem = signInTab;
-            if (!signConfigurationTab.IsEnabled && securityTabs.SelectedItem == signConfigurationTab && rootTabs.SelectedIndex == 0)
-                securityTabs.SelectedIndex = 0;
+            if (_publishSignIn is not null)
+                _publishSignIn.IsEnabled = githubDeployment;
+            if (_publishAdvertising is not null)
+                _publishAdvertising.IsEnabled = githubDeployment && ownerKeyReady;
+            if (_testConnection is not null)
+                _testConnection.IsEnabled = true;
+
+            // Repository-changing actions wait for a verified target.
+            _refreshPublished.IsEnabled = githubDeployment;
+            _duplicatePublished.IsEnabled = githubDeployment;
+            _removePublished.IsEnabled = githubDeployment;
+            _publishedList.IsEnabled = githubDeployment;
+            _clearCatalog.IsEnabled = githubDeployment;
+            _publish.IsEnabled = deploymentVerified;
     }
 
     private static Border CreateWorkflowCard(string number, string title, string relationship, string sequence, string webEffect, string actionText, Action action)
