@@ -120,23 +120,66 @@ public sealed class ProviderManagementView : UserControl
         var sidebarScroll = new ScrollViewer
         {
             Content = left,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
+        var sidebarHorizontal = new ScrollBar
+        {
+            Orientation = Orientation.Horizontal,
+            Height = 14,
+            Minimum = 0,
+            SmallChange = 24,
+            LargeChange = 120
+        };
+        sidebarHorizontal.ValueChanged += (_, _) =>
+            sidebarScroll.Offset = new Vector(sidebarHorizontal.Value, sidebarScroll.Offset.Y);
+        sidebarScroll.ScrollChanged += (_, _) =>
+        {
+            sidebarHorizontal.Maximum = Math.Max(0, sidebarScroll.Extent.Width - sidebarScroll.Viewport.Width);
+            sidebarHorizontal.ViewportSize = sidebarScroll.Viewport.Width;
+            sidebarHorizontal.Value = Math.Clamp(sidebarScroll.Offset.X, 0, sidebarHorizontal.Maximum);
+            sidebarHorizontal.IsVisible = sidebarHorizontal.Maximum > 0;
+        };
+        var sidebarPane = new DockPanel();
+        DockPanel.SetDock(sidebarHorizontal, Dock.Top);
+        sidebarPane.Children.Add(sidebarHorizontal);
+        sidebarPane.Children.Add(sidebarScroll);
         layout.Children.Add(new Border
         {
             BorderBrush = new SolidColorBrush(Color.Parse("#B8C2CC")),
             BorderThickness = new Thickness(0, 0, 1, 0),
-            Child = sidebarScroll
+            Child = sidebarPane
         });
         var editorScroll = new ScrollViewer
         {
             Content = fields,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
-        Grid.SetColumn(editorScroll, 1);
-        layout.Children.Add(editorScroll);
+        var editorHorizontal = new ScrollBar
+        {
+            Orientation = Orientation.Horizontal,
+            Height = 16,
+            Minimum = 0,
+            SmallChange = 32,
+            LargeChange = 160,
+            Margin = new Thickness(12, 4, 12, 0)
+        };
+        editorHorizontal.ValueChanged += (_, _) =>
+            editorScroll.Offset = new Vector(editorHorizontal.Value, editorScroll.Offset.Y);
+        editorScroll.ScrollChanged += (_, _) =>
+        {
+            editorHorizontal.Maximum = Math.Max(0, editorScroll.Extent.Width - editorScroll.Viewport.Width);
+            editorHorizontal.ViewportSize = editorScroll.Viewport.Width;
+            editorHorizontal.Value = Math.Clamp(editorScroll.Offset.X, 0, editorHorizontal.Maximum);
+            editorHorizontal.IsVisible = editorHorizontal.Maximum > 0;
+        };
+        var editorPane = new DockPanel();
+        DockPanel.SetDock(editorHorizontal, Dock.Top);
+        editorPane.Children.Add(editorHorizontal);
+        editorPane.Children.Add(editorScroll);
+        Grid.SetColumn(editorPane, 1);
+        layout.Children.Add(editorPane);
         Content = layout;
         if (_providers.Count > 0) _list.SelectedIndex = 0;
         else AddProvider();
