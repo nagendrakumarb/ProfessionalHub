@@ -1428,6 +1428,22 @@ public sealed class GitHubPublishDialog : Window
         settings.AdvertisingLearningSlot.Trim(),
         settings.AdvertisingPracticeSlot.Trim());
 
+    private void MarkSignInVisitorSettingsPublished(DeploymentSettings settings)
+    {
+        var current = _deployedWebsiteSettingsFingerprint.Split('\n');
+        var next = GetWebsiteSettingsFingerprint(settings).Split('\n');
+        for (var i = 0; i < Math.Min(3, next.Length); i++) current[i] = next[i];
+        _deployedWebsiteSettingsFingerprint = string.Join("\n", current);
+    }
+
+    private void MarkAdvertisingSettingsPublished(DeploymentSettings settings)
+    {
+        var current = _deployedWebsiteSettingsFingerprint.Split('\n');
+        var next = GetWebsiteSettingsFingerprint(settings).Split('\n');
+        for (var i = 3; i < Math.Min(current.Length, next.Length); i++) current[i] = next[i];
+        _deployedWebsiteSettingsFingerprint = string.Join("\n", current);
+    }
+
     private async Task PublishWebsiteChangesAsync()
     {
         var current = Read();
@@ -1456,12 +1472,6 @@ public sealed class GitHubPublishDialog : Window
         if (signInAndVisitorChanged)
         {
             await PublishSignInSettingsAsync();
-            if (!string.Equals(_deployedWebsiteSettingsFingerprint, baseline, StringComparison.Ordinal))
-            {
-                // Sign-in publishing also deploys both visitor-experience switches.
-                var afterSignIn = Read();
-                _deployedWebsiteSettingsFingerprint = GetWebsiteSettingsFingerprint(afterSignIn);
-            }
         }
         if (advertisingChanged)
         {
@@ -1483,7 +1493,7 @@ public sealed class GitHubPublishDialog : Window
             var settings = Read();
             var result = await _publisher.PublishSignInSettingsAsync(settings);
             RecordDeployment(settings, "Publish website settings", result);
-            if (result.Success) _deployedWebsiteSettingsFingerprint = GetWebsiteSettingsFingerprint(settings);
+            if (result.Success) MarkSignInVisitorSettingsPublished(settings);
             RefreshWorkflowAccess();
             SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
         }
@@ -1511,7 +1521,7 @@ public sealed class GitHubPublishDialog : Window
             var settings = Read();
             var result = await _publisher.PublishAdvertisingSettingsAsync(settings);
             RecordDeployment(settings, "Publish advertising settings", result);
-            if (result.Success) _deployedWebsiteSettingsFingerprint = GetWebsiteSettingsFingerprint(settings);
+            if (result.Success) MarkAdvertisingSettingsPublished(settings);
             RefreshWorkflowAccess();
             SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
         }
