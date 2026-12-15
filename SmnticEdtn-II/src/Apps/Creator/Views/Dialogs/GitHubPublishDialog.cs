@@ -365,6 +365,17 @@ public sealed class GitHubPublishDialog : Window
         _clearCatalog.HorizontalAlignment = HorizontalAlignment.Left;
         snapshotFields.Children.Add(_clearCatalog);
 
+        // Keep local signing tools as focused pages in the Creator workspace.
+        var ownerKeySection = CreateSection("Owner signing key",
+            "Create and protect the private owner key on this computer. Only its public verification key is published to the website.");
+        ownerSigningView = new ConfigurationSigningView(showKeyTools: true);
+        ownerKeySection.Child = ownerSigningView;
+        var signConfigSection = CreateSection("Sign website configuration",
+            "After creating the owner key, select the WebApp configuration file and create a signed copy. This is a local signing action; it does not publish the file by itself.");
+        signConfigSection.Child = new ConfigurationSigningView(showKeyTools: false);
+        signConfigurationTab = new TabItem();
+        ownerSigningView.OwnerKeyStateChanged += (_, _) => RefreshWorkflowAccess();
+
         // Each workspace uses a quiet left navigation rail and one focused content
         // surface. Only the two primary workspaces remain tabs.
         var creatorPages = new (string Group, string Number, string Glyph, string Title, Control View)[]
