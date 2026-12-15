@@ -599,6 +599,13 @@ public sealed class GitHubPublishDialog : Window
                 };
             }
         }
+        else if (!string.IsNullOrWhiteSpace(file))
+        {
+            // When opened with an exam ready to publish, take the user
+            // straight to the Website tab where the Publish exam action lives.
+            rootTabs.SelectedIndex = 1;
+            websiteTabs.SelectedIndex = 0;
+        }
 
         RefreshWorkflowAccess();
         if (!string.IsNullOrWhiteSpace(store.LastLoadError))
