@@ -3,6 +3,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Interactivity;
 using OpenExamSuite.Creator.Engine.Services;
+using Avalonia;
 
 namespace OpenExamSuite.Creator.Views.Dialogs;
 
