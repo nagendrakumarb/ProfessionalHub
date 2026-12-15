@@ -213,49 +213,7 @@ public sealed class GitHubPublishDialog : Window
         var githubTargetFields = new StackPanel { Spacing = 8 };
         githubTargetFields.Children.Add(CreateHelpButton("Connect a GitHub website", "Enter your fine-grained GitHub token, choose Connect & load repositories, then select the website repository. Creator loads the available branches automatically; you do not need to type the owner, repository or branch."));
         AddField(githubTargetFields, "1. GitHub access token", _token, "Paste the fine-grained token you create in GitHub. Creator uses it to read your accessible repositories and branches and to publish website files.");
-        var tokenHelp = new Border
-        {
-            CornerRadius = new CornerRadius(8),
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(12),
-            Margin = new Thickness(0, 2, 0, 8),
-            Child = new StackPanel
-            {
-                Spacing = 7,
-                Children =
-                {
-                    new TextBlock { Text = "Create your GitHub token — follow these exact steps", FontSize = 16, FontWeight = FontWeight.Bold },
-                    new TextBlock { Text = "A token is a password-like key that lets Creator connect to GitHub. Create a fine-grained token (not a classic token). You only need to do this once, unless the token expires or is revoked.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new TextBlock { Text = "STEP 1 — Open the correct GitHub page", FontWeight = FontWeight.SemiBold },
-                    new TextBlock { Text = "Click the “Open GitHub — create fine-grained token” button below this guide. GitHub opens in your browser. If asked, sign in to the GitHub account that can access the website repository.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new TextBlock { Text = "If you need to find the page yourself: GitHub profile picture (top-right) → Settings → Developer settings (near the bottom of the left menu) → Personal access tokens → Fine-grained tokens → Generate new token.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new TextBlock { Text = "STEP 2 — Complete the token details", FontWeight = FontWeight.SemiBold },
-                    new TextBlock { Text = "• Token name: ProfessionalHub Website Publisher\n• Description: Allow Creator to publish website files\n• Expiration: choose 90 days (or the period allowed by your organisation). You can create a replacement token when it expires.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new TextBlock { Text = "STEP 3 — Choose who owns the repository", FontWeight = FontWeight.SemiBold },
-                    new TextBlock { Text = "Find “Resource owner”. Open its dropdown and select the GitHub personal account or organisation that owns the website repository. For a repository under your own GitHub profile, select your personal account. Do not select a different account.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new TextBlock { Text = "STEP 4 — Allow access to only the website repository", FontWeight = FontWeight.SemiBold },
-                    new TextBlock { Text = "Under “Repository access”, select “Only select repositories”. A repository picker appears. Open it and tick the exact website repository you intend to select later in Creator. Do not choose “All repositories”.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new TextBlock { Text = "STEP 5 — Give the one required permission", FontWeight = FontWeight.SemiBold },
-                    new TextBlock { Text = "Scroll to “Repository permissions” and click “Add permissions” if the permission list is not already open. Find “Contents” and set its dropdown to “Read and write”. This is required so Creator can list and publish files. “Metadata: Read-only” is added automatically by GitHub. Leave every other permission unchanged / not set. You do not need Account permissions or Organization permissions for this setup.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new TextBlock { Text = "STEP 6 — Generate and copy the token", FontWeight = FontWeight.SemiBold },
-                    new TextBlock { Text = "Scroll to the bottom and click “Generate token”. If GitHub shows a review/confirmation page, check the repository and Contents permission, then confirm “Generate token”. GitHub displays the new token (it normally starts with github_pat_). Click its Copy button immediately. GitHub will not show the full value again.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new TextBlock { Text = "STEP 7 — Return to Creator and connect", FontWeight = FontWeight.SemiBold },
-                    new TextBlock { Text = "Come back to this Creator window. Paste the copied value into the “GitHub access token” box above. Click “Connect & load repositories”. Wait for the repository list to load, choose your website repository, and then choose its branch. Creator fills the owner and branch list for you. Finally click “Save settings”.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new TextBlock { Text = "If you cannot see your repository: check that you selected the correct Resource owner and included the repository in Step 4. If it belongs to an organisation, that organisation may need to approve the token before it can access the repository.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                    new TextBlock { Text = "Security: treat this token like your GitHub password. Do not send it to anyone, include it in screenshots, or paste it into chat. If it is exposed, revoke it in GitHub and create a new one.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontWeight = FontWeight.SemiBold }
-                }
-            }
-        };
-        tokenHelp.BorderBrush = new SolidColorBrush(Color.Parse("#64748B"));
-        // Keep the lengthy one-time token walkthrough out of the normal setup flow.
-        // Users see the token field and Connect action first, and expand help only if needed.
-        githubTargetFields.Children.Add(new Expander
-        {
-            Header = "Need help creating a GitHub token? (one-time setup)",
-            IsExpanded = false,
-            Content = tokenHelp,
-            Margin = new Thickness(0, 2, 0, 4)
-        });
+        githubTargetFields.Children.Add(CreateHelpButton("Create a GitHub token", "Create a fine-grained personal access token. Select the account or organisation that owns the website repository, choose Only select repositories, and select that repository. Under Repository permissions, set Contents to Read and write; leave other permissions unchanged. Generate and copy the token, paste it into the token field, then connect. Treat it like a password and revoke it if exposed. Choose a suitable expiry and renew it when needed."));
         var openTokenSetup = new Button { Content = "Open GitHub — create fine-grained token" };
         openTokenSetup.Click += async (_, _) =>
         {
@@ -284,20 +242,13 @@ public sealed class GitHubPublishDialog : Window
         AddField(azureTargetFields, "Azure Repos branch", _azureBranch, "Enter the branch name in the selected Azure Repos repository.");
         AddField(azureTargetFields, "Azure DevOps Personal Access Token", _azureToken, "Enter a PAT with Code (Read & write) scope. It is protected in your user profile.");
         repositoryFields.Children.Add(azureTargetFields);
-        var providerGuide = new TextBlock
-        {
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 10),
-            Text = "Choose a task below. For a first-time deployment, start with the provider connection. Creator checks that it can read the selected repository and branch; this check does not prove write access. The first publish is the write-permission check, and Creator will show a review before it changes repository files."
-        };
+        var providerHelp = CreateHelpButton("Deployment provider setup", "GitHub: enter a fine-grained token with Contents read/write permission, connect, then select the repository and branch loaded by Creator. Azure DevOps: enter organization, project, repository, branch and a PAT with Code read/write scope. Connection testing confirms read access; the first publish verifies write access. Azure DevOps currently supports exam-file publishing only.");
+        repositoryFields.Children.Add(providerHelp);
         void RefreshDeploymentTargetFields()
         {
             var azureSelected = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase);
             githubTargetFields.IsVisible = !azureSelected;
             azureTargetFields.IsVisible = azureSelected;
-            providerGuide.Text = azureSelected
-                ? "Azure DevOps setup: use your organization name, project, Azure Repos repository, branch and repository folder. Create a Personal Access Token with Code (Read & write) scope and a short practical expiry. Test connection checks repository and branch read access only; the first publish is the write-permission check. Azure DevOps currently publishes exam files only; configure a separate website pipeline to deploy them."
-                : "GitHub setup: first enter your access token and connect. Creator then fills the repository and branch dropdowns for you. Select the website repository and branch, then confirm the website exam folder. You do not need to type the owner, repository or branch. Use a fine-grained token with Contents read/write permission.";
         }
         void RefreshProviderCapabilities()
         {
@@ -328,7 +279,7 @@ public sealed class GitHubPublishDialog : Window
         RefreshDeploymentTargetFields();
         RefreshProviderCapabilities();
         AddField(repositoryFields, "Website exam folder", _path, "Repository-relative folder where the website serves exam files (normally /exams).");
-        repositoryFields.Children.Add(new TextBlock { Text = "Azure DevOps currently supports exam file publishing only. Website sign-in, AdSense configuration and published-exam management require GitHub.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.75, Margin = new Thickness(0, 6, 0, 0) });
+        repositoryFields.Children.Add(CreateHelpButton("Provider capabilities", "Azure DevOps currently supports exam-file publishing only. Website sign-in, advertising configuration, published-exam management and shared website data require GitHub."));
         var githubActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         githubActions.Children.Add(save);
         githubActions.Children.Add(disconnect);
@@ -457,7 +408,7 @@ public sealed class GitHubPublishDialog : Window
         var signInSection = CreateSection("Website & sign-in", "Configure the public Google sign-in client ID and the resume experience shown to visitors.");
         var signInFields = (Panel)signInSection.Child!;
         AddField(signInFields, "Google OAuth web client ID", _googleClientId, "Use the public Client ID ending in .apps.googleusercontent.com. Never enter a client secret.");
-        signInFields.Children.Add(new TextBlock { Text = "Website resume experience", FontSize = 15, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 0) });
+        signInFields.Children.Add(CreateHelpButton("Website resume experience", "These optional switches control which resume-correction and job-match improvement panels appear to website visitors."));
         signInFields.Children.Add(_showCorrectionOptions);
         signInFields.Children.Add(_showJobMatchImprovements);
         signInFields.Children.Add(CreateHelpButton("Website & sign-in options", "These options apply across the public website. Google sign-in requires a Web OAuth client ID configured for your deployed domain. Resume experience panels are optional and default to off. Save your changes, then publish website settings to update the deployed site."));
@@ -481,13 +432,7 @@ public sealed class GitHubPublishDialog : Window
         advertisingFields.Children.Add(_adsApproved);
         advertisingFields.Children.Add(_adsVerification);
         AddField(advertisingFields, "AdSense publisher ID (ca-pub-…)", _adsPublisher, "Enter the public publisher ID from AdSense. Never enter account passwords or secrets.");
-        advertisingFields.Children.Add(new TextBlock
-        {
-            Text = "Live application placements are disabled. Dashboard, learning and practice are application screens, not eligible editorial inventory. The ad-unit fields are retained only for configuration compatibility and cannot be published as live placements.",
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-            Opacity = 0.8,
-            Margin = new Thickness(0, 6, 0, 8)
-        });
+        advertisingFields.Children.Add(CreateHelpButton("Ad placement availability", "Live application placements are disabled. Dashboard, learning and practice are application screens, not eligible editorial inventory. Ad-unit fields remain for configuration compatibility and cannot be published as live placements."));
         advertisingFields.Children.Add(CreateHelpButton("Advertising setup & compliance", "Save settings, then publish signed advertising settings. The private owner key stays in this Creator profile; only the public verification key and signed configuration are published. Google approval must be completed separately in AdSense. For visitors in the EEA, UK or Switzerland, configure a Google-certified consent management platform (CMP) before enabling ads; Creator does not provide the CMP."));
         advertisingFields.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { publishAdvertising } });
         webSettingsTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE7F4", "Advertising"), Content = TabScroll(advertisingSection) });
