@@ -416,7 +416,7 @@ public sealed class GitHubPublishDialog : Window
                     rail.Children.Add(new TextBlock
                     {
                         Text = page.Group, FontSize = 10, FontWeight = FontWeight.Bold,
-                        CharacterSpacing = 1.1, Foreground = new SolidColorBrush(Color.Parse("#8290A3")),
+                        Foreground = new SolidColorBrush(Color.Parse("#8290A3")),
                         Margin = new Thickness(10, previousGroup is null ? 4 : 18, 4, 5)
                     });
                     previousGroup = page.Group;
@@ -438,7 +438,7 @@ public sealed class GitHubPublishDialog : Window
                 {
                     Content = label, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                     HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(9, 8),
-                    MinHeight = 42, CornerRadius = new CornerRadius(9),
+                    MinHeight = 42,
                     BorderThickness = new Thickness(1), Background = Brushes.Transparent,
                     BorderBrush = Brushes.Transparent
                 };
@@ -483,8 +483,8 @@ public sealed class GitHubPublishDialog : Window
         Grid.SetRow(websiteWorkspaceNavigation.Surface, 1);
 
         rootTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
-        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D4", "Creator  ·  This computer"), Content = creatorWorkspace.Surface });
-        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Website  ·  What visitors see"), Content = websiteWorkspace });
+        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D4", "1  Creator  ·  This computer"), Content = creatorWorkspace.Surface });
+        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "2  Website  ·  What visitors see"), Content = websiteWorkspace });
         tabs = rootTabs;
 
         var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 8, 14, 12) };
@@ -609,10 +609,11 @@ public sealed class GitHubPublishDialog : Window
         {
             Text = glyph,
             FontFamily = new FontFamily("Segoe MDL2 Assets"),
-            FontSize = 15,
+            FontSize = 19,
             VerticalAlignment = VerticalAlignment.Center
         });
-        header.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
+        header.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeight.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center });
         return header;
     }
 
