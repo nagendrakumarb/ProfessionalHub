@@ -126,7 +126,9 @@ public sealed class GitHubPublishDialog : Window
         var publishAdvertising = new Button { Content = "Publish advertising settings" };
         _publishSignIn = publishSignIn;
         _publishAdvertising = publishAdvertising;
-        _publish.IsVisible = !string.IsNullOrWhiteSpace(file);
+        _publish.IsVisible = true;
+        _publish.Content = string.IsNullOrWhiteSpace(file) ? "Open an exam to publish" : "Publish exam";
+        _publish.IsEnabled = !string.IsNullOrWhiteSpace(file);
         save.Click += (_, _) => SaveSettings();
         disconnect.Click += async (_, _) => await DisconnectProviderAsync();
         testConnection.Click += async (_, _) =>
@@ -256,9 +258,16 @@ public sealed class GitHubPublishDialog : Window
         var repositorySection = CreateSection("Connect the website repository",
             "This is the required deployment connection. Choose one provider, authenticate, select the website repository and branch, set the exam folder, then verify the exact target.");
         var repositoryFields = (Panel)repositorySection.Child!;
-        if (!string.IsNullOrWhiteSpace(file))
-            repositoryFields.Children.Add(new Border { Padding = new Thickness(10, 8), CornerRadius = new CornerRadius(7), Background = new SolidColorBrush(Color.Parse("#EFF6FF")),
-                Child = new TextBlock { Text = $"Exam ready to publish: {Path.GetFileName(file)}", FontWeight = FontWeight.SemiBold } });
+        var examPublishRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 12) };
+        examPublishRow.Children.Add(_publish);
+        examPublishRow.Children.Add(new TextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(file) ? "Open an exam first to enable publishing." : $"Ready to publish: {Path.GetFileName(file)}",
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            Opacity = 0.78
+        });
+        repositoryFields.Children.Add(examPublishRow);
         AddField(repositoryFields, "Deployment provider", _deploymentProvider, "GitHub supports the complete website workflow. Azure DevOps currently supports exam-file publishing only.");
         var githubTargetFields = new StackPanel { Spacing = 8 };
         AddField(githubTargetFields, "GitHub access token", _token, "A fine-grained token with Contents read/write access. It is protected in this Creator profile.");
@@ -325,7 +334,6 @@ public sealed class GitHubPublishDialog : Window
         var githubActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         githubActions.Children.Add(save);
         githubActions.Children.Add(disconnect);
-        if (!string.IsNullOrWhiteSpace(file)) githubActions.Children.Add(_publish);
         repositoryFields.Children.Add(githubActions);
 
         var googleSignInSection = CreateSection("Google account sign-in",
