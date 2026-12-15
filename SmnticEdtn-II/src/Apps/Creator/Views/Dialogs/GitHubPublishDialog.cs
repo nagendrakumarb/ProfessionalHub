@@ -211,13 +211,7 @@ public sealed class GitHubPublishDialog : Window
             repositoryFields.Children.Add(new TextBlock { Text = $"File to publish: {Path.GetFileName(file)}", FontWeight = FontWeight.SemiBold });
         AddField(repositoryFields, "Deployment provider", _deploymentProvider, "Choose GitHub or Azure DevOps (Azure Repos).");
         var githubTargetFields = new StackPanel { Spacing = 8 };
-        var githubConnectGuide = new TextBlock
-        {
-            Text = "Step 1 — Enter your GitHub access token below. Step 2 — Select “Connect & load repositories”. Step 3 — Choose your website repository; Creator will automatically load its branches. You do not need to type the owner, repository or branch.",
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-        githubTargetFields.Children.Add(githubConnectGuide);
+        githubTargetFields.Children.Add(CreateHelpButton("Connect a GitHub website", "Enter your fine-grained GitHub token, choose Connect & load repositories, then select the website repository. Creator loads the available branches automatically; you do not need to type the owner, repository or branch."));
         AddField(githubTargetFields, "1. GitHub access token", _token, "Paste the fine-grained token you create in GitHub. Creator uses it to read your accessible repositories and branches and to publish website files.");
         var tokenHelp = new Border
         {
@@ -466,7 +460,7 @@ public sealed class GitHubPublishDialog : Window
         signInFields.Children.Add(new TextBlock { Text = "Website resume experience", FontSize = 15, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 0) });
         signInFields.Children.Add(_showCorrectionOptions);
         signInFields.Children.Add(_showJobMatchImprovements);
-        signInFields.Children.Add(new TextBlock { Text = "These site-wide options default to off. Save your changes, then publish website settings to update the deployed WebApp.", Opacity = 0.75, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        signInFields.Children.Add(CreateHelpButton("Website & sign-in options", "These options apply across the public website. Google sign-in requires a Web OAuth client ID configured for your deployed domain. Resume experience panels are optional and default to off. Save your changes, then publish website settings to update the deployed site."));
         var signInActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         signInActions.Children.Add(publishSignIn);
         signInFields.Children.Add(signInActions);
@@ -494,7 +488,7 @@ public sealed class GitHubPublishDialog : Window
             Opacity = 0.8,
             Margin = new Thickness(0, 6, 0, 8)
         });
-        advertisingFields.Children.Add(new TextBlock { Text = "Save settings, then publish signed advertising settings. The private Owner key stays in this Creator user profile; only the public verification key and signed configuration are published. Google approval must be completed separately in AdSense. For visitors in the EEA, UK or Switzerland, configure a Google-certified consent management platform (CMP) before enabling ads; this adapter does not provide the CMP itself.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.8 });
+        advertisingFields.Children.Add(CreateHelpButton("Advertising setup & compliance", "Save settings, then publish signed advertising settings. The private owner key stays in this Creator profile; only the public verification key and signed configuration are published. Google approval must be completed separately in AdSense. For visitors in the EEA, UK or Switzerland, configure a Google-certified consent management platform (CMP) before enabling ads; Creator does not provide the CMP."));
         advertisingFields.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { publishAdvertising } });
         webSettingsTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE7F4", "Advertising"), Content = TabScroll(advertisingSection) });
         tabs.Items.Add(new TabItem
