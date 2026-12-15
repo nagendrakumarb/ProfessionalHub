@@ -409,8 +409,35 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task ManageWebsitePublishingAsync() =>
-        await _shell.Dialogs.ShowGitHubPublishAsync();
+    private async Task ManageWebsitePublishingAsync()
+    {
+        // Keep exam publishing inside Website settings. When an exam is open,
+        // pass a temporary copy so the Website > Connect tab can publish it.
+        if (!HasDocument)
+        {
+            await _shell.Dialogs.ShowGitHubPublishAsync();
+            return;
+        }
+
+        if (!HasValidProviderAssignment())
+            return;
+
+        var title = _shell.Document.Exam.Properties.Title;
+        var safe = string.Concat((string.IsNullOrWhiteSpace(title) ? "exam" : title.Trim())
+            .Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
+        var temp = Path.Combine(Path.GetTempPath(), "OpenExamSuite-Publish");
+        Directory.CreateDirectory(temp);
+        var file = Path.Combine(temp, safe + ".oef");
+        var result = _shell.Document.WriteCopy(file);
+        if (!result.Success)
+        {
+            _toasts.ShowWarning(SaveFailure(result));
+            return;
+        }
+
+        await _shell.Dialogs.ShowGitHubPublishAsync(file);
+        try { File.Delete(file); } catch { /* temporary copy only */ }
+    }
 
     [RelayCommand]
     private async Task ManageProvidersAsync() =>
