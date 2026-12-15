@@ -21,6 +21,7 @@ public sealed class GitHubPublishDialog : Window
     private IReadOnlyList<GitHubRepositoryOption> _repositoryOptions = [];
     private string _savedRepositoryFullName = "";
     private bool _settingRepositorySelection;
+    private readonly HashSet<string> _allowedGitHubRepositories = new(StringComparer.OrdinalIgnoreCase);
     private readonly DeploymentProviderFactory _providerFactory = new();
     private readonly DeploymentHistoryStore _historyStore = new();
     private readonly ListBox _deploymentHistoryList = new() { MaxHeight = 520 };
@@ -78,6 +79,7 @@ public sealed class GitHubPublishDialog : Window
         _azureOrganization.Text = settings.AzureOrganization; _azureProject.Text = settings.AzureProject; _azureRepository.Text = settings.AzureRepository;
         _owner.Text = settings.Owner; _azureBranch.Text = settings.Branch;
         _savedRepositoryFullName = string.IsNullOrWhiteSpace(settings.Owner) || string.IsNullOrWhiteSpace(settings.Repo) ? "" : $"{settings.Owner}/{settings.Repo}";
+        foreach (var allowedRepository in settings.AllowedGitHubRepositories) _allowedGitHubRepositories.Add(allowedRepository);
         _owner.IsReadOnly = true;
         _path.Text = settings.Path; _token.Text = settings.Token; _azureToken.Text = settings.Token;
         _googleClientId.Text = settings.GoogleClientId;
@@ -99,6 +101,8 @@ public sealed class GitHubPublishDialog : Window
         var disconnect = new Button { Content = "Disconnect & clear saved token" };
         var testConnection = new Button { Content = "Connect & load repositories" };
         var close = new Button { Content = "Close" };
+        var manageAllowedRepositories = new Button { Content = "Choose permitted repositories…" };
+        manageAllowedRepositories.Click += async (_, _) => await ManageAllowedGitHubRepositoriesAsync();
         var publishSignIn = new Button { Content = "Publish website settings" };
         var publishAdvertising = new Button { Content = "Publish advertising settings" };
         _publishSignIn = publishSignIn;
@@ -128,7 +132,8 @@ public sealed class GitHubPublishDialog : Window
                 if (!string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase))
                 {
                     SetStatus("Connecting to GitHub and loading repositories available to this token…", info: true, autoDismiss: false);
-                    _repositoryOptions = await _repositoryCatalog.ListRepositoriesAsync(_token.Text ?? "");
+                    var discoveredRepositories = await _repositoryCatalog.ListRepositoriesAsync(_token.Text ?? "");
+                    _repositoryOptions = _allowedGitHubRepositories.Count == 0 ? discoveredRepositories : discoveredRepositories.Where(x => _allowedGitHubRepositories.Contains(x.FullName)).ToArray();
                     _repo.ItemsSource = _repositoryOptions.Select(x => x.FullName).ToList();
                     var selected = _repositoryOptions.FirstOrDefault(x => string.Equals(x.FullName, _savedRepositoryFullName, StringComparison.OrdinalIgnoreCase));
                     _settingRepositorySelection = true;
@@ -249,7 +254,9 @@ public sealed class GitHubPublishDialog : Window
         var connectRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Left };
         connectRow.Children.Add(testConnection);
         githubTargetFields.Children.Add(connectRow);
-        AddField(githubTargetFields, "Website repository", _repo, "Select the repository after connecting. Only repositories available to this token are listed.");
+        AddField(githubTargetFields, "Website repository", _repo, "Select a repository permitted in this Creator profile. GitHub may also list public repositories not selected for your fine-grained token.");
+        githubTargetFields.Children.Add(manageAllowedRepositories);
+        githubTargetFields.Children.Add(new TextBlock { Text = "Limit this list to repositories selected when creating your GitHub token.", TextWrapping = TextWrapping.Wrap, Opacity = 0.72, FontSize = 12 });
         AddField(githubTargetFields, "Branch", _branch, "Loaded from the selected repository. The saved branch or repository default is selected automatically.");
         AddField(githubTargetFields, "Repository owner", _owner, "Filled automatically from the selected repository.");
         repositoryFields.Children.Add(githubTargetFields);
@@ -854,6 +861,88 @@ public sealed class GitHubPublishDialog : Window
         return "";
     }
 
+    private async Task ManageAllowedGitHubRepositoriesAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(_token.Text))
+            {
+                SetStatus("Enter your GitHub token and connect before choosing permitted repositories.", warning: true);
+                return;
+            }
+
+            var allRepositories = await _repositoryCatalog.ListRepositoriesAsync(_token.Text);
+            var checks = allRepositories.OrderBy(x => x.FullName, StringComparer.OrdinalIgnoreCase)
+                .Select(x => new CheckBox
+                {
+                    Content = x.FullName,
+                    IsChecked = _allowedGitHubRepositories.Count == 0
+                        ? string.Equals(x.FullName, _savedRepositoryFullName, StringComparison.OrdinalIgnoreCase)
+                        : _allowedGitHubRepositories.Contains(x.FullName),
+                    Margin = new Thickness(4, 5)
+                }).ToList();
+
+            var list = new StackPanel { Spacing = 2 };
+            foreach (var check in checks) list.Children.Add(check);
+            var cancel = new Button { Content = "Cancel", MinWidth = 90 };
+            var save = new Button { Content = "Save selection", MinWidth = 120 };
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
+            actions.Children.Add(cancel);
+            actions.Children.Add(save);
+            var content = new StackPanel { Margin = new Thickness(18), Spacing = 12 };
+            content.Children.Add(new TextBlock { Text = "Select only repositories included in your fine-grained GitHub token.", FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
+            content.Children.Add(new TextBlock { Text = "GitHub may return public repositories even when your token was not granted access to them. This selection controls which repositories Creator offers for publishing.", Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
+            content.Children.Add(new Border { Child = new ScrollViewer { Content = list }, Height = 430 });
+            content.Children.Add(actions);
+            var dialog = new Window
+            {
+                Title = "Permitted publishing repositories",
+                Width = 540,
+                Height = 620,
+                MinWidth = 420,
+                MinHeight = 440,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Content = content
+            };
+            var accepted = false;
+            cancel.Click += (_, _) => dialog.Close();
+            save.Click += (_, _) => { accepted = true; dialog.Close(); };
+            await dialog.ShowDialog(this);
+            if (!accepted) return;
+
+            var selectedRepositories = checks.Where(x => x.IsChecked == true && x.Content is string)
+                .Select(x => (string)x.Content!).ToArray();
+            if (selectedRepositories.Length == 0)
+            {
+                SetStatus("Select at least one permitted repository. The existing selection was left unchanged.", warning: true);
+                return;
+            }
+
+            _allowedGitHubRepositories.Clear();
+            foreach (var name in selectedRepositories) _allowedGitHubRepositories.Add(name);
+            _repositoryOptions = allRepositories.Where(x => _allowedGitHubRepositories.Contains(x.FullName)).ToArray();
+            _repo.ItemsSource = _repositoryOptions.Select(x => x.FullName).ToList();
+            _settingRepositorySelection = true;
+            if (_repositoryOptions.Any(x => string.Equals(x.FullName, _savedRepositoryFullName, StringComparison.OrdinalIgnoreCase)))
+                _repo.SelectedItem = _savedRepositoryFullName;
+            else
+            {
+                _repo.SelectedItem = null;
+                _branch.ItemsSource = Array.Empty<string>();
+                _branch.SelectedItem = null;
+                _owner.Text = "";
+            }
+            _settingRepositorySelection = false;
+            _store.Save(Read());
+            RefreshWorkflowAccess();
+            SetStatus($"Creator is limited to {_allowedGitHubRepositories.Count} permitted repository/repositories.");
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Could not update permitted repositories: {ex.Message}", warning: true);
+        }
+    }
+
     private async Task OnGitHubRepositorySelectedAsync()
     {
         if (string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase))
@@ -925,6 +1014,7 @@ public sealed class GitHubPublishDialog : Window
         Owner = _owner.Text?.Trim() ?? "", Repo = SelectedGitHubRepositoryName() is { Length: > 0 } selectedRepository ? selectedRepository : SavedRepositoryName(), Branch = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase) ? _azureBranch.Text?.Trim() ?? "" : _branch.SelectedItem as string ?? _store.Load().Branch,
         Path = _path.Text?.Trim() ?? "", Token = (string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase) ? _azureToken.Text : _token.Text)?.Trim() ?? "",
         GoogleClientId = _googleClientId.Text?.Trim() ?? "",
+        AllowedGitHubRepositories = _allowedGitHubRepositories.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList(),
         ShowCorrectionOptionsPanel = _showCorrectionOptions.IsChecked == true,
         ShowJobMatchImprovementsPanel = _showJobMatchImprovements.IsChecked == true,
         AdvertisingEnabled = _adsEnabled.IsChecked == true,
