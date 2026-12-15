@@ -1283,6 +1283,23 @@ public sealed class GitHubPublishDialog : Window
         var good = entry.Success && !entry.Partial;
         var status = entry.Partial ? "PARTIAL" : good ? "SUCCESS" : "FAILED";
         var accent = entry.Partial ? "#B45309" : good ? "#16804A" : "#B42318";
+        var statusBadge = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse(entry.Partial ? "#FFF3E8" : good ? "#EAF8F0" : "#FDECEC")),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(6, 3),
+            Child = new TextBlock { Text = status, FontSize = 8, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse(accent)) }
+        };
+        Grid.SetColumn(statusBadge, 1);
+        var heading = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            Children =
+            {
+                new TextBlock { Text = entry.Action, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(Color.Parse("#26364B")), TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                statusBadge
+            }
+        };
         return new Border
         {
             CornerRadius = new CornerRadius(9),
@@ -1296,21 +1313,7 @@ public sealed class GitHubPublishDialog : Window
                 Spacing = 5,
                 Children =
                 {
-                    new Grid
-                    {
-                        ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-                        Children =
-                        {
-                            new TextBlock { Text = entry.Action, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(Color.Parse("#26364B")), TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                            new Border
-                            {
-                                Background = new SolidColorBrush(Color.Parse(entry.Partial ? "#FFF3E8" : good ? "#EAF8F0" : "#FDECEC")),
-                                CornerRadius = new CornerRadius(6),
-                                Padding = new Thickness(6, 3),
-                                Child = new TextBlock { Text = status, FontSize = 8, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse(accent)) }
-                            }
-                        }
-                    },
+                    heading,
                     new TextBlock { Text = $"{entry.Provider}  ·  {entry.Target}", FontSize = 10, Foreground = new SolidColorBrush(Color.Parse("#52647A")), TextWrapping = Avalonia.Media.TextWrapping.Wrap },
                     new TextBlock { Text = entry.OccurredUtc.ToLocalTime().ToString("dd MMM yyyy  ·  hh:mm tt"), FontSize = 9, Foreground = new SolidColorBrush(Color.Parse("#8996A8")) }
                 }
