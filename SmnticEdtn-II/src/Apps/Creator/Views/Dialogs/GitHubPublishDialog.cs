@@ -459,19 +459,11 @@ public sealed class GitHubPublishDialog : Window
             {
                 websiteTabs.SelectedIndex = requestedTab switch
                 {
-                    "Advertising" or "Providers" or "Published exams" or "Shared data" => 1,
-                    _ => 0
-                };
-                visitorOptionsTabs.SelectedIndex = requestedTab switch
-                {
-                    "Web settings" or "Website & sign-in" => 1,
-                    _ => 0
-                };
-                websiteManagementTabs.SelectedIndex = requestedTab switch
-                {
-                    "Providers" => 1,
-                    "Published exams" => 2,
-                    "Shared data" => 3,
+                    "Web settings" or "Website & sign-in" or "Sign-in" => 1,
+                    "Advertising" or "Advertising & ownership" => 2,
+                    "Providers" or "Provider catalogue" => 3,
+                    "Published exams" => 4,
+                    "Shared data" => 5,
                     _ => 0
                 };
             }
