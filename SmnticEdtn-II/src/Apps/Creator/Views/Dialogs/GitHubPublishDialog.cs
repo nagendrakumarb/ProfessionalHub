@@ -459,8 +459,8 @@ public sealed class GitHubPublishDialog : Window
                 && string.Equals(currentSettings.DeploymentProvider, "GitHub", StringComparison.OrdinalIgnoreCase);
             var ownerKeyReady = new ConfigurationSigningService().HasKey;
 
-            visitorTab.IsEnabled = deploymentVerified;
-            signInTab.IsEnabled = deploymentVerified;
+            visitorTab.IsEnabled = githubDeployment;
+            signInTab.IsEnabled = githubDeployment;
             contentTab.IsEnabled = githubDeployment;
             advertisingTab.IsEnabled = githubDeployment && ownerKeyReady;
             signConfigurationTab.IsEnabled = ownerKeyReady;
