@@ -64,6 +64,7 @@ public sealed class GitHubPublishDialog : Window
     private ConfigurationSigningView? ownerSigningView;
     private readonly List<(Control Section, Button Override)> _prerequisiteSections = [];
     private readonly HashSet<Control> _manuallyEnabledSections = [];
+    private readonly List<Control> _connectionRequiredSections = [];
 
     public GitHubPublishDialog(GitHubSettingsStore store, GitHubPublisher publisher, string? file, string? selectedTab = null)
     {
@@ -307,6 +308,7 @@ public sealed class GitHubPublishDialog : Window
 
         var advertisingSection = CreateSection("Advertising & site ownership verification",
             "Optional workflow. The signed advertising configuration is published under wwwroot/_content/ProfessionalHub.Advertising, the public owner key is published beside it, and wwwroot/ads.txt is updated. Live ad placements remain disabled on interactive application routes.");
+        _connectionRequiredSections.Add(advertisingSection);
         var advertisingFields = (Panel)advertisingSection.Child!;
         _adsEnabled.IsEnabled = false;
         _adsDashboard.IsEnabled = false;
@@ -341,6 +343,7 @@ public sealed class GitHubPublishDialog : Window
 
         var examsSection = CreateSection("Published exams",
             "These are the exam files listed for candidates by the website exam index. Publishing, duplicating or removing an exam updates the repository files and exam index.");
+        _connectionRequiredSections.Add(examsSection);
         var examFields = (Panel)examsSection.Child!;
         examFields.Children.Add(_publishedList);
         examFields.Children.Add(new StackPanel
@@ -351,6 +354,7 @@ public sealed class GitHubPublishDialog : Window
 
         var snapshotSection = CreateSection("Shared job data",
             "Removes the packaged wwwroot/data/jobs.json snapshot for all visitors. Live job-source providers remain available.");
+        _connectionRequiredSections.Add(snapshotSection);
         var snapshotFields = (Panel)snapshotSection.Child!;
         _clearCatalog.HorizontalAlignment = HorizontalAlignment.Left;
         snapshotFields.Children.Add(_clearCatalog);
@@ -487,6 +491,8 @@ public sealed class GitHubPublishDialog : Window
                 section.IsEnabled = deploymentVerified || manuallyEnabled;
                 overrideButton.IsVisible = !deploymentVerified && !manuallyEnabled;
             }
+            foreach (var section in _connectionRequiredSections)
+                section.IsEnabled = deploymentVerified;
 
             // All destinations remain visible. Independent sections offer an explicit
             // override for local preparation; remote publishing actions remain gated.
