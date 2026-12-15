@@ -14,7 +14,6 @@
             <Button Grid.Column="1" Content="ⓘ Help" Click="KeyProtectionHelp_Click" Padding="10,4"/>
           </Grid>
           <TextBlock x:Name="KeyStatus"/>
-          <TextBlock x:Name="KeyPath" FontSize="11" Opacity="0.75" TextWrapping="Wrap"/>
         </StackPanel>
       </Border>
       <StackPanel Orientation="Horizontal" Spacing="8">
