@@ -55,6 +55,9 @@ public sealed class GitHubPublishDialog : Window
     private readonly Button _duplicatePublished = new() { Content = "Duplicate selected" };
     private readonly Button _removePublished = new() { Content = "Remove selected" };
     private TabControl? tabs;
+    private TabControl? rootTabs;
+    private TabControl? creatorTabs;
+    private TabControl? websiteTabs;
     private TabItem? visitorTab;
     private TabItem? contentTab;
     private TabItem? securityTab;
@@ -390,25 +393,25 @@ public sealed class GitHubPublishDialog : Window
         workflowOverview.Children.Add(CreateWorkflowCard("02", "Review publishing activity", "CREATOR · LOCAL HISTORY",
             "See publishing actions and their results recorded by this Creator installation.",
             "This history helps you check what Creator attempted to publish. It does not change the live website.",
-            "Open publishing history", () => rootTabs.SelectedIndex = 0; creatorTabs.SelectedIndex = 2));
+            "Open publishing history", () => { rootTabs.SelectedIndex = 0; creatorTabs.SelectedIndex = 2; }));
 
-        var creatorTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
-        creatorTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\uE9CE", "Start here — what Creator does"), Content = TabScroll(workflowOverview) });
-        creatorTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\u72E", "Protect keys & sign website files"), Content = securityTabs });
-        creatorTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\u81C", "See Creator publishing history"), Content = TabScroll(historySection) });
+        creatorTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        creatorTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE9CE", "Start here — what Creator does"), Content = TabScroll(workflowOverview) });
+        creatorTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE72E", "Protect keys & sign website files"), Content = securityTabs });
+        creatorTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE81C", "See Creator publishing history"), Content = TabScroll(historySection) });
 
-        var websiteTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
-        websiteTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\u713", "Connect website & choose where it publishes"), Content = TabScroll(repositorySection) });
+        websiteTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        websiteTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE713", "Connect website & choose where it publishes"), Content = TabScroll(repositorySection) });
         visitorTabs = new TabControl { Margin = new Thickness(0, 4, 0, 0) };
-        signInTab = new TabItem { Header = CreateTabHeader("\\u774", "Set up Google sign-in & visitor options"), Content = TabScroll(signInSection) };
-        advertisingTab = new TabItem { Header = CreateTabHeader("\\u8D7", "Set up AdSense & verify site ownership"), Content = TabScroll(advertisingSection) };
+        signInTab = new TabItem { Header = CreateTabHeader("\uE774", "Set up Google sign-in & visitor options"), Content = TabScroll(signInSection) };
+        advertisingTab = new TabItem { Header = CreateTabHeader("\uE8D7", "Set up AdSense & verify site ownership"), Content = TabScroll(advertisingSection) };
         visitorTabs.Items.Add(signInTab);
         visitorTabs.Items.Add(advertisingTab);
-        websiteTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\uE774", "Choose what visitors see"), Content = visitorTabs });
-        websiteTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\uE716", "Manage website content"), Content = contentTabs });
+        websiteTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Choose what visitors see"), Content = visitorTabs });
+        websiteTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE716", "Manage website content"), Content = contentTabs });
 
-        var rootTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
-        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\uE8D4", "Creator — desktop tools & local security"), Content = creatorTabs });
+        rootTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D4", "Creator — desktop tools & local security"), Content = creatorTabs });
         rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\\uE774", "Website — Blazor settings & visitor content"), Content = websiteTabs });
 
         var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 8, 14, 12) };
@@ -475,8 +478,9 @@ public sealed class GitHubPublishDialog : Window
             // If a prerequisite becomes invalid while its dependent page is open,
             // move the user to the prerequisite instead of leaving a disabled page selected.
             
-            if (!contentTab.IsEnabled && tabs.SelectedItem == contentTab) tabs.SelectedIndex = 1;
-            if (!signInTab.IsEnabled && visitorTabs.SelectedItem == signInTab && tabs.SelectedItem == visitorTab) tabs.SelectedIndex = 1;
+            if (!visitorTab.IsEnabled && rootTabs.SelectedIndex == 1 && websiteTabs.SelectedIndex == 1) websiteTabs.SelectedIndex = 0;
+            if (!contentTab.IsEnabled && rootTabs.SelectedIndex == 1 && websiteTabs.SelectedIndex == 2) websiteTabs.SelectedIndex = 0;
+            if (!signInTab.IsEnabled && visitorTabs.SelectedItem == signInTab && rootTabs.SelectedIndex == 1 && websiteTabs.SelectedIndex == 1) websiteTabs.SelectedIndex = 0;
             if (!advertisingTab.IsEnabled && visitorTabs.SelectedItem == advertisingTab && websiteTabs.SelectedIndex == 1)
                 visitorTabs.SelectedItem = signInTab;
             if (!signConfigurationTab.IsEnabled && securityTabs.SelectedItem == signConfigurationTab && rootTabs.SelectedIndex == 0)
