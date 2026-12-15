@@ -10,7 +10,7 @@
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3">
               <TextBlock Text="Owner signing key" FontSize="20" FontWeight="SemiBold"/>
-              <TextBlock Text="Cryptographic identity for signing website configuration." FontSize="12" Opacity="0.68"/>
+
             </StackPanel>
             <Button Grid.Column="1" Content="ⓘ" Width="24" Height="24" MinWidth="24" Padding="0" FontSize="13" Click="OwnerHelp_Click"/>
           </Grid>
@@ -32,7 +32,7 @@
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3">
               <TextBlock Text="Sign website configuration" FontSize="20" FontWeight="SemiBold"/>
-              <TextBlock Text="Create a verifiable signature for your website settings file." FontSize="12" Opacity="0.68"/>
+
             </StackPanel>
             <Button Grid.Column="1" Content="ⓘ" Width="24" Height="24" MinWidth="24" Padding="0" FontSize="13" Click="SigningHelp_Click"/>
           </Grid>
