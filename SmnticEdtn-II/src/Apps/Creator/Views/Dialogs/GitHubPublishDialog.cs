@@ -590,7 +590,7 @@ public sealed class GitHubPublishDialog : Window
             Child = publishMenuItems
         };
         publishMenuButton.Click += (_, _) => _publishMenuPopup.IsOpen = !_publishMenuPopup.IsOpen;
-        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto"), Margin = new Thickness(14, 8, 14, 12), ColumnSpacing = 10 };
+        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto,Auto"), Margin = new Thickness(14, 8, 14, 12), ColumnSpacing = 10 };
         footer.Children.Add(resetChanges);
         Grid.SetColumn(_pendingChangesLabel, 1);
         footer.Children.Add(_pendingChangesLabel);
@@ -602,7 +602,7 @@ public sealed class GitHubPublishDialog : Window
         footer.Children.Add(publishMenuButton);
         var closeButton = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 90 };
         closeButton.Click += (_, _) => Close();
-        Grid.SetColumn(closeButton, 2);
+        Grid.SetColumn(closeButton, 5);
         footer.Children.Add(closeButton);
         Content = new Grid
         {
@@ -691,7 +691,7 @@ public sealed class GitHubPublishDialog : Window
             var hasChanges = changedCount > 0;
             _publishWebsiteAction.IsEnabled = githubDeployment && capabilities.WebsiteSettings && hasChanges;
             _publishWebsiteAction.Content = hasChanges ? $"Publish website changes · {changedCount}" : "Publish website changes";
-            _publishProvidersAction.IsEnabled = deploymentVerified;
+            _publishProvidersAction.IsEnabled = githubDeployment;
             if (_pendingChangesLabel is not null)
             {
                 _pendingChangesLabel.Text = hasChanges ? $"●  {changedCount} setting{(changedCount == 1 ? "" : "s")} modified — not published" : "✓  All website settings are up to date";
