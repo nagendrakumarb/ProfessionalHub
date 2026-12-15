@@ -219,10 +219,10 @@ public sealed class GitHubPublishDialog : Window
         // part of the Blazor website they change. This separates true sequences
         // from independent maintenance tasks.
         tabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
-        var deploymentTab = new TabItem { Header = CreateTabHeader("\uE713", "1. Deployment") };
-        visitorTab = new TabItem { Header = CreateTabHeader("\uE774", "2. Visitor experience") };
-        contentTab = new TabItem { Header = CreateTabHeader("\uE716", "3. Website content") };
-        securityTab = new TabItem { Header = CreateTabHeader("\uE72E", "4. Security") };
+        var deploymentTab = new TabItem { Header = CreateTabHeader("\uE713", "Connect website & choose where it publishes") };
+        visitorTab = new TabItem { Header = CreateTabHeader("\uE774", "Choose what visitors see") };
+        contentTab = new TabItem { Header = CreateTabHeader("\uE716", "Manage website content") };
+        securityTab = new TabItem { Header = CreateTabHeader("\uE72E", "Protect website & sign settings") };
         var requestedTab = selectedTab;
 
         var repositorySection = CreateSection("Connect the website repository",
@@ -358,20 +358,20 @@ public sealed class GitHubPublishDialog : Window
         snapshotFields.Children.Add(_clearCatalog);
 
         var contentTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
-        contentTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE716", "Provider catalogue"), Content = TabScroll(providersSection) });
-        contentTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8A5", "Published exams"), Content = TabScroll(examsSection) });
-        contentTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE753", "Shared job data"), Content = TabScroll(snapshotSection) });
+        contentTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE716", "Manage providers shown on the website"), Content = TabScroll(providersSection) });
+        contentTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8A5", "Manage exams available to visitors"), Content = TabScroll(examsSection) });
+        contentTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE753", "Manage job data shared with visitors"), Content = TabScroll(snapshotSection) });
 
         securityTabs = new TabControl { Margin = new Thickness(0, 4, 0, 0) };
         var ownerKeySection = CreateSection("Owner signing key",
             "Create and protect the private owner key on this computer. Only its public verification key is published to the website.");
         ownerSigningView = new ConfigurationSigningView(showKeyTools: true);
         ownerKeySection.Child = ownerSigningView;
-        securityTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE72E", "1. Owner key"), Content = TabScroll(ownerKeySection) });
+        securityTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE72E", "Create or protect the website owner key"), Content = TabScroll(ownerKeySection) });
         var signConfigSection = CreateSection("Sign website configuration",
             "After creating the owner key, select the WebApp configuration file and create a signed copy. This is a local signing action; it does not publish the file by itself.");
         signConfigSection.Child = new ConfigurationSigningView(showKeyTools: false);
-        signConfigurationTab = new TabItem { Header = CreateTabHeader("\uE8D7", "2. Sign configuration"), Content = TabScroll(signConfigSection) };
+        signConfigurationTab = new TabItem { Header = CreateTabHeader("\uE8D7", "Sign the website configuration file"), Content = TabScroll(signConfigSection) };
         securityTabs.Items.Add(signConfigurationTab);
         ownerSigningView.OwnerKeyStateChanged += (_, _) => RefreshWorkflowAccess();
 
@@ -403,12 +403,12 @@ public sealed class GitHubPublishDialog : Window
             "Keeps the private key on this computer. Signing creates a local signed file; publishing is a separate deployment action.",
             "Open security", () => tabs.SelectedIndex = 4));
 
-        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE9CE", "Workflows"), Content = TabScroll(workflowOverview) });
+        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE9CE", "Start here — understand each area"), Content = TabScroll(workflowOverview) });
         deploymentTab.Content = TabScroll(repositorySection);
         tabs.Items.Add(deploymentTab);
         visitorTabs = new TabControl { Margin = new Thickness(0, 4, 0, 0) };
-        signInTab = new TabItem { Header = CreateTabHeader("\uE774", "Sign-in & experience"), Content = TabScroll(signInSection) };
-        advertisingTab = new TabItem { Header = CreateTabHeader("\uE8D7", "Advertising & verification") , Content = TabScroll(advertisingSection) };
+        signInTab = new TabItem { Header = CreateTabHeader("\uE774", "Set up Google sign-in & visitor options"), Content = TabScroll(signInSection) };
+        advertisingTab = new TabItem { Header = CreateTabHeader("\uE8D7", "Set up AdSense & verify site ownership") , Content = TabScroll(advertisingSection) };
         visitorTabs.Items.Add(signInTab);
         visitorTabs.Items.Add(advertisingTab);
         visitorTab.Content = visitorTabs;
@@ -417,7 +417,7 @@ public sealed class GitHubPublishDialog : Window
         tabs.Items.Add(contentTab);
         securityTab.Content = securityTabs;
         tabs.Items.Add(securityTab);
-        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE81C", "Activity"), Content = TabScroll(historySection) });
+        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE81C", "See publishing history"), Content = TabScroll(historySection) });
 
         var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 8, 14, 12) };
         var closeButton = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 90 };
