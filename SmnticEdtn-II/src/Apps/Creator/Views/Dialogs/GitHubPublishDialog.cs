@@ -365,138 +365,62 @@ public sealed class GitHubPublishDialog : Window
         _clearCatalog.HorizontalAlignment = HorizontalAlignment.Left;
         snapshotFields.Children.Add(_clearCatalog);
 
-        // Keep local signing tools as focused pages in the Creator workspace.
+        var contentTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        contentTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE716", "3a  Providers"), Content = TabScroll(providersSection) });
+        contentTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8A5", "3b  Published exams"), Content = TabScroll(examsSection) });
+        contentTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE753", "3c  Shared job data"), Content = TabScroll(snapshotSection) });
+
+        securityTabs = new TabControl { Margin = new Thickness(0, 4, 0, 0) };
         var ownerKeySection = CreateSection("Owner signing key",
             "Create and protect the private owner key on this computer. Only its public verification key is published to the website.");
         ownerSigningView = new ConfigurationSigningView(showKeyTools: true);
         ownerKeySection.Child = ownerSigningView;
+        securityTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE72E", "1a  Owner key"), Content = TabScroll(ownerKeySection) });
         var signConfigSection = CreateSection("Sign website configuration",
             "After creating the owner key, select the WebApp configuration file and create a signed copy. This is a local signing action; it does not publish the file by itself.");
         signConfigSection.Child = new ConfigurationSigningView(showKeyTools: false);
-        signConfigurationTab = new TabItem();
+        signConfigurationTab = new TabItem { Header = CreateTabHeader("\uE8D7", "1b  Sign website settings"), Content = TabScroll(signConfigSection) };
+        securityTabs.Items.Add(signConfigurationTab);
         ownerSigningView.OwnerKeyStateChanged += (_, _) => RefreshWorkflowAccess();
 
-        // Each workspace uses a quiet left navigation rail and one focused content
-        // surface. Only the two primary workspaces remain tabs.
-        var creatorPages = new (string Group, string Number, string Glyph, string Title, Control View)[]
-        {
-            ("SECURITY & SIGNING", "1a", "\uE72E", "Create owner key", TabScroll(ownerKeySection)),
-            ("SECURITY & SIGNING", "1b", "\uE8D7", "Sign website settings", TabScroll(signConfigSection)),
-            ("ACTIVITY", "2", "\uE81C", "Publishing history", TabScroll(historySection))
-        };
-        var websitePages = new (string Group, string Number, string Glyph, string Title, Control View)[]
-        {
-            ("WEBSITE CONNECTION", "1", "\uE713", "Connect & publish", TabScroll(repositorySection)),
-            ("VISITOR EXPERIENCE", "2a", "\uE774", "Sign-in & visitor options", TabScroll(signInSection)),
-            ("VISITOR EXPERIENCE", "2b", "\uE8D7", "Advertising & verification", TabScroll(advertisingSection)),
-            ("WEBSITE CONTENT", "3a", "\uE716", "Providers", TabScroll(providersSection)),
-            ("WEBSITE CONTENT", "3b", "\uE8A5", "Published exams", TabScroll(examsSection)),
-            ("WEBSITE CONTENT", "3c", "\uE753", "Shared job data", TabScroll(snapshotSection))
-        };
+        // Two clear areas: tools that run on this PC, and settings that change the website.
+        creatorTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        creatorTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE72E", "1  Security tools"), Content = securityTabs });
+        creatorTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE81C", "2  Activity"), Content = TabScroll(historySection) });
 
-        (Grid Surface, Action<int> Select) BuildWorkspace(
-            (string Group, string Number, string Glyph, string Title, Control View)[] pages,
-            int initialIndex)
-        {
-            var pageHost = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
-            var rail = new StackPanel { Spacing = 5, Margin = new Thickness(10, 14, 8, 10) };
-            var pageButtons = new List<Button>();
-            var activeIndex = -1;
+        websiteTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        websiteTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE713", "1  Connect"), Content = TabScroll(repositorySection) });
+        visitorTabs = new TabControl { Margin = new Thickness(0, 4, 0, 0) };
+        signInTab = new TabItem { Header = CreateTabHeader("\uE774", "2a  Sign-in & visitor options"), Content = TabScroll(signInSection) };
+        advertisingTab = new TabItem { Header = CreateTabHeader("\uE8D7", "2b  Advertising"), Content = TabScroll(advertisingSection) };
+        visitorTabs.Items.Add(signInTab);
+        visitorTabs.Items.Add(advertisingTab);
+        visitorTab.Header = CreateTabHeader("\uE774", "2  Visitor experience");
+        visitorTab.Content = visitorTabs;
+        websiteTabs.Items.Add(visitorTab);
+        contentTab.Header = CreateTabHeader("\uE716", "3  Website content");
+        contentTab.Content = contentTabs;
+        websiteTabs.Items.Add(contentTab);
 
-            void SelectPage(int index)
-            {
-                if (index < 0 || index >= pages.Length) return;
-                activeIndex = index;
-                pageHost.Content = pages[index].View;
-
-                for (var i = 0; i < pageButtons.Count; i++)
-                {
-                    var active = i == activeIndex;
-                    pageButtons[i].Background = new SolidColorBrush(Color.Parse(active ? "#E8F0FC" : "#00000000"));
-                    pageButtons[i].Foreground = new SolidColorBrush(Color.Parse(active ? "#174A8B" : "#334155"));
-                    pageButtons[i].FontWeight = active ? FontWeight.SemiBold : FontWeight.Normal;
-                    pageButtons[i].BorderBrush = new SolidColorBrush(Color.Parse(active ? "#C7D9F2" : "#00000000"));
-                }
-            }
-
-            string? previousGroup = null;
-            for (var i = 0; i < pages.Length; i++)
-            {
-                var page = pages[i];
-                if (!string.Equals(previousGroup, page.Group, StringComparison.Ordinal))
-                {
-                    rail.Children.Add(new TextBlock
-                    {
-                        Text = page.Group, FontSize = 10, FontWeight = FontWeight.Bold,
-                        Foreground = new SolidColorBrush(Color.Parse("#8290A3")),
-                        Margin = new Thickness(10, previousGroup is null ? 4 : 18, 4, 5)
-                    });
-                    previousGroup = page.Group;
-                }
-
-                var number = page.Number;
-                var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
-                label.Children.Add(new Border
-                {
-                    Width = 24, Height = 24, CornerRadius = new CornerRadius(7),
-                    Background = new SolidColorBrush(Color.Parse("#F0F3F8")),
-                    Child = new TextBlock { Text = number, FontSize = 11, FontWeight = FontWeight.SemiBold,
-                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
-                });
-                label.Children.Add(new TextBlock { Text = page.Glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14, Foreground = new SolidColorBrush(Color.Parse("#718096")), VerticalAlignment = VerticalAlignment.Center });
-                label.Children.Add(new TextBlock { Text = page.Title, FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                    VerticalAlignment = VerticalAlignment.Center });
-                var button = new Button
-                {
-                    Content = label, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                    HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(9, 8),
-                    MinHeight = 42,
-                    BorderThickness = new Thickness(1), Background = Brushes.Transparent,
-                    BorderBrush = Brushes.Transparent
-                };
-                var pageIndex = i;
-                button.Click += (_, _) => SelectPage(pageIndex);
-                pageButtons.Add(button);
-                rail.Children.Add(button);
-            }
-
-            var railBorder = new Border
-            {
-                Width = 238, Background = new SolidColorBrush(Color.Parse("#F8FAFD")),
-                BorderBrush = new SolidColorBrush(Color.Parse("#E4EAF1")),
-                BorderThickness = new Thickness(0, 0, 1, 0), Child = rail
-            };
-            var surface = new Grid { ColumnDefinitions = new ColumnDefinitions("238,*"), Children = { railBorder, pageHost } };
-            Grid.SetColumn(pageHost, 1);
-            SelectPage(initialIndex);
-            return (surface, SelectPage);
-        }
-
-        var creatorWorkspace = BuildWorkspace(creatorPages, 0);
-        var websiteWorkspaceNavigation = BuildWorkspace(websitePages, 0);
-        Action<int> selectCreatorPage = creatorWorkspace.Select;
-        Action<int> selectWebsitePage = websiteWorkspaceNavigation.Select;
         var setupGuide = new Border
         {
-            Margin = new Thickness(12, 10, 12, 4), Padding = new Thickness(12, 8),
+            Margin = new Thickness(12, 10, 12, 4), Padding = new Thickness(12, 9),
             CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1),
-            BorderBrush = new SolidColorBrush(Color.Parse("#E1E8F0")),
-            Background = new SolidColorBrush(Color.Parse("#FAFBFD")),
-            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children =
+            BorderBrush = new SolidColorBrush(Color.Parse("#DCE5EF")),
+            Background = new SolidColorBrush(Color.Parse("#F7FAFE")),
+            Child = new StackPanel { Spacing = 5, Children =
             {
-                new TextBlock { Text = "SETUP", FontSize = 10, FontWeight = FontWeight.Bold,
-                    Foreground = new SolidColorBrush(Color.Parse("#718096")), VerticalAlignment = VerticalAlignment.Center },
-                (_setupProgress = new TextBlock { Text = "1 · Connect and verify the website. Other settings can be prepared independently.",
-                    FontSize = 12, FontWeight = FontWeight.Medium, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                    VerticalAlignment = VerticalAlignment.Center })
+                new TextBlock { Text = "A simple setup path", FontWeight = FontWeight.SemiBold, FontSize = 13 },
+                (_setupProgress = new TextBlock { Text = "STEP 1 · Connect and verify the website. You can prepare other settings while you do this.", FontSize = 12, FontWeight = FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap }),
+                new TextBlock { Text = "After connecting, choose either visitor options or website content next — they do not depend on each other. Only publishing actions wait for the required connection. Advertising and signing also need the owner key under Creator → Security tools.", FontSize = 11, Opacity = 0.78, TextWrapping = Avalonia.Media.TextWrapping.Wrap }
             }}
         };
-        var websiteWorkspace = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Children = { setupGuide, websiteWorkspaceNavigation.Surface } };
-        Grid.SetRow(websiteWorkspaceNavigation.Surface, 1);
+        var websiteWorkspace = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Children = { setupGuide, websiteTabs } };
+        Grid.SetRow(websiteTabs, 1);
 
         rootTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
-        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D4", "1  Creator  ·  This computer"), Content = creatorWorkspace.Surface });
-        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "2  Website  ·  What visitors see"), Content = websiteWorkspace });
+        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D4", "Creator  ·  This computer"), Content = creatorTabs });
+        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Website  ·  What visitors see"), Content = websiteWorkspace });
         tabs = rootTabs;
 
         var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 8, 14, 12) };
@@ -517,25 +441,23 @@ public sealed class GitHubPublishDialog : Window
             rootTabs.SelectedIndex = isCreator ? 0 : 1;
             if (isCreator)
             {
-                selectCreatorPage(requestedTab switch
-                {
-                    "Sign configuration" => 1,
-                    "Deployment history" or "Activity" => 2,
-                    _ => 0
-                });
+                creatorTabs.SelectedIndex = requestedTab is "Deployment history" or "Activity" ? 1 : 0;
+                if (requestedTab == "Owner key") securityTabs.SelectedIndex = 0;
+                else if (requestedTab == "Sign configuration") securityTabs.SelectedIndex = 1;
             }
             else
             {
-                selectWebsitePage(requestedTab switch
+                websiteTabs.SelectedIndex = requestedTab switch
                 {
                     "Website setup" or "Deployment" => 0,
-                    "Web settings" or "Website & sign-in" => 1,
-                    "Advertising" => 2,
-                    "Providers" => 3,
-                    "Published exams" => 4,
-                    "Shared data" => 5,
+                    "Web settings" or "Website & sign-in" or "Advertising" => 1,
+                    "Providers" or "Published exams" or "Shared data" => 2,
                     _ => 0
-                });
+                };
+                if (requestedTab == "Advertising") visitorTabs.SelectedIndex = 1;
+                if (requestedTab == "Providers") contentTabs.SelectedIndex = 0;
+                else if (requestedTab == "Published exams") contentTabs.SelectedIndex = 1;
+                else if (requestedTab == "Shared data") contentTabs.SelectedIndex = 2;
             }
         }
 
@@ -546,7 +468,7 @@ public sealed class GitHubPublishDialog : Window
 
     private void RefreshWorkflowAccess()
     {
-            if (rootTabs is null || ownerSigningView is null)
+            if (rootTabs is null || websiteTabs is null || creatorTabs is null || visitorTab is null || contentTab is null || signInTab is null || advertisingTab is null || signConfigurationTab is null || ownerSigningView is null || visitorTabs is null || securityTabs is null)
                 return;
 
             var currentSettings = Read();
@@ -558,8 +480,8 @@ public sealed class GitHubPublishDialog : Window
 
             if (_setupProgress is not null)
                 _setupProgress.Text = deploymentVerified
-                    ? "1 · Website connected and verified. Continue with visitor experience or website content."
-                    : "1 · Connect and verify the website. You can prepare the other sections while connection is pending.";
+                    ? "STEP 1 · Connected and verified ✓   NEXT · Set up visitor options or manage website content — either can come first."
+                    : "STEP 1 · Connect and verify the website. You can prepare visitor and content settings now; publishing will wait until the connection is verified.";
 
             // Navigation stays open: prerequisites apply to publishing actions, not to browsing or preparing settings.
             visitorTab.IsEnabled = true;
@@ -621,11 +543,10 @@ public sealed class GitHubPublishDialog : Window
         {
             Text = glyph,
             FontFamily = new FontFamily("Segoe MDL2 Assets"),
-            FontSize = 19,
+            FontSize = 15,
             VerticalAlignment = VerticalAlignment.Center
         });
-        header.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeight.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center });
+        header.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
         return header;
     }
 
