@@ -897,8 +897,9 @@ public sealed class GitHubPublishDialog : Window
     private static ScrollViewer TabScroll(Control content) => new()
     {
         Content = content,
-        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        IsEnabled = true,
         Margin = new Thickness(14, 10)
     };
 
