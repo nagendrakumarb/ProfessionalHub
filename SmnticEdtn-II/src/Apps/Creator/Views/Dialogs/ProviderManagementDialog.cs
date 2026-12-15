@@ -447,9 +447,20 @@ public sealed class ProviderManagementView : UserControl
 
         var settings = _settingsStore.Load();
         _status.Text = "Publishing provider catalogue...";
-        var result = await _catalog.PublishAsync(settings, _providers);
-        _status.Text = result.Success ? result.Message : $"Publishing did not complete. {result.Message}";
-        if (result.Success && _list.SelectedItem is ProviderProfile selected) UpdateProviderState(selected);
+        try
+        {
+            var result = await _catalog.PublishAsync(settings, _providers);
+            _status.Text = result.Success
+                ? $"✓ Provider catalogue published successfully. {result.Message}"
+                : $"Publishing did not complete. {result.Message}";
+            _status.Foreground = new SolidColorBrush(Color.Parse(result.Success ? "#166534" : "#854D0E"));
+            if (result.Success && _list.SelectedItem is ProviderProfile selected) UpdateProviderState(selected);
+        }
+        catch (Exception ex)
+        {
+            _status.Text = $"Provider catalogue could not be published: {ex.Message}";
+            _status.Foreground = new SolidColorBrush(Color.Parse("#854D0E"));
+        }
     }
 
     private async Task<bool> ConfirmPublishAsync(IReadOnlyList<ProviderProfile> providers)
