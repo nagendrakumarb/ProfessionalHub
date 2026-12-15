@@ -80,9 +80,9 @@ public sealed class GitHubPublishDialog : Window
         _adsLearning.Text = settings.AdvertisingLearningSlot;
         _adsPractice.Text = settings.AdvertisingPracticeSlot;
         foreach (var field in new[] { _owner, _path, _token, _azureToken, _azureOrganization, _azureProject, _azureRepository, _azureBranch })
-            field.TextChanged += (_, _) => _verifiedTargetFingerprint = null;
-        _repo.SelectionChanged += async (_, _) => { if (!_settingRepositorySelection) await OnGitHubRepositorySelectedAsync(); };
-        _branch.SelectionChanged += (_, _) => _verifiedTargetFingerprint = null;
+            field.TextChanged += (_, _) => { _verifiedTargetFingerprint = null; RefreshWorkflowAccess(); };
+        _repo.SelectionChanged += async (_, _) => { if (!_settingRepositorySelection) await OnGitHubRepositorySelectedAsync(); RefreshWorkflowAccess(); };
+        _branch.SelectionChanged += (_, _) => { _verifiedTargetFingerprint = null; RefreshWorkflowAccess(); };
 
         var save = new Button { Content = "Save settings" };
         var disconnect = new Button { Content = "Disconnect & clear saved token" };
@@ -136,6 +136,7 @@ public sealed class GitHubPublishDialog : Window
                         {
                             var result = await _publisher.TestConnectionAsync(selectedSettings);
                             _verifiedTargetFingerprint = result.Success ? GetTargetFingerprint(selectedSettings) : null;
+                            RefreshWorkflowAccess();
                             SetStatus(result.Message + Environment.NewLine + $"Loaded {_repositoryOptions.Count} repositories and the selected repository's branches.", warning: !result.Success);
                         }
                         else SetStatus($"Connected to GitHub. Loaded {_repositoryOptions.Count} repositories. Select a repository and branch to finish setup.");
@@ -148,12 +149,14 @@ public sealed class GitHubPublishDialog : Window
                     var settingsToTest = Read();
                     var result = await _providerFactory.Create(settingsToTest).TestConnectionAsync(settingsToTest);
                     _verifiedTargetFingerprint = result.Success ? GetTargetFingerprint(settingsToTest) : null;
+                    RefreshWorkflowAccess();
                     SetStatus(result.Message + (result.Url is null ? "" : Environment.NewLine + result.Url), warning: !result.Success || result.IsPartial);
                 }
 
                 // Save again after repository/branch discovery, so the final selections
                 // survive closing the settings window.
                 _store.Save(Read());
+                RefreshWorkflowAccess();
             }
             catch (OperationCanceledException)
             {
@@ -162,6 +165,7 @@ public sealed class GitHubPublishDialog : Window
             catch (Exception ex)
             {
                 _verifiedTargetFingerprint = null;
+                RefreshWorkflowAccess();
                 SetStatus($"Could not connect or load repository details: {ex.Message}", warning: true);
             }
             finally { testConnection.IsEnabled = true; }
@@ -205,6 +209,16 @@ public sealed class GitHubPublishDialog : Window
         // part of the Blazor website they change. This separates true sequences
         // from independent maintenance tasks.
         var tabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        var deploymentTab = new TabItem { Header = CreateTabHeader("\uE713", "1. Deployment") };
+        var visitorTab = new TabItem { Header = CreateTabHeader("\uE774", "2. Visitor experience") };
+        var contentTab = new TabItem { Header = CreateTabHeader("\uE716", "3. Website content") };
+        var securityTab = new TabItem { Header = CreateTabHeader("\uE72E", "4. Security") };
+        TabItem? signInTab = null;
+        TabItem? advertisingTab = null;
+        TabItem? signConfigurationTab = null;
+        TabControl? visitorTabs = null;
+        TabControl? securityTabs = null;
+        ConfigurationSigningView? ownerSigningView = null;
         var requestedTab = selectedTab;
 
         var repositorySection = CreateSection("Connect the website repository",
@@ -269,6 +283,7 @@ public sealed class GitHubPublishDialog : Window
             _verifiedTargetFingerprint = null;
             RefreshDeploymentTargetFields();
             RefreshProviderCapabilities();
+            RefreshWorkflowAccess();
         };
         RefreshDeploymentTargetFields();
         RefreshProviderCapabilities();
@@ -343,15 +358,18 @@ public sealed class GitHubPublishDialog : Window
         contentTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8A5", "Published exams"), Content = TabScroll(examsSection) });
         contentTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE753", "Shared job data"), Content = TabScroll(snapshotSection) });
 
-        var securityTabs = new TabControl { Margin = new Thickness(0, 4, 0, 0) };
+        securityTabs = new TabControl { Margin = new Thickness(0, 4, 0, 0) };
         var ownerKeySection = CreateSection("Owner signing key",
             "Create and protect the private owner key on this computer. Only its public verification key is published to the website.");
-        ownerKeySection.Child = new ConfigurationSigningView(showKeyTools: true);
+        ownerSigningView = new ConfigurationSigningView(showKeyTools: true);
+        ownerKeySection.Child = ownerSigningView;
         securityTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE72E", "1. Owner key"), Content = TabScroll(ownerKeySection) });
         var signConfigSection = CreateSection("Sign website configuration",
             "After creating the owner key, select the WebApp configuration file and create a signed copy. This is a local signing action; it does not publish the file by itself.");
         signConfigSection.Child = new ConfigurationSigningView(showKeyTools: false);
-        securityTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D7", "2. Sign configuration"), Content = TabScroll(signConfigSection) });
+        signConfigurationTab = new TabItem { Header = CreateTabHeader("\uE8D7", "2. Sign configuration"), Content = TabScroll(signConfigSection) };
+        securityTabs.Items.Add(signConfigurationTab);
+        ownerSigningView.OwnerKeyStateChanged += (_, _) => RefreshWorkflowAccess();
 
         var workflowOverview = new StackPanel { Spacing = 14, Margin = new Thickness(18, 14) };
         workflowOverview.Children.Add(new TextBlock { Text = "Website setup workflows", FontSize = 22, FontWeight = FontWeight.SemiBold });
@@ -382,13 +400,19 @@ public sealed class GitHubPublishDialog : Window
             "Open security", () => tabs.SelectedIndex = 4));
 
         tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE9CE", "Workflows"), Content = TabScroll(workflowOverview) });
-        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE713", "1. Deployment"), Content = TabScroll(repositorySection) });
-        var visitorExperience = new StackPanel { Spacing = 14, Margin = new Thickness(14, 10) };
-        visitorExperience.Children.Add(signInSection);
-        visitorExperience.Children.Add(advertisingSection);
-        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "2. Visitor experience"), Content = TabScroll(visitorExperience) });
-        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE716", "3. Website content"), Content = contentTabs });
-        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE72E", "4. Security"), Content = securityTabs });
+        deploymentTab.Content = TabScroll(repositorySection);
+        tabs.Items.Add(deploymentTab);
+        visitorTabs = new TabControl { Margin = new Thickness(0, 4, 0, 0) };
+        signInTab = new TabItem { Header = CreateTabHeader("\uE774", "Sign-in & experience"), Content = TabScroll(signInSection) };
+        advertisingTab = new TabItem { Header = CreateTabHeader("\uE8D7", "Advertising & verification") , Content = TabScroll(advertisingSection) };
+        visitorTabs.Items.Add(signInTab);
+        visitorTabs.Items.Add(advertisingTab);
+        visitorTab.Content = visitorTabs;
+        tabs.Items.Add(visitorTab);
+        contentTab.Content = contentTabs;
+        tabs.Items.Add(contentTab);
+        securityTab.Content = securityTabs;
+        tabs.Items.Add(securityTab);
         tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE81C", "Activity"), Content = TabScroll(historySection) });
 
         var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 8, 14, 12) };
@@ -423,6 +447,36 @@ public sealed class GitHubPublishDialog : Window
             else if (requestedTab == "Sign configuration") securityTabs.SelectedIndex = 1;
         }
 
+        void RefreshWorkflowAccess()
+        {
+            if (signInTab is null || advertisingTab is null || signConfigurationTab is null || ownerSigningView is null || visitorTabs is null || securityTabs is null)
+                return;
+
+            var currentSettings = Read();
+            var deploymentVerified = currentSettings.IsDeploymentComplete
+                && string.Equals(_verifiedTargetFingerprint, GetTargetFingerprint(currentSettings), StringComparison.Ordinal);
+            var githubDeployment = deploymentVerified
+                && string.Equals(currentSettings.DeploymentProvider, "GitHub", StringComparison.OrdinalIgnoreCase);
+            var ownerKeyReady = new ConfigurationSigningService().HasKey;
+
+            visitorTab.IsEnabled = deploymentVerified;
+            signInTab.IsEnabled = deploymentVerified;
+            contentTab.IsEnabled = githubDeployment;
+            advertisingTab.IsEnabled = githubDeployment && ownerKeyReady;
+            signConfigurationTab.IsEnabled = ownerKeyReady;
+
+            // If a prerequisite becomes invalid while its dependent page is open,
+            // move the user to the prerequisite instead of leaving a disabled page selected.
+            if (!visitorTab.IsEnabled && tabs.SelectedItem == visitorTab) tabs.SelectedIndex = 1;
+            if (!contentTab.IsEnabled && tabs.SelectedItem == contentTab) tabs.SelectedIndex = 1;
+            if (!signInTab.IsEnabled && visitorTabs.SelectedItem == signInTab && tabs.SelectedItem == visitorTab) tabs.SelectedIndex = 1;
+            if (!advertisingTab.IsEnabled && visitorTabs.SelectedItem == advertisingTab && tabs.SelectedItem == visitorTab)
+                visitorTabs.SelectedItem = signInTab;
+            if (!signConfigurationTab.IsEnabled && securityTabs.SelectedItem == signConfigurationTab && tabs.SelectedItem == securityTab)
+                securityTabs.SelectedIndex = 0;
+        }
+
+        RefreshWorkflowAccess();
         if (!string.IsNullOrWhiteSpace(store.LastLoadError))
             SetStatus(store.LastLoadError + " Check the local settings file and encryption key before reconnecting.", warning: true);
     }
@@ -688,7 +742,7 @@ public sealed class GitHubPublishDialog : Window
             SetStatus("The deployment target has changed since it was tested. Test this exact provider, repository, branch, folder and token again before saving or publishing.", warning: true);
             return false;
         }
-        try { _store.Save(settings); SetStatus("Settings saved."); return true; }
+        try { _store.Save(settings); RefreshWorkflowAccess(); SetStatus("Settings saved."); return true; }
         catch (Exception ex) { SetStatus($"Could not save settings: {ex.Message}", warning: true); return false; }
     }
 
@@ -715,6 +769,7 @@ public sealed class GitHubPublishDialog : Window
             _store.Save(settings);
             _token.Text = ""; _azureToken.Text = "";
             _verifiedTargetFingerprint = null;
+            RefreshWorkflowAccess();
             // Keep repository and website settings so reconnecting requires only
             // a fresh token and a new connection check.
             SetStatus($"Disconnected from {providerName}. The saved token was cleared from this Creator profile. Revoke it separately in {providerName} if it should no longer be valid.");
