@@ -58,7 +58,6 @@ public partial class ConfigurationSigningView : UserControl
     private void RefreshKeyStatus()
     {
         KeyStatus.Text = _signer.HasKey ? "Owner signing key is ready." : "Owner signing key not initialized.";
-        KeyPath.Text = $"Protected private-key location: {_signer.KeyLocation}";
         CreateKeyButton.Content = _signer.HasKey ? "Owner key already created" : "Create owner key";
         CreateKeyButton.IsEnabled = !_signer.HasKey;
     }
