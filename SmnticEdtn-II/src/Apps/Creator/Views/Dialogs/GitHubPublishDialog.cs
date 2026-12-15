@@ -58,7 +58,7 @@ public sealed class GitHubPublishDialog : Window
     {
         _store = store; _publisher = publisher; _file = file;
         Title = string.IsNullOrWhiteSpace(file) ? "Website & sign-in settings" : "Publish exam to GitHub";
-        Width = 900; Height = 760; MinWidth = 760; MinHeight = 620; CanResize = true;
+        Width = 780; Height = 650; MinWidth = 680; MinHeight = 520; CanResize = true;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         var settings = store.Load();
@@ -521,6 +521,9 @@ public sealed class GitHubPublishDialog : Window
             var index = requestedTab switch { "Providers" => 2, "Published exams" => 4, "Website setup" => 1, "Web settings" => 3, "Shared data" => 5, "Owner key" => 6, "Sign configuration" => 7, _ => 0 };
             tabs.SelectedIndex = Math.Min(index, tabs.ItemCount - 1);
         }
+
+        if (!string.IsNullOrWhiteSpace(store.LastLoadError))
+            SetStatus(store.LastLoadError + " Check the local settings file and encryption key before reconnecting.", warning: true);
     }
 
     private static Control CreateTabHeader(string glyph, string title)
