@@ -487,7 +487,7 @@ public sealed class GitHubPublishDialog : Window
             Opacity = 0.8,
             Margin = new Thickness(0, 6, 0, 8)
         });
-        advertisingFields.Children.Add(new TextBlock { Text = "Save settings, then publish signed advertising settings. The private Owner key stays in this Creator user profile; only the public verification key and signed configuration are published. Google approval must be completed separately in AdSense. For visitors in the EEA, UK or Switzerland, configure a Google-certified consent management platform (CMP) before enabling ads; this adapter does not provide the CMP itself.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.8 });
+        advertisingFields.Children.Add(CreateHelpButton("Advertising setup & compliance", "Save settings, then publish signed advertising settings. The private owner key stays in this Creator profile; only the public verification key and signed configuration are published. Google approval must be completed separately in AdSense. For visitors in the EEA, UK or Switzerland, configure a Google-certified consent management platform (CMP) before enabling ads; Creator does not provide the CMP."));
         advertisingFields.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { publishAdvertising } });
         webSettingsTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE7F4", "Advertising"), Content = TabScroll(advertisingSection) });
         tabs.Items.Add(new TabItem
