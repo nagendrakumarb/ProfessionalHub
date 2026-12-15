@@ -145,16 +145,18 @@ public sealed class ProviderManagementView : UserControl
                 bar.Maximum = maximum;
                 bar.ViewportSize = sidebarScroll.Viewport.Width;
                 bar.Value = Math.Clamp(sidebarScroll.Offset.X, 0, maximum);
-                bar.IsVisible = maximum > 0;
+                bar.IsVisible = true;
+                bar.IsEnabled = maximum > 0;
             }
             syncingSidebarBars = false;
         };
-        var sidebarPane = new DockPanel();
-        DockPanel.SetDock(sidebarTopHorizontal, Dock.Top);
-        DockPanel.SetDock(sidebarBottomHorizontal, Dock.Bottom);
+        var sidebarPane = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
+        Grid.SetRow(sidebarTopHorizontal, 0);
+        Grid.SetRow(sidebarScroll, 1);
+        Grid.SetRow(sidebarBottomHorizontal, 2);
         sidebarPane.Children.Add(sidebarTopHorizontal);
-        sidebarPane.Children.Add(sidebarBottomHorizontal);
         sidebarPane.Children.Add(sidebarScroll);
+        sidebarPane.Children.Add(sidebarBottomHorizontal);
         layout.Children.Add(new Border
         {
             BorderBrush = new SolidColorBrush(Color.Parse("#B8C2CC")),
@@ -195,12 +197,13 @@ public sealed class ProviderManagementView : UserControl
             }
             syncingEditorBars = false;
         };
-        var editorPane = new DockPanel();
-        DockPanel.SetDock(editorTopHorizontal, Dock.Top);
-        DockPanel.SetDock(editorBottomHorizontal, Dock.Bottom);
+        var editorPane = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
+        Grid.SetRow(editorTopHorizontal, 0);
+        Grid.SetRow(editorScroll, 1);
+        Grid.SetRow(editorBottomHorizontal, 2);
         editorPane.Children.Add(editorTopHorizontal);
-        editorPane.Children.Add(editorBottomHorizontal);
         editorPane.Children.Add(editorScroll);
+        editorPane.Children.Add(editorBottomHorizontal);
         Grid.SetColumn(editorPane, 1);
         layout.Children.Add(editorPane);
         Content = layout;
