@@ -208,7 +208,12 @@ public sealed class GitHubPublishDialog : Window
         _refreshPublished.Click += async (_, _) => await RefreshPublishedAsync();
         _duplicatePublished.Click += async (_, _) => await DuplicatePublishedAsync();
         _removePublished.Click += async (_, _) => await RemovePublishedAsync();
-        Opened += async (_, _) => { if (Read().IsComplete && string.Equals(Read().DeploymentProvider, "GitHub", StringComparison.OrdinalIgnoreCase)) await RefreshPublishedAsync(saveFirst: false); };
+        Opened += async (_, _) =>
+        {
+            await RestoreAndVerifySavedGitHubTargetAsync();
+            if (Read().IsComplete && string.Equals(Read().DeploymentProvider, "GitHub", StringComparison.OrdinalIgnoreCase))
+                await RefreshPublishedAsync(saveFirst: false);
+        };
 
         _status.FontWeight = FontWeight.SemiBold;
         _statusToast.Transitions = new Transitions
@@ -955,6 +960,64 @@ public sealed class GitHubPublishDialog : Window
         catch (Exception ex)
         {
             SetStatus($"Could not update permitted repositories: {ex.Message}", warning: true);
+        }
+    }
+
+    private async Task RestoreAndVerifySavedGitHubTargetAsync()
+    {
+        var saved = Read();
+        if (!string.Equals(saved.DeploymentProvider, "GitHub", StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(saved.Token)
+            || string.IsNullOrWhiteSpace(saved.Owner)
+            || string.IsNullOrWhiteSpace(saved.Repo)
+            || string.IsNullOrWhiteSpace(saved.Branch))
+        {
+            RefreshWorkflowAccess();
+            return;
+        }
+
+        try
+        {
+            SetStatus("Restoring the saved GitHub repository and checking its access…", info: true, autoDismiss: false);
+            var repositories = await _repositoryCatalog.ListRepositoriesAsync(saved.Token);
+            _repositoryOptions = _allowedGitHubRepositories.Count == 0
+                ? repositories
+                : repositories.Where(x => _allowedGitHubRepositories.Contains(x.FullName)).ToArray();
+            _repo.ItemsSource = _repositoryOptions.Select(x => x.FullName).ToList();
+
+            var fullName = $"{saved.Owner}/{saved.Repo}";
+            if (!_repositoryOptions.Any(x => string.Equals(x.FullName, fullName, StringComparison.OrdinalIgnoreCase)))
+            {
+                _verifiedTargetFingerprint = null;
+                RefreshWorkflowAccess();
+                SetStatus($"The saved repository {fullName} is not available to this token or is not in the permitted repository list. Reconnect and select it again.", warning: true);
+                return;
+            }
+
+            _settingRepositorySelection = true;
+            _repo.SelectedItem = fullName;
+            _settingRepositorySelection = false;
+            await OnGitHubRepositorySelectedAsync();
+
+            var restored = Read();
+            if (!restored.IsComplete)
+            {
+                _verifiedTargetFingerprint = null;
+                RefreshWorkflowAccess();
+                SetStatus("The saved repository was restored, but its branch or publishing folder is incomplete. Review the connection settings.", warning: true);
+                return;
+            }
+
+            var result = await _publisher.TestConnectionAsync(restored);
+            _verifiedTargetFingerprint = result.Success ? GetTargetFingerprint(restored) : null;
+            RefreshWorkflowAccess();
+            SetStatus(result.Message, warning: !result.Success);
+        }
+        catch (Exception ex)
+        {
+            _verifiedTargetFingerprint = null;
+            RefreshWorkflowAccess();
+            SetStatus($"Could not restore and verify the saved GitHub target: {ex.Message}. Open Connect & verify website and reconnect.", warning: true);
         }
     }
 
