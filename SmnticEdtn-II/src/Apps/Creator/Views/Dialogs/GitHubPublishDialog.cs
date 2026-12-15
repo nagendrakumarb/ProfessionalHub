@@ -219,9 +219,6 @@ public sealed class GitHubPublishDialog : Window
         // from independent maintenance tasks.
         tabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
         var deploymentTab = new TabItem { Header = CreateTabHeader("\uE713", "Connect website & choose where it publishes") };
-        visitorTab = new TabItem { Header = CreateTabHeader("\uE774", "Choose what visitors see") };
-        contentTab = new TabItem { Header = CreateTabHeader("\uE716", "Manage website content") };
-        securityTab = new TabItem { Header = CreateTabHeader("\uE72E", "Protect website & sign settings") };
         var requestedTab = selectedTab;
 
         var repositorySection = CreateSection("Connect the website repository",
