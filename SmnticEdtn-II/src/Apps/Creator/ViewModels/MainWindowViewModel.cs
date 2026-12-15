@@ -65,6 +65,18 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public bool IsDirty => _shell.Document.IsDirty;
 
+    public string CurrentExamDisplay
+    {
+        get
+        {
+            var title = _shell.Document.Exam.Properties.Title;
+            if (string.IsNullOrWhiteSpace(title)) title = "Untitled exam";
+            var file = string.IsNullOrWhiteSpace(FilePath) ? "Not saved to a file" : Path.GetFileName(FilePath);
+            var savedState = IsDirty ? " • Unsaved changes" : " • Saved";
+            return $"Current exam: {title} ({file}){savedState}";
+        }
+    }
+
     public string? FilePath => _shell.Document.FilePath;
 
     public bool HasProblems => _shell.Document.Problems.Count > 0;
@@ -606,6 +618,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     {
         HasDocument = _shell.Document.HasDocument;
         OnPropertyChanged(nameof(IsDirty));
+        OnPropertyChanged(nameof(CurrentExamDisplay));
         OnPropertyChanged(nameof(HasProblems));
         OnPropertyChanged(nameof(IsLegacy));
         UpdateTitle();
@@ -614,6 +627,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private void OnDocumentOpened()
     {
         HasDocument = true;
+        OnPropertyChanged(nameof(CurrentExamDisplay));
         ShowWorkspace();
     }
 
