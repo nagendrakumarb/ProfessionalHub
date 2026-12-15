@@ -12,6 +12,7 @@ namespace OpenExamSuite.Creator.Views.Dialogs;
 
 public sealed class ProviderManagementView : UserControl
 {
+    private Popup? _activeHelpPopup;
     private readonly GitHubSettingsStore _settingsStore = new();
     private readonly ProviderCatalogService _catalog = new();
     private readonly ProviderScheduleService _scheduleService = new();
@@ -166,35 +167,50 @@ public sealed class ProviderManagementView : UserControl
 
     private Window OwnerWindow => TopLevel.GetTopLevel(this) as Window ?? throw new InvalidOperationException("Provider settings must be opened inside the Creator settings window.");
 
-    private static Control Section(string title, string description) => new StackPanel
+    private Control Section(string title, string description)
     {
-        Spacing = 3,
-        Margin = new Thickness(0, 12, 0, 2),
-        Children =
-        {
-            new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeight.SemiBold },
-            new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap, FontSize = 12 }
-        }
-    };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 12, 0, 2) };
+        row.Children.Add(new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        var info = HelpButton(title, description); Grid.SetColumn(info, 1); row.Children.Add(info);
+        return row;
+    }
 
     private static TextBlock ValidationHint() => new() { TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Brushes.Gray };
 
-    private static Control FieldWithValidation(string label, Control editor, string hint, TextBlock validation) => new StackPanel
+    private Control FieldWithValidation(string label, Control editor, string hint, TextBlock validation)
     {
-        Spacing = 3,
-        Children = { new TextBlock { Text = label, FontWeight = FontWeight.SemiBold }, editor, new TextBlock { Text = hint, TextWrapping = TextWrapping.Wrap, FontSize = 11 }, validation }
-    };
+        var stack = new StackPanel { Spacing = 2 };
+        stack.Children.Add(Field(label, editor, hint)); stack.Children.Add(validation); return stack;
+    }
 
-    private static Control Field(string label, Control editor, string hint) => new StackPanel
+    private Control Field(string label, Control editor, string hint)
     {
-        Spacing = 3,
-        Children =
-        {
-            new TextBlock { Text = label, FontWeight = FontWeight.SemiBold },
-            editor,
-            new TextBlock { Text = hint, TextWrapping = TextWrapping.Wrap, FontSize = 11 }
-        }
-    };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("190,Auto,*"), ColumnSpacing = 9, Margin = new Thickness(0, 3) };
+        row.Children.Add(new TextBlock { Text = label, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+        var info = HelpButton(label, hint); Grid.SetColumn(info, 1); row.Children.Add(info);
+        Grid.SetColumn(editor, 2); editor.HorizontalAlignment = HorizontalAlignment.Stretch; editor.MinWidth = 170; row.Children.Add(editor);
+        return row;
+    }
+
+    private Button HelpButton(string title, string message)
+    {
+        var button = new Button { Content = "ⓘ", Width = 21, Height = 21, MinWidth = 21, Padding = new Thickness(0), FontSize = 13,
+            CornerRadius = new CornerRadius(11), Background = new SolidColorBrush(Color.Parse("#EEF4FC")), Foreground = new SolidColorBrush(Color.Parse("#52739E")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#D8E3F0")), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
+        button.Click += (_, _) => ShowHelp(button, title, message); return button;
+    }
+
+    private void ShowHelp(Button anchor, string title, string message)
+    {
+        if (_activeHelpPopup is not null) _activeHelpPopup.IsOpen = false;
+        var popup = new Popup { PlacementTarget = anchor, Placement = PlacementMode.Bottom, VerticalOffset = 7, IsLightDismissEnabled = true,
+            Child = new Border { MaxWidth = 340, Padding = new Thickness(14, 11), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1),
+                BorderBrush = new SolidColorBrush(Color.Parse("#C8D9F5")), Background = Brushes.White,
+                BoxShadow = new BoxShadows(new BoxShadow { Blur = 18, Spread = 1, Color = Color.Parse("#260B2447") }),
+                Child = new StackPanel { Spacing = 5, Children = { new TextBlock { Text = title, FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 12, MaxWidth = 310 } } } } };
+        _activeHelpPopup = popup; popup.Closed += (_, _) => { if (ReferenceEquals(_activeHelpPopup, popup)) _activeHelpPopup = null; }; popup.IsOpen = true;
+    }
 
     private static void AddDayHeader(Grid grid)
     {
