@@ -24,6 +24,8 @@ public sealed class GitHubSettingsStore
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenExamSuite", "github-publish.json");
     private readonly IDataProtector _protector;
 
+    public string? LastLoadError { get; private set; }
+
     public GitHubSettingsStore()
     {
         var keyDirectory = System.IO.Path.Combine(
@@ -35,6 +37,7 @@ public sealed class GitHubSettingsStore
 
     public GitHubPublishSettings Load()
     {
+        LastLoadError = null;
         var settings = new GitHubPublishSettings();
         try
         {
@@ -69,7 +72,12 @@ public sealed class GitHubSettingsStore
                 catch { settings.Token = ""; }
             }
         }
-        catch { /* Unreadable settings are treated as empty; reconnect the provider to continue. */ }
+        catch (Exception ex)
+        {
+            // Keep the app usable, but expose the failure so a saved token is never
+            // silently presented as though no credentials had been configured.
+            LastLoadError = $"Saved provider settings could not be read or decrypted: {ex.Message}";
+        }
         return settings;
     }
 
