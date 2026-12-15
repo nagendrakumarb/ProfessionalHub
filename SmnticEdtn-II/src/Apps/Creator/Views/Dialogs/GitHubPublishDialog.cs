@@ -383,35 +383,9 @@ public sealed class GitHubPublishDialog : Window
         creatorTabs.Items.Add(CreateNavigationTab("\uE8D7", "Sign website settings", signConfigSection));
         creatorTabs.Items.Add(CreateNavigationTab("\uE81C", "Publishing activity", historySection));
 
-        // Website navigation is grouped into two clear workflows. Each group has
-        // its own native sub-navigation so every destination remains visible and
-        // reachable without crowding the primary navigation.
-        var visitorOptionsTabs = new TabControl
-        {
-            TabStripPlacement = Dock.Left,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch
-        };
-        ApplyPremiumNavigationStyle(visitorOptionsTabs);
-        visitorOptionsTabs.Items.Add(CreateNavigationTab("\uE713", "Connect & verify website", repositorySection));
-        visitorOptionsTabs.Items.Add(CreateNavigationTab("\uE774", "Sign-in & visitor options",
-            CreatePrerequisiteSection(signInSection, "Configure visitor options anyway",
-                "Prepare visitor options before connecting. Publishing remains locked until the deployment target is verified.")));
-
-        var websiteManagementTabs = new TabControl
-        {
-            TabStripPlacement = Dock.Left,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch
-        };
-        ApplyPremiumNavigationStyle(websiteManagementTabs);
-        websiteManagementTabs.Items.Add(CreateNavigationTab("\uE8D7", "Advertising & ownership", advertisingSection));
-        websiteManagementTabs.Items.Add(CreateNavigationTab("\uE716", "Provider catalogue",
-            CreatePrerequisiteSection(providersSection, "Manage provider catalogue anyway",
-                "Prepare provider catalogue changes independently. Publishing still requires a verified website connection.")));
-        websiteManagementTabs.Items.Add(CreateNavigationTab("\uE8A5", "Published exams", examsSection));
-        websiteManagementTabs.Items.Add(CreateNavigationTab("\uE753", "Shared job data", snapshotSection));
-
+        // All website features live directly under the Website area.
+        // Keep one simple navigation level so users never have to guess
+        // whether a feature belongs to Creator or to the website.
         websiteTabs = new TabControl
         {
             TabStripPlacement = Dock.Left,
@@ -419,12 +393,20 @@ public sealed class GitHubPublishDialog : Window
             VerticalAlignment = VerticalAlignment.Stretch
         };
         ApplyPremiumNavigationStyle(websiteTabs);
-        websiteTabs.Items.Add(CreateNavigationTab("\uE713", "Website setup & visitor options", visitorOptionsTabs));
-        websiteTabs.Items.Add(CreateNavigationTab("\uE8A5", "Website content & management", websiteManagementTabs));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE713", "Connect & verify website", repositorySection));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE774", "Sign-in & visitor options",
+            CreatePrerequisiteSection(signInSection, "Configure visitor options anyway",
+                "Prepare visitor options before connecting. Publishing remains locked until the deployment target is verified.")));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE8D7", "Advertising & site ownership", advertisingSection));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE716", "Provider catalogue",
+            CreatePrerequisiteSection(providersSection, "Configure provider catalogue anyway",
+                "Prepare provider catalogue changes independently. Publishing still requires a verified website connection.")));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE8A5", "Published exams", examsSection));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE753", "Shared job data", snapshotSection));
 
         var setupHelp = CreateHelpButton(
             "Website setup",
-            "First connect the deployment provider and verify the exact website repository, branch and folder. Then configure visitor options or manage website content; those two areas are independent and can be completed in either order. Publishing waits for a verified connection. Advertising and signing also require the owner key under Creator → Create & protect owner key.");
+            "Connect and verify the website first. Then configure sign-in, advertising, providers, published exams or shared job data. These are all website settings. Publishing waits for a verified connection. Advertising publishing also requires the owner key under Creator → Create & protect owner key.");
         var setupHeading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         setupHeading.Children.Add(new TextBlock { Text = "Website setup", FontWeight = FontWeight.SemiBold, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
         Grid.SetColumn(setupHelp, 1);
@@ -438,7 +420,7 @@ public sealed class GitHubPublishDialog : Window
             Child = new StackPanel { Spacing = 5, Children =
             {
                 setupHeading,
-                (_setupProgress = new TextBlock { Text = "1 · Connect and verify the website.  2 · Configure sign-in and visitor options.  3 · Manage website content. Steps 2 and 3 are independent and can be completed in either order. Use each section’s override to prepare it before connecting.", FontSize = 12, FontWeight = FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap })
+                (_setupProgress = new TextBlock { Text = "Connect and verify the website. Then configure its visitor settings and other website features in any order. Use Configure Anyway to prepare independent settings before connecting.", FontSize = 12, FontWeight = FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap })
             }}
         };
         var websiteWorkspace = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Children = { setupGuide, websiteTabs } };
@@ -514,8 +496,8 @@ public sealed class GitHubPublishDialog : Window
 
             if (_setupProgress is not null)
                 _setupProgress.Text = deploymentVerified
-                    ? "1 · Website connection verified ✓   2 · Visitor options   3 · Website content. Steps 2 and 3 are independent; continue in either order."
-                    : "1 · Connect and verify the website.   2 · Configure sign-in and visitor options.   3 · Manage website content. Steps 2 and 3 are independent; use Configure Anyway in either section to prepare it before connecting.";
+                    ? "Website connection verified ✓  You can now configure sign-in, advertising, providers, published exams and shared job data in any order."
+                    : "Connect and verify the website. Other website settings remain visible and can be prepared independently using Configure Anyway.";
 
             foreach (var (section, overrideButton) in _prerequisiteSections)
             {
