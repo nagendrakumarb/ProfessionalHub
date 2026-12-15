@@ -211,9 +211,7 @@ public sealed class GitHubPublishDialog : Window
             repositoryFields.Children.Add(new TextBlock { Text = $"File to publish: {Path.GetFileName(file)}", FontWeight = FontWeight.SemiBold });
         AddField(repositoryFields, "Deployment provider", _deploymentProvider, "Choose GitHub or Azure DevOps (Azure Repos).");
         var githubTargetFields = new StackPanel { Spacing = 8 };
-        githubTargetFields.Children.Add(CreateHelpButton("Connect a GitHub website", "Enter your fine-grained GitHub token, choose Connect & load repositories, then select the website repository. Creator loads the available branches automatically; you do not need to type the owner, repository or branch."));
         AddField(githubTargetFields, "1. GitHub access token", _token, "Paste the fine-grained token you create in GitHub. Creator uses it to read your accessible repositories and branches and to publish website files.");
-        githubTargetFields.Children.Add(CreateHelpButton("Create a GitHub token", "Create a fine-grained personal access token. Select the account or organisation that owns the website repository, choose Only select repositories, and select that repository. Under Repository permissions, set Contents to Read and write; leave other permissions unchanged. Generate and copy the token, paste it into the token field, then connect. Treat it like a password and revoke it if exposed. Choose a suitable expiry and renew it when needed."));
         var openTokenSetup = new Button { Content = "Open GitHub — create fine-grained token" };
         openTokenSetup.Click += async (_, _) =>
         {
@@ -242,8 +240,6 @@ public sealed class GitHubPublishDialog : Window
         AddField(azureTargetFields, "Azure Repos branch", _azureBranch, "Enter the branch name in the selected Azure Repos repository.");
         AddField(azureTargetFields, "Azure DevOps Personal Access Token", _azureToken, "Enter a PAT with Code (Read & write) scope. It is protected in your user profile.");
         repositoryFields.Children.Add(azureTargetFields);
-        var providerHelp = CreateHelpButton("Deployment provider setup", "GitHub: enter a fine-grained token with Contents read/write permission, connect, then select the repository and branch loaded by Creator. Azure DevOps: enter organization, project, repository, branch and a PAT with Code read/write scope. Connection testing confirms read access; the first publish verifies write access. Azure DevOps currently supports exam-file publishing only.");
-        repositoryFields.Children.Add(providerHelp);
         void RefreshDeploymentTargetFields()
         {
             var azureSelected = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase);
@@ -534,11 +530,29 @@ public sealed class GitHubPublishDialog : Window
 
     private void AddField(Panel panel, string label, Control box, string help)
     {
-        var labelRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        labelRow.Children.Add(new TextBlock { Text = label });
-        labelRow.Children.Add(CreateHelpButton(label, help));
-        panel.Children.Add(labelRow);
-        panel.Children.Add(box);
+        // Use the available horizontal space instead of stacking labels above
+        // controls. This keeps the settings form compact and aligned.
+        var row = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("210,Auto,*"),
+            ColumnSpacing = 10,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            Margin = new Thickness(0, 2, 0, 2)
+        };
+        var caption = new TextBlock
+        {
+            Text = label,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            TextWrapping = Avalonia.Media.TextWrapping.NoWrap
+        };
+        row.Children.Add(caption);
+        var helpButton = CreateHelpButton(label, help);
+        Grid.SetColumn(helpButton, 1);
+        row.Children.Add(helpButton);
+        Grid.SetColumn(box, 2);
+        box.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+        row.Children.Add(box);
+        panel.Children.Add(row);
     }
 
     private Button CreateHelpButton(string title, string help)
