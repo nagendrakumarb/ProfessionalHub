@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -9,7 +10,6 @@ namespace OpenExamSuite.Creator.Views.Dialogs;
 public partial class BulkImportReviewDialog : Window
 {
     public IReadOnlyList<BulkQuestionDraft> Drafts { get; }
-    private bool _accepted;
 
     public BulkImportReviewDialog(BulkImportPreview preview)
     {
@@ -69,7 +69,6 @@ public partial class BulkImportReviewDialog : Window
     {
         if (Drafts.Any(draft => string.IsNullOrWhiteSpace(draft.Text) && draft.Images.Count == 0))
             return;
-        _accepted = true;
         Close(true);
     }
 
