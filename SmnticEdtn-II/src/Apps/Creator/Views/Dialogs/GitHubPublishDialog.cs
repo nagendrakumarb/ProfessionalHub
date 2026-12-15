@@ -101,6 +101,13 @@ public sealed class GitHubPublishDialog : Window
         _deployedWebsiteSettingsFingerprint = GetWebsiteSettingsFingerprint(Read());
         foreach (var field in new[] { _owner, _path, _token, _azureToken, _azureOrganization, _azureProject, _azureRepository, _azureBranch })
             field.TextChanged += (_, _) => { _verifiedTargetFingerprint = null; RefreshWorkflowAccess(); };
+        foreach (var field in new[] { _googleClientId, _adsPublisher, _adsDashboard, _adsLearning, _adsPractice })
+            field.TextChanged += (_, _) => RefreshWorkflowAccess();
+        foreach (var option in new[] { _showCorrectionOptions, _showJobMatchImprovements, _adsEnabled, _adsApproved, _adsVerification })
+        {
+            option.Checked += (_, _) => RefreshWorkflowAccess();
+            option.Unchecked += (_, _) => RefreshWorkflowAccess();
+        }
         _repo.SelectionChanged += async (_, _) => { if (!_settingRepositorySelection) await OnGitHubRepositorySelectedAsync(); RefreshWorkflowAccess(); };
         _branch.SelectionChanged += (_, _) => { _verifiedTargetFingerprint = null; RefreshWorkflowAccess(); };
 
