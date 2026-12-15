@@ -217,7 +217,6 @@ public sealed class GitHubPublishDialog : Window
         // The settings are presented as workflows first, then grouped by the
         // part of the Blazor website they change. This separates true sequences
         // from independent maintenance tasks.
-        tabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
         var deploymentTab = new TabItem { Header = CreateTabHeader("\uE713", "Connect website & choose where it publishes") };
         var requestedTab = selectedTab;
 
@@ -415,7 +414,6 @@ public sealed class GitHubPublishDialog : Window
         rootTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
         rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D4", "Creator  ·  This computer"), Content = creatorTabs });
         rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Website  ·  What visitors see"), Content = websiteWorkspace });
-        tabs = rootTabs;
 
         var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 8, 14, 12) };
         var closeButton = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 90 };
