@@ -32,6 +32,7 @@ public class DeploymentSettings
     /// <summary>Repository-relative folder that the WebApp serves as /exams.</summary>
     public string Path { get; set; } = "SmnticEdtn-II/src/Apps/WebApp/wwwroot/exams";
     public string Token { get; set; } = "";
+    public List<string> AllowedGitHubRepositories { get; set; } = [];
     public string GoogleClientId { get; set; } = "";
     public bool ShowCorrectionOptionsPanel { get; set; }
     public bool ShowJobMatchImprovementsPanel { get; set; }
