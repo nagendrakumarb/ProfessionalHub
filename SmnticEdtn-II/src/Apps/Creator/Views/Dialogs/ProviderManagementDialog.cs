@@ -18,7 +18,7 @@ public sealed class ProviderManagementView : UserControl
     private readonly ProviderScheduleService _scheduleService = new();
     private readonly ProviderDependencyService _dependencies = new(new ExamLibraryService(), new Reader());
     private readonly List<ProviderProfile> _providers;
-    private readonly ListBox _list = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 180 };
+    private readonly ListBox _list = new() { HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 180 };
     private readonly TextBox _name = new();
     private readonly ComboBox _type = new() { ItemsSource = new[] { "Individual", "Organisation" }, SelectedIndex = 0 };
     private readonly TextBox _logoUrl = new();
