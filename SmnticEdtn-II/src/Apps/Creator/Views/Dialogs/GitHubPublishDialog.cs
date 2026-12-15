@@ -500,13 +500,15 @@ public sealed class GitHubPublishDialog : Window
         snapshotFields.Children.Add(_clearCatalog);
         tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE753", "Shared data"), Content = TabScroll(snapshotSection) });
 
+        var securityTabs = new TabControl { Margin = new Thickness(0, 4, 0, 0) };
         var ownerKeySection = CreateSection("Owner key", "Create and protect the owner key, then export the public verification key for the website.");
         ownerKeySection.Child = new ConfigurationSigningView(showKeyTools: true);
-        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE72E", "Owner key"), Content = TabScroll(ownerKeySection) });
+        securityTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE72E", "Owner key"), Content = TabScroll(ownerKeySection) });
 
         var signConfigSection = CreateSection("Sign configuration", "Create a signed copy of the website configuration using the protected owner key.");
         signConfigSection.Child = new ConfigurationSigningView(showKeyTools: false);
-        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D7", "Sign configuration"), Content = TabScroll(signConfigSection) });
+        securityTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D7", "Sign configuration"), Content = TabScroll(signConfigSection) });
+        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE72E", "Security"), Content = securityTabs });
 
         var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 8, 14, 12) };
         var closeButton = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 90 };
@@ -522,8 +524,9 @@ public sealed class GitHubPublishDialog : Window
         Grid.SetRow(footer, 1);
         if (!string.IsNullOrWhiteSpace(requestedTab))
         {
-            var index = requestedTab switch { "Providers" => 2, "Published exams" => 4, "Website setup" => 1, "Web settings" => 3, "Shared data" => 5, "Owner key" => 6, "Sign configuration" => 7, _ => 0 };
+            var index = requestedTab switch { "Providers" => 2, "Published exams" => 4, "Website setup" => 1, "Web settings" => 3, "Shared data" => 5, "Owner key" or "Sign configuration" => 6, _ => 0 };
             tabs.SelectedIndex = Math.Min(index, tabs.ItemCount - 1);
+            if (requestedTab == "Sign configuration") securityTabs.SelectedIndex = 1;
         }
 
         if (!string.IsNullOrWhiteSpace(store.LastLoadError))
