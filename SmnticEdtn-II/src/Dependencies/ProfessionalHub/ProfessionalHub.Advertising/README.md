@@ -24,7 +24,7 @@ Official policy references:
 - No public application screen contains an active AdSense placement.
 - The AdSense ownership meta tag is published in the homepage `<head>`.
 - The authorized seller declaration is published at the website root as `/ads.txt`.
-- The loader and signature-verification code remain in this repository as an inactive prototype. Creator now exposes a Web Settings > Advertising workflow that signs and publishes the owner-verification configuration and public verification key. Live ad placement publication is explicitly blocked for the interactive application routes; the dashboard, learning and practice slot controls are disabled. All AdSense slot elements have been removed from the interactive Dashboard and exam screens; no interactive application route carries an ad slot. The signed loader remains inactive in the Blazor application shell. Browser acceptance verifies that missing or tampered signed configuration fails closed and that verification-only mode publishes ownership metadata without loading ad placements. A future live-ad release requires separately eligible public editorial pages, a page-level allowlist, Google approval, and applicable consent controls.
+- The advertising loader remains an inactive prototype and is not loaded by the Blazor application shell. Creator can publish a plain `advertising-config.json` and the root `ads.txt` declaration; no owner key or signature is involved. Live ad placement publication is explicitly blocked for interactive application routes. The dashboard, learning and practice slot controls are disabled, and interactive Dashboard and exam screens contain no ad slots. Browser acceptance verifies that missing or invalid settings fail closed and that verification-only mode publishes ownership metadata without loading ad placements. A future live-ad release requires separately eligible public editorial pages, a page-level allowlist, Google approval, and applicable consent controls.
 
 ## Future implementation requirements
 
@@ -36,7 +36,7 @@ Before any future public-content-page monetization is enabled:
 4. Use the exact publisher and ad-unit details supplied by AdSense.
 5. Keep advertisements visually distinct from editorial content and away from navigation or action controls.
 6. Verify that no ads appear on application routes, private-data screens, or other prohibited inventory.
-7. Test the published output and confirm the signed configuration fails closed when missing or invalid.
+7. Test the published output and confirm advertising remains disabled when configuration is missing or invalid.
 
 ## Unplug
 
