@@ -275,7 +275,6 @@ public sealed class GitHubPublishDialog : Window
         RefreshDeploymentTargetFields();
         RefreshProviderCapabilities();
         AddField(repositoryFields, "Website exam folder", _path, "Repository-relative folder where the website serves exam files (normally /exams).");
-        repositoryFields.Children.Add(CreateHelpButton("Provider capabilities", "Azure DevOps currently supports exam-file publishing only. Website sign-in, advertising configuration, published-exam management and shared website data require GitHub."));
         var githubActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         githubActions.Children.Add(save);
         githubActions.Children.Add(disconnect);
@@ -285,7 +284,6 @@ public sealed class GitHubPublishDialog : Window
         var provisioningSection = CreateSection("Website provisioning", "Choose what you want to do. Creator will take you directly to the existing settings and publishing action; your saved configuration and signing controls remain unchanged.");
         var provisioningFields = (Panel)provisioningSection.Child!;
         var provisioningChoice = new StackPanel { Spacing = 9 };
-        provisioningFields.Children.Add(CreateHelpButton("Website setup guide", "Start by connecting the deployment provider. Configure website sign-in only if required, advertising is optional, and signing is needed before publishing protected website settings."));
         var choices = new[]
         {
             ("Configure deployment provider", "Required first: choose GitHub or Azure DevOps, then set the repository, branch, exam folder and access token.", 1, -1),
@@ -304,12 +302,12 @@ public sealed class GitHubPublishDialog : Window
             var radio = new RadioButton
             {
                 GroupName = "WebsiteProvisioningAction",
-                Content = new StackPanel
+                Content = new Grid
                 {
-                    Spacing = 2,
+                    ColumnDefinitions = new ColumnDefinitions("*,Auto"),
                     Children =
                     {
-                        new TextBlock { Text = choice.Item1, FontWeight = FontWeight.SemiBold },
+                        new TextBlock { Text = choice.Item1, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center },
                         CreateHelpButton("About this task", choice.Item2)
                     }
                 },
@@ -534,7 +532,7 @@ public sealed class GitHubPublishDialog : Window
         // controls. This keeps the settings form compact and aligned.
         var row = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("210,Auto,*"),
+            ColumnDefinitions = new ColumnDefinitions("190,Auto,*"),
             ColumnSpacing = 10,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             Margin = new Thickness(0, 2, 0, 2)
