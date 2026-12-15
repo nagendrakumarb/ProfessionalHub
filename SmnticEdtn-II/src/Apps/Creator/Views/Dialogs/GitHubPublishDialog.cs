@@ -57,18 +57,9 @@ public sealed class GitHubPublishDialog : Window
     private readonly Button _refreshPublished = new() { Content = "Refresh list" };
     private readonly Button _duplicatePublished = new() { Content = "Duplicate selected" };
     private readonly Button _removePublished = new() { Content = "Remove selected" };
-    private TabControl? tabs;
     private TabControl? rootTabs;
     private TabControl? creatorTabs;
     private TabControl? websiteTabs;
-    private TabItem? visitorTab;
-    private TabItem? contentTab;
-    private TabItem? securityTab;
-    private TabItem? signInTab;
-    private TabItem? advertisingTab;
-    private TabItem? signConfigurationTab;
-    private TabControl? visitorTabs;
-    private TabControl? securityTabs;
     private ConfigurationSigningView? ownerSigningView;
 
     public GitHubPublishDialog(GitHubSettingsStore store, GitHubPublisher publisher, string? file, string? selectedTab = null)
@@ -365,46 +356,46 @@ public sealed class GitHubPublishDialog : Window
         _clearCatalog.HorizontalAlignment = HorizontalAlignment.Left;
         snapshotFields.Children.Add(_clearCatalog);
 
-        var contentTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
-        contentTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE716", "3a  Providers"), Content = TabScroll(providersSection) });
-        contentTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8A5", "3b  Published exams"), Content = TabScroll(examsSection) });
-        contentTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE753", "3c  Shared job data"), Content = TabScroll(snapshotSection) });
-
-        securityTabs = new TabControl { Margin = new Thickness(0, 4, 0, 0) };
+        // Keep one native TabControl per area. Its built-in left tab strip provides
+        // navigation without custom ContentControl swapping or manual visibility changes.
         var ownerKeySection = CreateSection("Owner signing key",
             "Create and protect the private owner key on this computer. Only its public verification key is published to the website.");
         ownerSigningView = new ConfigurationSigningView(showKeyTools: true);
         ownerKeySection.Child = ownerSigningView;
-        securityTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE72E", "1a  Owner key"), Content = TabScroll(ownerKeySection) });
+
         var signConfigSection = CreateSection("Sign website configuration",
             "After creating the owner key, select the WebApp configuration file and create a signed copy. This is a local signing action; it does not publish the file by itself.");
         signConfigSection.Child = new ConfigurationSigningView(showKeyTools: false);
-        signConfigurationTab = new TabItem { Header = CreateTabHeader("\uE8D7", "1b  Sign website settings"), Content = TabScroll(signConfigSection) };
-        securityTabs.Items.Add(signConfigurationTab);
         ownerSigningView.OwnerKeyStateChanged += (_, _) => RefreshWorkflowAccess();
 
-        // Two clear areas: tools that run on this PC, and settings that change the website.
-        creatorTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
-        creatorTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE72E", "1  Security tools"), Content = securityTabs });
-        creatorTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE81C", "2  Activity"), Content = TabScroll(historySection) });
+        // Creator navigation: local security tools and publishing activity.
+        creatorTabs = new TabControl
+        {
+            TabStripPlacement = Dock.Left,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
+        creatorTabs.Items.Add(CreateNavigationTab("\\uE72E", "Create & protect owner key", ownerKeySection));
+        creatorTabs.Items.Add(CreateNavigationTab("\\uE8D7", "Sign website settings", signConfigSection));
+        creatorTabs.Items.Add(CreateNavigationTab("\\uE81C", "Publishing activity", historySection));
 
-        websiteTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
-        websiteTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE713", "1  Connect"), Content = TabScroll(repositorySection) });
-        visitorTabs = new TabControl { Margin = new Thickness(0, 4, 0, 0) };
-        signInTab = new TabItem { Header = CreateTabHeader("\uE774", "2a  Sign-in & visitor options"), Content = TabScroll(signInSection) };
-        advertisingTab = new TabItem { Header = CreateTabHeader("\uE8D7", "2b  Advertising"), Content = TabScroll(advertisingSection) };
-        visitorTabs.Items.Add(signInTab);
-        visitorTabs.Items.Add(advertisingTab);
-        visitorTab.Header = CreateTabHeader("\uE774", "2  Visitor experience");
-        visitorTab.Content = visitorTabs;
-        websiteTabs.Items.Add(visitorTab);
-        contentTab.Header = CreateTabHeader("\uE716", "3  Website content");
-        contentTab.Content = contentTabs;
-        websiteTabs.Items.Add(contentTab);
+        // Website navigation: six clearly named destinations, all at the same level.
+        websiteTabs = new TabControl
+        {
+            TabStripPlacement = Dock.Left,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
+        websiteTabs.Items.Add(CreateNavigationTab("\\uE713", "Connect & verify website", repositorySection));
+        websiteTabs.Items.Add(CreateNavigationTab("\\uE774", "Sign-in & visitor options", signInSection));
+        websiteTabs.Items.Add(CreateNavigationTab("\\uE8D7", "Advertising & ownership", advertisingSection));
+        websiteTabs.Items.Add(CreateNavigationTab("\\uE716", "Provider catalogue", providersSection));
+        websiteTabs.Items.Add(CreateNavigationTab("\\uE8A5", "Published exams", examsSection));
+        websiteTabs.Items.Add(CreateNavigationTab("\\uE753", "Shared job data", snapshotSection));
 
         var setupHelp = CreateHelpButton(
             "Website setup",
-            "First connect the deployment provider and verify the exact website repository, branch and folder. Then configure visitor options or manage website content; those two areas are independent and can be completed in either order. Publishing waits for a verified connection. Advertising and signing also require the owner key under Creator → Security tools.");
+            "First connect the deployment provider and verify the exact website repository, branch and folder. Then configure visitor options or manage website content; those two areas are independent and can be completed in either order. Publishing waits for a verified connection. Advertising and signing also require the owner key under Creator → Create & protect owner key.");
         var setupHeading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         setupHeading.Children.Add(new TextBlock { Text = "Website setup", FontWeight = FontWeight.SemiBold, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
         Grid.SetColumn(setupHelp, 1);
@@ -447,23 +438,24 @@ public sealed class GitHubPublishDialog : Window
             rootTabs.SelectedIndex = isCreator ? 0 : 1;
             if (isCreator)
             {
-                creatorTabs.SelectedIndex = requestedTab is "Deployment history" or "Activity" ? 1 : 0;
-                if (requestedTab == "Owner key") securityTabs.SelectedIndex = 0;
-                else if (requestedTab == "Sign configuration") securityTabs.SelectedIndex = 1;
+                creatorTabs.SelectedIndex = requestedTab switch
+                {
+                    "Sign configuration" => 1,
+                    "Deployment history" or "Activity" => 2,
+                    _ => 0
+                };
             }
             else
             {
                 websiteTabs.SelectedIndex = requestedTab switch
                 {
-                    "Website setup" or "Deployment" => 0,
-                    "Web settings" or "Website & sign-in" or "Advertising" => 1,
-                    "Providers" or "Published exams" or "Shared data" => 2,
+                    "Web settings" or "Website & sign-in" => 1,
+                    "Advertising" => 2,
+                    "Providers" => 3,
+                    "Published exams" => 4,
+                    "Shared data" => 5,
                     _ => 0
                 };
-                if (requestedTab == "Advertising") visitorTabs.SelectedIndex = 1;
-                if (requestedTab == "Providers") contentTabs.SelectedIndex = 0;
-                else if (requestedTab == "Published exams") contentTabs.SelectedIndex = 1;
-                else if (requestedTab == "Shared data") contentTabs.SelectedIndex = 2;
             }
         }
 
@@ -474,7 +466,7 @@ public sealed class GitHubPublishDialog : Window
 
     private void RefreshWorkflowAccess()
     {
-            if (rootTabs is null || websiteTabs is null || creatorTabs is null || visitorTab is null || contentTab is null || signInTab is null || advertisingTab is null || signConfigurationTab is null || ownerSigningView is null || visitorTabs is null || securityTabs is null)
+            if (rootTabs is null || websiteTabs is null || creatorTabs is null || ownerSigningView is null)
                 return;
 
             var currentSettings = Read();
@@ -489,12 +481,7 @@ public sealed class GitHubPublishDialog : Window
                     ? "STEP 1 · Connected and verified ✓   NEXT · Set up visitor options or manage website content — either can come first."
                     : "STEP 1 · Connect and verify the website. You can prepare visitor and content settings now; publishing will wait until the connection is verified.";
 
-            // Navigation stays open: prerequisites apply to publishing actions, not to browsing or preparing settings.
-            visitorTab.IsEnabled = true;
-            signInTab.IsEnabled = true;
-            contentTab.IsEnabled = true;
-            advertisingTab.IsEnabled = true;
-            signConfigurationTab.IsEnabled = true;
+            // Navigation remains available; prerequisites gate publishing actions only.
 
             var capabilities = _providerFactory.Create(currentSettings).Capabilities;
             if (_publishSignIn is not null)
@@ -541,6 +528,14 @@ public sealed class GitHubPublishDialog : Window
         return new Border { Padding = new Thickness(14), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1),
             BorderBrush = new SolidColorBrush(Color.Parse("#DCE5EF")), Background = Brushes.White, Child = layout };
     }
+
+    private static TabItem CreateNavigationTab(string glyph, string title, Control content) =>
+        new()
+        {
+            Width = 238,
+            Header = CreateTabHeader(glyph, title),
+            Content = TabScroll(content)
+        };
 
     private static Control CreateTabHeader(string glyph, string title)
     {
