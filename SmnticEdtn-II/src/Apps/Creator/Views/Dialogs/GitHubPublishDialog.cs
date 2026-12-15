@@ -165,7 +165,7 @@ public sealed class GitHubPublishDialog : Window
                 _verifiedTargetFingerprint = null;
                 SetStatus($"Could not connect or load repository details: {ex.Message}", warning: true);
             }
-            finally { refreshProvisioningStatus?.Invoke(); testConnection.IsEnabled = true; }
+            finally { testConnection.IsEnabled = true; }
         };
         close.Click += (_, _) => Close();
         // Always persist the editable draft when the settings window is closed,
@@ -202,18 +202,22 @@ public sealed class GitHubPublishDialog : Window
         statusRow.Children.Add(dismissStatus);
         _statusToast.Child = statusRow;
 
-        // One horizontal tab strip owns every settings area. Each tab scrolls
-        // independently; the window itself never becomes a long vertical form.
+        // The settings are presented as workflows first, then grouped by the
+        // part of the Blazor website they change. This separates true sequences
+        // from independent maintenance tasks.
         var tabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
         var requestedTab = selectedTab;
-        var repositorySection = CreateSection("Deployment target", "Choose where Creator publishes exam files. GitHub continues to support the full website publishing workflow. Azure DevOps currently supports exam file publishing.");
+
+        var repositorySection = CreateSection("Connect the website repository",
+            "This is the required deployment connection. Choose one provider, authenticate, select the website repository and branch, set the exam folder, then verify the exact target.");
         var repositoryFields = (Panel)repositorySection.Child!;
         if (!string.IsNullOrWhiteSpace(file))
-            repositoryFields.Children.Add(new TextBlock { Text = $"File to publish: {Path.GetFileName(file)}", FontWeight = FontWeight.SemiBold });
-        AddField(repositoryFields, "Deployment provider", _deploymentProvider, "Choose GitHub or Azure DevOps (Azure Repos).");
+            repositoryFields.Children.Add(new Border { Padding = new Thickness(10, 8), CornerRadius = new CornerRadius(7), Background = new SolidColorBrush(Color.Parse("#EFF6FF")),
+                Child = new TextBlock { Text = $"Exam ready to publish: {Path.GetFileName(file)}", FontWeight = FontWeight.SemiBold } });
+        AddField(repositoryFields, "Deployment provider", _deploymentProvider, "GitHub supports the complete website workflow. Azure DevOps currently supports exam-file publishing only.");
         var githubTargetFields = new StackPanel { Spacing = 8 };
-        AddField(githubTargetFields, "1. GitHub access token", _token, "Paste the fine-grained token you create in GitHub. Creator uses it to read your accessible repositories and branches and to publish website files.");
-        var openTokenSetup = new Button { Content = "Open GitHub — create fine-grained token" };
+        AddField(githubTargetFields, "GitHub access token", _token, "A fine-grained token with Contents read/write access. It is protected in this Creator profile.");
+        var openTokenSetup = new Button { Content = "Create GitHub token ↗" };
         openTokenSetup.Click += async (_, _) =>
         {
             try
@@ -229,18 +233,19 @@ public sealed class GitHubPublishDialog : Window
         var connectRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Left };
         connectRow.Children.Add(testConnection);
         githubTargetFields.Children.Add(connectRow);
-        AddField(githubTargetFields, "2. Website repository", _repo, "Choose the repository after connecting. The list contains repositories available to the supplied token.");
-        AddField(githubTargetFields, "3. Branch", _branch, "Loaded automatically after selecting a repository. The default branch is selected unless a saved branch is available.");
-        AddField(githubTargetFields, "Repository owner (automatic)", _owner, "Filled automatically from the selected repository. No manual entry is required.");
+        AddField(githubTargetFields, "Website repository", _repo, "Select the repository after connecting. Only repositories available to this token are listed.");
+        AddField(githubTargetFields, "Branch", _branch, "Loaded from the selected repository. The saved branch or repository default is selected automatically.");
+        AddField(githubTargetFields, "Repository owner", _owner, "Filled automatically from the selected repository.");
         repositoryFields.Children.Add(githubTargetFields);
 
         var azureTargetFields = new StackPanel { Spacing = 8 };
-        AddField(azureTargetFields, "Azure DevOps organization", _azureOrganization, "Organization name only, e.g. contoso.");
-        AddField(azureTargetFields, "Azure DevOps project", _azureProject, "The Azure DevOps project that contains the Azure Repos Git repository.");
-        AddField(azureTargetFields, "Azure Repos repository", _azureRepository, "The Git repository name inside the selected project.");
-        AddField(azureTargetFields, "Azure Repos branch", _azureBranch, "Enter the branch name in the selected Azure Repos repository.");
-        AddField(azureTargetFields, "Azure DevOps Personal Access Token", _azureToken, "Enter a PAT with Code (Read & write) scope. It is protected in your user profile.");
+        AddField(azureTargetFields, "Organization", _azureOrganization, "Azure DevOps organization name.");
+        AddField(azureTargetFields, "Project", _azureProject, "The project containing the Azure Repos repository.");
+        AddField(azureTargetFields, "Repository", _azureRepository, "The Git repository inside the selected project.");
+        AddField(azureTargetFields, "Branch", _azureBranch, "Branch name in the selected Azure Repos repository.");
+        AddField(azureTargetFields, "Personal access token", _azureToken, "Azure DevOps PAT with Code (Read & write) scope. Protected in this Creator profile.");
         repositoryFields.Children.Add(azureTargetFields);
+
         void RefreshDeploymentTargetFields()
         {
             var azureSelected = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase);
@@ -257,123 +262,49 @@ public sealed class GitHubPublishDialog : Window
             _removePublished.IsEnabled = capabilities.PublishedExamManagement;
             _clearCatalog.IsEnabled = capabilities.SharedWebsiteData;
             _publishedList.IsEnabled = capabilities.PublishedExamManagement;
-
-            var unsupported = new List<string>();
-            if (!capabilities.WebsiteSettings) unsupported.Add("website sign-in");
-            if (!capabilities.AdvertisingSettings) unsupported.Add("advertising settings");
-            if (!capabilities.PublishedExamManagement) unsupported.Add("published-exam management");
-            if (!capabilities.SharedWebsiteData) unsupported.Add("shared website data");
-            if (unsupported.Count > 0)
-                SetStatus($"{_providerFactory.Create(Read()).ProviderId} does not currently provide: {string.Join(", ", unsupported)}. These options remain available when you select a provider that supports them.", warning: true);
+            if (!capabilities.WebsiteSettings || !capabilities.AdvertisingSettings || !capabilities.PublishedExamManagement || !capabilities.SharedWebsiteData)
+                SetStatus("Azure DevOps currently supports exam publishing only. Select GitHub for sign-in, advertising, provider, published-exam and shared-data workflows.", warning: true);
         }
         _deploymentProvider.SelectionChanged += (_, _) =>
         {
             _verifiedTargetFingerprint = null;
             RefreshDeploymentTargetFields();
             RefreshProviderCapabilities();
-            refreshProvisioningStatus?.Invoke();
         };
         RefreshDeploymentTargetFields();
         RefreshProviderCapabilities();
-        AddField(repositoryFields, "Website exam folder", _path, "Repository-relative folder where the website serves exam files (normally /exams).");
+        AddField(repositoryFields, "Website exam folder", _path, "Repository-relative folder containing candidate exam files, normally wwwroot/exams. Website configuration files are written relative to the corresponding web root.");
         var githubActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         githubActions.Children.Add(save);
         githubActions.Children.Add(disconnect);
         if (!string.IsNullOrWhiteSpace(file)) githubActions.Children.Add(_publish);
         repositoryFields.Children.Add(githubActions);
-        TabControl? webSettingsTabs = null;
-        var provisioningSection = CreateSection("Website provisioning", "Choose what you want to do. Creator will take you directly to the existing settings and publishing action; your saved configuration and signing controls remain unchanged.");
-        var provisioningFields = (Panel)provisioningSection.Child!;
-        var provisioningChoice = new StackPanel { Spacing = 9 };
-        var choices = new[]
-        {
-            ("Configure deployment provider", "Required first: choose GitHub or Azure DevOps, then set the repository, branch, exam folder and access token.", 1, -1),
-            ("Configure website sign-in", "Set the public Google OAuth client ID and choose the visitor resume experience.", 3, 0),
-            ("Configure advertising", "Optional: keep ads OFF until AdSense approval, publisher ID, placements and consent requirements are ready.", 3, 1),
-            ("Review exam publishing setup", "Check the repository destination. The Publish exam action is available when Creator is opened with an exam selected.", 1, -1),
-            ("Manage published exams", "Refresh, duplicate or remove exams available to candidates.", 4, -1),
-            ("Manage shared website data", "Clear the optional shared job snapshot. This does not remove candidate records.", 5, -1),
-            ("Manage owner signing key", "Create or protect the owner key. Keep the private key in your protected user profile.", 6, -1),
-            ("Sign website configuration", "Publish a signed configuration after reviewing the website settings.", 7, -1)
-        };
-        var selectedProvisioningTab = 1;
-        var selectedWebSettingsTab = 0;
-        foreach (var choice in choices)
-        {
-            var choiceContent = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
-            choiceContent.Children.Add(new TextBlock { Text = choice.Item1, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            var choiceHelp = CreateHelpButton("About this task", choice.Item2);
-            Grid.SetColumn(choiceHelp, 1);
-            choiceContent.Children.Add(choiceHelp);
-            var radio = new RadioButton
-            {
-                GroupName = "WebsiteProvisioningAction",
-                Content = choiceContent,
-                IsChecked = choice.Item3 == 1 && choice.Item4 == -1
-            };
-            radio.IsCheckedChanged += (_, _) =>
-            {
-                if (radio.IsChecked == true)
-                {
-                    selectedProvisioningTab = choice.Item3;
-                    selectedWebSettingsTab = choice.Item4;
-                }
-            };
-            provisioningChoice.Children.Add(radio);
-        }
-        provisioningFields.Children.Add(provisioningChoice);
-        var provisioningStatus = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
-        void RefreshProvisioningStatus()
-        {
-            var azureSelected = string.Equals(_deploymentProvider.SelectedItem?.ToString(), "Azure DevOps", StringComparison.OrdinalIgnoreCase);
-            var repositoryReady = azureSelected
-                ? !string.IsNullOrWhiteSpace(_azureOrganization.Text) && !string.IsNullOrWhiteSpace(_azureProject.Text)
-                    && !string.IsNullOrWhiteSpace(_azureRepository.Text) && !string.IsNullOrWhiteSpace(_azureBranch.Text)
-                    && !string.IsNullOrWhiteSpace(_path.Text) && !string.IsNullOrWhiteSpace(_azureToken.Text)
-                : !string.IsNullOrWhiteSpace(_owner.Text) && _repo.SelectedItem is string
-                    && _branch.SelectedItem is string && !string.IsNullOrWhiteSpace(_path.Text)
-                    && !string.IsNullOrWhiteSpace(_token.Text);
-            var signInReady = !string.IsNullOrWhiteSpace(_googleClientId.Text);
-            var advertisingPublisherValid = System.Text.RegularExpressions.Regex.IsMatch(
-                _adsPublisher.Text?.Trim() ?? "", @"^ca-pub-\d{16}$");
-            var advertisingStatus = _adsEnabled.IsChecked != true
-                ? (_adsVerification.IsChecked == true && advertisingPublisherValid
-                    ? "OFF — ownership verification only; no ad requests"
-                    : "OFF — safe default")
-                : "BLOCKED — live placements are disabled on interactive application routes. Use only separately approved public editorial pages with required consent controls.";
-            var currentSettings = Read();
-            var targetVerified = repositoryReady && string.Equals(
-                _verifiedTargetFingerprint, GetTargetFingerprint(currentSettings), StringComparison.Ordinal);
-            var deploymentStatus = !repositoryReady
-                ? (azureSelected ? "Needs organization, project, repository, branch, folder and PAT" : "Needs owner, repository, branch, folder and token")
-                : targetVerified
-                    ? (azureSelected ? "Azure DevOps connection verified" : "GitHub connection verified")
-                    : (azureSelected ? "Details entered — test Azure DevOps connection" : "Details entered — test GitHub connection");
-            provisioningStatus.Text = string.Join(Environment.NewLine,
-                "READINESS CHECK",
-                $"Deployment target: {deploymentStatus}",
-                $"Website sign-in: {(signInReady ? "Client ID configured" : "Optional — not configured")}",
-                $"Advertising: {advertisingStatus}",
-                "Recommended order: connect repository → configure sign-in → optionally configure advertising → sign configuration → publish.");
-        }
-        foreach (var checkBox in new[] { _adsApproved, _adsVerification })
-            checkBox.IsCheckedChanged += (_, _) => RefreshProvisioningStatus();
-        _adsPublisher.TextChanged += (_, _) => RefreshProvisioningStatus();
-        RefreshProvisioningStatus();
-        refreshProvisioningStatus = RefreshProvisioningStatus;
-        foreach (var field in new[] { _owner, _path, _token, _azureToken, _azureOrganization, _azureProject, _azureRepository, _azureBranch })
-            field.TextChanged += (_, _) => RefreshProvisioningStatus();
-        _repo.SelectionChanged += (_, _) => RefreshProvisioningStatus();
-        _branch.SelectionChanged += (_, _) => RefreshProvisioningStatus();
-        provisioningFields.Children.Add(provisioningStatus);
-        var continueProvisioning = new Button { Content = "Continue", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 110, Margin = new Thickness(0, 12, 0, 0) };
-        continueProvisioning.Click += (_, _) => { RefreshProvisioningStatus(); if (selectedProvisioningTab == 3 && selectedWebSettingsTab >= 0) webSettingsTabs!.SelectedIndex = selectedWebSettingsTab; tabs.SelectedIndex = selectedProvisioningTab; };
-        provisioningFields.Children.Add(continueProvisioning);
-        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE713", "Provision website"), Content = TabScroll(provisioningSection) });
 
-        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Website setup"), Content = TabScroll(repositorySection) });
+        var signInSection = CreateSection("Google sign-in & visitor experience",
+            "These settings update the Blazor WebApp wwwroot/appsettings.json file: Authentication.Google.ClientId and ResumeSettings display options. They are independent of the repository connection, but require a verified GitHub deployment target to publish.");
+        var signInFields = (Panel)signInSection.Child!;
+        AddField(signInFields, "Google web client ID", _googleClientId, "Public OAuth Client ID ending in .apps.googleusercontent.com. Do not enter a client secret.");
+        signInFields.Children.Add(CreateOptionRow(_showCorrectionOptions, "Resume correction panel", "Controls whether visitors see the optional resume-correction panel."));
+        signInFields.Children.Add(CreateOptionRow(_showJobMatchImprovements, "Job-match suggestions", "Controls whether visitors see optional job-match improvement suggestions."));
+        var signInActions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0), Children = { publishSignIn } };
+        signInFields.Children.Add(signInActions);
 
-        var historySection = CreateSection("Deployment history", "A local record of recent publishing actions on this Creator profile. Access tokens and request payloads are never stored here.");
+        var advertisingSection = CreateSection("Advertising & site ownership verification",
+            "Optional workflow. The signed advertising configuration is published under wwwroot/_content/ProfessionalHub.Advertising, the public owner key is published beside it, and wwwroot/ads.txt is updated. Live ad placements remain disabled on interactive application routes.");
+        var advertisingFields = (Panel)advertisingSection.Child!;
+        _adsEnabled.IsEnabled = false;
+        _adsDashboard.IsEnabled = false;
+        _adsLearning.IsEnabled = false;
+        _adsPractice.IsEnabled = false;
+        advertisingFields.Children.Add(CreateOptionRow(_adsEnabled, "Live ad placements", "Currently disabled by the application publishing policy. This control is intentionally locked; no ad placements are activated."));
+        advertisingFields.Children.Add(CreateOptionRow(_adsApproved, "AdSense site approval", "Select only after Google has approved the deployed website."));
+        advertisingFields.Children.Add(CreateOptionRow(_adsVerification, "Publish ownership verification", "Publishes the AdSense ownership record and signed verification configuration without creating live ad placements."));
+        AddField(advertisingFields, "AdSense publisher ID", _adsPublisher, "Public ID in the format ca-pub- followed by 16 digits. Never enter an account password or secret. A valid ID is required for ownership verification.");
+        var advertisingActions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0), Children = { publishAdvertising } };
+        advertisingFields.Children.Add(advertisingActions);
+
+        var historySection = CreateSection("Deployment activity",
+            "Local history of publishing actions from this Creator profile. It records outcomes and links, not access tokens or request payloads.");
         var historyFields = (Panel)historySection.Child!;
         var refreshHistory = new Button { Content = "Refresh history", HorizontalAlignment = HorizontalAlignment.Right };
         refreshHistory.Click += (_, _) => RefreshDeploymentHistory();
@@ -387,52 +318,13 @@ public sealed class GitHubPublishDialog : Window
             else historyDetails.Text = "";
         };
         historyFields.Children.Add(historyDetails);
-        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE81C", "Deployment history"), Content = TabScroll(historySection) });
 
-        var providersSection = CreateSection("Provider profiles", "Manage individual and organisation profiles, contact details, delivery options and weekly availability. Save drafts locally, then publish the public provider catalogue when ready.");
+        var providersSection = CreateSection("Provider catalogue",
+            "Create or update the people and organisations shown in the public provider catalogue. Drafts are local until you publish the catalogue from this section.");
         providersSection.Child = new ProviderManagementView();
-        tabs.Items.Add(new TabItem
-        {
-            Header = CreateTabHeader("\uE716", "Providers"),
-            Content = TabScroll(providersSection)
-        });
 
-        var signInSection = CreateSection("Website & sign-in", "Configure the public Google sign-in client ID and the resume experience shown to visitors.");
-        var signInFields = (Panel)signInSection.Child!;
-        AddField(signInFields, "Google OAuth web client ID", _googleClientId, "Use the public Client ID ending in .apps.googleusercontent.com. Never enter a client secret.");
-        signInFields.Children.Add(CreateOptionRow(_showCorrectionOptions, "Resume display options", "Controls whether visitors see the optional resume-correction panel."));
-        signInFields.Children.Add(CreateOptionRow(_showJobMatchImprovements, "Job-match display options", "Controls whether visitors see optional job-match improvement suggestions."));
-        var signInActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
-        signInActions.Children.Add(publishSignIn);
-        signInFields.Children.Add(signInActions);
-        webSettingsTabs = new TabControl
-        {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch
-        };
-        webSettingsTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Website & sign-in"), Content = TabScroll(signInSection) });
-
-        var advertisingSection = CreateSection("Advertising", "Creator can publish signed AdSense ownership-verification settings. Live placements are deliberately blocked on the interactive application because AdSense inventory must be limited to eligible public editorial content, with applicable consent controls.");
-        var advertisingFields = (Panel)advertisingSection.Child!;
-        _adsEnabled.IsEnabled = false;
-        _adsDashboard.IsEnabled = false;
-        _adsLearning.IsEnabled = false;
-        _adsPractice.IsEnabled = false;
-        advertisingFields.Children.Add(CreateOptionRow(_adsEnabled, "Advertising availability", "Live advertising is currently disabled on interactive application routes."));
-        advertisingFields.Children.Add(CreateOptionRow(_adsApproved, "AdSense approval", "Mark this only after Google has approved the deployed site."));
-        advertisingFields.Children.Add(CreateOptionRow(_adsVerification, "Ownership verification", "Enables verification-only mode without creating ad placements."));
-        AddField(advertisingFields, "AdSense publisher ID (ca-pub-…)", _adsPublisher, "Enter the public publisher ID from AdSense. Never enter account passwords or secrets.");
-        advertisingFields.Children.Add(CreateHelpButton("Ad placement availability", "Live application placements are disabled. Dashboard, learning and practice are application screens, not eligible editorial inventory. Ad-unit fields remain for configuration compatibility and cannot be published as live placements."));
-        advertisingFields.Children.Add(CreateHelpButton("Advertising setup & compliance", "Save settings, then publish signed advertising settings. The private owner key stays in this Creator profile; only the public verification key and signed configuration are published. Google approval must be completed separately in AdSense. For visitors in the EEA, UK or Switzerland, configure a Google-certified consent management platform (CMP) before enabling ads; Creator does not provide the CMP."));
-        advertisingFields.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { publishAdvertising } });
-        webSettingsTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE7F4", "Advertising"), Content = TabScroll(advertisingSection) });
-        tabs.Items.Add(new TabItem
-        {
-            Header = CreateTabHeader("\uE713", "Web settings"),
-            Content = webSettingsTabs
-        });
-
-        var examsSection = CreateSection("Published exams", "Manage exams currently published for candidates. Removed exams do not delete candidates' saved results.");
+        var examsSection = CreateSection("Published exams",
+            "These are the exam files listed for candidates by the website exam index. Publishing, duplicating or removing an exam updates the repository files and exam index.");
         var examFields = (Panel)examsSection.Child!;
         examFields.Children.Add(_publishedList);
         examFields.Children.Add(new StackPanel
@@ -440,23 +332,65 @@ public sealed class GitHubPublishDialog : Window
             Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 10, 0, 0),
             Children = { _refreshPublished, _duplicatePublished, _removePublished }
         });
-        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8A5", "Published exams"), Content = TabScroll(examsSection) });
 
-        var snapshotSection = CreateSection("Shared data", "Remove the optional packaged job snapshot for all website visitors. Live job sources remain available.");
+        var snapshotSection = CreateSection("Shared job data",
+            "Removes the packaged wwwroot/data/jobs.json snapshot for all visitors. Live job-source providers remain available.");
         var snapshotFields = (Panel)snapshotSection.Child!;
         _clearCatalog.HorizontalAlignment = HorizontalAlignment.Left;
         snapshotFields.Children.Add(_clearCatalog);
-        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE753", "Shared data"), Content = TabScroll(snapshotSection) });
+
+        var contentTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        contentTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE716", "Provider catalogue"), Content = TabScroll(providersSection) });
+        contentTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8A5", "Published exams"), Content = TabScroll(examsSection) });
+        contentTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE753", "Shared job data"), Content = TabScroll(snapshotSection) });
 
         var securityTabs = new TabControl { Margin = new Thickness(0, 4, 0, 0) };
-        var ownerKeySection = CreateSection("Owner key", "Create and protect the owner key, then export the public verification key for the website.");
+        var ownerKeySection = CreateSection("Owner signing key",
+            "Create and protect the private owner key on this computer. Only its public verification key is published to the website.");
         ownerKeySection.Child = new ConfigurationSigningView(showKeyTools: true);
-        securityTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE72E", "Owner key"), Content = TabScroll(ownerKeySection) });
-
-        var signConfigSection = CreateSection("Sign configuration", "Create a signed copy of the website configuration using the protected owner key.");
+        securityTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE72E", "1. Owner key"), Content = TabScroll(ownerKeySection) });
+        var signConfigSection = CreateSection("Sign website configuration",
+            "After creating the owner key, select the WebApp configuration file and create a signed copy. This is a local signing action; it does not publish the file by itself.");
         signConfigSection.Child = new ConfigurationSigningView(showKeyTools: false);
-        securityTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D7", "Sign configuration"), Content = TabScroll(signConfigSection) });
-        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE72E", "Security"), Content = securityTabs });
+        securityTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D7", "2. Sign configuration"), Content = TabScroll(signConfigSection) });
+
+        var workflowOverview = new StackPanel { Spacing = 14, Margin = new Thickness(18, 14) };
+        workflowOverview.Children.Add(new TextBlock { Text = "Website setup workflows", FontSize = 22, FontWeight = FontWeight.SemiBold });
+        workflowOverview.Children.Add(new TextBlock
+        {
+            Text = "There are five separate workflows below. Only the steps shown with arrows are sequential; provider, exam and shared-data maintenance are independent tasks.",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 13, Opacity = 0.78
+        });
+        workflowOverview.Children.Add(CreateWorkflowCard("01", "Connect & deploy the website", "REQUIRED · SEQUENTIAL",
+            "1 Choose provider  →  2 Connect token  →  3 Select repository and branch  →  4 Set exam folder  →  5 Verify and save",
+            "Establishes where Creator writes the Blazor WebApp files and exam content. GitHub enables all website workflows; Azure DevOps currently supports exam files only.",
+            "Open deployment", () => tabs.SelectedIndex = 1));
+        workflowOverview.Children.Add(CreateWorkflowCard("02", "Configure visitor sign-in & experience", "INDEPENDENT AFTER DEPLOYMENT",
+            "1 Set Google Client ID  →  2 Choose visitor panels  →  3 Publish website settings",
+            "Updates wwwroot/appsettings.json → Authentication.Google.ClientId and ResumeSettings.ShowCorrectionOptionsPanel / ShowJobMatchImprovementsPanel.",
+            "Configure visitor experience", () => tabs.SelectedIndex = 2));
+        workflowOverview.Children.Add(CreateWorkflowCard("03", "Advertising & ownership verification", "OPTIONAL · OWNER KEY REQUIRED",
+            "1 Create owner key  →  2 Enter AdSense publisher ID  →  3 Enable verification mode  →  4 Publish signed settings",
+            "Publishes wwwroot/ads.txt, the public owner key and the signed advertising configuration. Live placements remain disabled by policy.",
+            "Configure advertising", () => { tabs.SelectedIndex = 2; }));
+        workflowOverview.Children.Add(CreateWorkflowCard("04", "Manage website content & data", "INDEPENDENT MAINTENANCE TASKS",
+            "Provider catalogue  •  Published exams  •  Shared job snapshot",
+            "Changes the public provider catalogue, the exam files/index candidates see, or the shared wwwroot/data/jobs.json snapshot. These tasks do not depend on one another.",
+            "Manage website content", () => tabs.SelectedIndex = 3));
+        workflowOverview.Children.Add(CreateWorkflowCard("05", "Security & configuration signing", "SEQUENTIAL WHEN SIGNING",
+            "1 Create/protect owner key  →  2 Select WebApp configuration  →  3 Sign configuration",
+            "Keeps the private key on this computer. Signing creates a local signed file; publishing is a separate deployment action.",
+            "Open security", () => tabs.SelectedIndex = 4));
+
+        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE9CE", "Workflows"), Content = TabScroll(workflowOverview) });
+        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE713", "1. Deployment"), Content = TabScroll(repositorySection) });
+        var visitorExperience = new StackPanel { Spacing = 14, Margin = new Thickness(14, 10) };
+        visitorExperience.Children.Add(signInSection);
+        visitorExperience.Children.Add(advertisingSection);
+        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "2. Visitor experience"), Content = TabScroll(visitorExperience) });
+        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE716", "3. Website content"), Content = contentTabs });
+        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE72E", "4. Security"), Content = securityTabs });
+        tabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE81C", "Activity"), Content = TabScroll(historySection) });
 
         var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 8, 14, 12) };
         var closeButton = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 90 };
@@ -472,13 +406,56 @@ public sealed class GitHubPublishDialog : Window
         Grid.SetRow(footer, 1);
         if (!string.IsNullOrWhiteSpace(requestedTab))
         {
-            var index = requestedTab switch { "Providers" => 2, "Published exams" => 4, "Website setup" => 1, "Web settings" => 3, "Shared data" => 5, "Owner key" or "Sign configuration" => 6, _ => 0 };
-            tabs.SelectedIndex = Math.Min(index, tabs.ItemCount - 1);
-            if (requestedTab == "Sign configuration") securityTabs.SelectedIndex = 1;
+            var index = requestedTab switch
+            {
+                "Providers" or "Published exams" or "Shared data" => 3,
+                "Website setup" or "Deployment" => 1,
+                "Web settings" or "Website & sign-in" or "Advertising" => 2,
+                "Owner key" or "Sign configuration" or "Security" => 4,
+                "Deployment history" or "Activity" => 5,
+                "Workflows" => 0,
+                _ => 0
+            };
+            tabs.SelectedIndex = index;
+            if (requestedTab == "Providers") contentTabs.SelectedIndex = 0;
+            else if (requestedTab == "Published exams") contentTabs.SelectedIndex = 1;
+            else if (requestedTab == "Shared data") contentTabs.SelectedIndex = 2;
+            if (requestedTab == "Owner key") securityTabs.SelectedIndex = 0;
+            else if (requestedTab == "Sign configuration") securityTabs.SelectedIndex = 1;
         }
 
         if (!string.IsNullOrWhiteSpace(store.LastLoadError))
             SetStatus(store.LastLoadError + " Check the local settings file and encryption key before reconnecting.", warning: true);
+    }
+
+    private static Border CreateWorkflowCard(string number, string title, string relationship, string sequence, string webEffect, string actionText, Action action)
+    {
+        var badge = new Border
+        {
+            Width = 42, Height = 42, CornerRadius = new CornerRadius(12),
+            Background = new SolidColorBrush(Color.Parse("#EAF2FF")),
+            Child = new TextBlock { Text = number, FontSize = 15, FontWeight = FontWeight.Bold,
+                Foreground = new SolidColorBrush(Color.Parse("#2456A6")),
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center }
+        };
+        var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+        heading.Children.Add(new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeight.SemiBold, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
+        var tag = new Border { Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(8),
+            Background = new SolidColorBrush(Color.Parse("#F1F5F9")),
+            Child = new TextBlock { Text = relationship, FontSize = 10, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(Color.Parse("#475569")) } };
+        Grid.SetColumn(tag, 1); heading.Children.Add(tag);
+        var body = new StackPanel { Spacing = 8 };
+        body.Children.Add(heading);
+        body.Children.Add(new TextBlock { Text = sequence, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(Color.Parse("#315B91")) });
+        body.Children.Add(new TextBlock { Text = webEffect, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12, Opacity = 0.82 });
+        var actionButton = new Button { Content = actionText, MinWidth = 150, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right };
+        actionButton.Click += (_, _) => action();
+        body.Children.Add(actionButton);
+        var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 14 };
+        layout.Children.Add(badge); Grid.SetColumn(body, 1); layout.Children.Add(body);
+        return new Border { Padding = new Thickness(14), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1),
+            BorderBrush = new SolidColorBrush(Color.Parse("#DCE5EF")), Background = Brushes.White, Child = layout };
     }
 
     private static Control CreateTabHeader(string glyph, string title)
