@@ -293,6 +293,22 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
             var configResult = await PutFileAsync(settings, $"{folder}/advertising-config.json", configuration,
                 "Publish advertising configuration", cancellationToken);
             if (!configResult.Success) return configResult;
+
+            // Remove artifacts left by the retired owner-key signing workflow.
+            foreach (var legacyPath in new[]
+            {
+                $"{folder}/owner-public-key.pem",
+                $"{folder}/advertising-config.signed.json"
+            })
+            {
+                var cleanup = await DeleteFileIfExistsAsync(settings, legacyPath,
+                    "Remove obsolete signed advertising artifact", cancellationToken);
+                if (!cleanup.Success)
+                    return new GitHubPublishResult(true,
+                        $"Advertising settings were published, but obsolete file '{legacyPath}' could not be removed: {cleanup.Message}",
+                        configResult.Url) { IsPartial = true };
+            }
+
             return new(true, settings.AdvertisingEnabled
                 ? "Advertising settings published. Live placements remain disabled unless the site adapter is explicitly enabled and all policy requirements are met."
                 : "Advertising OFF switch published. The site remains ad-free.", configResult.Url);
@@ -499,6 +515,31 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
         root["exams"] = list;
         var json = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         return await PutFileAsync(settings, path, Encoding.UTF8.GetBytes(json), $"List exam {name}", cancellationToken);
+    }
+
+    private async Task<GitHubPublishResult> DeleteFileIfExistsAsync(
+        DeploymentSettings settings, string remotePath, string message, CancellationToken cancellationToken)
+    {
+        var (_, sha) = await GetFileAsync(settings, remotePath, cancellationToken);
+        if (sha is null) return new(true, "Already absent.");
+
+        var body = new JsonObject
+        {
+            ["message"] = message,
+            ["sha"] = sha,
+            ["branch"] = settings.Branch
+        };
+        using var request = CreateRequest(HttpMethod.Delete, settings, ContentsUrl(settings, remotePath));
+        request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+        using var response = await _http.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            var text = await response.Content.ReadAsStringAsync(cancellationToken);
+            var detail = "";
+            try { detail = JsonNode.Parse(text)?["message"]?.GetValue<string>() ?? ""; } catch { }
+            return new(false, $"GitHub returned {(int)response.StatusCode}: {detail}");
+        }
+        return new(true, "Deleted.");
     }
 
     private async Task<(byte[]? Content, string? Sha)> GetFileAsync(
