@@ -18,7 +18,7 @@ public sealed class ProviderManagementView : UserControl
     private readonly ProviderScheduleService _scheduleService = new();
     private readonly ProviderDependencyService _dependencies = new(new ExamLibraryService(), new Reader());
     private readonly List<ProviderProfile> _providers;
-    private readonly ListBox _list = new() { Width = 250 };
+    private readonly ListBox _list = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 180 };
     private readonly TextBox _name = new();
     private readonly ComboBox _type = new() { ItemsSource = new[] { "Individual", "Organisation" }, SelectedIndex = 0 };
     private readonly TextBox _logoUrl = new();
@@ -39,7 +39,7 @@ public sealed class ProviderManagementView : UserControl
     private readonly TextBlock _providerState = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ComboBox _scheduleAction = new() { ItemsSource = new[] { "Publish", "Unpublish" }, SelectedIndex = 0 };
     private readonly DatePicker _scheduleDate = new() { SelectedDate = DateTimeOffset.Now.Date.AddDays(1) };
-    private readonly TimePicker _scheduleTime = new() { ClockIdentifier = "24HourClock", MinuteIncrement = 15, SelectedTime = TimeSpan.FromHours(9), Width = 176 };
+    private readonly TimePicker _scheduleTime = new() { ClockIdentifier = "24HourClock", MinuteIncrement = 15, SelectedTime = TimeSpan.FromHours(9) };
     private readonly TextBox _scheduleTimeZone = new() { Text = TimeZoneInfo.Local.Id };
     private readonly ListBox _scheduleList = new() { Height = 130 };
 
@@ -62,7 +62,7 @@ public sealed class ProviderManagementView : UserControl
         save.Click += (_, _) => SaveProvider();
         publish.Click += async (_, _) => await PublishCatalogueAsync();
 
-        var fields = new StackPanel { Spacing = 10, Margin = new Thickness(18) };
+        var fields = new StackPanel { Spacing = 16, Margin = new Thickness(26, 22, 30, 28), HorizontalAlignment = HorizontalAlignment.Stretch };
         fields.Children.Add(Section("Provider details", "Basic information visitors will see."));
         fields.Children.Add(Field("Provider name *", _name, "Example: Nagendra Kumar or Acme Learning"));
         fields.Children.Add(Field("Provider type", _type, "Choose Individual for a person or Organisation for a company or institution."));
@@ -75,13 +75,13 @@ public sealed class ProviderManagementView : UserControl
         fields.Children.Add(Field("Location / operating area (optional)", _location, "Example: Hyderabad, India or Online"));
         fields.Children.Add(Field("Delivery option", _delivery, "Choose how this provider delivers services."));
         fields.Children.Add(Section("Availability", "Select the days and hours when this provider is available. Leave a day unchecked when closed."));
-        var daysPanel = new Grid { ColumnDefinitions = new ColumnDefinitions("140,190,190"), ColumnSpacing = 18, RowSpacing = 8 };
+        var daysPanel = new Grid { ColumnDefinitions = new ColumnDefinitions("112,*,*"), ColumnSpacing = 12, RowSpacing = 10, HorizontalAlignment = HorizontalAlignment.Stretch };
         AddDayHeader(daysPanel);
         var names = new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
         for (var i = 0; i < names.Length; i++)
         {
             var enabled = new CheckBox { Content = names[i], VerticalAlignment = VerticalAlignment.Center };
-            var opens = new TimePicker { ClockIdentifier = "24HourClock", MinuteIncrement = 15, SelectedTime = TimeSpan.FromHours(9), Width = 176, MinWidth = 176, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+            var opens = new TimePicker { ClockIdentifier = "24HourClock", MinuteIncrement = 15, SelectedTime = TimeSpan.FromHours(9), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center };
             var closes = new TimePicker { ClockIdentifier = "24HourClock", MinuteIncrement = 15, SelectedTime = TimeSpan.FromHours(17), Width = 176, MinWidth = 176, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
             _days.Add((enabled, opens, closes));
             daysPanel.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
