@@ -65,6 +65,7 @@ public sealed class GitHubPublishDialog : Window
     private TextBlock? _setupProgress;
     private readonly Button _clearCatalog = new() { Content = "Clear shared job snapshot" };
     private readonly ListBox _publishedList = new() { MaxHeight = 220 };
+    private readonly TextBlock _publishedEmpty = new() { Text = "No exams have been published yet.", IsVisible = false, Margin = new Thickness(4, 8), FontStyle = Avalonia.Media.FontStyle.Italic };
     private readonly Button _refreshPublished = new() { Content = "Refresh list" };
     private readonly Button _duplicatePublished = new() { Content = "Duplicate selected" };
     private readonly Button _removePublished = new() { Content = "Remove selected" };
@@ -478,6 +479,7 @@ public sealed class GitHubPublishDialog : Window
             "These are the exam files listed for candidates by the website exam index. Publishing, duplicating or removing an exam updates the repository files and exam index.");
         _connectionRequiredSections.Add(examsSection);
         var examFields = (Panel)examsSection.Child!;
+        examFields.Children.Add(_publishedEmpty);
         examFields.Children.Add(_publishedList);
         examFields.Children.Add(new StackPanel
         {
@@ -1652,7 +1654,18 @@ public sealed class GitHubPublishDialog : Window
         {
             var result = await _publisher.ListPublishedExamsAsync(Read());
             _publishedList.ItemsSource = result.Exams.ToList();
-            SetStatus(result.Message, warning: !result.Success);
+            var isEmpty = result.Success && result.Exams.Count == 0;
+            _publishedEmpty.IsVisible = isEmpty;
+            _publishedList.IsVisible = !isEmpty;
+            if (isEmpty)
+            {
+                _statusToast.IsVisible = false;
+                _status.Text = "";
+            }
+            else
+            {
+                SetStatus(result.Message, warning: !result.Success);
+            }
         }
         catch (Exception ex) { SetStatus($"Published exams could not be loaded: {ex.Message}", warning: true); }
         finally { SetExamButtons(true); }
