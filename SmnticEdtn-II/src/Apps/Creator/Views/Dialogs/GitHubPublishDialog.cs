@@ -1217,11 +1217,22 @@ public sealed class GitHubPublishDialog : Window
             SetStatus("This section is open for independent preparation. Publishing still requires a verified website connection.", info: true);
         };
         _prerequisiteSections.Add((section, overrideButton));
-        var wrapper = new StackPanel { Spacing = 6 };
+        // Use a bounded Grid rather than a StackPanel. A StackPanel measures its
+        // child vertically with infinite space, which prevents nested pane
+        // ScrollViewers (Provider Catalogue) from receiving a viewport height.
+        var wrapper = new Grid
+        {
+            RowDefinitions = new RowDefinitions("Auto,Auto,*"),
+            RowSpacing = 6,
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
         wrapper.Children.Add(new TextBlock { Text = explanation, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12, Opacity = 0.8 });
+        Grid.SetRow(overrideButton, 1);
         wrapper.Children.Add(overrideButton);
+        Grid.SetRow(section, 2);
+        section.VerticalAlignment = VerticalAlignment.Stretch;
         wrapper.Children.Add(section);
-        return new StackPanel { Spacing = 6, Children = { wrapper } };
+        return wrapper;
     }
 
     private GitHubPublishSettings Read() => new()
