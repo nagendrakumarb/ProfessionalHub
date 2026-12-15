@@ -251,10 +251,9 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
     }
 
     public async Task<GitHubPublishResult> PublishAdvertisingSettingsAsync(
-        GitHubPublishSettings settings, ConfigurationSigningService signer, CancellationToken cancellationToken = default)
+        GitHubPublishSettings settings, CancellationToken cancellationToken = default)
     {
         if (!settings.IsComplete) return new(false, "Complete the GitHub repository and token settings first.");
-        if (!signer.HasKey) return new(false, "Create the Owner key before publishing advertising settings.");
         var publisherId = settings.AdvertisingPublisherId.Trim();
         var validPublisherId = System.Text.RegularExpressions.Regex.IsMatch(publisherId, @"^ca-pub-\d{16}$");
         if (settings.AdvertisingVerificationMode && !validPublisherId)
@@ -267,23 +266,23 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
             return new(false, "Only Google AdSense has an installed advertising adapter.");
         try
         {
-            var payload = JsonSerializer.SerializeToUtf8Bytes(new
+            var configuration = JsonSerializer.SerializeToUtf8Bytes(new
             {
                 enabled = settings.AdvertisingEnabled && settings.AdvertisingSiteApproved,
                 provider = settings.AdvertisingProvider,
                 siteApproved = settings.AdvertisingSiteApproved,
                 verificationMode = settings.AdvertisingVerificationMode,
                 publisherId,
-                ads = new {
+                ads = new
+                {
                     dashboard = settings.AdvertisingDashboardSlot.Trim(),
                     learning = settings.AdvertisingLearningSlot.Trim(),
                     practice = settings.AdvertisingPracticeSlot.Trim()
                 }
             }, new JsonSerializerOptions { WriteIndented = true });
-            var signed = signer.SignConfigurationBytes(payload);
             var webRoot = settings.Path.Trim().Trim('/');
             if (webRoot.EndsWith("/exams", StringComparison.OrdinalIgnoreCase)) webRoot = webRoot[..^"/exams".Length];
-            if (System.Text.RegularExpressions.Regex.IsMatch(publisherId, @"^ca-pub-\d{16}$"))
+            if (validPublisherId)
             {
                 var adsTxt = Encoding.UTF8.GetBytes($"google.com, {publisherId.Replace("ca-pub-", "pub-", StringComparison.Ordinal)}, DIRECT, f08c47fec0942fa0\n");
                 var adsTxtResult = await PutFileAsync(settings, $"{webRoot}/ads.txt", adsTxt,
@@ -291,16 +290,12 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
                 if (!adsTxtResult.Success) return adsTxtResult;
             }
             var folder = $"{webRoot}/_content/ProfessionalHub.Advertising";
-            var publicKey = Encoding.UTF8.GetBytes(signer.ExportPublicKeyPem());
-            var keyResult = await PutFileAsync(settings, $"{folder}/owner-public-key.pem", publicKey,
-                "Publish advertising verification key", cancellationToken);
-            if (!keyResult.Success) return keyResult;
-            var configResult = await PutFileAsync(settings, $"{folder}/advertising-config.signed.json", signed,
-                "Publish signed advertising configuration", cancellationToken);
+            var configResult = await PutFileAsync(settings, $"{folder}/advertising-config.json", configuration,
+                "Publish advertising configuration", cancellationToken);
             if (!configResult.Success) return configResult;
             return new(true, settings.AdvertisingEnabled
-                ? "Signed advertising settings published. The site will serve ads only after the signed configuration is verified and provider approval is true."
-                : "Signed advertising OFF switch published. The site will stop creating ad placements after deployment/cache refresh.", configResult.Url);
+                ? "Advertising settings published. Live placements remain disabled unless the site adapter is explicitly enabled and all policy requirements are met."
+                : "Advertising OFF switch published. The site remains ad-free.", configResult.Url);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) { return new(false, $"Could not publish advertising settings: {ex.Message}"); }
