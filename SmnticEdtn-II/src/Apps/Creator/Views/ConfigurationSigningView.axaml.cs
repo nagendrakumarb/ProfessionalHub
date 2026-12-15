@@ -9,6 +9,8 @@ namespace OpenExamSuite.Creator.Views;
 public partial class ConfigurationSigningView : UserControl
 {
     private readonly ConfigurationSigningService _signer = new();
+
+    public event EventHandler? OwnerKeyStateChanged;
     private Popup? _activeHelpPopup;
 
     public ConfigurationSigningView(bool showKeyTools = true)
@@ -83,6 +85,7 @@ public partial class ConfigurationSigningView : UserControl
         {
             _signer.CreateOrRotateKey();
             RefreshKeyStatus();
+            OwnerKeyStateChanged?.Invoke(this, EventArgs.Empty);
             StatusText.Text = "Private key created and protected for this Windows account.";
         }
         catch (Exception ex) { StatusText.Text = ex.Message; }
