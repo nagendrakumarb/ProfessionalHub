@@ -33,7 +33,7 @@ public partial class ConfigurationSigningView : UserControl
         var popup = new Avalonia.Controls.Primitives.Popup
         {
             PlacementTarget = anchor,
-            Placement = Avalonia.Controls.Primitives.PlacementMode.Bottom,
+            Placement = PlacementMode.Bottom,
             VerticalOffset = 7,
             IsLightDismissEnabled = true,
             Child = new Border
