@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Animation;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -24,7 +25,10 @@ public sealed class GitHubPublishDialog : Window
     private readonly HashSet<string> _allowedGitHubRepositories = new(StringComparer.OrdinalIgnoreCase);
     private readonly DeploymentProviderFactory _providerFactory = new();
     private readonly DeploymentHistoryStore _historyStore = new();
-    private readonly ListBox _deploymentHistoryList = new() { MaxHeight = 520 };
+    private readonly ListBox _deploymentHistoryList = new() { MinHeight = 300 };
+    private readonly TextBlock _historyTotal = new() { Text = "0", FontSize = 23, FontWeight = FontWeight.Bold };
+    private readonly TextBlock _historySuccessful = new() { Text = "0", FontSize = 23, FontWeight = FontWeight.Bold };
+    private readonly TextBlock _historyFailed = new() { Text = "0", FontSize = 23, FontWeight = FontWeight.Bold };
     private readonly string? _file;
     private string? _verifiedTargetFingerprint;
     private readonly ComboBox _deploymentProvider = new() { ItemsSource = new[] { "GitHub", "Azure DevOps" }, SelectedIndex = 0 };
@@ -345,21 +349,112 @@ public sealed class GitHubPublishDialog : Window
         var advertisingActions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0), Children = { publishAdvertising } };
         advertisingFields.Children.Add(advertisingActions);
 
-        var historySection = CreateSection("Deployment activity",
-            "Local history of publishing actions from this Creator profile. It records outcomes and links, not access tokens or request payloads.");
+        var historySection = CreateSection("Publishing activity",
+            "A polished local record of publishing actions made from this Creator profile. Select an activity to review its destination and result.");
         var historyFields = (Panel)historySection.Child!;
-        var refreshHistory = new Button { Content = "Refresh history", HorizontalAlignment = HorizontalAlignment.Right };
+        var historyHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 0, 0, 16) };
+        historyHeader.Children.Add(new StackPanel
+        {
+            Spacing = 4,
+            Children =
+            {
+                new TextBlock { Text = "Deployment overview", FontSize = 21, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#172B4D")) },
+                new TextBlock { Text = "Recent publishing results from this computer", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#718096")) }
+            }
+        });
+        var refreshHistory = new Button { Content = "↻  Refresh activity", Padding = new Thickness(14, 9), CornerRadius = new CornerRadius(9), VerticalAlignment = VerticalAlignment.Center };
         refreshHistory.Click += (_, _) => RefreshDeploymentHistory();
-        historyFields.Children.Add(refreshHistory);
-        historyFields.Children.Add(_deploymentHistoryList);
-        var historyDetails = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.8 };
+        Grid.SetColumn(refreshHistory, 1);
+        historyHeader.Children.Add(refreshHistory);
+        historyFields.Children.Add(historyHeader);
+
+        var metrics = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 12, Margin = new Thickness(0, 0, 0, 18) };
+        metrics.Children.Add(CreateHistoryMetric("TOTAL ACTIVITIES", _historyTotal, "#EEF4FF", "#315B91"));
+        var completedMetric = CreateHistoryMetric("COMPLETED", _historySuccessful, "#EAF8F0", "#16804A");
+        Grid.SetColumn(completedMetric, 1);
+        metrics.Children.Add(completedMetric);
+        var attentionMetric = CreateHistoryMetric("NEEDS ATTENTION", _historyFailed, "#FFF3E8", "#B45309");
+        Grid.SetColumn(attentionMetric, 2);
+        metrics.Children.Add(attentionMetric);
+        historyFields.Children.Add(metrics);
+
+        var historyContent = new Grid { ColumnDefinitions = new ColumnDefinitions("1.15*,*"), ColumnSpacing = 14 };
+        _deploymentHistoryList.ItemTemplate = new FuncDataTemplate<DeploymentHistoryEntry>((entry, _) => BuildHistoryCard(entry), true);
+        historyContent.Children.Add(new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#FFFFFF")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#E4EAF2")),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(13),
+            Padding = new Thickness(10),
+            Child = new StackPanel
+            {
+                Spacing = 8,
+                Children =
+                {
+                    new TextBlock { Text = "RECENT ACTIVITY", FontSize = 10, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#718096")), Margin = new Thickness(5, 2, 5, 4) },
+                    _deploymentHistoryList
+                }
+            }
+        });
+
+        var detailStatusText = new TextBlock { FontSize = 10, FontWeight = FontWeight.Bold };
+        var detailStatus = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(9, 5), HorizontalAlignment = HorizontalAlignment.Left, Child = detailStatusText, IsVisible = false };
+        var detailAction = new TextBlock { FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(Color.Parse("#344563")), TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        var detailTarget = new TextBlock { FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#52647A")), TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        var detailTime = new TextBlock { FontSize = 11, Foreground = new SolidColorBrush(Color.Parse("#718096")) };
+        var detailMessage = new TextBlock { FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#344563")) };
+        var detailUrl = new TextBlock { FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#2563EB")) };
+        var detailStack = new StackPanel
+        {
+            Spacing = 12,
+            Children =
+            {
+                new TextBlock { Text = "Activity details", FontSize = 17, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#172B4D")) },
+                detailStatus,
+                new TextBlock { Text = "PUBLISHING ACTION", FontSize = 9, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#8996A8")) },
+                detailAction,
+                new TextBlock { Text = "DESTINATION", FontSize = 9, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#8996A8")) },
+                detailTarget, detailTime,
+                new Border { Height = 1, Background = new SolidColorBrush(Color.Parse("#E8EDF4")), Margin = new Thickness(0, 3) },
+                new TextBlock { Text = "RESULT DETAILS", FontSize = 9, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#8996A8")) },
+                detailMessage, detailUrl,
+                new TextBlock { Text = "History is stored locally. Live GitHub Actions status is separate.", FontSize = 10, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#8996A8")) }
+            }
+        };
+        var detailCard = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#FFFFFF")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#E4EAF2")),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(13),
+            Padding = new Thickness(18),
+            Child = detailStack
+        };
+        Grid.SetColumn(detailCard, 1);
+        historyContent.Children.Add(detailCard);
+        historyFields.Children.Add(historyContent);
+
         _deploymentHistoryList.SelectionChanged += (_, _) =>
         {
-            if (_deploymentHistoryList.SelectedItem is DeploymentHistoryEntry entry)
-                historyDetails.Text = $"{entry.Message}{(string.IsNullOrWhiteSpace(entry.Url) ? "" : Environment.NewLine + entry.Url)}";
-            else historyDetails.Text = "";
+            if (_deploymentHistoryList.SelectedItem is not DeploymentHistoryEntry entry)
+            {
+                detailAction.Text = "Choose an activity from the list to see its details.";
+                detailTarget.Text = detailTime.Text = detailMessage.Text = detailUrl.Text = "";
+                detailStatus.IsVisible = false;
+                return;
+            }
+            detailStatus.IsVisible = true;
+            detailStatus.Background = new SolidColorBrush(Color.Parse(entry.Partial ? "#FFF3E8" : entry.Success ? "#EAF8F0" : "#FDECEC"));
+            detailStatusText.Text = entry.Partial ? "PARTIAL RESULT" : entry.Success ? "COMPLETED" : "FAILED";
+            detailStatusText.Foreground = new SolidColorBrush(Color.Parse(entry.Partial ? "#B45309" : entry.Success ? "#16804A" : "#B42318"));
+            detailAction.Text = entry.Action;
+            detailTarget.Text = $"{entry.Provider}  ·  {entry.Target}\nBranch: {entry.Branch}";
+            detailTime.Text = entry.OccurredUtc.ToLocalTime().ToString("dddd, dd MMM yyyy  ·  hh:mm tt");
+            detailMessage.Text = entry.Message;
+            detailUrl.Text = entry.Url ?? "";
         };
-        historyFields.Children.Add(historyDetails);
+        detailAction.Text = "Choose an activity from the list to see its details.";
 
         var providersSection = CreateSection("Provider catalogue",
             "Create or update the people and organisations shown in the public provider catalogue. Drafts are local until you publish the catalogue from this section.");
@@ -1166,9 +1261,70 @@ public sealed class GitHubPublishDialog : Window
         }
     }
 
+    private static Control CreateHistoryMetric(string label, TextBlock value, string background, string foreground) =>
+        new Border
+        {
+            Background = new SolidColorBrush(Color.Parse(background)),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(15, 12),
+            Child = new StackPanel
+            {
+                Spacing = 4,
+                Children =
+                {
+                    new TextBlock { Text = label, FontSize = 9, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse(foreground)) },
+                    value
+                }
+            }
+        };
+
+    private static Control BuildHistoryCard(DeploymentHistoryEntry entry)
+    {
+        var good = entry.Success && !entry.Partial;
+        var status = entry.Partial ? "PARTIAL" : good ? "SUCCESS" : "FAILED";
+        var accent = entry.Partial ? "#B45309" : good ? "#16804A" : "#B42318";
+        return new Border
+        {
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(11, 10),
+            Margin = new Thickness(0, 2),
+            Background = new SolidColorBrush(Color.Parse("#F8FAFD")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#E8EDF4")),
+            BorderThickness = new Thickness(1),
+            Child = new StackPanel
+            {
+                Spacing = 5,
+                Children =
+                {
+                    new Grid
+                    {
+                        ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+                        Children =
+                        {
+                            new TextBlock { Text = entry.Action, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(Color.Parse("#26364B")), TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                            new Border
+                            {
+                                Background = new SolidColorBrush(Color.Parse(entry.Partial ? "#FFF3E8" : good ? "#EAF8F0" : "#FDECEC")),
+                                CornerRadius = new CornerRadius(6),
+                                Padding = new Thickness(6, 3),
+                                Child = new TextBlock { Text = status, FontSize = 8, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse(accent)) }
+                            }
+                        }
+                    },
+                    new TextBlock { Text = $"{entry.Provider}  ·  {entry.Target}", FontSize = 10, Foreground = new SolidColorBrush(Color.Parse("#52647A")), TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock { Text = entry.OccurredUtc.ToLocalTime().ToString("dd MMM yyyy  ·  hh:mm tt"), FontSize = 9, Foreground = new SolidColorBrush(Color.Parse("#8996A8")) }
+                }
+            }
+        };
+    }
+
     private void RefreshDeploymentHistory()
     {
-        _deploymentHistoryList.ItemsSource = _historyStore.Load();
+        var entries = _historyStore.Load();
+        _deploymentHistoryList.ItemsSource = entries;
+        _historyTotal.Text = entries.Count.ToString();
+        _historySuccessful.Text = entries.Count(entry => entry.Success && !entry.Partial).ToString();
+        _historyFailed.Text = entries.Count(entry => !entry.Success || entry.Partial).ToString();
     }
 
     private void RecordDeployment(DeploymentSettings settings, string action, DeploymentResult result)
