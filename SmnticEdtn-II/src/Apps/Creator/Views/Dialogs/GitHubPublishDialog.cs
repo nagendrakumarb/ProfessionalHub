@@ -545,28 +545,22 @@ public sealed class GitHubPublishDialog : Window
     {
         var button = new Button
         {
-            Content = "ⓘ  Help",
-            Padding = new Thickness(9, 3),
-            MinWidth = 66,
-            MinHeight = 25,
-            FontSize = 11,
-            CornerRadius = new CornerRadius(13),
-            Background = new SolidColorBrush(Color.Parse("#EAF2FF")),
-            Foreground = new SolidColorBrush(Color.Parse("#2457A7")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#C8D9F5")),
+            Content = "ⓘ",
+            Width = 21,
+            Height = 21,
+            MinWidth = 21,
+            MinHeight = 21,
+            Padding = new Thickness(0),
+            FontSize = 13,
+            CornerRadius = new CornerRadius(11),
+            Background = new SolidColorBrush(Color.Parse("#EEF4FC")),
+            Foreground = new SolidColorBrush(Color.Parse("#52739E")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#D8E3F0")),
             BorderThickness = new Thickness(1),
-            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            ToolTip.Tip = "More information"
         };
         button.Click += (_, _) => ShowHelpAsync(button, title, help);
-        // Subtle, short attention pulse; it stops automatically and never flashes continuously.
-        var ticks = 0;
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(520) };
-        timer.Tick += (_, _) =>
-        {
-            button.Opacity = button.Opacity > 0.85 ? 0.68 : 1;
-            if (++ticks >= 6) { timer.Stop(); button.Opacity = 1; }
-        };
-        timer.Start();
         return button;
     }
 
@@ -599,7 +593,6 @@ public sealed class GitHubPublishDialog : Window
                 }
             }
         };
-        popup.Closed += (_, _) => { };
         popup.IsOpen = true;
     }
 
