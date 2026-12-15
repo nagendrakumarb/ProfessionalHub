@@ -62,7 +62,7 @@ public sealed class ProviderManagementView : UserControl
         save.Click += (_, _) => SaveProvider();
         publish.Click += async (_, _) => await PublishCatalogueAsync();
 
-        var fields = new StackPanel { Spacing = 16, Margin = new Thickness(26, 22, 30, 28), HorizontalAlignment = HorizontalAlignment.Stretch };
+        var fields = new StackPanel { Spacing = 16, Margin = new Thickness(26, 22, 30, 28), MinWidth = 760, HorizontalAlignment = HorizontalAlignment.Stretch };
         fields.Children.Add(Section("Provider details", "Basic information visitors will see."));
         fields.Children.Add(Field("Provider name *", _name, "Example: Nagendra Kumar or Acme Learning"));
         fields.Children.Add(Field("Provider type", _type, "Choose Individual for a person or Organisation for a company or institution."));
@@ -112,20 +112,27 @@ public sealed class ProviderManagementView : UserControl
         fields.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, publish, delete } });
         fields.Children.Add(_status);
 
-        var left = new StackPanel { Spacing = 8, Margin = new Thickness(12) };
+        var left = new StackPanel { Spacing = 8, Margin = new Thickness(12), MinWidth = 250 };
         left.Children.Add(new TextBlock { Text = "Your providers", FontSize = 16, FontWeight = FontWeight.SemiBold });
         left.Children.Add(_list);
         left.Children.Add(add);
         var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("270,*") };
+        var sidebarScroll = new ScrollViewer
+        {
+            Content = left,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        };
         layout.Children.Add(new Border
         {
             BorderBrush = new SolidColorBrush(Color.Parse("#B8C2CC")),
             BorderThickness = new Thickness(0, 0, 1, 0),
-            Child = left
+            Child = sidebarScroll
         });
         var editorScroll = new ScrollViewer
         {
             Content = fields,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
         Grid.SetColumn(editorScroll, 1);
