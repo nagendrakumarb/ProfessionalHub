@@ -289,7 +289,7 @@ public sealed class GitHubPublishDialog : Window
         var provisioningSection = CreateSection("Website provisioning", "Choose what you want to do. Creator will take you directly to the existing settings and publishing action; your saved configuration and signing controls remain unchanged.");
         var provisioningFields = (Panel)provisioningSection.Child!;
         var provisioningChoice = new StackPanel { Spacing = 9 };
-        provisioningFields.Children.Add(providerGuide);
+        provisioningFields.Children.Add(CreateHelpButton("Website setup guide", "Start by connecting the deployment provider. Configure website sign-in only if required, advertising is optional, and signing is needed before publishing protected website settings."));
         var choices = new[]
         {
             ("Configure deployment provider", "Required first: choose GitHub or Azure DevOps, then set the repository, branch, exam folder and access token.", 1, -1),
@@ -314,7 +314,7 @@ public sealed class GitHubPublishDialog : Window
                     Children =
                     {
                         new TextBlock { Text = choice.Item1, FontWeight = FontWeight.SemiBold },
-                        new TextBlock { Text = choice.Item2, Opacity = 0.72, TextWrapping = Avalonia.Media.TextWrapping.Wrap }
+                        CreateHelpButton("About this task", choice.Item2)
                     }
                 },
                 IsChecked = choice.Item3 == 1 && choice.Item4 == -1
