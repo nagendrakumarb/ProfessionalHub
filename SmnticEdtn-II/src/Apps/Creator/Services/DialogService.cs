@@ -17,6 +17,8 @@ public enum PromptResult
 
 public sealed class DialogService
 {
+    internal Window? OwnerWindow() => Owner;
+
     private Window? Owner => Application.Current?.ApplicationLifetime
         is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop
         ? desktop.MainWindow

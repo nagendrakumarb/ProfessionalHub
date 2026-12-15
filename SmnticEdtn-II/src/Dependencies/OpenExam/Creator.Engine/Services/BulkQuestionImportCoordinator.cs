@@ -1,0 +1,175 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace OpenExamSuite.Creator.Engine.Services;
+
+/// <summary>Result of source inspection; drafts are presented for user review before OEF insertion.</summary>
+public sealed record BulkImportPreview(
+    string SourceName,
+    BulkQuestionImportMode Mode,
+    IReadOnlyList<BulkQuestionDraft> Drafts,
+    string ExtractedText,
+    IReadOnlyList<EmbeddedDocumentImage> UnassignedDocumentImages,
+    IReadOnlyList<PuzzleImageAsset> UnassignedPdfImages);
+
+/// <summary>
+/// Routes supported source formats into a common editable preview. It never guesses answers
+/// or associates an image with a question unless the source provides a nearby explicit anchor.
+/// </summary>
+public sealed class BulkQuestionImportCoordinator
+{
+    private readonly BulkQuestionImportService _rules;
+    private readonly ImportSourceTextExtractor _extractor;
+    private readonly PdfImportProcessor _pdf;
+    private readonly StandardQuestionTemplateService _template;
+
+    public BulkQuestionImportCoordinator(
+        BulkQuestionImportService? rules = null,
+        ImportSourceTextExtractor? extractor = null,
+        PdfImportProcessor? pdf = null,
+        StandardQuestionTemplateService? template = null)
+    {
+        _rules = rules ?? new BulkQuestionImportService();
+        _extractor = extractor ?? new ImportSourceTextExtractor();
+        _pdf = pdf ?? new PdfImportProcessor(_extractor);
+        _template = template ?? new StandardQuestionTemplateService();
+    }
+
+    public async Task<BulkImportPreview> PreviewAsync(
+        string filePath,
+        BulkQuestionImportMode mode,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        if (!_rules.IsSupportedSource(filePath))
+            throw new NotSupportedException($"'{Path.GetExtension(filePath)}' is not a supported import format.");
+        if (!File.Exists(filePath))
+            throw new FileNotFoundException("The import source file was not found.", filePath);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var extension = Path.GetExtension(filePath).ToLowerInvariant();
+        var name = Path.GetFileName(filePath);
+
+        if (mode == BulkQuestionImportMode.ManualEntryAndStandardTemplate)
+        {
+            if (extension != ".xlsx")
+                throw new InvalidDataException("The standard-template workflow accepts the downloaded text-only .xlsx template.");
+            await using var stream = File.OpenRead(filePath);
+            var templateDrafts = _template.ReadTemplate(stream, name);
+            return new BulkImportPreview(name, mode, templateDrafts, string.Empty, [], []);
+        }
+
+        if (new[] { ".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".gif", ".webp" }.Contains(extension))
+        {
+            var bytes = await _extractor.ReadImageBytesAsync(filePath, cancellationToken);
+            var drafts = _rules.CreatePuzzleImageDrafts([new PuzzleImageAsset(name, 1, bytes, SourceRegion: "full-image")]);
+            return new BulkImportPreview(name, mode, drafts, string.Empty, [], []);
+        }
+
+        if (extension == ".pdf")
+        {
+            var pdf = await _pdf.ProcessAsync(filePath, cancellationToken: cancellationToken);
+            var drafts = ParseQuestionText(name, pdf.ExtractedText);
+            if (drafts.Count == 0 && string.IsNullOrWhiteSpace(pdf.ExtractedText))
+                drafts.AddRange(_rules.CreatePuzzleImageDrafts(pdf.ImageAssets));
+            else
+                return new BulkImportPreview(name, mode, drafts, pdf.ExtractedText, [], pdf.ImageAssets);
+            return new BulkImportPreview(name, mode, drafts, pdf.ExtractedText, [], []);
+        }
+
+        var text = await _extractor.ExtractTextAsync(filePath, cancellationToken);
+        var parsed = extension == ".xlsx"
+            ? ParseTabularText(name, text)
+            : extension == ".csv"
+                ? ParseCsvText(name, text)
+                : ParseQuestionText(name, text);
+
+        IReadOnlyList<EmbeddedDocumentImage> docxImages = extension == ".docx"
+            ? _extractor.ExtractDocxImages(filePath)
+            : [];
+
+        // Images remain in a separate review bucket unless their paragraph explicitly carries
+        // a recognizable question number. No positional guess can silently corrupt association.
+        var unassigned = new List<EmbeddedDocumentImage>();
+        foreach (var image in docxImages)
+        {
+            var match = Regex.Match(image.NearbyText, @"(?i)^\s*(?:Q(?:uestion)?\s*)?(\d{1,4})[.)]");
+            if (match.Success && int.TryParse(match.Groups[1].Value, out var index)
+                && index > 0 && index <= parsed.Count)
+                parsed[index - 1].Images.Add(new ImportedQuestionImage(image.Data, ImportImageTarget.Question, SourceRegion: image.MediaPath));
+            else
+                unassigned.Add(image);
+        }
+
+        return new BulkImportPreview(name, mode, parsed, text, unassigned, []);
+    }
+
+    private static List<BulkQuestionDraft> ParseQuestionText(string source, string text)
+    {
+        var drafts = new List<BulkQuestionDraft>();
+        if (string.IsNullOrWhiteSpace(text))
+            return drafts;
+
+        var blocks = Regex.Split(text.Replace("\r\n", "\n"), @"(?m)(?=^\s*(?:Q(?:uestion)?\s*)?\d{1,4}[.)])");
+        foreach (var block in blocks)
+        {
+            var lines = block.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0).ToList();
+            if (lines.Count == 0) continue;
+            var first = Regex.Replace(lines[0], @"^(?:Q(?:uestion)?\s*)?\d{1,4}[.)]\s*", "", RegexOptions.IgnoreCase);
+            if (first.Length == 0 && lines.Count > 1) { first = lines[1]; lines.RemoveAt(1); }
+            if (first.Length == 0) continue;
+            var draft = new BulkQuestionDraft { SourceName = source, SourceIndex = drafts.Count + 1, Text = first };
+            foreach (var line in lines.Skip(1))
+            {
+                var option = Regex.Match(line, @"^\(?([A-D])\)?[.)]\s*(.+)$", RegexOptions.IgnoreCase);
+                if (option.Success)
+                    draft.Options.Add((option.Groups[1].Value.ToUpperInvariant(), option.Groups[2].Value.Trim()));
+                else if (Regex.IsMatch(line, @"^(?:Answer|Correct answer)\s*:", RegexOptions.IgnoreCase))
+                    draft.Answer = Regex.Replace(line, @"^(?:Answer|Correct answer)\s*:", "", RegexOptions.IgnoreCase).Trim();
+                else if (Regex.IsMatch(line, @"^(?:Explanation|Rationale)\s*:", RegexOptions.IgnoreCase))
+                    draft.Explanation = Regex.Replace(line, @"^(?:Explanation|Rationale)\s*:", "", RegexOptions.IgnoreCase).Trim();
+                else
+                    draft.Text += Environment.NewLine + line;
+            }
+            drafts.Add(draft);
+        }
+
+        // A plain text source without numbered blocks can still be reviewed as one question draft.
+        if (drafts.Count == 0 && !string.IsNullOrWhiteSpace(text))
+            drafts.Add(new BulkQuestionDraft { SourceName = source, SourceIndex = 1, Text = text.Trim() });
+        return drafts;
+    }
+
+    private static List<BulkQuestionDraft> ParseTabularText(string source, string text)
+    {
+        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        if (lines.Length < 2) return [];
+        var headers = lines[0].Split('\t').Select((value, index) => (Key: value.Trim(), Index: index))
+            .ToDictionary(x => x.Key, x => x.Index, StringComparer.OrdinalIgnoreCase);
+        if (!headers.ContainsKey("Question")) return ParseQuestionText(source, text);
+        string Get(string[] cells, string key) => headers.TryGetValue(key, out var i) && i < cells.Length ? cells[i].Trim() : string.Empty;
+        var result = new List<BulkQuestionDraft>();
+        foreach (var line in lines.Skip(1))
+        {
+            var cells = line.Split('\t');
+            var q = Get(cells, "Question");
+            if (q.Length == 0) continue;
+            var draft = new BulkQuestionDraft { SourceName = source, SourceIndex = result.Count + 2, Text = q, Answer = Get(cells, "Correct Answer(s)"), Explanation = Get(cells, "Explanation"), Difficulty = Get(cells, "Difficulty"), Tags = Get(cells, "Tags") };
+            foreach (var key in new[] { "A", "B", "C", "D" })
+            {
+                var value = Get(cells, "Option " + key);
+                if (value.Length > 0) draft.Options.Add((key, value));
+            }
+            if (double.TryParse(Get(cells, "Marks"), NumberStyles.Number, CultureInfo.InvariantCulture, out var marks)) draft.Marks = marks;
+            if (double.TryParse(Get(cells, "Negative Marks"), NumberStyles.Number, CultureInfo.InvariantCulture, out var negative)) draft.NegativeMarks = negative;
+            result.Add(draft);
+        }
+        return result;
+    }
+
+    private static List<BulkQuestionDraft> ParseCsvText(string source, string text)
+    {
+        // CSV extraction is emitted as tab-delimited rows by the source reader.
+        return ParseTabularText(source, text);
+    }
+}

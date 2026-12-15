@@ -1,0 +1,19 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="OpenExamSuite.Creator.Views.Dialogs.BulkImportReviewDialog"
+        Title="Review imported questions" Width="900" Height="720"
+        MinWidth="700" MinHeight="520" WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="18">
+    <StackPanel Grid.Row="0" Spacing="4">
+      <TextBlock x:Name="SourceLabel" FontSize="16" FontWeight="SemiBold"/>
+      <TextBlock x:Name="SummaryLabel" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap"/>
+    </StackPanel>
+    <ScrollViewer Grid.Row="1" Margin="0,14">
+      <StackPanel x:Name="DraftHost" Spacing="12"/>
+    </ScrollViewer>
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+      <Button Content="Cancel" Click="Cancel_Click"/>
+      <Button Content="Import reviewed questions" Classes="accent" Click="Import_Click"/>
+    </StackPanel>
+  </Grid>
+</Window>
