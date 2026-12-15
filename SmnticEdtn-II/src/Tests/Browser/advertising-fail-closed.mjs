@@ -6,7 +6,7 @@ import { chromium } from "playwright";
 
 const appRoot = resolve(process.cwd(), "src/Apps/WebApp");
 const appShell = await readFile(resolve(appRoot, "wwwroot/index.html"), "utf8");
-assert.doesNotMatch(appShell, /advertising-loader\\.js/i, "The Blazor application shell must not load the AdSense adapter.");
+assert.doesNotMatch(appShell, /advertising-loader\.js/i, "The Blazor application shell must not load the AdSense adapter.");
 
 async function collectRazorFiles(directory) {
   const files = [];
