@@ -7,6 +7,7 @@ using Avalonia.Media;
 using OpenExamSuite.Creator.Services;
 using OpenExamSuite.Creator.Views;
 using Avalonia.Threading;
+using Avalonia.Styling;
 
 namespace OpenExamSuite.Creator.Views.Dialogs;
 
@@ -371,6 +372,7 @@ public sealed class GitHubPublishDialog : Window
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch
         };
+        ApplyPremiumNavigationStyle(creatorTabs);
         creatorTabs.Items.Add(CreateNavigationTab("\uE72E", "Create & protect owner key", ownerKeySection));
         creatorTabs.Items.Add(CreateNavigationTab("\uE8D7", "Sign website settings", signConfigSection));
         creatorTabs.Items.Add(CreateNavigationTab("\uE81C", "Publishing activity", historySection));
@@ -382,6 +384,7 @@ public sealed class GitHubPublishDialog : Window
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch
         };
+        ApplyPremiumNavigationStyle(websiteTabs);
         websiteTabs.Items.Add(CreateNavigationTab("\uE713", "Connect & verify website", repositorySection));
         websiteTabs.Items.Add(CreateNavigationTab("\uE774", "Sign-in & visitor options", signInSection));
         websiteTabs.Items.Add(CreateNavigationTab("\uE8D7", "Advertising & ownership", advertisingSection));
@@ -524,25 +527,130 @@ public sealed class GitHubPublishDialog : Window
             BorderBrush = new SolidColorBrush(Color.Parse("#DCE5EF")), Background = Brushes.White, Child = layout };
     }
 
-    private static TabItem CreateNavigationTab(string glyph, string title, Control content) =>
-        new()
+    private static void ApplyPremiumNavigationStyle(TabControl navigation)
+    {
+        navigation.Styles.Add(new Style(selector => selector.OfType<TabItem>())
         {
-            Width = 238,
-            Header = CreateTabHeader(glyph, title),
+            Setters =
+            {
+                new Setter(TemplatedControl.BackgroundProperty, Brushes.Transparent),
+                new Setter(TemplatedControl.ForegroundProperty, new SolidColorBrush(Color.Parse("#42536B"))),
+                new Setter(TemplatedControl.FontFamilyProperty, new FontFamily("Segoe UI Variable")),
+                new Setter(TemplatedControl.FontSizeProperty, 13.5),
+                new Setter(TemplatedControl.FontWeightProperty, FontWeight.Medium),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(12, 10)),
+                new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(0)),
+                new Setter(TemplatedControl.BorderBrushProperty, Brushes.Transparent)
+            }
+        });
+    }
+
+    private static TabItem CreateNavigationTab(string glyph, string title, Control content)
+    {
+        var subtitle = title switch
+        {
+            "Create & protect owner key" => "Secure this Creator installation",
+            "Sign website settings" => "Approve trusted website settings",
+            "Publishing activity" => "Review recent publishing results",
+            "Connect & verify website" => "Choose and verify the publish destination",
+            "Sign-in & visitor options" => "Control how visitors access exams",
+            "Advertising & ownership" => "Manage ownership and ad settings",
+            "Provider catalogue" => "Manage available exam providers",
+            "Published exams" => "Browse and maintain published exams",
+            "Shared job data" => "Manage shared website data",
+            _ => "Open this area"
+        };
+        return new TabItem
+        {
+            Width = 258,
+            Header = CreateNavigationHeader(glyph, title, subtitle),
             Content = TabScroll(content)
         };
+    }
+
+    private static Control CreateNavigationHeader(string glyph, string title, string subtitle)
+    {
+        var icon = new Border
+        {
+            Width = 34,
+            Height = 34,
+            CornerRadius = new CornerRadius(10),
+            Background = new SolidColorBrush(Color.Parse("#EAF1FB")),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = glyph,
+                FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                FontSize = 16,
+                Foreground = new SolidColorBrush(Color.Parse("#315B91")),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        var labels = new StackPanel
+        {
+            Spacing = 3,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = title,
+                    FontFamily = new FontFamily("Segoe UI Variable"),
+                    FontSize = 13,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = new SolidColorBrush(Color.Parse("#23344D")),
+                    TextWrapping = Avalonia.Media.TextWrapping.Wrap
+                },
+                new TextBlock
+                {
+                    Text = subtitle,
+                    FontFamily = new FontFamily("Segoe UI Variable"),
+                    FontSize = 10.5,
+                    Foreground = new SolidColorBrush(Color.Parse("#718096")),
+                    TextWrapping = Avalonia.Media.TextWrapping.Wrap
+                }
+            }
+        };
+        var header = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("34,*"),
+            ColumnSpacing = 10,
+            MinHeight = 48,
+            Children = { icon, labels }
+        };
+        Grid.SetColumn(labels, 1);
+        return header;
+    }
 
     private static Control CreateTabHeader(string glyph, string title)
     {
-        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, VerticalAlignment = VerticalAlignment.Center };
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9, VerticalAlignment = VerticalAlignment.Center };
+        header.Children.Add(new Border
+        {
+            Width = 30,
+            Height = 30,
+            CornerRadius = new CornerRadius(9),
+            Background = new SolidColorBrush(Color.Parse("#EAF1FB")),
+            Child = new TextBlock
+            {
+                Text = glyph,
+                FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                FontSize = 15,
+                Foreground = new SolidColorBrush(Color.Parse("#315B91")),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        });
         header.Children.Add(new TextBlock
         {
-            Text = glyph,
-            FontFamily = new FontFamily("Segoe MDL2 Assets"),
-            FontSize = 15,
+            Text = title,
+            FontFamily = new FontFamily("Segoe UI Variable"),
+            FontSize = 13.5,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = new SolidColorBrush(Color.Parse("#23344D")),
             VerticalAlignment = VerticalAlignment.Center
         });
-        header.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
         return header;
     }
 
