@@ -210,13 +210,7 @@ public sealed class GitHubPublishDialog : Window
             repositoryFields.Children.Add(new TextBlock { Text = $"File to publish: {Path.GetFileName(file)}", FontWeight = FontWeight.SemiBold });
         AddField(repositoryFields, "Deployment provider", _deploymentProvider, "Choose GitHub or Azure DevOps (Azure Repos).");
         var githubTargetFields = new StackPanel { Spacing = 8 };
-        var githubConnectGuide = new TextBlock
-        {
-            Text = "Step 1 — Enter your GitHub access token below. Step 2 — Select “Connect & load repositories”. Step 3 — Choose your website repository; Creator will automatically load its branches. You do not need to type the owner, repository or branch.",
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-        githubTargetFields.Children.Add(githubConnectGuide);
+        githubTargetFields.Children.Add(CreateHelpButton("Connect a GitHub website", "Enter your fine-grained GitHub token, choose Connect & load repositories, then select the website repository. Creator loads the available branches automatically; you do not need to type the owner, repository or branch."));
         AddField(githubTargetFields, "1. GitHub access token", _token, "Paste the fine-grained token you create in GitHub. Creator uses it to read your accessible repositories and branches and to publish website files.");
         var tokenHelp = new Border
         {
@@ -465,7 +459,7 @@ public sealed class GitHubPublishDialog : Window
         signInFields.Children.Add(new TextBlock { Text = "Website resume experience", FontSize = 15, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 0) });
         signInFields.Children.Add(_showCorrectionOptions);
         signInFields.Children.Add(_showJobMatchImprovements);
-        signInFields.Children.Add(new TextBlock { Text = "These site-wide options default to off. Save your changes, then publish website settings to update the deployed WebApp.", Opacity = 0.75, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        signInFields.Children.Add(CreateHelpButton("Website & sign-in options", "These options apply across the public website. Google sign-in requires a Web OAuth client ID configured for your deployed domain. Resume experience panels are optional and default to off. Save your changes, then publish website settings to update the deployed site."));
         var signInActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         signInActions.Children.Add(publishSignIn);
         signInFields.Children.Add(signInActions);
