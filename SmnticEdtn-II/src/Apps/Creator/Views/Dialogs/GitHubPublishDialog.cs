@@ -54,6 +54,16 @@ public sealed class GitHubPublishDialog : Window
     private readonly Button _refreshPublished = new() { Content = "Refresh list" };
     private readonly Button _duplicatePublished = new() { Content = "Duplicate selected" };
     private readonly Button _removePublished = new() { Content = "Remove selected" };
+    private TabControl? tabs;
+    private TabItem? visitorTab;
+    private TabItem? contentTab;
+    private TabItem? securityTab;
+    private TabItem? signInTab;
+    private TabItem? advertisingTab;
+    private TabItem? signConfigurationTab;
+    private TabControl? visitorTabs;
+    private TabControl? securityTabs;
+    private ConfigurationSigningView? ownerSigningView;
 
     public GitHubPublishDialog(GitHubSettingsStore store, GitHubPublisher publisher, string? file, string? selectedTab = null)
     {
@@ -208,17 +218,11 @@ public sealed class GitHubPublishDialog : Window
         // The settings are presented as workflows first, then grouped by the
         // part of the Blazor website they change. This separates true sequences
         // from independent maintenance tasks.
-        var tabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        tabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
         var deploymentTab = new TabItem { Header = CreateTabHeader("\uE713", "1. Deployment") };
-        var visitorTab = new TabItem { Header = CreateTabHeader("\uE774", "2. Visitor experience") };
-        var contentTab = new TabItem { Header = CreateTabHeader("\uE716", "3. Website content") };
-        var securityTab = new TabItem { Header = CreateTabHeader("\uE72E", "4. Security") };
-        TabItem? signInTab = null;
-        TabItem? advertisingTab = null;
-        TabItem? signConfigurationTab = null;
-        TabControl? visitorTabs = null;
-        TabControl? securityTabs = null;
-        ConfigurationSigningView? ownerSigningView = null;
+        visitorTab = new TabItem { Header = CreateTabHeader("\uE774", "2. Visitor experience") };
+        contentTab = new TabItem { Header = CreateTabHeader("\uE716", "3. Website content") };
+        securityTab = new TabItem { Header = CreateTabHeader("\uE72E", "4. Security") };
         var requestedTab = selectedTab;
 
         var repositorySection = CreateSection("Connect the website repository",
@@ -447,8 +451,14 @@ public sealed class GitHubPublishDialog : Window
             else if (requestedTab == "Sign configuration") securityTabs.SelectedIndex = 1;
         }
 
-        void RefreshWorkflowAccess()
-        {
+
+        RefreshWorkflowAccess();
+        if (!string.IsNullOrWhiteSpace(store.LastLoadError))
+            SetStatus(store.LastLoadError + " Check the local settings file and encryption key before reconnecting.", warning: true);
+    }
+
+    private void RefreshWorkflowAccess()
+    {
             if (signInTab is null || advertisingTab is null || signConfigurationTab is null || ownerSigningView is null || visitorTabs is null || securityTabs is null)
                 return;
 
@@ -474,11 +484,6 @@ public sealed class GitHubPublishDialog : Window
                 visitorTabs.SelectedItem = signInTab;
             if (!signConfigurationTab.IsEnabled && securityTabs.SelectedItem == signConfigurationTab && tabs.SelectedItem == securityTab)
                 securityTabs.SelectedIndex = 0;
-        }
-
-        RefreshWorkflowAccess();
-        if (!string.IsNullOrWhiteSpace(store.LastLoadError))
-            SetStatus(store.LastLoadError + " Check the local settings file and encryption key before reconnecting.", warning: true);
     }
 
     private static Border CreateWorkflowCard(string number, string title, string relationship, string sequence, string webEffect, string actionText, Action action)
