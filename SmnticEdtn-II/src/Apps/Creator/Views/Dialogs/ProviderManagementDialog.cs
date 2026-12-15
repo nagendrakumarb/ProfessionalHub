@@ -123,26 +123,37 @@ public sealed class ProviderManagementView : UserControl
             HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
-        var sidebarHorizontal = new ScrollBar
+        var sidebarTopHorizontal = CreateHorizontalBar(14);
+        var sidebarBottomHorizontal = CreateHorizontalBar(14);
+        var syncingSidebarBars = false;
+        void SetSidebarHorizontal(double value)
         {
-            Orientation = Orientation.Horizontal,
-            Height = 14,
-            Minimum = 0,
-            SmallChange = 24,
-            LargeChange = 120
-        };
-        sidebarHorizontal.ValueChanged += (_, _) =>
-            sidebarScroll.Offset = new Vector(sidebarHorizontal.Value, sidebarScroll.Offset.Y);
+            if (syncingSidebarBars) return;
+            syncingSidebarBars = true;
+            sidebarScroll.Offset = new Vector(value, sidebarScroll.Offset.Y);
+            sidebarTopHorizontal.Value = sidebarBottomHorizontal.Value = value;
+            syncingSidebarBars = false;
+        }
+        sidebarTopHorizontal.ValueChanged += (_, _) => SetSidebarHorizontal(sidebarTopHorizontal.Value);
+        sidebarBottomHorizontal.ValueChanged += (_, _) => SetSidebarHorizontal(sidebarBottomHorizontal.Value);
         sidebarScroll.ScrollChanged += (_, _) =>
         {
-            sidebarHorizontal.Maximum = Math.Max(0, sidebarScroll.Extent.Width - sidebarScroll.Viewport.Width);
-            sidebarHorizontal.ViewportSize = sidebarScroll.Viewport.Width;
-            sidebarHorizontal.Value = Math.Clamp(sidebarScroll.Offset.X, 0, sidebarHorizontal.Maximum);
-            sidebarHorizontal.IsVisible = sidebarHorizontal.Maximum > 0;
+            var maximum = Math.Max(0, sidebarScroll.Extent.Width - sidebarScroll.Viewport.Width);
+            syncingSidebarBars = true;
+            foreach (var bar in new[] { sidebarTopHorizontal, sidebarBottomHorizontal })
+            {
+                bar.Maximum = maximum;
+                bar.ViewportSize = sidebarScroll.Viewport.Width;
+                bar.Value = Math.Clamp(sidebarScroll.Offset.X, 0, maximum);
+                bar.IsVisible = maximum > 0;
+            }
+            syncingSidebarBars = false;
         };
         var sidebarPane = new DockPanel();
-        DockPanel.SetDock(sidebarHorizontal, Dock.Top);
-        sidebarPane.Children.Add(sidebarHorizontal);
+        DockPanel.SetDock(sidebarTopHorizontal, Dock.Top);
+        DockPanel.SetDock(sidebarBottomHorizontal, Dock.Bottom);
+        sidebarPane.Children.Add(sidebarTopHorizontal);
+        sidebarPane.Children.Add(sidebarBottomHorizontal);
         sidebarPane.Children.Add(sidebarScroll);
         layout.Children.Add(new Border
         {
@@ -156,27 +167,39 @@ public sealed class ProviderManagementView : UserControl
             HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
-        var editorHorizontal = new ScrollBar
+        var editorTopHorizontal = CreateHorizontalBar(16);
+        var editorBottomHorizontal = CreateHorizontalBar(16);
+        editorTopHorizontal.Margin = new Thickness(12, 4, 12, 0);
+        editorBottomHorizontal.Margin = new Thickness(12, 0, 12, 4);
+        var syncingEditorBars = false;
+        void SetEditorHorizontal(double value)
         {
-            Orientation = Orientation.Horizontal,
-            Height = 16,
-            Minimum = 0,
-            SmallChange = 32,
-            LargeChange = 160,
-            Margin = new Thickness(12, 4, 12, 0)
-        };
-        editorHorizontal.ValueChanged += (_, _) =>
-            editorScroll.Offset = new Vector(editorHorizontal.Value, editorScroll.Offset.Y);
+            if (syncingEditorBars) return;
+            syncingEditorBars = true;
+            editorScroll.Offset = new Vector(value, editorScroll.Offset.Y);
+            editorTopHorizontal.Value = editorBottomHorizontal.Value = value;
+            syncingEditorBars = false;
+        }
+        editorTopHorizontal.ValueChanged += (_, _) => SetEditorHorizontal(editorTopHorizontal.Value);
+        editorBottomHorizontal.ValueChanged += (_, _) => SetEditorHorizontal(editorBottomHorizontal.Value);
         editorScroll.ScrollChanged += (_, _) =>
         {
-            editorHorizontal.Maximum = Math.Max(0, editorScroll.Extent.Width - editorScroll.Viewport.Width);
-            editorHorizontal.ViewportSize = editorScroll.Viewport.Width;
-            editorHorizontal.Value = Math.Clamp(editorScroll.Offset.X, 0, editorHorizontal.Maximum);
-            editorHorizontal.IsVisible = editorHorizontal.Maximum > 0;
+            var maximum = Math.Max(0, editorScroll.Extent.Width - editorScroll.Viewport.Width);
+            syncingEditorBars = true;
+            foreach (var bar in new[] { editorTopHorizontal, editorBottomHorizontal })
+            {
+                bar.Maximum = maximum;
+                bar.ViewportSize = editorScroll.Viewport.Width;
+                bar.Value = Math.Clamp(editorScroll.Offset.X, 0, maximum);
+                bar.IsVisible = maximum > 0;
+            }
+            syncingEditorBars = false;
         };
         var editorPane = new DockPanel();
-        DockPanel.SetDock(editorHorizontal, Dock.Top);
-        editorPane.Children.Add(editorHorizontal);
+        DockPanel.SetDock(editorTopHorizontal, Dock.Top);
+        DockPanel.SetDock(editorBottomHorizontal, Dock.Bottom);
+        editorPane.Children.Add(editorTopHorizontal);
+        editorPane.Children.Add(editorBottomHorizontal);
         editorPane.Children.Add(editorScroll);
         Grid.SetColumn(editorPane, 1);
         layout.Children.Add(editorPane);
@@ -195,6 +218,15 @@ public sealed class ProviderManagementView : UserControl
         var info = HelpButton(title, description); Grid.SetColumn(info, 1); row.Children.Add(info);
         return row;
     }
+
+    private static ScrollBar CreateHorizontalBar(double height) => new()
+    {
+        Orientation = Orientation.Horizontal,
+        Height = height,
+        Minimum = 0,
+        SmallChange = 24,
+        LargeChange = 120
+    };
 
     private static TextBlock ValidationHint() => new() { TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Brushes.Gray };
 
