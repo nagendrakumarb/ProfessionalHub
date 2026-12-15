@@ -19,6 +19,7 @@ public sealed class ProviderManagementView : UserControl
     private readonly ProviderDependencyService _dependencies = new(new ExamLibraryService(), new Reader());
     private readonly List<ProviderProfile> _providers;
     private readonly ListBox _list = new() { HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 180 };
+    private readonly Button _removeButton = new() { Content = "Remove provider" };
     private readonly TextBox _name = new();
     private readonly ComboBox _type = new() { ItemsSource = new[] { "Individual", "Organisation" }, SelectedIndex = 0 };
     private readonly TextBox _logoUrl = new();
@@ -47,14 +48,14 @@ public sealed class ProviderManagementView : UserControl
     {
         _providers = _catalog.LoadLocal();
         _list.ItemsSource = _providers;
-        _list.SelectionChanged += (_, _) => LoadSelected();
+        _list.SelectionChanged += (_, _) => { LoadSelected(); UpdateRemoveButtonState(); };
         _website.TextChanged += (_, _) => ValidateWebsite(showOptional: true);
         _email.TextChanged += (_, _) => ValidateEmail(showOptional: true);
         _phone.TextChanged += (_, _) => ValidatePhone(showOptional: true);
         _logoUrl.TextChanged += (_, _) => ValidateImageUrl(showOptional: true);
 
         var add = new Button { Content = "Add provider" };
-        var delete = new Button { Content = "Remove provider" };
+        var delete = _removeButton;
         var save = new Button { Content = "Save draft" };
         var publish = new Button { Content = "Publish website catalogue" };
         add.Click += (_, _) => AddProvider();
@@ -212,7 +213,16 @@ public sealed class ProviderManagementView : UserControl
         Content = layout;
         if (_providers.Count > 0) _list.SelectedIndex = 0;
         else AddProvider();
+        UpdateRemoveButtonState();
         _ = RefreshSchedulesAsync();
+    }
+
+    private void UpdateRemoveButtonState()
+    {
+        _removeButton.IsEnabled = _providers.Count > 1 && _list.SelectedItem is ProviderProfile;
+        _removeButton.ToolTip = _providers.Count <= 1
+            ? "At least one provider must remain in Creator."
+            : "Remove the selected provider.";
     }
 
     private Window OwnerWindow => TopLevel.GetTopLevel(this) as Window ?? throw new InvalidOperationException("Provider settings must be opened inside the Creator settings window.");
@@ -412,6 +422,7 @@ public sealed class ProviderManagementView : UserControl
             _list.ItemsSource = _providers;
             if (_providers.Count > 0) _list.SelectedIndex = 0;
             else ClearEditor();
+            UpdateRemoveButtonState();
             _status.Text = "Provider removed from Creator's local list. Publish the catalogue to update the website.";
         }
         catch (Exception ex)
