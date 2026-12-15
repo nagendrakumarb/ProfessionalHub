@@ -253,7 +253,15 @@ public sealed class GitHubPublishDialog : Window
             }
         };
         tokenHelp.BorderBrush = new SolidColorBrush(Color.Parse("#64748B"));
-        githubTargetFields.Children.Add(tokenHelp);
+        // Keep the lengthy one-time token walkthrough out of the normal setup flow.
+        // Users see the token field and Connect action first, and expand help only if needed.
+        githubTargetFields.Children.Add(new Expander
+        {
+            Header = "Need help creating a GitHub token? (one-time setup)",
+            IsExpanded = false,
+            Content = tokenHelp,
+            Margin = new Thickness(0, 2, 0, 4)
+        });
         var openTokenSetup = new Button { Content = "Open GitHub — create fine-grained token" };
         openTokenSetup.Click += async (_, _) =>
         {
