@@ -299,18 +299,15 @@ public sealed class GitHubPublishDialog : Window
         var selectedWebSettingsTab = 0;
         foreach (var choice in choices)
         {
+            var choiceContent = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+            choiceContent.Children.Add(new TextBlock { Text = choice.Item1, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            var choiceHelp = CreateHelpButton("About this task", choice.Item2);
+            Grid.SetColumn(choiceHelp, 1);
+            choiceContent.Children.Add(choiceHelp);
             var radio = new RadioButton
             {
                 GroupName = "WebsiteProvisioningAction",
-                Content = new Grid
-                {
-                    ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-                    Children =
-                    {
-                        new TextBlock { Text = choice.Item1, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center },
-                        CreateHelpButton("About this task", choice.Item2)
-                    }
-                },
+                Content = choiceContent,
                 IsChecked = choice.Item3 == 1 && choice.Item4 == -1
             };
             radio.IsCheckedChanged += (_, _) =>
@@ -402,10 +399,8 @@ public sealed class GitHubPublishDialog : Window
         var signInSection = CreateSection("Website & sign-in", "Configure the public Google sign-in client ID and the resume experience shown to visitors.");
         var signInFields = (Panel)signInSection.Child!;
         AddField(signInFields, "Google OAuth web client ID", _googleClientId, "Use the public Client ID ending in .apps.googleusercontent.com. Never enter a client secret.");
-        signInFields.Children.Add(CreateHelpButton("Website resume experience", "These optional switches control which resume-correction and job-match improvement panels appear to website visitors."));
-        signInFields.Children.Add(_showCorrectionOptions);
-        signInFields.Children.Add(_showJobMatchImprovements);
-        signInFields.Children.Add(CreateHelpButton("Website & sign-in options", "These options apply across the public website. Google sign-in requires a Web OAuth client ID configured for your deployed domain. Resume experience panels are optional and default to off. Save your changes, then publish website settings to update the deployed site."));
+        signInFields.Children.Add(CreateOptionRow(_showCorrectionOptions, "Resume display options", "Controls whether visitors see the optional resume-correction panel."));
+        signInFields.Children.Add(CreateOptionRow(_showJobMatchImprovements, "Job-match display options", "Controls whether visitors see optional job-match improvement suggestions."));
         var signInActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         signInActions.Children.Add(publishSignIn);
         signInFields.Children.Add(signInActions);
@@ -422,9 +417,9 @@ public sealed class GitHubPublishDialog : Window
         _adsDashboard.IsEnabled = false;
         _adsLearning.IsEnabled = false;
         _adsPractice.IsEnabled = false;
-        advertisingFields.Children.Add(_adsEnabled);
-        advertisingFields.Children.Add(_adsApproved);
-        advertisingFields.Children.Add(_adsVerification);
+        advertisingFields.Children.Add(CreateOptionRow(_adsEnabled, "Advertising availability", "Live advertising is currently disabled on interactive application routes."));
+        advertisingFields.Children.Add(CreateOptionRow(_adsApproved, "AdSense approval", "Mark this only after Google has approved the deployed site."));
+        advertisingFields.Children.Add(CreateOptionRow(_adsVerification, "Ownership verification", "Enables verification-only mode without creating ad placements."));
         AddField(advertisingFields, "AdSense publisher ID (ca-pub-…)", _adsPublisher, "Enter the public publisher ID from AdSense. Never enter account passwords or secrets.");
         advertisingFields.Children.Add(CreateHelpButton("Ad placement availability", "Live application placements are disabled. Dashboard, learning and practice are application screens, not eligible editorial inventory. Ad-unit fields remain for configuration compatibility and cannot be published as live placements."));
         advertisingFields.Children.Add(CreateHelpButton("Advertising setup & compliance", "Save settings, then publish signed advertising settings. The private owner key stays in this Creator profile; only the public verification key and signed configuration are published. Google approval must be completed separately in AdSense. For visitors in the EEA, UK or Switzerland, configure a Google-certified consent management platform (CMP) before enabling ads; Creator does not provide the CMP."));
@@ -532,7 +527,7 @@ public sealed class GitHubPublishDialog : Window
         // controls. This keeps the settings form compact and aligned.
         var row = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("190,Auto,*"),
+            ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"),
             ColumnSpacing = 10,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             Margin = new Thickness(0, 2, 0, 2)
@@ -551,6 +546,16 @@ public sealed class GitHubPublishDialog : Window
         box.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
         row.Children.Add(box);
         panel.Children.Add(row);
+    }
+
+    private Control CreateOptionRow(CheckBox option, string helpTitle, string help)
+    {
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8, Margin = new Thickness(0, 3) };
+        row.Children.Add(option);
+        var info = CreateHelpButton(helpTitle, help);
+        Grid.SetColumn(info, 1);
+        row.Children.Add(info);
+        return row;
     }
 
     private Button CreateHelpButton(string title, string help)
