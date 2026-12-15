@@ -522,7 +522,8 @@ public sealed class GitHubPublishDialog : Window
         websiteTabs.Items.Add(CreateNavigationTab("\uE8D7", "Advertising & site ownership", advertisingSection));
         websiteTabs.Items.Add(CreateNavigationTab("\uE716", "Provider catalogue",
             CreatePrerequisiteSection(providersSection, "Configure provider catalogue anyway",
-                "Prepare provider catalogue changes independently. Publishing still requires a verified website connection.")));
+                "Prepare provider catalogue changes independently. Publishing still requires a verified website connection."),
+            scrollContent: false));
         websiteTabs.Items.Add(CreateNavigationTab("\uE8A5", "Published exams", examsSection));
         websiteTabs.Items.Add(CreateNavigationTab("\uE753", "Shared job data", snapshotSection));
 
@@ -769,7 +770,7 @@ public sealed class GitHubPublishDialog : Window
         RefreshSelectedState();
     }
 
-    private static TabItem CreateNavigationTab(string glyph, string title, Control content)
+    private static TabItem CreateNavigationTab(string glyph, string title, Control content, bool scrollContent = true)
     {
         var subtitle = title switch
         {
@@ -786,7 +787,7 @@ public sealed class GitHubPublishDialog : Window
         {
             Width = 258,
             Header = CreateNavigationHeader(glyph, title, subtitle),
-            Content = TabScroll(content)
+            Content = scrollContent ? TabScroll(content) : content
         };
     }
 
