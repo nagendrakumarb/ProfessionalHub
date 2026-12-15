@@ -520,26 +520,31 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
     private async Task<GitHubPublishResult> DeleteFileIfExistsAsync(
         DeploymentSettings settings, string remotePath, string message, CancellationToken cancellationToken)
     {
-        var (_, sha) = await GetFileAsync(settings, remotePath, cancellationToken);
-        if (sha is null) return new(true, "Already absent.");
+        try
+        {
+            var (_, sha) = await GetFileAsync(settings, remotePath, cancellationToken);
+            if (sha is null) return new(true, "Already absent.");
 
-        var body = new JsonObject
-        {
-            ["message"] = message,
-            ["sha"] = sha,
-            ["branch"] = settings.Branch
-        };
-        using var request = CreateRequest(HttpMethod.Delete, settings, ContentsUrl(settings, remotePath));
-        request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
-        using var response = await _http.SendAsync(request, cancellationToken);
-        if (!response.IsSuccessStatusCode)
-        {
-            var text = await response.Content.ReadAsStringAsync(cancellationToken);
-            var detail = "";
-            try { detail = JsonNode.Parse(text)?["message"]?.GetValue<string>() ?? ""; } catch { }
-            return new(false, $"GitHub returned {(int)response.StatusCode}: {detail}");
+            var body = new JsonObject
+            {
+                ["message"] = message,
+                ["sha"] = sha,
+                ["branch"] = settings.Branch
+            };
+            using var request = CreateRequest(HttpMethod.Delete, settings, ContentsUrl(settings, remotePath));
+            request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+            using var response = await _http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                var text = await response.Content.ReadAsStringAsync(cancellationToken);
+                var detail = "";
+                try { detail = JsonNode.Parse(text)?["message"]?.GetValue<string>() ?? ""; } catch { }
+                return new(false, $"GitHub returned {(int)response.StatusCode}: {detail}");
+            }
+            return new(true, "Deleted.");
         }
-        return new(true, "Deleted.");
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception ex) { return new(false, ex.Message); }
     }
 
     private async Task<(byte[]? Content, string? Sha)> GetFileAsync(
