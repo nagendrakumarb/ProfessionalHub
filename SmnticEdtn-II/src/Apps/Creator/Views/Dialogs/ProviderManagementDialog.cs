@@ -116,7 +116,11 @@ public sealed class ProviderManagementView : UserControl
         left.Children.Add(new TextBlock { Text = "Your providers", FontSize = 16, FontWeight = FontWeight.SemiBold });
         left.Children.Add(_list);
         left.Children.Add(add);
-        var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("270,*") };
+        var layout = new Grid
+        {
+            RowDefinitions = new RowDefinitions("Auto,*,Auto"),
+            ColumnDefinitions = new ColumnDefinitions("270,*")
+        };
         var sidebarScroll = new ScrollViewer
         {
             Content = left,
@@ -150,19 +154,16 @@ public sealed class ProviderManagementView : UserControl
             }
             syncingSidebarBars = false;
         };
-        var sidebarPane = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
-        Grid.SetRow(sidebarTopHorizontal, 0);
-        Grid.SetRow(sidebarScroll, 1);
-        Grid.SetRow(sidebarBottomHorizontal, 2);
-        sidebarPane.Children.Add(sidebarTopHorizontal);
-        sidebarPane.Children.Add(sidebarScroll);
-        sidebarPane.Children.Add(sidebarBottomHorizontal);
-        layout.Children.Add(new Border
+        // The sidebar scrolls only in the centre row; its horizontal bars
+        // are placed in the fixed outer rows of the dialog.
+        var sidebarBorder = new Border
         {
             BorderBrush = new SolidColorBrush(Color.Parse("#B8C2CC")),
             BorderThickness = new Thickness(0, 0, 1, 0),
-            Child = sidebarPane
-        });
+            Child = sidebarScroll
+        };
+        Grid.SetRow(sidebarBorder, 1);
+        layout.Children.Add(sidebarBorder);
         var editorScroll = new ScrollViewer
         {
             Content = fields,
@@ -197,15 +198,25 @@ public sealed class ProviderManagementView : UserControl
             }
             syncingEditorBars = false;
         };
-        var editorPane = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
-        Grid.SetRow(editorTopHorizontal, 0);
+        Grid.SetColumn(editorScroll, 1);
         Grid.SetRow(editorScroll, 1);
-        Grid.SetRow(editorBottomHorizontal, 2);
-        editorPane.Children.Add(editorTopHorizontal);
-        editorPane.Children.Add(editorScroll);
-        editorPane.Children.Add(editorBottomHorizontal);
-        Grid.SetColumn(editorPane, 1);
-        layout.Children.Add(editorPane);
+        layout.Children.Add(editorScroll);
+
+        // Fixed horizontal scrollbar strips sit outside both vertical scroll
+        // viewers and remain visible while either pane is scrolled vertically.
+        var topBars = new Grid { ColumnDefinitions = new ColumnDefinitions("270,*") };
+        Grid.SetColumn(editorTopHorizontal, 1);
+        topBars.Children.Add(sidebarTopHorizontal);
+        topBars.Children.Add(editorTopHorizontal);
+        Grid.SetRow(topBars, 0);
+        layout.Children.Add(topBars);
+
+        var bottomBars = new Grid { ColumnDefinitions = new ColumnDefinitions("270,*") };
+        Grid.SetColumn(editorBottomHorizontal, 1);
+        bottomBars.Children.Add(sidebarBottomHorizontal);
+        bottomBars.Children.Add(editorBottomHorizontal);
+        Grid.SetRow(bottomBars, 2);
+        layout.Children.Add(bottomBars);
         Content = layout;
         if (_providers.Count > 0) _list.SelectedIndex = 0;
         else AddProvider();
