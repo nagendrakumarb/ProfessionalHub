@@ -398,16 +398,28 @@ public sealed class GitHubPublishDialog : Window
             (string Group, string Number, string Glyph, string Title, Control View)[] pages,
             int initialIndex)
         {
-            var pageHost = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+            // Keep every page attached to the visual tree exactly once. Swapping
+            // ContentControl.Content on every click reparents complex Avalonia views
+            // (including lists and provider controls) and can trigger layout/lifecycle
+            // failures. Visibility switching avoids that teardown/re-creation path.
+            var pageHost = new Grid { ClipToBounds = true };
             var rail = new StackPanel { Spacing = 5, Margin = new Thickness(10, 14, 8, 10) };
             var pageButtons = new List<Button>();
             var activeIndex = -1;
+
+            for (var i = 0; i < pages.Length; i++)
+            {
+                pages[i].View.IsVisible = false;
+                pageHost.Children.Add(pages[i].View);
+            }
 
             void SelectPage(int index)
             {
                 if (index < 0 || index >= pages.Length) return;
                 activeIndex = index;
-                pageHost.Content = pages[index].View;
+                for (var i = 0; i < pages.Length; i++)
+                    pages[i].View.IsVisible = i == activeIndex;
+
                 for (var i = 0; i < pageButtons.Count; i++)
                 {
                     var active = i == activeIndex;
