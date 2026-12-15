@@ -13,6 +13,7 @@ namespace OpenExamSuite.Creator.Views.Dialogs;
 /// <summary>Guided provider-neutral deployment and website settings dialog; legacy class name retained for compatibility.</summary>
 public sealed class GitHubPublishDialog : Window
 {
+    private Popup? _activeHelpPopup;
     private readonly GitHubSettingsStore _store;
     private readonly GitHubPublisher _publisher;
     private readonly GitHubRepositoryCatalog _repositoryCatalog = new();
@@ -583,6 +584,9 @@ public sealed class GitHubPublishDialog : Window
 
     private void ShowHelpAsync(Button anchor, string title, string help)
     {
+        if (_activeHelpPopup is not null)
+            _activeHelpPopup.IsOpen = false;
+
         var popup = new Popup
         {
             PlacementTarget = anchor,
@@ -609,6 +613,12 @@ public sealed class GitHubPublishDialog : Window
                     }
                 }
             }
+        };
+        _activeHelpPopup = popup;
+        popup.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_activeHelpPopup, popup))
+                _activeHelpPopup = null;
         };
         popup.IsOpen = true;
     }
