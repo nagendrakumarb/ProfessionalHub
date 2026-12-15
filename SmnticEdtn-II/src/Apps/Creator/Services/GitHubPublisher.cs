@@ -147,6 +147,8 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
         PublishedExamManagement: true,
         SharedWebsiteData: true);
     private const string ApiRoot = "https://api.github.com";
+    // Website-wide files live under WebApp/wwwroot; Path is only the exams folder.
+    private const string WebRootPath = "SmnticEdtn-II/src/Apps/WebApp/wwwroot";
     private readonly HttpClient _http;
 
     public GitHubPublisher(HttpClient? http = null)
@@ -214,16 +216,10 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
     {
         if (!settings.IsComplete)
             return new(false, "Complete the GitHub repository and token settings first.");
-        if (string.IsNullOrWhiteSpace(settings.GoogleClientId))
-            return new(false, "Enter the Google web client ID first.");
 
         try
         {
-            var examFolder = settings.Path.Trim().Trim('/');
-            var webRoot = examFolder.EndsWith("/exams", StringComparison.OrdinalIgnoreCase)
-                ? examFolder[..^"/exams".Length]
-                : examFolder;
-            var configPath = $"{webRoot}/appsettings.json";
+            var configPath = $"{WebRootPath}/appsettings.json";
             var (existing, _) = await GetFileAsync(settings, configPath, cancellationToken);
             if (existing is null)
                 return new(false, $"Could not find the WebApp configuration at {configPath}. Check the exam folder setting.");
@@ -284,8 +280,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
                     practice = settings.AdvertisingPracticeSlot.Trim()
                 }
             }, new JsonSerializerOptions { WriteIndented = true });
-            var webRoot = settings.Path.Trim().Trim('/');
-            if (webRoot.EndsWith("/exams", StringComparison.OrdinalIgnoreCase)) webRoot = webRoot[..^"/exams".Length];
+            var webRoot = WebRootPath;
             if (validPublisherId)
             {
                 var adsTxt = Encoding.UTF8.GetBytes($"google.com, {publisherId.Replace("ca-pub-", "pub-", StringComparison.Ordinal)}, DIRECT, f08c47fec0942fa0\n");
@@ -329,11 +324,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
 
         try
         {
-            var examFolder = settings.Path.Trim().Trim('/');
-            var webRoot = examFolder.EndsWith("/exams", StringComparison.OrdinalIgnoreCase)
-                ? examFolder[..^"/exams".Length]
-                : examFolder;
-            var catalogPath = $"{webRoot}/data/jobs.json";
+            var catalogPath = $"{WebRootPath}/data/jobs.json";
             var (_, sha) = await GetFileAsync(settings, catalogPath, cancellationToken);
             if (sha is null) return new(true, "The shared job snapshot is already cleared.");
 
