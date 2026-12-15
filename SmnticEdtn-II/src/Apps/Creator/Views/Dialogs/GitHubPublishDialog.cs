@@ -367,24 +367,24 @@ public sealed class GitHubPublishDialog : Window
 
         // Each workspace uses a quiet left navigation rail and one focused content
         // surface. Only the two primary workspaces remain tabs.
-        var creatorPages = new (string Group, string Glyph, string Title, Control View)[]
+        var creatorPages = new (string Group, string Number, string Glyph, string Title, Control View)[]
         {
-            ("SECURITY & SIGNING", "\uE72E", "Create owner key", TabScroll(ownerKeySection)),
-            ("SECURITY & SIGNING", "\uE8D7", "Sign website settings", TabScroll(signConfigSection)),
-            ("ACTIVITY", "\uE81C", "Publishing history", TabScroll(historySection))
+            ("SECURITY & SIGNING", "1a", "\uE72E", "Create owner key", TabScroll(ownerKeySection)),
+            ("SECURITY & SIGNING", "1b", "\uE8D7", "Sign website settings", TabScroll(signConfigSection)),
+            ("ACTIVITY", "2", "\uE81C", "Publishing history", TabScroll(historySection))
         };
-        var websitePages = new (string Group, string Glyph, string Title, Control View)[]
+        var websitePages = new (string Group, string Number, string Glyph, string Title, Control View)[]
         {
-            ("WEBSITE CONNECTION", "\uE713", "Connect & publish", TabScroll(repositorySection)),
-            ("VISITOR EXPERIENCE", "\uE774", "Sign-in & visitor options", TabScroll(signInSection)),
-            ("VISITOR EXPERIENCE", "\uE8D7", "Advertising & verification", TabScroll(advertisingSection)),
-            ("WEBSITE CONTENT", "\uE716", "Providers", TabScroll(providersSection)),
-            ("WEBSITE CONTENT", "\uE8A5", "Published exams", TabScroll(examsSection)),
-            ("WEBSITE CONTENT", "\uE753", "Shared job data", TabScroll(snapshotSection))
+            ("WEBSITE CONNECTION", "1", "\uE713", "Connect & publish", TabScroll(repositorySection)),
+            ("VISITOR EXPERIENCE", "2a", "\uE774", "Sign-in & visitor options", TabScroll(signInSection)),
+            ("VISITOR EXPERIENCE", "2b", "\uE8D7", "Advertising & verification", TabScroll(advertisingSection)),
+            ("WEBSITE CONTENT", "3a", "\uE716", "Providers", TabScroll(providersSection)),
+            ("WEBSITE CONTENT", "3b", "\uE8A5", "Published exams", TabScroll(examsSection)),
+            ("WEBSITE CONTENT", "3c", "\uE753", "Shared job data", TabScroll(snapshotSection))
         };
 
         (Grid Surface, Action<int> Select) BuildWorkspace(
-            (string Group, string Glyph, string Title, Control View)[] pages,
+            (string Group, string Number, string Glyph, string Title, Control View)[] pages,
             int initialIndex)
         {
             var pageHost = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
@@ -422,7 +422,7 @@ public sealed class GitHubPublishDialog : Window
                     previousGroup = page.Group;
                 }
 
-                var number = (i + 1).ToString();
+                var number = page.Number;
                 var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
                 label.Children.Add(new Border
                 {
@@ -431,6 +431,7 @@ public sealed class GitHubPublishDialog : Window
                     Child = new TextBlock { Text = number, FontSize = 11, FontWeight = FontWeight.SemiBold,
                         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
                 });
+                label.Children.Add(new TextBlock { Text = page.Glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14, Foreground = new SolidColorBrush(Color.Parse("#718096")), VerticalAlignment = VerticalAlignment.Center });
                 label.Children.Add(new TextBlock { Text = page.Title, FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
                     VerticalAlignment = VerticalAlignment.Center });
                 var button = new Button
@@ -465,15 +466,17 @@ public sealed class GitHubPublishDialog : Window
         Action<int> selectWebsitePage = websiteWorkspaceNavigation.Select;
         var setupGuide = new Border
         {
-            Margin = new Thickness(12, 10, 12, 4), Padding = new Thickness(12, 9),
+            Margin = new Thickness(12, 10, 12, 4), Padding = new Thickness(12, 8),
             CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1),
-            BorderBrush = new SolidColorBrush(Color.Parse("#DCE5EF")),
-            Background = new SolidColorBrush(Color.Parse("#F7FAFE")),
-            Child = new StackPanel { Spacing = 5, Children =
+            BorderBrush = new SolidColorBrush(Color.Parse("#E1E8F0")),
+            Background = new SolidColorBrush(Color.Parse("#FAFBFD")),
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children =
             {
-                new TextBlock { Text = "A simple setup path", FontWeight = FontWeight.SemiBold, FontSize = 13 },
-                (_setupProgress = new TextBlock { Text = "STEP 1 · Connect and verify the website. You can prepare other settings while you do this.", FontSize = 12, FontWeight = FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap }),
-                new TextBlock { Text = "After connecting, choose either visitor options or website content next — they do not depend on each other. Only publishing actions wait for the required connection. Advertising and signing also need the owner key under Creator → Security tools.", FontSize = 11, Opacity = 0.78, TextWrapping = Avalonia.Media.TextWrapping.Wrap }
+                new TextBlock { Text = "SETUP", FontSize = 10, FontWeight = FontWeight.Bold,
+                    Foreground = new SolidColorBrush(Color.Parse("#718096")), VerticalAlignment = VerticalAlignment.Center },
+                (_setupProgress = new TextBlock { Text = "1 · Connect and verify the website. Other settings can be prepared independently.",
+                    FontSize = 12, FontWeight = FontWeight.Medium, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                    VerticalAlignment = VerticalAlignment.Center })
             }}
         };
         var websiteWorkspace = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Children = { setupGuide, websiteWorkspaceNavigation.Surface } };
@@ -543,8 +546,8 @@ public sealed class GitHubPublishDialog : Window
 
             if (_setupProgress is not null)
                 _setupProgress.Text = deploymentVerified
-                    ? "STEP 1 · Connected and verified ✓   NEXT · Set up visitor options or manage website content — either can come first."
-                    : "STEP 1 · Connect and verify the website. You can prepare visitor and content settings now; publishing will wait until the connection is verified.";
+                    ? "1 · Website connected and verified. Continue with visitor experience or website content."
+                    : "1 · Connect and verify the website. You can prepare the other sections while connection is pending.";
 
             // Navigation stays open: prerequisites apply to publishing actions, not to browsing or preparing settings.
             visitorTab.IsEnabled = true;
