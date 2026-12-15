@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using OpenExamSuite.Creator.Services;
@@ -8,6 +9,7 @@ namespace OpenExamSuite.Creator.Views;
 public partial class ConfigurationSigningView : UserControl
 {
     private readonly ConfigurationSigningService _signer = new();
+    private Popup? _activeHelpPopup;
 
     public ConfigurationSigningView(bool showKeyTools = true)
     {
@@ -30,7 +32,10 @@ public partial class ConfigurationSigningView : UserControl
     private void ShowHelp(object? sender, string title, string message)
     {
         if (sender is not Button anchor) return;
-        var popup = new Avalonia.Controls.Primitives.Popup
+        if (_activeHelpPopup is not null)
+            _activeHelpPopup.IsOpen = false;
+
+        var popup = new Popup
         {
             PlacementTarget = anchor,
             Placement = PlacementMode.Bottom,
@@ -55,6 +60,12 @@ public partial class ConfigurationSigningView : UserControl
                     }
                 }
             }
+        };
+        _activeHelpPopup = popup;
+        popup.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_activeHelpPopup, popup))
+                _activeHelpPopup = null;
         };
         popup.IsOpen = true;
     }
