@@ -557,9 +557,9 @@ public sealed class GitHubPublishDialog : Window
             Foreground = new SolidColorBrush(Color.Parse("#52739E")),
             BorderBrush = new SolidColorBrush(Color.Parse("#D8E3F0")),
             BorderThickness = new Thickness(1),
-            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            ToolTip.Tip = "More information"
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
         };
+        ToolTip.SetTip(button, "More information");
         button.Click += (_, _) => ShowHelpAsync(button, title, help);
         return button;
     }
