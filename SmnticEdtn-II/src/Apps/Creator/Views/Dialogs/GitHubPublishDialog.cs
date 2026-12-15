@@ -543,6 +543,49 @@ public sealed class GitHubPublishDialog : Window
                 new Setter(TemplatedControl.BorderBrushProperty, Brushes.Transparent)
             }
         });
+
+        // Distinct selected and hover states are applied through lightweight
+        // classes so the native TabControl keeps ownership of page navigation.
+        navigation.Styles.Add(new Style(selector => selector.OfType<TabItem>().Class("nav-selected"))
+        {
+            Setters =
+            {
+                new Setter(TemplatedControl.BackgroundProperty, new SolidColorBrush(Color.Parse("#E7F0FF"))),
+                new Setter(TemplatedControl.ForegroundProperty, new SolidColorBrush(Color.Parse("#174EA6"))),
+                new Setter(TemplatedControl.FontWeightProperty, FontWeight.Bold),
+                new Setter(TemplatedControl.BorderBrushProperty, new SolidColorBrush(Color.Parse("#3B82F6"))),
+                new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(3, 0, 0, 0))
+            }
+        });
+
+        navigation.Styles.Add(new Style(selector => selector.OfType<TabItem>().Class("nav-pointer-over"))
+        {
+            Setters =
+            {
+                new Setter(TemplatedControl.BackgroundProperty, new SolidColorBrush(Color.Parse("#F1F5FA"))),
+                new Setter(TemplatedControl.ForegroundProperty, new SolidColorBrush(Color.Parse("#243B5A")))
+            }
+        });
+
+        void RefreshSelectedState()
+        {
+            foreach (var item in navigation.Items.OfType<TabItem>())
+            {
+                if (item.IsSelected)
+                    item.Classes.Add("nav-selected");
+                else
+                    item.Classes.Remove("nav-selected");
+            }
+        }
+
+        foreach (var item in navigation.Items.OfType<TabItem>())
+        {
+            item.PointerEntered += (_, _) => item.Classes.Add("nav-pointer-over");
+            item.PointerExited += (_, _) => item.Classes.Remove("nav-pointer-over");
+        }
+
+        navigation.SelectionChanged += (_, _) => RefreshSelectedState();
+        RefreshSelectedState();
     }
 
     private static TabItem CreateNavigationTab(string glyph, string title, Control content)
