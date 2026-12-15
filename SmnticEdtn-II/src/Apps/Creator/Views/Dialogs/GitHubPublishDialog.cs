@@ -486,19 +486,19 @@ public sealed class GitHubPublishDialog : Window
             advertisingTab.IsEnabled = true;
             signConfigurationTab.IsEnabled = true;
 
+            var capabilities = _providerFactory.Create(currentSettings).Capabilities;
             if (_publishSignIn is not null)
-                _publishSignIn.IsEnabled = githubDeployment;
+                _publishSignIn.IsEnabled = githubDeployment && capabilities.WebsiteSettings;
             if (_publishAdvertising is not null)
-                _publishAdvertising.IsEnabled = githubDeployment && ownerKeyReady;
-            if (_testConnection is not null)
-                _testConnection.IsEnabled = true;
+                _publishAdvertising.IsEnabled = githubDeployment && ownerKeyReady && capabilities.AdvertisingSettings;
 
-            // Repository-changing actions wait for a verified target.
-            _refreshPublished.IsEnabled = githubDeployment;
-            _duplicatePublished.IsEnabled = githubDeployment;
-            _removePublished.IsEnabled = githubDeployment;
-            _publishedList.IsEnabled = githubDeployment;
-            _clearCatalog.IsEnabled = githubDeployment;
+            // Each action waits only for the capability and prerequisite it actually needs.
+            var canManageExams = deploymentVerified && capabilities.PublishedExamManagement;
+            _refreshPublished.IsEnabled = canManageExams;
+            _duplicatePublished.IsEnabled = canManageExams;
+            _removePublished.IsEnabled = canManageExams;
+            _publishedList.IsEnabled = canManageExams;
+            _clearCatalog.IsEnabled = deploymentVerified && capabilities.SharedWebsiteData;
             _publish.IsEnabled = deploymentVerified;
     }
 
