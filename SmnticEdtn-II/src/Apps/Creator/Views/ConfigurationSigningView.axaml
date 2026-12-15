@@ -3,11 +3,16 @@
              x:Class="OpenExamSuite.Creator.Views.ConfigurationSigningView">
   <Grid RowDefinitions="*,Auto" Margin="12" RowSpacing="10">
     <StackPanel x:Name="OwnerPanel" Grid.Row="0" Margin="4" Spacing="12">
-      <TextBlock Text="Owner signing key" FontSize="18" FontWeight="SemiBold"/>
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="Owner signing key" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <Button Grid.Column="1" Content="ⓘ Help" Click="OwnerHelp_Click" Padding="12,5"/>
+      </Grid>
       <Border Padding="12" CornerRadius="8" Background="{DynamicResource SystemControlBackgroundAltHighBrush}">
         <StackPanel Spacing="7">
-          <TextBlock Text="Private key protection" FontWeight="SemiBold"/>
-          <TextBlock Text="Your private signing key stays on this Windows account and is protected with Windows DPAPI. It is never included in the website or uploaded to GitHub." TextWrapping="Wrap"/>
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Private key protection" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Content="ⓘ Help" Click="KeyProtectionHelp_Click" Padding="10,4"/>
+          </Grid>
           <TextBlock x:Name="KeyStatus"/>
           <TextBlock x:Name="KeyPath" FontSize="11" Opacity="0.75" TextWrapping="Wrap"/>
         </StackPanel>
@@ -16,11 +21,12 @@
         <Button x:Name="CreateKeyButton" Content="Create owner key" Click="CreateKey_Click"/>
         <Button Content="Export public key" Click="ExportPublicKey_Click"/>
       </StackPanel>
-      <TextBlock Text="Create the owner key once. Export the public key for the website to verify signed configuration files. Keep the private key on this Windows account." TextWrapping="Wrap" Opacity="0.8"/>
     </StackPanel>
     <StackPanel x:Name="SigningPanel" Grid.Row="0" Margin="4" Spacing="12">
-      <TextBlock Text="Sign website configuration" FontSize="18" FontWeight="SemiBold"/>
-      <TextBlock Text="Choose the readable appsettings.json and create a signed copy. Configuration values remain readable to website visitors; the signature proves that the file was created by your private key." TextWrapping="Wrap"/>
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="Sign website configuration" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <Button Grid.Column="1" Content="ⓘ Help" Click="SigningHelp_Click" Padding="12,5"/>
+      </Grid>
       <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="10" ColumnSpacing="8">
         <TextBox x:Name="InputPath" Watermark="Path to appsettings.json"/>
         <Button Grid.Column="1" Content="Browse…" Click="BrowseInput_Click"/>
