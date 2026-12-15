@@ -9,6 +9,7 @@ using OpenExamSuite.Creator.Services;
 using OpenExamSuite.Creator.Views;
 using Avalonia.Threading;
 using Avalonia.Styling;
+using Avalonia.Platform.Storage;
 
 namespace OpenExamSuite.Creator.Views.Dialogs;
 
@@ -29,7 +30,7 @@ public sealed class GitHubPublishDialog : Window
     private readonly TextBlock _historyTotal = new() { Text = "0", FontSize = 23, FontWeight = FontWeight.Bold };
     private readonly TextBlock _historySuccessful = new() { Text = "0", FontSize = 23, FontWeight = FontWeight.Bold };
     private readonly TextBlock _historyFailed = new() { Text = "0", FontSize = 23, FontWeight = FontWeight.Bold };
-    private readonly string? _file;
+    private string? _file;
     private string? _verifiedTargetFingerprint;
     private readonly ComboBox _deploymentProvider = new() { ItemsSource = new[] { "GitHub", "Azure DevOps" }, SelectedIndex = 0 };
     private readonly TextBox _azureOrganization = new();
@@ -221,7 +222,13 @@ public sealed class GitHubPublishDialog : Window
                 System.Diagnostics.Trace.TraceError($"Creator website settings could not be saved on close: {ex}");
             }
         };
-        _publish.Click += async (_, _) => await PublishAsync();
+        _publish.Click += async (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(_file))
+                await ChooseExamFileAsync();
+            else
+                await PublishAsync();
+        };
         publishSignIn.Click += async (_, _) => await PublishSignInSettingsAsync();
         publishAdvertising.Click += async (_, _) => await PublishAdvertisingSettingsAsync();
         _clearCatalog.Click += async (_, _) => await ClearJobCatalogAsync();
@@ -694,6 +701,8 @@ public sealed class GitHubPublishDialog : Window
             _publishedList.IsEnabled = canManageExams;
             _clearCatalog.IsEnabled = deploymentVerified && capabilities.SharedWebsiteData;
             _publish.IsEnabled = deploymentVerified;
+            _publish.Content = string.IsNullOrWhiteSpace(_file) ? "Open an exam…" : "Publish exam";
+            _publish.IsEnabled = deploymentVerified && !string.IsNullOrWhiteSpace(_file);
     }
 
     private static Border CreateWorkflowCard(string number, string title, string relationship, string sequence, string webEffect, string actionText, Action action)
@@ -1414,6 +1423,46 @@ public sealed class GitHubPublishDialog : Window
         {
             // History is helpful but must never turn a successful deployment into a failure.
             SetStatus($"Deployment completed, but its local history entry could not be saved: {ex.Message}", warning: true);
+        }
+    }
+
+    private async Task ChooseExamFileAsync()
+    {
+        try
+        {
+            var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+            if (storage is null)
+            {
+                SetStatus("The file picker is unavailable in this window.", warning: true);
+                return;
+            }
+
+            var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Choose an exam to publish",
+                AllowMultiple = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("Open Exam files") { Patterns = ["*.oef"] }
+                ]
+            });
+
+            if (files.Count == 0) return;
+            var path = files[0].TryGetLocalPath();
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                SetStatus("Choose a local .oef exam file.", warning: true);
+                return;
+            }
+
+            _file = path;
+            _publish.Content = "Publish exam";
+            RefreshWorkflowAccess();
+            SetStatus($"Ready to publish: {Path.GetFileName(path)}", info: true);
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Could not open the exam file: {ex.Message}", warning: true);
         }
     }
 
