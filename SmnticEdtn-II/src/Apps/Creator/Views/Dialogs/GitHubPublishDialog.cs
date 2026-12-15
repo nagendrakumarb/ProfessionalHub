@@ -558,6 +558,7 @@ public sealed class GitHubPublishDialog : Window
         }
         creatorButton.Click += (_, _) => ShowWorkspace(true);
         websiteButton.Click += (_, _) => ShowWorkspace(false);
+        ShowWorkspace(false); // Open on the Website workspace by default.
 
         var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 8, 14, 12) };
         var closeButton = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 90 };
