@@ -503,38 +503,15 @@ public sealed class ProviderManagementView : UserControl
 
     private async Task<bool> ConfirmRemoveAsync(string providerName)
     {
-        var confirmed = false;
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-        var dialog = new Window
+        var dialog = new MessageDialog
         {
-            Title = "Remove provider",
-            Width = 420,
-            SizeToContent = SizeToContent.Height,
-            CanResize = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel
+            DataContext = new
             {
-                Margin = new Thickness(20),
-                Spacing = 16,
-                Children =
-                {
-                    new TextBlock
-                    {
-                        Text = $"Remove '{providerName}' from Creator? The public catalogue changes only after you publish it again.",
-                        TextWrapping = TextWrapping.Wrap
-                    },
-                    buttons
-                }
+                Title = "Remove provider",
+                Message = $"Remove '{providerName}' from Creator? The public catalogue changes only after you publish it again."
             }
         };
-        var cancel = new Button { Content = "Cancel" };
-        var remove = new Button { Content = "Remove" };
-        cancel.Click += (_, _) => dialog.Close();
-        remove.Click += (_, _) => { confirmed = true; dialog.Close(); };
-        buttons.Children.Add(cancel);
-        buttons.Children.Add(remove);
-        await dialog.ShowDialog(OwnerWindow);
-        return confirmed;
+        return await dialog.ShowDialog(OwnerWindow);
     }
 
 
