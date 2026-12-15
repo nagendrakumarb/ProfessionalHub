@@ -243,10 +243,10 @@ public sealed class ImportSourceTextExtractor
 
     private static string ResolvePackagePath(string sourcePart, string target)
     {
-        var normalizedTarget = target.Replace('\\\\', '/');
+        var normalizedTarget = target.Replace('\\', '/');
         var combined = normalizedTarget.StartsWith("/", StringComparison.Ordinal)
             ? normalizedTarget.TrimStart('/')
-            : $"{Path.GetDirectoryName(sourcePart)?.Replace('\\\\', '/')}/{normalizedTarget}";
+            : $"{Path.GetDirectoryName(sourcePart)?.Replace('\\', '/')}/{normalizedTarget}";
         var segments = new List<string>();
         foreach (var segment in combined.Split('/', StringSplitOptions.RemoveEmptyEntries))
         {
