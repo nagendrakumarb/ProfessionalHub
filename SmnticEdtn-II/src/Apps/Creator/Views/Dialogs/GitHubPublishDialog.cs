@@ -61,7 +61,6 @@ public sealed class GitHubPublishDialog : Window
     private TabControl? rootTabs;
     private TabControl? creatorTabs;
     private TabControl? websiteTabs;
-    private ConfigurationSigningView? ownerSigningView;
     private readonly List<(Control Section, Button Override)> _prerequisiteSections = [];
     private readonly HashSet<Control> _manuallyEnabledSections = [];
     private readonly List<Control> _connectionRequiredSections = [];
@@ -100,7 +99,7 @@ public sealed class GitHubPublishDialog : Window
         var testConnection = new Button { Content = "Connect & load repositories" };
         var close = new Button { Content = "Close" };
         var publishSignIn = new Button { Content = "Publish website settings" };
-        var publishAdvertising = new Button { Content = "Publish signed advertising settings" };
+        var publishAdvertising = new Button { Content = "Publish advertising settings" };
         _publishSignIn = publishSignIn;
         _publishAdvertising = publishAdvertising;
         _publish.IsVisible = !string.IsNullOrWhiteSpace(file);
@@ -307,7 +306,7 @@ public sealed class GitHubPublishDialog : Window
         signInFields.Children.Add(signInActions);
 
         var advertisingSection = CreateSection("Advertising & site ownership verification",
-            "Optional workflow. The signed advertising configuration is published under wwwroot/_content/ProfessionalHub.Advertising, the public owner key is published beside it, and wwwroot/ads.txt is updated. Live ad placements remain disabled on interactive application routes.");
+            "Optional workflow. Advertising settings are published as a plain JSON configuration under wwwroot/_content/ProfessionalHub.Advertising, and wwwroot/ads.txt is updated when a valid publisher ID is supplied. Live ad placements remain disabled on interactive application routes.");
         _connectionRequiredSections.Add(advertisingSection);
         var advertisingFields = (Panel)advertisingSection.Child!;
         _adsEnabled.IsEnabled = false;
@@ -359,19 +358,7 @@ public sealed class GitHubPublishDialog : Window
         _clearCatalog.HorizontalAlignment = HorizontalAlignment.Left;
         snapshotFields.Children.Add(_clearCatalog);
 
-        // Keep one native TabControl per area. Its built-in left tab strip provides
-        // navigation without custom ContentControl swapping or manual visibility changes.
-        var ownerKeySection = CreateSection("Owner signing key",
-            "Create and protect the private owner key on this computer. Only its public verification key is published to the website.");
-        ownerSigningView = new ConfigurationSigningView(showKeyTools: true);
-        ownerKeySection.Child = ownerSigningView;
-
-        var signConfigSection = CreateSection("Sign website configuration",
-            "After creating the owner key, select the WebApp configuration file and create a signed copy. This is a local signing action; it does not publish the file by itself.");
-        signConfigSection.Child = new ConfigurationSigningView(showKeyTools: false);
-        ownerSigningView.OwnerKeyStateChanged += (_, _) => RefreshWorkflowAccess();
-
-        // Creator navigation: local security tools and publishing activity.
+        // Creator keeps local publishing history separate from website settings.
         creatorTabs = new TabControl
         {
             TabStripPlacement = Dock.Left,
@@ -379,8 +366,6 @@ public sealed class GitHubPublishDialog : Window
             VerticalAlignment = VerticalAlignment.Stretch
         };
         ApplyPremiumNavigationStyle(creatorTabs);
-        creatorTabs.Items.Add(CreateNavigationTab("\uE72E", "Create & protect owner key", ownerKeySection));
-        creatorTabs.Items.Add(CreateNavigationTab("\uE8D7", "Sign website settings", signConfigSection));
         creatorTabs.Items.Add(CreateNavigationTab("\uE81C", "Publishing activity", historySection));
 
         // All website features live directly under the Website area.
@@ -406,7 +391,7 @@ public sealed class GitHubPublishDialog : Window
 
         var setupHelp = CreateHelpButton(
             "Website setup",
-            "Connect and verify the website first. Then configure sign-in, advertising, providers, published exams or shared job data. These are all website settings. Publishing waits for a verified connection. Advertising publishing also requires the owner key under Creator → Create & protect owner key.");
+            "Connect and verify the website first. Then configure sign-in, advertising, providers, published exams or shared job data. These are all website settings. Publishing waits for a verified connection.");
         var setupHeading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         setupHeading.Children.Add(new TextBlock { Text = "Website setup", FontWeight = FontWeight.SemiBold, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
         Grid.SetColumn(setupHelp, 1);
@@ -444,17 +429,10 @@ public sealed class GitHubPublishDialog : Window
         Grid.SetRow(footer, 1);
         if (!string.IsNullOrWhiteSpace(requestedTab))
         {
-            var isCreator = requestedTab is "Owner key" or "Sign configuration" or "Security" or "Deployment history" or "Activity" or "Workflows";
+            var isCreator = requestedTab is "Security" or "Deployment history" or "Activity" or "Workflows";
             rootTabs.SelectedIndex = isCreator ? 0 : 1;
             if (isCreator)
-            {
-                creatorTabs.SelectedIndex = requestedTab switch
-                {
-                    "Sign configuration" => 1,
-                    "Deployment history" or "Activity" => 2,
-                    _ => 0
-                };
-            }
+                creatorTabs.SelectedIndex = 0;
             else
             {
                 websiteTabs.SelectedIndex = requestedTab switch
@@ -476,7 +454,7 @@ public sealed class GitHubPublishDialog : Window
 
     private void RefreshWorkflowAccess()
     {
-            if (rootTabs is null || websiteTabs is null || creatorTabs is null || ownerSigningView is null)
+            if (rootTabs is null || websiteTabs is null || creatorTabs is null)
                 return;
 
             var currentSettings = Read();
@@ -484,7 +462,6 @@ public sealed class GitHubPublishDialog : Window
                 && string.Equals(_verifiedTargetFingerprint, GetTargetFingerprint(currentSettings), StringComparison.Ordinal);
             var githubDeployment = deploymentVerified
                 && string.Equals(currentSettings.DeploymentProvider, "GitHub", StringComparison.OrdinalIgnoreCase);
-            var ownerKeyReady = new ConfigurationSigningService().HasKey;
 
             if (_setupProgress is not null)
                 _setupProgress.Text = deploymentVerified
@@ -507,7 +484,7 @@ public sealed class GitHubPublishDialog : Window
             if (_publishSignIn is not null)
                 _publishSignIn.IsEnabled = githubDeployment && capabilities.WebsiteSettings;
             if (_publishAdvertising is not null)
-                _publishAdvertising.IsEnabled = githubDeployment && ownerKeyReady && capabilities.AdvertisingSettings;
+                _publishAdvertising.IsEnabled = githubDeployment && capabilities.AdvertisingSettings;
 
             // Each action waits only for the capability and prerequisite it actually needs.
             var canManageExams = deploymentVerified && capabilities.PublishedExamManagement;
@@ -614,8 +591,6 @@ public sealed class GitHubPublishDialog : Window
     {
         var subtitle = title switch
         {
-            "Create & protect owner key" => "Secure this Creator installation",
-            "Sign website settings" => "Approve trusted website settings",
             "Publishing activity" => "Review recent publishing results",
             "Connect & verify website" => "Choose and verify the publish destination",
             "Sign-in & visitor options" => "Control how visitors access exams",
@@ -1111,24 +1086,23 @@ public sealed class GitHubPublishDialog : Window
     {
         if (!IsGitHubSelected("Advertising settings publishing")) return;
         if (!SaveSettings()) return;
-        var signer = new ConfigurationSigningService();
         _publish.IsEnabled = false;
-        SetStatus("Signing and publishing advertising settings…", info: true, autoDismiss: false);
+        SetStatus("Publishing advertising settings…", info: true, autoDismiss: false);
         try
         {
             var settings = Read();
-            var result = await _publisher.PublishAdvertisingSettingsAsync(settings, signer);
-            RecordDeployment(settings, "Publish signed advertising settings", result);
+            var result = await _publisher.PublishAdvertisingSettingsAsync(settings);
+            RecordDeployment(settings, "Publish advertising settings", result);
             SetStatus(result.Message + (result.Url is null ? "" : $"\n{result.Url}"), warning: !result.Success);
         }
         catch (OperationCanceledException)
         {
-            RecordDeployment(Read(), "Publish signed advertising settings", new DeploymentResult(false, "Publishing was cancelled; verify the remote repository before retrying."));
+            RecordDeployment(Read(), "Publish advertising settings", new DeploymentResult(false, "Publishing was cancelled; verify the remote repository before retrying."));
             SetStatus("Advertising settings publishing was cancelled. Verify the repository before retrying.", warning: true);
         }
         catch (Exception ex)
         {
-            RecordDeployment(Read(), "Publish signed advertising settings", new DeploymentResult(false, ex.Message));
+            RecordDeployment(Read(), "Publish advertising settings", new DeploymentResult(false, ex.Message));
             SetStatus($"Advertising settings could not be published: {ex.Message}", warning: true);
         }
         finally { _publish.IsEnabled = true; }
