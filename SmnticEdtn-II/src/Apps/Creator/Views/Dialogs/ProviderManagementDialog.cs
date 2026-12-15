@@ -388,30 +388,36 @@ public sealed class ProviderManagementView : UserControl
 
     private async Task RemoveProviderAsync()
     {
-        if (_list.SelectedItem is not ProviderProfile p) return;
-        var dependencyReport = _dependencies.Inspect(p.Id);
-        if (!dependencyReport.ScanCompleted || dependencyReport.UnreadableExams.Count > 0)
+        try
         {
-            _status.Text = BuildDependencyBlockMessage(p.Name, dependencyReport);
-            return;
+            if (_list.SelectedItem is not ProviderProfile p) return;
+            var dependencyReport = _dependencies.Inspect(p.Id);
+            if (!dependencyReport.ScanCompleted || dependencyReport.UnreadableExams.Count > 0 || dependencyReport.HasDependencies)
+            {
+                _status.Text = BuildDependencyBlockMessage(p.Name, dependencyReport);
+                return;
+            }
+            if (p.Published)
+            {
+                _status.Text = "This provider is still marked for public listing. Clear 'Publish this provider on the website', publish the updated catalogue, and then remove it. This prevents the public catalogue from retaining a provider that was deleted locally.";
+                return;
+            }
+            if (!await ConfirmRemoveAsync(p.Name)) return;
+
+            // Persist the proposed list first. If storage fails, keep the provider in the UI.
+            var remaining = _providers.Where(provider => !ReferenceEquals(provider, p)).ToList();
+            _catalog.SaveLocal(remaining);
+            _providers.Remove(p);
+            _list.ItemsSource = null;
+            _list.ItemsSource = _providers;
+            if (_providers.Count > 0) _list.SelectedIndex = 0;
+            else ClearEditor();
+            _status.Text = "Provider removed from Creator's local list. Publish the catalogue to update the website.";
         }
-        if (dependencyReport.HasDependencies)
+        catch (Exception ex)
         {
-            _status.Text = BuildDependencyBlockMessage(p.Name, dependencyReport);
-            return;
+            _status.Text = $"Provider was not removed because an error occurred: {ex.Message}";
         }
-        if (p.Published)
-        {
-            _status.Text = "This provider is still marked for public listing. Clear 'Publish this provider on the website', publish the updated catalogue, and then remove it. This prevents the public catalogue from retaining a provider that was deleted locally.";
-            return;
-        }
-        if (!await ConfirmRemoveAsync(p.Name)) return;
-        _providers.Remove(p);
-        _catalog.SaveLocal(_providers);
-        _list.ItemsSource = null; _list.ItemsSource = _providers;
-        if (_providers.Count > 0) _list.SelectedIndex = 0;
-        else ClearEditor();
-        _status.Text = "Provider removed from Creator's local list. Publish the catalogue to update the website.";
     }
 
     private async Task PublishCatalogueAsync()
