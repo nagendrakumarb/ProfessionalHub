@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedUtc": "2026-12-15T13:16:13.6851928+00:00",
+  "updatedUtc": "2026-12-16T14:55:40.631Z",
   "schedules": [
     {
       "id": "b395836f8f1f4df48c27e4bbdc0ea137",
@@ -8,7 +8,7 @@
       "action": "Publish",
       "effectiveAtUtc": "2026-12-16T03:30:00+00:00",
       "timeZoneId": "India Standard Time",
-      "status": "Pending",
+      "status": "Completed",
       "provider": {
         "id": "76ea5ff522c447b29a60773661d87fb0",
         "name": "Olawale Kolawole",
@@ -68,7 +68,7 @@
         ]
       },
       "createdAtUtc": "2026-12-15T13:16:13.2718628+00:00",
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-16T14:55:39.456Z",
       "lastError": null
     }
   ]
