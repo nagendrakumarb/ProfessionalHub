@@ -556,7 +556,7 @@ public sealed class GitHubPublishDialog : Window
 
         rootTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
         rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D4", "Creator  ·  This computer"), Content = creatorTabs });
-        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Published Site  ·  Visitor Experience"), Content = websiteWorkspace });
+        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Published Site Settings  ·  Visitor Experience"), Content = websiteWorkspace });
 
         var resetChanges = new Button { Content = "Reset changes", MinWidth = 120, Padding = new Thickness(13, 9), CornerRadius = new CornerRadius(9) };
         _resetWebsiteChanges = resetChanges;
