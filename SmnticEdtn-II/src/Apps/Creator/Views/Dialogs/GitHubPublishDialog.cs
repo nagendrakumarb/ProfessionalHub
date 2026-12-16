@@ -525,11 +525,16 @@ public sealed class GitHubPublishDialog : Window
             CreatePrerequisiteSection(visitorExperienceSection, "Configure visitor options anyway",
                 "Choose which optional resume assistance panels visitors can see. Publishing these options requires a verified GitHub website connection.")));
         websiteTabs.Items.Add(CreateNavigationTab("\uE8D7", "Advertising & site ownership", advertisingSection));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE716", "Provider catalogue",
+            CreatePrerequisiteSection(providersSection, "Configure provider catalogue anyway",
+                "Prepare provider catalogue changes independently. Publishing still requires a verified website connection."),
+            scrollContent: false));
+        websiteTabs.Items.Add(CreateNavigationTab("\uE8A5", "Published exams", examsSection));
         websiteTabs.Items.Add(CreateNavigationTab("\uE753", "Shared job data", snapshotSection));
 
         var setupHelp = CreateHelpButton(
             "Published site setup",
-            "Connect and verify the website first. Then configure sign-in, visitor experience, advertising or shared job data. These are all website settings. Publishing waits for a verified connection.");
+            "Connect and verify the website first. Then configure sign-in, advertising, providers, published exams or shared job data. These are all website settings. Publishing waits for a verified connection.");
         var setupHeading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         setupHeading.Children.Add(new TextBlock { Text = "Published site setup", FontWeight = FontWeight.SemiBold, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
         Grid.SetColumn(setupHelp, 1);
@@ -620,8 +625,10 @@ public sealed class GitHubPublishDialog : Window
                 websiteTabs.SelectedIndex = requestedTab switch
                 {
                     "Web settings" or "Website & sign-in" or "Sign-in" => 1,
-                    "Advertising" or "Advertising & ownership" => 3,
-                    "Shared data" => 4,
+                    "Advertising" or "Advertising & ownership" => 2,
+                    "Providers" or "Provider catalogue" => 3,
+                    "Published exams" => 4,
+                    "Shared data" => 5,
                     _ => 0
                 };
             }
