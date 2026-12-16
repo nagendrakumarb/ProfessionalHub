@@ -84,7 +84,7 @@ public sealed class GitHubPublishDialog : Window
     {
         RemoveLegacyOwnerSigningMaterial();
         _store = store; _publisher = publisher; _file = file;
-        Title = string.IsNullOrWhiteSpace(file) ? "Website & sign-in settings" : "Publish exam to GitHub";
+        Title = string.IsNullOrWhiteSpace(file) ? "Published Site & Visitor Settings" : "Publish exam to GitHub";
         Width = 1040; Height = 760; MinWidth = 900; MinHeight = 640; CanResize = true;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
@@ -507,9 +507,9 @@ public sealed class GitHubPublishDialog : Window
         ApplyPremiumNavigationStyle(creatorTabs);
         creatorTabs.Items.Add(CreateNavigationTab("\uE81C", "Publishing activity", historySection));
 
-        // All website features live directly under the Website area.
+        // All published-site features live under the Published Site area.
         // Keep one simple navigation level so users never have to guess
-        // whether a feature belongs to Creator or to the website.
+        // whether a feature belongs to Creator or to the published site.
         websiteTabs = new TabControl
         {
             TabStripPlacement = Dock.Left,
@@ -533,10 +533,10 @@ public sealed class GitHubPublishDialog : Window
         websiteTabs.Items.Add(CreateNavigationTab("\uE753", "Shared job data", snapshotSection));
 
         var setupHelp = CreateHelpButton(
-            "Website setup",
+            "Published site setup",
             "Connect and verify the website first. Then configure sign-in, advertising, providers, published exams or shared job data. These are all website settings. Publishing waits for a verified connection.");
         var setupHeading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        setupHeading.Children.Add(new TextBlock { Text = "Website setup", FontWeight = FontWeight.SemiBold, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
+        setupHeading.Children.Add(new TextBlock { Text = "Published site setup", FontWeight = FontWeight.SemiBold, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
         Grid.SetColumn(setupHelp, 1);
         setupHeading.Children.Add(setupHelp);
         var setupGuide = new Border
@@ -556,7 +556,7 @@ public sealed class GitHubPublishDialog : Window
 
         rootTabs = new TabControl { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
         rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE8D4", "Creator  ·  This computer"), Content = creatorTabs });
-        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Website  ·  What visitors see"), Content = websiteWorkspace });
+        rootTabs.Items.Add(new TabItem { Header = CreateTabHeader("\uE774", "Published Site  ·  Visitor Experience"), Content = websiteWorkspace });
 
         var resetChanges = new Button { Content = "Reset changes", MinWidth = 120, Padding = new Thickness(13, 9), CornerRadius = new CornerRadius(9) };
         _resetWebsiteChanges = resetChanges;
@@ -636,7 +636,7 @@ public sealed class GitHubPublishDialog : Window
         else if (!string.IsNullOrWhiteSpace(file))
         {
             // When opened with an exam ready to publish, take the user
-            // straight to the Website tab with the exam selected for the central Publish menu.
+            // straight to the Published Site tab with the exam selected for the central Publish menu.
             rootTabs.SelectedIndex = 1;
             websiteTabs.SelectedIndex = 0;
         }
