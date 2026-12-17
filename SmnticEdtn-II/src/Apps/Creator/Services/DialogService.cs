@@ -51,7 +51,7 @@ public sealed class DialogService
             return false;
 
         var dialog = new BulkImportReviewDialog(preview);
-        return await dialog.ShowDialog<bool>(owner);
+        return await dialog.ShowDialog<bool>(owner) ?? false;
     }
 
     public async Task ShowAboutAsync()
