@@ -57,6 +57,79 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private async Task DownloadQuestionTemplateAsync()
+    {
+        var path = await _shell.Dialogs.PickSaveFileAsync(
+            "Download question template",
+            "OpenExam-Question-Template.xlsx",
+            DialogService.ExcelType);
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+
+        try
+        {
+            var bytes = new StandardQuestionTemplateService().CreateTemplate();
+            await File.WriteAllBytesAsync(path, bytes);
+            _shell.Toasts.Show("Question template downloaded successfully.");
+        }
+        catch (Exception ex)
+        {
+            _shell.Toasts.ShowWarning($"Could not create the question template: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private Task ImportStandardTemplateAsync() => ImportQuestionsAsync(
+        BulkQuestionImportMode.ManualEntryAndStandardTemplate,
+        DialogService.ExcelType);
+
+    [RelayCommand]
+    private Task ImportSourceFileAsync() => ImportQuestionsAsync(
+        BulkQuestionImportMode.TemplateMatch,
+        DialogService.ImportSourceType);
+
+    private async Task ImportQuestionsAsync(BulkQuestionImportMode mode, params Avalonia.Platform.Storage.FilePickerFileType[] fileTypes)
+    {
+        var path = await _shell.Dialogs.PickOpenFileAsync(
+            mode == BulkQuestionImportMode.ManualEntryAndStandardTemplate
+                ? "Import completed question template"
+                : "Import questions and images from source file",
+            fileTypes);
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+
+        try
+        {
+            var coordinator = new BulkQuestionImportCoordinator();
+            var preview = await coordinator.PreviewAsync(path, mode);
+            if (preview.Drafts.Count == 0)
+            {
+                _shell.Toasts.ShowWarning("No questions could be identified in the selected file.");
+                return;
+            }
+
+            if (!await _shell.Dialogs.ShowBulkImportReviewAsync(preview))
+                return;
+
+            var section = _shell.Document.Exam.Sections.FirstOrDefault();
+            if (section == null)
+                section = _shell.Document.AddSection("Imported questions").Section!;
+
+            var sectionNode = _shell.Document.Nodes.Values.FirstOrDefault(node => node.Section == section);
+            if (sectionNode == null)
+                throw new InvalidOperationException("The destination section could not be located.");
+
+            var imported = _shell.Document.ImportQuestions(sectionNode.Id, preview.Drafts);
+            RefreshOutline();
+            _shell.Toasts.Show($"Successfully imported {imported.Count} question(s). Review them in the exam outline.");
+        }
+        catch (Exception ex)
+        {
+            _shell.Toasts.ShowWarning($"Import failed: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
     private void AddSection()
     {
         _shell.Document.AddSection();
