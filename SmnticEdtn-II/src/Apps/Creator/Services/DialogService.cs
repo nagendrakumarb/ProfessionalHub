@@ -44,6 +44,16 @@ public sealed class DialogService
         await dialog.ShowDialog(owner);
     }
 
+    public async Task<bool> ShowBulkImportReviewAsync(OpenExamSuite.Creator.Engine.Services.BulkImportPreview preview)
+    {
+        var owner = Owner;
+        if (owner == null)
+            return false;
+
+        var dialog = new BulkImportReviewDialog(preview);
+        return await dialog.ShowDialog<bool>(owner);
+    }
+
     public async Task ShowAboutAsync()
     {
         var owner = Owner;
@@ -143,6 +153,16 @@ public sealed class DialogService
     {
         Patterns = ["*.xml"],
         MimeTypes = ["application/xml"]
+    };
+
+    public static FilePickerFileType ExcelType { get; } = new("Excel workbook")
+    {
+        Patterns = ["*.xlsx"]
+    };
+
+    public static FilePickerFileType ImportSourceType { get; } = new("Supported question sources")
+    {
+        Patterns = ["*.pdf", "*.docx", "*.xlsx", "*.csv", "*.txt", "*.jpg", "*.jpeg", "*.png", "*.bmp", "*.tif", "*.tiff", "*.gif", "*.webp"]
     };
 
     public static FilePickerFileType PdfType { get; } = new("PDF document")
