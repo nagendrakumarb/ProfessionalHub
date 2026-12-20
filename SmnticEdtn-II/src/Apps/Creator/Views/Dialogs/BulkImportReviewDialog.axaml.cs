@@ -28,12 +28,15 @@ public partial class BulkImportReviewDialog : Window
                 preview.Warnings.Select(warning => $"• {warning}"));
         foreach (var (draft, index) in Drafts.Select((draft, index) => (draft, index)))
         {
+            var borderBrush = Application.Current?.FindResource("BorderBrush") is IBrush resolvedBrush
+                ? resolvedBrush
+                : Brushes.Gray;
             var card = new Border
             {
                 Padding = new Avalonia.Thickness(14),
                 CornerRadius = new Avalonia.CornerRadius(8),
                 BorderThickness = new Avalonia.Thickness(1),
-                BorderBrush = (IBrush?)Application.Current?.FindResource("BorderBrush") ?? Brushes.Gray
+                BorderBrush = borderBrush
             };
             var panel = new StackPanel { Spacing = 7 };
             panel.Children.Add(new TextBlock { Text = $"Question {index + 1} · {draft.SourceName}", FontWeight = FontWeight.SemiBold });
