@@ -35,7 +35,7 @@ public sealed class PythonDocumentImportService
             return await _coordinator.PreviewAsync(sourcePath, mode, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
-        var progressPath = Path.Combine(Path.GetTempPath(), $"creator-import-{Guid.NewGuid():N}.progress.json");
+        var progressPath = Path.Combine(Path.GetTempPath(), $"creator-import-{Guid.NewGuid():N}.progress.jsonl");
         var stopPath = Path.Combine(Path.GetTempPath(), $"creator-import-{Guid.NewGuid():N}.stop");
         var checkpointRoot = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -45,6 +45,7 @@ public sealed class PythonDocumentImportService
         var checkpointPath = Path.Combine(checkpointRoot, $"{sourceIdentity}.checkpoint.json");
         var stopwatch = Stopwatch.StartNew();
         string json;
+        var processedProgressLines = 0;
         try
         {
             var extractionTask = Task.Run(
@@ -64,24 +65,39 @@ public sealed class PythonDocumentImportService
                 {
                     try
                     {
-                        await using var stream = new FileStream(
-                            progressPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                        using var eventDocument = await JsonDocument.ParseAsync(stream, cancellationToken: CancellationToken.None);
-                        var item = eventDocument.RootElement;
-                        var stage = item.TryGetProperty("stage", out var stageValue)
-                            ? stageValue.GetString() ?? "Processing"
-                            : "Processing";
-                        int? completed = item.TryGetProperty("completed", out var completedValue)
-                            && completedValue.TryGetInt32(out var completedNumber) ? completedNumber : null;
-                        int? total = item.TryGetProperty("total", out var totalValue)
-                            && totalValue.TryGetInt32(out var totalNumber) ? totalNumber : null;
-                        var detail = item.TryGetProperty("detail", out var detailValue)
-                            ? detailValue.GetString()
-                            : null;
-                        progress?.Report(new DocumentImportProgress(stage, completed, total, detail, stopwatch.Elapsed));
+                        // Python appends one JSON event per line. Consume every
+                        // complete unseen event, not merely the latest snapshot.
+                        var lines = await File.ReadAllLinesAsync(progressPath, CancellationToken.None);
+                        while (processedProgressLines < lines.Length)
+                        {
+                            var line = lines[processedProgressLines++];
+                            if (string.IsNullOrWhiteSpace(line))
+                                continue;
+                            try
+                            {
+                                using var eventDocument = JsonDocument.Parse(line);
+                                var item = eventDocument.RootElement;
+                                var stage = item.TryGetProperty("stage", out var stageValue)
+                                    ? stageValue.GetString() ?? "Processing"
+                                    : "Processing";
+                                int? completed = item.TryGetProperty("completed", out var completedValue)
+                                    && completedValue.TryGetInt32(out var completedNumber) ? completedNumber : null;
+                                int? total = item.TryGetProperty("total", out var totalValue)
+                                    && totalValue.TryGetInt32(out var totalNumber) ? totalNumber : null;
+                                var detail = item.TryGetProperty("detail", out var detailValue)
+                                    ? detailValue.GetString()
+                                    : null;
+                                progress?.Report(new DocumentImportProgress(stage, completed, total, detail, stopwatch.Elapsed));
+                            }
+                            catch (JsonException)
+                            {
+                                // The final line may be in the middle of a write.
+                                processedProgressLines--;
+                                break;
+                            }
+                        }
                     }
                     catch (IOException) { }
-                    catch (JsonException) { }
                 }
 
                 await Task.WhenAny(extractionTask, Task.Delay(300));
