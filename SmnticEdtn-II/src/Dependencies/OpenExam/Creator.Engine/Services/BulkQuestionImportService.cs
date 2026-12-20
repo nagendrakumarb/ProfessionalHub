@@ -90,7 +90,8 @@ public sealed record PuzzleImageAsset(
     int SourceIndex,
     byte[] ImageBytes,
     int? SourcePage = null,
-    string? SourceRegion = null);
+    string? SourceRegion = null,
+    string? NearbyText = null);
 
 /// <summary>
 /// Shared validation and draft-construction rules for Creator bulk imports.
