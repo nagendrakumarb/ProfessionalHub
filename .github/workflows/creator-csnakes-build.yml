@@ -14,6 +14,7 @@ on:
     paths:
       - "SmnticEdtn-II/src/Apps/Creator/**"
       - "SmnticEdtn-II/src/Dependencies/PythonDocumentIntelligence"
+      - "SmnticEdtn-II/src/Dependencies/OpenExam/Creator.Engine/**"
       - "SmnticEdtn-II/src/Directory.Packages.props"
       - ".gitmodules"
       - ".github/workflows/creator-csnakes-build.yml"
