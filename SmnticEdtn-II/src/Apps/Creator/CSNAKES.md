@@ -48,6 +48,8 @@ The first document import therefore requires internet access for runtime/depende
 - Source-file imports use the Python extraction result for text, table cells and image assets.
 - Creator retains responsibility for question-specific interpretation and the editable review workflow.
 - OCR observations are read from their originating visual blocks; they are not silently treated as independent native paragraphs.
+- Conservative OCR confidence bands and their review rationale are shown in the import review. Engine scores are not presented as probabilities.
+- Images are attached only when an explicit question-number anchor is present; otherwise the review reports them as unassigned.
 - Images without an explicit, reliable question relationship remain unassigned rather than being attached by positional guesswork.
 - The completed standard question-template workflow remains a separate Creator-specific spreadsheet path.
 
