@@ -42,8 +42,8 @@
     <AdditionalFiles Include="docintel_bridge.py" SourceItemType="Python">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </AdditionalFiles>
-    <Content Include="..\\..\\Dependencies\\PythonDocumentIntelligence\\src\\docintel\\**\\*.py"
-             Link="PythonRuntime\\docintel\\%(RecursiveDir)%(Filename)%(Extension)"
+    <Content Include="..\..\Dependencies\PythonDocumentIntelligence\src\docintel\**\*.py"
+             Link="PythonRuntime\docintel\%(RecursiveDir)%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" />
     <Content Include="python-requirements.txt"
              CopyToOutputDirectory="PreserveNewest" />
