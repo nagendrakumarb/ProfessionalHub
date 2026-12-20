@@ -8,6 +8,18 @@ namespace OpenExamSuite.Creator.Engine.Services;
 /// </summary>
 public sealed class PdfPageRenderer
 {
+    public int GetPageCount(string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        if (!File.Exists(filePath))
+            throw new FileNotFoundException("The PDF source file was not found.", filePath);
+        if (!string.Equals(Path.GetExtension(filePath), ".pdf", StringComparison.OrdinalIgnoreCase))
+            throw new NotSupportedException("PDF page counting requires a .pdf source file.");
+
+        using var input = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return Conversion.GetPageCount(input);
+    }
+
     public async Task<IReadOnlyList<PuzzleImageAsset>> RenderAsync(
         string filePath,
         int maximumPages = 500,
