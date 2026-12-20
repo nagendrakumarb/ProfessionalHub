@@ -14,10 +14,12 @@ namespace OpenExamSuite.Creator.ViewModels;
 public sealed partial class WorkspaceViewModel : ViewModelBase
 {
     private readonly ShellServices _shell;
+    private readonly PythonDocumentImportService? _pythonImport;
 
-    public WorkspaceViewModel(ShellServices shell)
+    public WorkspaceViewModel(ShellServices shell, PythonDocumentImportService? pythonImport = null)
     {
         _shell = shell;
+        _pythonImport = pythonImport;
         SearchQuery = string.Empty;
         _shell.Document.Changed += OnDocumentChanged;
         _shell.Document.SelectionChanged += OnSelectionChanged;
@@ -100,8 +102,9 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
         try
         {
-            var coordinator = new BulkQuestionImportCoordinator();
-            var preview = await coordinator.PreviewAsync(path, mode);
+            var preview = _pythonImport is null
+                ? await new BulkQuestionImportCoordinator().PreviewAsync(path, mode)
+                : await _pythonImport.PreviewAsync(path, mode);
             if (preview.Drafts.Count == 0)
             {
                 _shell.Toasts.ShowWarning("No questions could be identified in the selected file.");
