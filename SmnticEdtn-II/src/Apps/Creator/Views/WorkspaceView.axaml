@@ -164,7 +164,7 @@
     </Border>
 
     <Border Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="4"
-            Background="#99000000" IsVisible="{Binding IsImporting}" Panel.ZIndex="100">
+            Background="#99000000" IsVisible="{Binding IsImporting}" ZIndex="100">
       <Border HorizontalAlignment="Center" VerticalAlignment="Center"
               MaxWidth="520" Padding="28" CornerRadius="12"
               Background="{DynamicResource SurfaceBrush}"
