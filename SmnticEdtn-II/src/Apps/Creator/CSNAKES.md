@@ -52,6 +52,7 @@ The first document import therefore requires internet access for runtime/depende
 - Images are attached only when an explicit question-number anchor is present; otherwise the review reports them as unassigned.
 - Images without an explicit, reliable question relationship remain unassigned rather than being attached by positional guesswork.
 - The completed standard question-template workflow remains a separate Creator-specific spreadsheet path.
+- Legacy binary `.doc` and `.xls` sources continue through the existing Creator extraction path; modern `.docx` and `.xlsx` use the Python core.
 
 ## Verification status
 
