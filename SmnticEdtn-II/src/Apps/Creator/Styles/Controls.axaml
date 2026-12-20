@@ -387,20 +387,6 @@
   <Style Selector="ProgressBar"><Setter Property="Background" Value="{DynamicResource Surface2Brush}"/></Style>
   <Style Selector="Separator"><Setter Property="Background" Value="{DynamicResource BorderBrush}"/></Style>
 
-  <!-- Data grids used by dialogs and management views. -->
-  <Style Selector="DataGrid">
-    <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
-    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-  </Style>
-  <Style Selector="DataGridColumnHeader">
-    <Setter Property="Background" Value="{DynamicResource Surface2Brush}"/>
-    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-  </Style>
-  <Style Selector="DataGridCell"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></Style>
-  <Style Selector="DataGridRow:pointerover"><Setter Property="Background" Value="{DynamicResource HoverBrush}"/></Style>
-  <Style Selector="DataGridRow:selected">
-    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-    <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
-  </Style>
+  <!-- Creator currently uses ItemsControl/ListBox rather than Avalonia DataGrid.
+       Avoid selectors for the optional DataGrid package, which is not referenced. -->
 </Styles>
