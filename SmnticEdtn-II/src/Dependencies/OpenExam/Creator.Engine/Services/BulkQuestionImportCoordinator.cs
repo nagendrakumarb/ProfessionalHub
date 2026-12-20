@@ -132,7 +132,29 @@ public sealed class BulkQuestionImportCoordinator
             ? ParseTabularText(sourceName, sourceText)
             : ParseQuestionText(sourceName, sourceText);
 
-        var unassignedImages = imageAssets.ToList();
+        var unassignedImages = new List<PuzzleImageAsset>();
+        foreach (var image in imageAssets)
+        {
+            var anchor = Regex.Match(
+                image.NearbyText ?? string.Empty,
+                @"(?i)^\\s*(?:Q(?:uestion)?\\s*)?(\\d{1,4})[.)]");
+            if (anchor.Success
+                && int.TryParse(anchor.Groups[1].Value, out var questionNumber)
+                && questionNumber > 0
+                && questionNumber <= drafts.Count)
+            {
+                drafts[questionNumber - 1].Images.Add(new ImportedQuestionImage(
+                    image.ImageBytes,
+                    ImportImageTarget.Question,
+                    SourcePage: image.SourcePage,
+                    SourceRegion: image.SourceRegion));
+            }
+            else
+            {
+                unassignedImages.Add(image);
+            }
+        }
+
         if (extension is ".jpg" or ".jpeg" or ".png" or ".bmp" or ".tif" or ".tiff" or ".gif" or ".webp")
         {
             if (drafts.Count == 1 && unassignedImages.Count == 1)
