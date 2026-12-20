@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Diagnostics;
 using OpenExamSuite.Creator.Engine.Services;
 
 namespace OpenExamSuite.Creator.Services;
@@ -20,7 +21,8 @@ public sealed class PythonDocumentImportService
     public async Task<BulkImportPreview> PreviewAsync(
         string sourcePath,
         BulkQuestionImportMode mode,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IProgress<DocumentImportProgress>? progress = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         if (mode == BulkQuestionImportMode.ManualEntryAndStandardTemplate)
@@ -31,9 +33,60 @@ public sealed class PythonDocumentImportService
             return await _coordinator.PreviewAsync(sourcePath, mode, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
-        var json = await Task.Run(
-            () => _python.ExtractDocumentJson(sourcePath),
-            cancellationToken);
+        var progressPath = Path.Combine(Path.GetTempPath(), $"creator-import-{Guid.NewGuid():N}.progress.json");
+        var stopPath = Path.Combine(Path.GetTempPath(), $"creator-import-{Guid.NewGuid():N}.stop");
+        var stopwatch = Stopwatch.StartNew();
+        string json;
+        try
+        {
+            var extractionTask = Task.Run(
+                () => _python.ExtractDocumentJsonWithProgress(sourcePath, progressPath, stopPath),
+                CancellationToken.None);
+
+            while (!extractionTask.IsCompleted)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    await File.WriteAllTextAsync(stopPath, "stop");
+                    await extractionTask;
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                if (File.Exists(progressPath))
+                {
+                    try
+                    {
+                        await using var stream = new FileStream(
+                            progressPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                        using var eventDocument = await JsonDocument.ParseAsync(stream, cancellationToken: CancellationToken.None);
+                        var item = eventDocument.RootElement;
+                        var stage = item.TryGetProperty("stage", out var stageValue)
+                            ? stageValue.GetString() ?? "Processing"
+                            : "Processing";
+                        int? completed = item.TryGetProperty("completed", out var completedValue)
+                            && completedValue.TryGetInt32(out var completedNumber) ? completedNumber : null;
+                        int? total = item.TryGetProperty("total", out var totalValue)
+                            && totalValue.TryGetInt32(out var totalNumber) ? totalNumber : null;
+                        var detail = item.TryGetProperty("detail", out var detailValue)
+                            ? detailValue.GetString()
+                            : null;
+                        progress?.Report(new DocumentImportProgress(stage, completed, total, detail, stopwatch.Elapsed));
+                    }
+                    catch (IOException) { }
+                    catch (JsonException) { }
+                }
+
+                await Task.WhenAny(extractionTask, Task.Delay(300));
+            }
+
+            json = await extractionTask;
+        }
+        finally
+        {
+            TryDelete(progressPath);
+            TryDelete(stopPath);
+            TryDelete(progressPath + ".tmp");
+        }
         cancellationToken.ThrowIfCancellationRequested();
 
         using var document = JsonDocument.Parse(json);
@@ -68,6 +121,13 @@ public sealed class PythonDocumentImportService
         if (RequiresHumanReview(result))
             warnings.Add("Visual content was processed with OCR. Verify recognized text and image-question associations before importing.");
         return preview with { Warnings = warnings };
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     private static List<string> ReadWarnings(JsonElement result)
@@ -319,3 +379,10 @@ public sealed class PythonDocumentImportService
         return parts.Count == 0 ? null : string.Join(Environment.NewLine, parts);
     }
 }
+
+public sealed record DocumentImportProgress(
+    string Stage,
+    int? Completed,
+    int? Total,
+    string? Detail,
+    TimeSpan Elapsed);
