@@ -27,6 +27,9 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private double? importProgressPercent;
 
     [ObservableProperty]
+    private bool isImportProgressIndeterminate = true;
+
+    [ObservableProperty]
     private string importProgressDetail = string.Empty;
 
     [ObservableProperty]
@@ -188,9 +191,10 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             "ocr" => "Recognizing text in visual content...",
             _ => progress.Stage
         };
-        ImportProgressPercent = progress.Completed.HasValue && progress.Total is > 0
-            ? Math.Clamp(progress.Completed.Value * 100d / progress.Total.Value, 0, 100)
-            : null;
+        IsImportProgressIndeterminate = !progress.Completed.HasValue || progress.Total is not > 0;
+        ImportProgressPercent = IsImportProgressIndeterminate
+            ? 0
+            : Math.Clamp(progress.Completed!.Value * 100d / progress.Total!.Value, 0, 100);
         ImportProgressDetail = progress.Completed.HasValue && progress.Total.HasValue
             ? $"{progress.Completed.Value} of {progress.Total.Value} items completed"
             : progress.Detail ?? "This stage does not expose measurable item-level progress.";
