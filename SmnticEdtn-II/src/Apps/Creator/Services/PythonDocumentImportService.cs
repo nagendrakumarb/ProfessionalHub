@@ -99,7 +99,11 @@ public sealed class PythonDocumentImportService
 
         return decisions.EnumerateArray().Any(decision =>
             decision.TryGetProperty("requires_human_review", out var required)
-            && required.ValueKind == JsonValueKind.True);
+            && required.ValueKind == JsonValueKind.True
+            && decision.TryGetProperty("actions", out var actions)
+            && actions.ValueKind == JsonValueKind.Array
+            && actions.EnumerateArray().Any(action =>
+                action.ValueKind == JsonValueKind.String && action.GetString() == "ocr"));
     }
 
     private static string ReadExtractedText(JsonElement result)
