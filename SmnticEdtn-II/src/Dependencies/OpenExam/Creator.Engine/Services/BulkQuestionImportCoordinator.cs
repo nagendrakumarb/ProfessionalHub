@@ -196,7 +196,7 @@ public sealed class BulkQuestionImportCoordinator
         // Accept the common heading styles used in study material:
         // "Question 1 | Topic", "Question 1:", "Q1." and "1)".
         var headingPattern = new Regex(
-            @"(?im)^\\s*(?:Q(?:uestion)?\\s*)?(?<number>\\d{1,4})\\s*(?<separator>[|:.)-])\\s*(?<topic>.*)$");
+            @"(?im)^\s*(?:Q(?:uestion)?\s*)?(?<number>\d{1,4})\s*(?<separator>[|:.)-])\s*(?<topic>.*)$");
         var headings = headingPattern.Matches(normalized);
 
         if (headings.Count == 0)
@@ -220,8 +220,8 @@ public sealed class BulkQuestionImportCoordinator
                 : normalized.Length;
             var body = normalized[contentStart..contentEnd].Trim();
             var topic = heading.Groups["topic"].Value.Trim();
-            var paragraphs = Regex.Split(body, @"\\n\\s*\\n+")
-                .Select(value => Regex.Replace(value.Trim(), @"\\s*\\n\\s*", " ").Trim())
+            var paragraphs = Regex.Split(body, @"\n\s*\n+")
+                .Select(value => Regex.Replace(value.Trim(), @"\s*\n\s*", " ").Trim())
                 .Where(value => value.Length > 0)
                 .ToList();
 
@@ -237,21 +237,21 @@ public sealed class BulkQuestionImportCoordinator
             var explanationParts = new List<string>();
             foreach (var paragraph in paragraphs)
             {
-                var option = Regex.Match(paragraph, @"^\\(?([A-D])\\)?[.)]\\s*(.+)$", RegexOptions.IgnoreCase);
+                var option = Regex.Match(paragraph, @"^\(?([A-D])\)?[.)]\s*(.+)$", RegexOptions.IgnoreCase);
                 if (option.Success)
                 {
                     draft.Options.Add((option.Groups[1].Value.ToUpperInvariant(), option.Groups[2].Value.Trim()));
                     continue;
                 }
 
-                var answer = Regex.Match(paragraph, @"^(?:Correct\\s+)?Answer\\s*:\\s*(.*)$", RegexOptions.IgnoreCase);
+                var answer = Regex.Match(paragraph, @"^(?:Correct\s+)?Answer\s*:\s*(.*)$", RegexOptions.IgnoreCase);
                 if (answer.Success)
                 {
                     draft.Answer = answer.Groups[1].Value.Trim();
                     continue;
                 }
 
-                var explanation = Regex.Match(paragraph, @"^(?:Explanation|Rationale)\\s*:\\s*(.*)$", RegexOptions.IgnoreCase);
+                var explanation = Regex.Match(paragraph, @"^(?:Explanation|Rationale)\s*:\s*(.*)$", RegexOptions.IgnoreCase);
                 if (explanation.Success)
                 {
                     explanationParts.Add(explanation.Groups[1].Value.Trim());
