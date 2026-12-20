@@ -40,8 +40,8 @@ public partial class BulkImportReviewDialog : Window
             Spacing = 3,
             Children =
             {
-                new TextBlock { Text = $"QUESTION {index + 1}", Classes = "label" },
-                new TextBlock { Text = draft.SourceName, Classes = "caption" }
+                new TextBlock { Text = $"QUESTION {index + 1}", Classes = { "label" } },
+                new TextBlock { Text = draft.SourceName, Classes = { "caption" } }
             }
         });
         var status = new Border
@@ -134,7 +134,7 @@ public partial class BulkImportReviewDialog : Window
     }
 
     private static TextBlock CreateLabel(string text) =>
-        new() { Text = text, Classes = "strong" };
+        new() { Text = text, Classes = { "strong" } };
 
     private void Import_Click(object? sender, RoutedEventArgs e)
     {
