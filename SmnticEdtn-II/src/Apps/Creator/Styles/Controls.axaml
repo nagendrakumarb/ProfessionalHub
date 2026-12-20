@@ -278,4 +278,129 @@
     <Setter Property="BorderThickness" Value="3,0,0,0"/>
     <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}"/>
   </Style>
+
+  <!-- Application-wide control surfaces and typography. -->
+  <Style Selector="TextBox, AutoCompleteBox, ComboBox, DatePicker, TimePicker">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
+  </Style>
+  <Style Selector="TextBox:pointerover, AutoCompleteBox:pointerover, ComboBox:pointerover, DatePicker:pointerover, TimePicker:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+  </Style>
+  <Style Selector="TextBox:focus, AutoCompleteBox:focus, ComboBox:focus, DatePicker:focus, TimePicker:focus">
+    <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+  </Style>
+  <Style Selector="TextBox:disabled, AutoCompleteBox:disabled, ComboBox:disabled, DatePicker:disabled, TimePicker:disabled">
+    <Setter Property="Background" Value="{DynamicResource DisabledBackgroundBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource DisabledTextBrush}"/>
+  </Style>
+
+  <!-- ComboBox text and popup rows. -->
+  <Style Selector="ComboBox /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style Selector="ComboBox /template/ TextBox#PART_EditableTextBox">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+    <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style Selector="ComboBoxItem">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+    <Setter Property="Padding" Value="10,7"/>
+  </Style>
+  <Style Selector="ComboBoxItem:pointerover">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style Selector="ComboBoxItem:selected">
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+  </Style>
+  <Style Selector="ComboBoxItem:disabled">
+    <Setter Property="Foreground" Value="{DynamicResource DisabledTextBrush}"/>
+  </Style>
+
+  <!-- Checkboxes and radio buttons. -->
+  <Style Selector="CheckBox, RadioButton">
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style Selector="CheckBox:pointerover, RadioButton:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+  </Style>
+  <Style Selector="CheckBox:disabled, RadioButton:disabled">
+    <Setter Property="Foreground" Value="{DynamicResource DisabledTextBrush}"/>
+  </Style>
+
+  <!-- Menus and popup surfaces. -->
+  <Style Selector="Menu, ContextMenu, MenuItem">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style Selector="MenuItem:pointerover /template/ ContentPresenter#PART_HeaderPresenter">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style Selector="MenuItem:pressed /template/ ContentPresenter#PART_HeaderPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+  </Style>
+  <Style Selector="MenuItem:disabled">
+    <Setter Property="Foreground" Value="{DynamicResource DisabledTextBrush}"/>
+  </Style>
+
+  <!-- Tabs and list selection. -->
+  <Style Selector="TabItem">
+    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+    <Setter Property="Background" Value="Transparent"/>
+  </Style>
+  <Style Selector="TabItem:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+  </Style>
+  <Style Selector="TabItem:selected">
+    <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+  </Style>
+  <Style Selector="ListBox">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style Selector="ListBoxItem">
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style Selector="ListBoxItem:pointerover">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style Selector="ListBoxItem:selected">
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+  </Style>
+  <Style Selector="ListBoxItem:disabled">
+    <Setter Property="Foreground" Value="{DynamicResource DisabledTextBrush}"/>
+  </Style>
+
+  <!-- Scrollbars, progress and separators. -->
+  <Style Selector="ScrollBar"><Setter Property="Background" Value="Transparent"/></Style>
+  <Style Selector="ProgressBar"><Setter Property="Background" Value="{DynamicResource Surface2Brush}"/></Style>
+  <Style Selector="Separator"><Setter Property="Background" Value="{DynamicResource BorderBrush}"/></Style>
+
+  <!-- Data grids used by dialogs and management views. -->
+  <Style Selector="DataGrid">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+  </Style>
+  <Style Selector="DataGridColumnHeader">
+    <Setter Property="Background" Value="{DynamicResource Surface2Brush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style Selector="DataGridCell"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></Style>
+  <Style Selector="DataGridRow:pointerover"><Setter Property="Background" Value="{DynamicResource HoverBrush}"/></Style>
+  <Style Selector="DataGridRow:selected">
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+  </Style>
 </Styles>
