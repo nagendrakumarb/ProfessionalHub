@@ -192,33 +192,86 @@ public sealed class BulkQuestionImportCoordinator
         if (string.IsNullOrWhiteSpace(text))
             return drafts;
 
-        var blocks = Regex.Split(text.Replace("\r\n", "\n"), @"(?m)(?=^\s*(?:Q(?:uestion)?\s*)?\d{1,4}[.)])");
-        foreach (var block in blocks)
+        var normalized = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        // Accept the common heading styles used in study material:
+        // "Question 1 | Topic", "Question 1:", "Q1." and "1)".
+        var headingPattern = new Regex(
+            @"(?im)^\\s*(?:Q(?:uestion)?\\s*)?(?<number>\\d{1,4})\\s*(?<separator>[|:.)-])\\s*(?<topic>.*)$");
+        var headings = headingPattern.Matches(normalized);
+
+        if (headings.Count == 0)
         {
-            var lines = block.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0).ToList();
-            if (lines.Count == 0) continue;
-            var first = Regex.Replace(lines[0], @"^(?:Q(?:uestion)?\s*)?\d{1,4}[.)]\s*", "", RegexOptions.IgnoreCase);
-            if (first.Length == 0 && lines.Count > 1) { first = lines[1]; lines.RemoveAt(1); }
-            if (first.Length == 0) continue;
-            var draft = new BulkQuestionDraft { SourceName = source, SourceIndex = drafts.Count + 1, Text = first };
-            foreach (var line in lines.Skip(1))
+            // A non-numbered source remains one editable draft rather than being discarded.
+            drafts.Add(new BulkQuestionDraft
             {
-                var option = Regex.Match(line, @"^\(?([A-D])\)?[.)]\s*(.+)$", RegexOptions.IgnoreCase);
+                SourceName = source,
+                SourceIndex = 1,
+                Text = normalized.Trim()
+            });
+            return drafts;
+        }
+
+        for (var headingIndex = 0; headingIndex < headings.Count; headingIndex++)
+        {
+            var heading = headings[headingIndex];
+            var contentStart = heading.Index + heading.Length;
+            var contentEnd = headingIndex + 1 < headings.Count
+                ? headings[headingIndex + 1].Index
+                : normalized.Length;
+            var body = normalized[contentStart..contentEnd].Trim();
+            var topic = heading.Groups["topic"].Value.Trim();
+            var paragraphs = Regex.Split(body, @"\\n\\s*\\n+")
+                .Select(value => Regex.Replace(value.Trim(), @"\\s*\\n\\s*", " ").Trim())
+                .Where(value => value.Length > 0)
+                .ToList();
+
+            var draft = new BulkQuestionDraft
+            {
+                SourceName = source,
+                SourceIndex = int.TryParse(heading.Groups["number"].Value, out var sourceIndex)
+                    ? sourceIndex : headingIndex + 1,
+                Topic = topic
+            };
+
+            var questionParts = new List<string>();
+            var explanationParts = new List<string>();
+            foreach (var paragraph in paragraphs)
+            {
+                var option = Regex.Match(paragraph, @"^\\(?([A-D])\\)?[.)]\\s*(.+)$", RegexOptions.IgnoreCase);
                 if (option.Success)
+                {
                     draft.Options.Add((option.Groups[1].Value.ToUpperInvariant(), option.Groups[2].Value.Trim()));
-                else if (Regex.IsMatch(line, @"^(?:Answer|Correct answer)\s*:", RegexOptions.IgnoreCase))
-                    draft.Answer = Regex.Replace(line, @"^(?:Answer|Correct answer)\s*:", "", RegexOptions.IgnoreCase).Trim();
-                else if (Regex.IsMatch(line, @"^(?:Explanation|Rationale)\s*:", RegexOptions.IgnoreCase))
-                    draft.Explanation = Regex.Replace(line, @"^(?:Explanation|Rationale)\s*:", "", RegexOptions.IgnoreCase).Trim();
+                    continue;
+                }
+
+                var answer = Regex.Match(paragraph, @"^(?:Correct\\s+)?Answer\\s*:\\s*(.*)$", RegexOptions.IgnoreCase);
+                if (answer.Success)
+                {
+                    draft.Answer = answer.Groups[1].Value.Trim();
+                    continue;
+                }
+
+                var explanation = Regex.Match(paragraph, @"^(?:Explanation|Rationale)\\s*:\\s*(.*)$", RegexOptions.IgnoreCase);
+                if (explanation.Success)
+                {
+                    explanationParts.Add(explanation.Groups[1].Value.Trim());
+                    continue;
+                }
+
+                if (draft.Options.Count > 0)
+                    explanationParts.Add(paragraph);
+                else if (questionParts.Count == 0)
+                    questionParts.Add(paragraph);
                 else
-                    draft.Text += Environment.NewLine + line;
+                    explanationParts.Add(paragraph);
             }
+
+            draft.Text = string.Join(Environment.NewLine, questionParts);
+            draft.Explanation = string.Join(Environment.NewLine + Environment.NewLine, explanationParts);
+            // Keep heading-only/visual questions reviewable; never fabricate a statement or answer.
             drafts.Add(draft);
         }
 
-        // A plain text source without numbered blocks can still be reviewed as one question draft.
-        if (drafts.Count == 0 && !string.IsNullOrWhiteSpace(text))
-            drafts.Add(new BulkQuestionDraft { SourceName = source, SourceIndex = 1, Text = text.Trim() });
         return drafts;
     }
 
