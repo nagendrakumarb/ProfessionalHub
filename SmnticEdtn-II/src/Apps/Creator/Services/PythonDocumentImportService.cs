@@ -54,11 +54,52 @@ public sealed class PythonDocumentImportService
         var tabularText = ReadTabularText(result);
         var images = ReadImages(result, sourcePath);
 
-        return _coordinator.PreviewFromExtractedData(
+        var preview = _coordinator.PreviewFromExtractedData(
             sourcePath,
             extractedText,
             tabularText,
             images);
+        var warnings = ReadWarnings(result);
+        if (RequiresHumanReview(result))
+            warnings.Add("Visual content was processed with OCR. Verify recognized text and image-question associations before importing.");
+        return preview with { Warnings = warnings };
+    }
+
+    private static List<string> ReadWarnings(JsonElement result)
+    {
+        var warnings = new List<string>();
+        if (result.TryGetProperty("warnings", out var extractionWarnings)
+            && extractionWarnings.ValueKind == JsonValueKind.Array)
+        {
+            warnings.AddRange(extractionWarnings.EnumerateArray()
+                .Where(item => item.ValueKind == JsonValueKind.String)
+                .Select(item => item.GetString())
+                .OfType<string>());
+        }
+
+        if (result.TryGetProperty("processing_plan", out var plan)
+            && plan.TryGetProperty("warnings", out var planWarnings)
+            && planWarnings.ValueKind == JsonValueKind.Array)
+        {
+            warnings.AddRange(planWarnings.EnumerateArray()
+                .Where(item => item.ValueKind == JsonValueKind.String)
+                .Select(item => item.GetString())
+                .OfType<string>());
+        }
+
+        return warnings.Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    private static bool RequiresHumanReview(JsonElement result)
+    {
+        if (!result.TryGetProperty("processing_plan", out var plan)
+            || !plan.TryGetProperty("decisions", out var decisions)
+            || decisions.ValueKind != JsonValueKind.Array)
+            return false;
+
+        return decisions.EnumerateArray().Any(decision =>
+            decision.TryGetProperty("requires_human_review", out var required)
+            && required.ValueKind == JsonValueKind.True);
     }
 
     private static string ReadExtractedText(JsonElement result)
