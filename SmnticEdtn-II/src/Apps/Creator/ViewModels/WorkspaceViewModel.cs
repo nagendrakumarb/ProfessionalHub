@@ -139,9 +139,17 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         var size = info.Length < 1024 * 1024
             ? $"{Math.Max(1, info.Length / 1024)} KB"
             : $"{info.Length / 1024d / 1024d:0.0} MB";
+        var pdfPageCount = 0;
+        if (extension == ".pdf")
+        {
+            try { pdfPageCount = new OpenExamSuite.Creator.Engine.Services.PdfPageRenderer().GetPageCount(path); }
+            catch (Exception) { /* The extraction stage will report any invalid or unreadable PDF. */ }
+        }
         var units = extension switch
         {
-            ".pdf" => "PDF pages: confirmed during extraction; page-level progress depends on the document engine.",
+            ".pdf" => pdfPageCount > 0
+                ? $"PDF pages: {pdfPageCount} identified. Text and structure extraction runs first; OCR items are counted after extraction."
+                : "PDF pages: unable to pre-count; the document engine will determine readable content during extraction.",
             ".png" or ".jpg" or ".jpeg" or ".bmp" or ".tif" or ".tiff" or ".webp" => "Visual items: 1 source image. OCR progress will be reported after extraction.",
             ".docx" => "Document pages and embedded images: discovered during extraction; Word pagination is layout-dependent.",
             ".xlsx" or ".xls" or ".csv" => "Rows, tables and question count: discovered during extraction and review parsing.",
