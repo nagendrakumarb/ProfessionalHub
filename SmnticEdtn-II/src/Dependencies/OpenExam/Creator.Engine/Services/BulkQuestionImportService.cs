@@ -38,6 +38,7 @@ public sealed class BulkQuestionDraft
 {
     public string SourceName { get; init; } = string.Empty;
     public int SourceIndex { get; init; }
+    public string Topic { get; set; } = string.Empty;
     public string Text { get; set; } = string.Empty;
     public string Explanation { get; set; } = string.Empty;
     public string Answer { get; set; } = string.Empty;
