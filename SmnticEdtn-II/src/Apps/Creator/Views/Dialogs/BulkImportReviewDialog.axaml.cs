@@ -17,7 +17,11 @@ public partial class BulkImportReviewDialog : Window
         InitializeComponent();
         Drafts = preview.Drafts.ToList();
         SourceLabel.Text = preview.SourceName;
-        SummaryLabel.Text = $"{Drafts.Count} draft(s) detected. Review the extracted text and answers. Images that could not be safely matched remain unassigned and are not attached automatically.";
+        var unassignedImageCount = preview.UnassignedDocumentImages.Count
+            + preview.UnassignedPdfImages.Count;
+        SummaryLabel.Text = $"{Drafts.Count} draft(s) detected. Review the extracted text and answers.";
+        if (unassignedImageCount > 0)
+            SummaryLabel.Text += $" {unassignedImageCount} image(s) remain unassigned because the source did not establish a safe question relationship.";
         foreach (var (draft, index) in Drafts.Select((draft, index) => (draft, index)))
         {
             var card = new Border
