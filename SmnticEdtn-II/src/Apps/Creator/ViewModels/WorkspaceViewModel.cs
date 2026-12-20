@@ -16,6 +16,12 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private readonly ShellServices _shell;
     private readonly PythonDocumentImportService? _pythonImport;
 
+    [ObservableProperty]
+    private bool isImporting;
+
+    [ObservableProperty]
+    private string importStatus = string.Empty;
+
     public WorkspaceViewModel(ShellServices shell, PythonDocumentImportService? pythonImport = null)
     {
         _shell = shell;
@@ -102,9 +108,15 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
         try
         {
+            IsImporting = true;
+            ImportStatus = mode == BulkQuestionImportMode.ManualEntryAndStandardTemplate
+                ? "Reading the completed question template..."
+                : "Preparing the local Python engine and analyzing the selected document...";
             var preview = _pythonImport is null
                 ? await new BulkQuestionImportCoordinator().PreviewAsync(path, mode)
                 : await _pythonImport.PreviewAsync(path, mode);
+            IsImporting = false;
+            ImportStatus = string.Empty;
             if (preview.Drafts.Count == 0)
             {
                 _shell.Toasts.ShowWarning("No questions could be identified in the selected file.");
@@ -129,6 +141,11 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         catch (Exception ex)
         {
             _shell.Toasts.ShowWarning($"Import failed: {ex.Message}");
+        }
+        finally
+        {
+            IsImporting = false;
+            ImportStatus = string.Empty;
         }
     }
 
