@@ -1,0 +1,3 @@
+[submodule "SmnticEdtn-II/src/Dependencies/PythonDocumentIntelligence"]
+	path = SmnticEdtn-II/src/Dependencies/PythonDocumentIntelligence
+	url = https://github.com/nagendrakumarb/python-document-intelligence.git
