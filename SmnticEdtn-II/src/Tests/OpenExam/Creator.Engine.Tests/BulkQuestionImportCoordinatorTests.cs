@@ -42,6 +42,51 @@ public sealed class BulkQuestionImportCoordinatorTests
     }
 
     [Fact]
+    public void PreviewFromExtractedData_TextCreatesReviewableQuestionDraft()
+    {
+        var preview = new BulkQuestionImportCoordinator().PreviewFromExtractedData(
+            "questions.docx",
+            "Q1. What is 2 + 2?\nA. 3\nB. 4",
+            string.Empty,
+            []);
+
+        var draft = Assert.Single(preview.Drafts);
+        Assert.Equal("What is 2 + 2?", draft.Text);
+        Assert.Equal(new[] { "A", "B" }, draft.Options.Select(option => option.Key));
+        Assert.Empty(draft.Answer);
+    }
+
+    [Fact]
+    public void PreviewFromExtractedData_TabularSourceUsesStructuredCells()
+    {
+        var preview = new BulkQuestionImportCoordinator().PreviewFromExtractedData(
+            "questions.csv",
+            string.Empty,
+            "Question\tOption A\tOption B\tCorrect Answer(s)\nWhat is 2 + 2?\t3\t4\tB",
+            []);
+
+        var draft = Assert.Single(preview.Drafts);
+        Assert.Equal("What is 2 + 2?", draft.Text);
+        Assert.Equal(new[] { "3", "4" }, draft.Options.Select(option => option.Text));
+        Assert.Equal("B", draft.Answer);
+    }
+
+    [Fact]
+    public void PreviewFromExtractedData_ImageOnlySourceRetainsOriginalImage()
+    {
+        var bytes = new byte[] { 1, 2, 3, 4 };
+        var preview = new BulkQuestionImportCoordinator().PreviewFromExtractedData(
+            "diagram.png",
+            string.Empty,
+            string.Empty,
+            [new PuzzleImageAsset("diagram.png", 1, bytes, SourceRegion: "asset-1")]);
+
+        var draft = Assert.Single(preview.Drafts);
+        Assert.Empty(draft.Text);
+        Assert.Equal(bytes, Assert.Single(draft.Images).Data);
+    }
+
+    [Fact]
     public async Task PreviewAsync_StandardTemplateRejectsNonWorkbookSources()
     {
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".txt");
