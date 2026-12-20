@@ -4,17 +4,17 @@ namespace OpenExamSuite.Creator.Services;
 
 /// <summary>
 /// Calls the Python Document Intelligence core directly inside the Creator process.
-/// Python initialization and dependency installation are deferred until the first request.
+/// Python runtime resolution and dependency installation are deferred until first use.
 /// </summary>
 public sealed class PythonDocumentIntelligenceService
 {
     private readonly Lazy<IDocintelBridge> _module;
 
-    public PythonDocumentIntelligenceService(IPythonEnvironment environment)
+    public PythonDocumentIntelligenceService(Lazy<IPythonEnvironment> environment)
     {
         _module = new Lazy<IDocintelBridge>(() =>
         {
-            var module = environment.DocintelBridge();
+            var module = environment.Value.DocintelBridge();
             module.ConfigurePackageRoot(Path.Combine(AppContext.BaseDirectory, "PythonRuntime"));
             return module;
         }, LazyThreadSafetyMode.ExecutionAndPublication);
