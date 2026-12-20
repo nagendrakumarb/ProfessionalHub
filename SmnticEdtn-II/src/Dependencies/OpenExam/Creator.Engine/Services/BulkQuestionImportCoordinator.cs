@@ -224,7 +224,7 @@ public sealed class BulkQuestionImportCoordinator
             // has no blank lines between rows (common in plain-text exports).
             var paragraphs = Regex.Split(
                     body,
-                    @"\n(?=\s*(?:\(?[A-D]\)?[.)]\s+|(?:Correct\s+)?Answer\s*:|Explanation\s*:|Rationale\s*:))",
+                    @"(?:\n[ \t]*\n+|\n(?=\s*(?:\(?[A-D]\)?[.)]\s+|(?:Correct\s+)?Answer\s*:|Explanation\s*:|Rationale\s*:)))",
                     RegexOptions.IgnoreCase)
                 .Select(value => Regex.Replace(value.Trim(), @"\s*\n\s*", " ").Trim())
                 .Where(value => value.Length > 0)
