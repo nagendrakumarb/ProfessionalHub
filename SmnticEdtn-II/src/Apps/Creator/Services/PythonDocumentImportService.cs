@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 using OpenExamSuite.Creator.Engine.Services;
 
 namespace OpenExamSuite.Creator.Services;
@@ -35,12 +37,18 @@ public sealed class PythonDocumentImportService
         cancellationToken.ThrowIfCancellationRequested();
         var progressPath = Path.Combine(Path.GetTempPath(), $"creator-import-{Guid.NewGuid():N}.progress.json");
         var stopPath = Path.Combine(Path.GetTempPath(), $"creator-import-{Guid.NewGuid():N}.stop");
+        var checkpointRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "OpenExamSuite", "Creator", "ImportCheckpoints");
+        var sourceIdentity = Convert.ToHexString(SHA256.HashData(
+            Encoding.UTF8.GetBytes(Path.GetFullPath(sourcePath).ToUpperInvariant())));
+        var checkpointPath = Path.Combine(checkpointRoot, $"{sourceIdentity}.checkpoint.json");
         var stopwatch = Stopwatch.StartNew();
         string json;
         try
         {
             var extractionTask = Task.Run(
-                () => _python.ExtractDocumentJsonWithProgress(sourcePath, progressPath, stopPath),
+                () => _python.ExtractDocumentJsonWithProgress(sourcePath, progressPath, stopPath, checkpointPath),
                 CancellationToken.None);
 
             while (!extractionTask.IsCompleted)
