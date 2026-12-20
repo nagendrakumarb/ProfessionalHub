@@ -26,13 +26,17 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private bool _initialized;
     private bool _closingWithoutSave;
 
-    public MainWindowViewModel(ShellServices shell, ThemeService theme, ToastService toasts)
+    public MainWindowViewModel(
+        ShellServices shell,
+        ThemeService theme,
+        ToastService toasts,
+        PythonDocumentImportService? pythonImport = null)
     {
         _shell = shell;
         _theme = theme;
         _toasts = toasts;
 
-        _workspace = new WorkspaceViewModel(shell);
+        _workspace = new WorkspaceViewModel(shell, pythonImport);
         _start = new StartViewModel(shell, this);
         _currentScreen = _start;
         _title = Strings.Get("AppName");
