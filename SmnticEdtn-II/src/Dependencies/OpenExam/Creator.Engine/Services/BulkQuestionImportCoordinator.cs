@@ -220,7 +220,12 @@ public sealed class BulkQuestionImportCoordinator
                 : normalized.Length;
             var body = normalized[contentStart..contentEnd].Trim();
             var topic = heading.Groups["topic"].Value.Trim();
-            var paragraphs = Regex.Split(body, @"\n\s*\n+")
+            // Treat option/answer labels as structural boundaries even when the source
+            // has no blank lines between rows (common in plain-text exports).
+            var paragraphs = Regex.Split(
+                    body,
+                    @"\n(?=\s*(?:\(?[A-D]\)?[.)]\s+|(?:Correct\s+)?Answer\s*:|Explanation\s*:|Rationale\s*:))",
+                    RegexOptions.IgnoreCase)
                 .Select(value => Regex.Replace(value.Trim(), @"\s*\n\s*", " ").Trim())
                 .Where(value => value.Length > 0)
                 .ToList();
