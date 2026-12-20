@@ -52,6 +52,7 @@ public static class Program
             .FromRedistributable("3.12");
 
         services.AddSingleton<PythonDocumentIntelligenceService>();
+        services.AddSingleton<PythonDocumentImportService>();
 
         services.AddSingleton<IAppSettingsService>(_ => new AppSettingsService());
         services.AddSingleton<IExamLibraryService>(_ => new ExamLibraryService());
