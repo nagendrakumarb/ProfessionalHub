@@ -57,6 +57,42 @@ public sealed class BulkQuestionImportCoordinatorTests
     }
 
     [Fact]
+    public void PreviewFromExtractedData_SplitsQuestionTopicStatementAndExplanation()
+    {
+        const string sourceText = """
+            AI-100 Exam Practice Questions
+
+            Question 1 | Azure AI – Language Understanding
+            You are building a customer service chatbot. What should you create in LUIS?
+
+            In LUIS, an intent represents the action a user wants to perform. Example utterances train the intent model.
+
+            Question 2 | Azure AI Architecture – Cost and Security
+            You are designing an enterprise solution. Which deployment option should you choose?
+
+            Cognitive Services containers allow services to run close to enterprise data.
+            """;
+
+        var preview = new BulkQuestionImportCoordinator().PreviewFromExtractedData(
+            "practice.docx", sourceText, string.Empty, []);
+
+        Assert.Equal(2, preview.Drafts.Count);
+        Assert.Equal("Azure AI – Language Understanding", preview.Drafts[0].Topic);
+        Assert.Equal("You are building a customer service chatbot. What should you create in LUIS?",
+            preview.Drafts[0].Text);
+        Assert.Contains("In LUIS, an intent represents", preview.Drafts[0].Explanation);
+        Assert.Equal("Azure AI Architecture – Cost and Security", preview.Drafts[1].Topic);
+        Assert.Equal("You are designing an enterprise solution. Which deployment option should you choose?",
+            preview.Drafts[1].Text);
+        Assert.Contains("Cognitive Services containers", preview.Drafts[1].Explanation);
+        Assert.All(preview.Drafts, draft =>
+        {
+            Assert.Empty(draft.Options);
+            Assert.Empty(draft.Answer);
+        });
+    }
+
+    [Fact]
     public void PreviewFromExtractedData_TabularSourceUsesStructuredCells()
     {
         var preview = new BulkQuestionImportCoordinator().PreviewFromExtractedData(
