@@ -184,13 +184,22 @@
               MaxWidth="520" Padding="28" CornerRadius="12"
               Background="{DynamicResource SurfaceBrush}"
               BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
-        <StackPanel Spacing="14">
-          <ProgressBar IsIndeterminate="True" Height="5"/>
+        <StackPanel Spacing="12">
           <TextBlock Text="{Binding ImportStatus}" FontSize="15" FontWeight="SemiBold"
                      TextWrapping="Wrap" HorizontalAlignment="Center"/>
-          <TextBlock Text="On first use, Creator may provision Python, install local processing dependencies and download OCR models. Processing stays on this computer."
-                     FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"
+          <ProgressBar IsIndeterminate="{Binding IsImportProgressIndeterminate}"
+                       Value="{Binding ImportProgressPercent}" Maximum="100" Height="7"/>
+          <TextBlock Text="{Binding ImportProgressDetail}" FontSize="12"
+                     Foreground="{DynamicResource SecondaryTextBrush}"
+                     TextWrapping="Wrap" HorizontalAlignment="Center"/>
+          <TextBlock Text="{Binding ImportElapsed}" FontSize="11"
+                     Foreground="{DynamicResource SecondaryTextBrush}"
+                     HorizontalAlignment="Center"/>
+          <TextBlock Text="Document extraction may not expose page-level progress. OCR progress is reported only at completed image boundaries."
+                     FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"
                      TextWrapping="Wrap" MaxWidth="440" TextAlignment="Center"/>
+          <Button Command="{Binding StopImportCommand}" HorizontalAlignment="Center"
+                  Content="Stop at next safe point"/>
         </StackPanel>
       </Border>
     </Border>
