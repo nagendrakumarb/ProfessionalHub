@@ -121,7 +121,6 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     [ObservableProperty]
     private string importPreflightDetails = string.Empty;
 
-    [RelayCommand]
     private async Task ImportQuestionsAsync(BulkQuestionImportMode mode, params Avalonia.Platform.Storage.FilePickerFileType[] fileTypes)
     {
         var path = await _shell.Dialogs.PickOpenFileAsync(
