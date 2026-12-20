@@ -25,6 +25,10 @@ public sealed class PythonDocumentImportService
         if (mode == BulkQuestionImportMode.ManualEntryAndStandardTemplate)
             return await _coordinator.PreviewAsync(sourcePath, mode, cancellationToken);
 
+        var extension = Path.GetExtension(sourcePath).ToLowerInvariant();
+        if (extension is ".doc" or ".xls")
+            return await _coordinator.PreviewAsync(sourcePath, mode, cancellationToken);
+
         cancellationToken.ThrowIfCancellationRequested();
         var json = await Task.Run(
             () => _python.ExtractDocumentJson(sourcePath),
