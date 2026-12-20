@@ -124,7 +124,10 @@ public sealed class BulkQuestionImportCoordinator
         var isTabular = extension is ".xlsx" or ".csv";
         var sourceText = isTabular && !string.IsNullOrWhiteSpace(tabularText)
             ? tabularText
-            : extractedText;
+            : string.IsNullOrWhiteSpace(tabularText)
+                || extractedText.Contains(tabularText, StringComparison.Ordinal)
+                    ? extractedText
+                    : $"{extractedText}{Environment.NewLine}{tabularText}";
         var drafts = isTabular
             ? ParseTabularText(sourceName, sourceText)
             : ParseQuestionText(sourceName, sourceText);
