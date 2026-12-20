@@ -56,6 +56,6 @@ The first document import therefore requires internet access for runtime/depende
 
 ## Verification status
 
-The Python bridge, manager-level OCR attachment, adapter contract, standard tests, Ruff and real OCR/Docling integration jobs passed in Python repository workflow run `50611154031`.
+The Python bridge, manager-level OCR attachment, adapter contract, standard tests, Ruff and real OCR/Docling integration jobs passed in Python repository workflow run `50612173169`.
 
 The Creator CSnakes build workflow has been added, but GitHub did not assign a runner (the failed job returned no steps or logs). Therefore the C# compile, Windows runtime initialization, first-use dependency installation and end-to-end Creator run are **not yet verified**. Production packaging and Windows acceptance testing remain open.
