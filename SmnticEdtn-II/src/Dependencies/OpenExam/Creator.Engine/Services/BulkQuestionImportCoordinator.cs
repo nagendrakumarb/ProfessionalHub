@@ -233,7 +233,12 @@ public sealed class BulkQuestionImportCoordinator
                 Topic = topic
             };
 
+            // Inline text after Q1./Question 1: is the question statement.
+            // A vertical-bar heading (Question 1 | Topic) carries a topic instead.
             var questionParts = new List<string>();
+            if (!string.Equals(heading.Groups["separator"].Value, "|", StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(topic))
+                questionParts.Add(topic);
             var explanationParts = new List<string>();
             foreach (var paragraph in paragraphs)
             {
