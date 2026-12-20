@@ -35,10 +35,11 @@ def extract_document_json_with_progress(
     source_path: str,
     progress_path: str,
     stop_path: str,
+    checkpoint_path: str,
 ) -> str:
-    """Run extraction with local progress reporting and safe-boundary stop."""
+    """Run extraction with local progress, safe stop and durable resume checkpoint."""
     from docintel.csnakes_adapter import (
         extract_document_json_with_progress as extract_with_progress,
     )
 
-    return extract_with_progress(source_path, progress_path, stop_path)
+    return extract_with_progress(source_path, progress_path, stop_path, checkpoint_path)
