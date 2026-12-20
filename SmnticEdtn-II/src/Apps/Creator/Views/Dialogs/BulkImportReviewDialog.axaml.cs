@@ -54,6 +54,18 @@ public partial class BulkImportReviewDialog : Window
         heading.Children.Add(status);
         panel.Children.Add(heading);
 
+        if (!string.IsNullOrWhiteSpace(draft.Topic))
+        {
+            panel.Children.Add(CreateLabel("Topic"));
+            var topic = new TextBox
+            {
+                Text = draft.Topic,
+                Watermark = "Question topic…"
+            };
+            topic.TextChanged += (_, _) => draft.Topic = topic.Text ?? string.Empty;
+            panel.Children.Add(topic);
+        }
+
         panel.Children.Add(CreateLabel("Question"));
         var question = new TextBox
         {
