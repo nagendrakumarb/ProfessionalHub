@@ -56,6 +56,25 @@ The first document import therefore requires internet access for runtime/depende
 
 ## Verification status
 
-The Python bridge, manager-level OCR attachment, adapter contract, standard tests, Ruff and real OCR/Docling integration jobs passed in Python repository workflow run `50612173169`.
+- Python repository workflow run `50612173169` passed its standard tests, Ruff, Docling integration and real EasyOCR integration jobs.
+- ProfessionalHub branch `completion/professionalhub-final`, commit `ddf6e7efee16d9c9a3a4119a3d28bef2ce87aaa2`, passed Creator CSnakes workflow run `50617448212`. Restore, Creator Engine tests and the Creator application build all completed successfully.
+- The same commit also passed the Publish Professional Hub and Provider Publication Schedules workflows.
 
-The Creator CSnakes build workflow has been added, but GitHub did not assign a runner (the failed job returned no steps or logs). Therefore the C# compile, Windows runtime initialization, first-use dependency installation and end-to-end Creator run are **not yet verified**. Production packaging and Windows acceptance testing remain open.
+These CI results prove the C# project restores, the Creator Engine test suite passes, and the Creator application compiles. They do **not** execute the Windows desktop application or initialize the CSnakes runtime.
+
+## Windows acceptance test — still required
+
+On the Windows development machine, from the repository root:
+
+```powershell
+git checkout completion/professionalhub-final
+git pull
+git submodule update --init --recursive
+
+dotnet test SmnticEdtn-II/src/Tests/OpenExam/Creator.Engine.Tests/Creator.Engine.Tests.csproj -c Release
+dotnet build SmnticEdtn-II/src/Apps/Creator/Creator.csproj -c Release
+```
+
+Then launch Creator and use the source-file import workflow with representative `.docx`, `.xlsx`, `.csv`, `.pdf` and image files. Confirm first-use CPython provisioning and package installation complete, the review preview is populated, images remain correctly associated or explicitly unassigned, and approved questions import into the exam. Repeat an import after restarting Creator to confirm the local environment is reused.
+
+Production readiness remains open until this Windows runtime and real-document acceptance test passes.
