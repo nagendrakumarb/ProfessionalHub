@@ -28,9 +28,11 @@ public sealed class PythonDocumentIntelligenceService
     public string ExtractDocumentJsonWithProgress(
         string sourcePath,
         string progressPath,
-        string stopPath) =>
+        string stopPath,
+        string checkpointPath) =>
         _module.Value.ExtractDocumentJsonWithProgress(
             Path.GetFullPath(sourcePath),
             Path.GetFullPath(progressPath),
-            Path.GetFullPath(stopPath));
+            Path.GetFullPath(stopPath),
+            Path.GetFullPath(checkpointPath));
 }
