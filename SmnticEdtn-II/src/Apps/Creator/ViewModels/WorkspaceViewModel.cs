@@ -109,6 +109,19 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         BulkQuestionImportMode.TemplateMatch,
         DialogService.ImportSourceType);
 
+    private string? _pendingImportPath;
+    private BulkQuestionImportMode _pendingImportMode;
+
+    [ObservableProperty]
+    private bool isImportPreflightVisible;
+
+    [ObservableProperty]
+    private string importPreflightTitle = string.Empty;
+
+    [ObservableProperty]
+    private string importPreflightDetails = string.Empty;
+
+    [RelayCommand]
     private async Task ImportQuestionsAsync(BulkQuestionImportMode mode, params Avalonia.Platform.Storage.FilePickerFileType[] fileTypes)
     {
         var path = await _shell.Dialogs.PickOpenFileAsync(
@@ -119,10 +132,54 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         if (string.IsNullOrWhiteSpace(path))
             return;
 
+        var info = new FileInfo(path);
+        _pendingImportPath = path;
+        _pendingImportMode = mode;
+        ImportPreflightTitle = Path.GetFileName(path);
+        var extension = info.Extension.ToLowerInvariant();
+        var size = info.Length < 1024 * 1024
+            ? $"{Math.Max(1, info.Length / 1024)} KB"
+            : $"{info.Length / 1024d / 1024d:0.0} MB";
+        var units = extension switch
+        {
+            ".pdf" => "PDF pages: confirmed during extraction; page-level progress depends on the document engine.",
+            ".png" or ".jpg" or ".jpeg" or ".bmp" or ".tif" or ".tiff" or ".webp" => "Visual items: 1 source image. OCR progress will be reported after extraction.",
+            ".docx" => "Document pages and embedded images: discovered during extraction; Word pagination is layout-dependent.",
+            ".xlsx" or ".xls" or ".csv" => "Rows, tables and question count: discovered during extraction and review parsing.",
+            ".txt" or ".md" or ".rtf" => "Question count: detected from the source structure during extraction.",
+            _ => "Pages, visual items and question count: discovered from the source during extraction."
+        };
+        ImportPreflightDetails =
+            $"File type: {extension.TrimStart('.').ToUpperInvariant()}    Size: {size}\n\n" +
+            "Processing plan\n" +
+            "1. Extract document text and structure.\n" +
+            "2. Identify tables and visual assets.\n" +
+            "3. Run OCR on eligible images, with item counts when known.\n" +
+            "4. Detect questions and prepare the editable review screen.\n\n" +
+            units + "\n\n" +
+            "You can cancel now. During processing, Stop at next safe point preserves completed work where supported.";
+        IsImportPreflightVisible = true;
+    }
+
+    [RelayCommand]
+    private async Task StartPendingImportAsync()
+    {
+        var path = _pendingImportPath;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            IsImportPreflightVisible = false;
+            _shell.Toasts.ShowWarning("The selected source file is no longer available. Select it again.");
+            return;
+        }
+
+        IsImportPreflightVisible = false;
+        var mode = _pendingImportMode;
+        _pendingImportPath = null;
         try
         {
             IsImporting = true;
             ImportProgressPercent = null;
+            IsImportProgressIndeterminate = true;
             ImportProgressDetail = "Preparing the selected file...";
             ImportElapsed = "Elapsed: 00:00";
             ImportStatus = mode == BulkQuestionImportMode.ManualEntryAndStandardTemplate
@@ -173,6 +230,13 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             ImportProgressPercent = null;
             ImportProgressDetail = string.Empty;
         }
+    }
+
+    [RelayCommand]
+    private void CancelImportPreflight()
+    {
+        _pendingImportPath = null;
+        IsImportPreflightVisible = false;
     }
 
     [RelayCommand]
