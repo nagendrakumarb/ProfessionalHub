@@ -72,6 +72,28 @@ public sealed class BulkQuestionImportCoordinatorTests
     }
 
     [Fact]
+    public void PreviewFromExtractedData_AttachesImageOnlyWithExplicitQuestionAnchor()
+    {
+        var bytes = new byte[] { 5, 6, 7 };
+        var preview = new BulkQuestionImportCoordinator().PreviewFromExtractedData(
+            "questions.docx",
+            "Q1. Identify the labelled diagram.",
+            string.Empty,
+            [
+                new PuzzleImageAsset(
+                    "questions.docx",
+                    1,
+                    bytes,
+                    SourceRegion: "asset-1",
+                    NearbyText: "Q1. Identify the labelled diagram.")
+            ]);
+
+        var draft = Assert.Single(preview.Drafts);
+        Assert.Equal(bytes, Assert.Single(draft.Images).Data);
+        Assert.Empty(preview.UnassignedPdfImages);
+    }
+
+    [Fact]
     public void PreviewFromExtractedData_ImageOnlySourceRetainsOriginalImage()
     {
         var bytes = new byte[] { 1, 2, 3, 4 };
