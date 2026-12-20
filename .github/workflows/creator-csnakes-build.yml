@@ -7,6 +7,7 @@ on:
       - "SmnticEdtn-II/src/Apps/Creator/**"
       - "SmnticEdtn-II/src/Dependencies/PythonDocumentIntelligence"
       - "SmnticEdtn-II/src/Dependencies/OpenExam/Creator.Engine/**"
+      - "SmnticEdtn-II/src/Tests/OpenExam/Creator.Engine.Tests/**"
       - "SmnticEdtn-II/src/Directory.Packages.props"
       - ".gitmodules"
       - ".github/workflows/creator-csnakes-build.yml"
@@ -32,5 +33,7 @@ jobs:
           dotnet-version: "10.0.x"
       - name: Restore Creator
         run: dotnet restore SmnticEdtn-II/src/Apps/Creator/Creator.csproj
+      - name: Test Creator Engine
+        run: dotnet test SmnticEdtn-II/src/Tests/OpenExam/Creator.Engine.Tests/Creator.Engine.Tests.csproj --configuration Release
       - name: Build Creator
         run: dotnet build SmnticEdtn-II/src/Apps/Creator/Creator.csproj --no-restore --configuration Release
