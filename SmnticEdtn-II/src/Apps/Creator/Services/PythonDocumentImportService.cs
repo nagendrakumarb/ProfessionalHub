@@ -87,6 +87,35 @@ public sealed class PythonDocumentImportService
                 .OfType<string>());
         }
 
+        if (result.TryGetProperty("ocr_confidence_assessments", out var assessments)
+            && assessments.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var block in assessments.EnumerateObject())
+            {
+                if (block.Value.ValueKind != JsonValueKind.Array)
+                    continue;
+                foreach (var assessment in block.Value.EnumerateArray())
+                {
+                    if (!assessment.TryGetProperty("requires_human_review", out var required)
+                        || required.ValueKind != JsonValueKind.True)
+                        continue;
+
+                    var band = assessment.TryGetProperty("band", out var bandValue)
+                        ? bandValue.GetString() ?? "unavailable"
+                        : "unavailable";
+                    var rationale = assessment.TryGetProperty("rationale", out var rationaleValue)
+                        ? rationaleValue.GetString()
+                        : null;
+                    var score = assessment.TryGetProperty("raw_score", out var scoreValue)
+                        && scoreValue.ValueKind == JsonValueKind.Number
+                            ? scoreValue.GetDouble().ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
+                            : "unavailable";
+                    warnings.Add(
+                        $"OCR review required for visual asset {block.Name} ({band}; engine score {score}): {rationale} Raw engine scores are not calibrated probabilities.");
+                }
+            }
+        }
+
         return warnings.Distinct(StringComparer.Ordinal).ToList();
     }
 
