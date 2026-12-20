@@ -255,20 +255,54 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     private void UpdateImportProgress(DocumentImportProgress progress)
     {
-        ImportStatus = progress.Stage switch
+        var stage = progress.Stage ?? string.Empty;
+        ImportStatus = stage switch
         {
-            "document_extraction" => "Extracting document structure...",
+            "document_extraction" => "Starting document extraction...",
+            "docling_initialize" => "Initializing Docling document pipeline...",
+            "docling_build" => "Building document structure...",
+            "docling_assemble" => "Assembling extracted document content...",
+            "docling_enrich" => "Enriching document content...",
+            "document_pages" => "Extracting PDF pages...",
+            "document_enrichment" => "Processing document enrichment...",
+            "document_conversion_complete" => "Docling conversion finished; preparing extracted content...",
             "document_extraction_complete" => "Document extraction complete.",
             "ocr" => "Recognizing text in visual content...",
-            _ => progress.Stage
+            "checkpoint_restored" => "Restored previously completed extraction work...",
+            _ => string.IsNullOrWhiteSpace(stage) ? "Processing document..." : stage
         };
-        IsImportProgressIndeterminate = !progress.Completed.HasValue || progress.Total is not > 0;
-        ImportProgressPercent = IsImportProgressIndeterminate
-            ? 0
-            : Math.Clamp(progress.Completed!.Value * 100d / progress.Total!.Value, 0, 100);
-        ImportProgressDetail = progress.Completed.HasValue && progress.Total.HasValue
-            ? $"{progress.Completed.Value} of {progress.Total.Value} items completed"
-            : progress.Detail ?? "This stage does not expose measurable item-level progress.";
+
+        var hasCount = progress.Completed.HasValue && progress.Total is > 0;
+        IsImportProgressIndeterminate = !hasCount;
+        ImportProgressPercent = hasCount
+            ? Math.Clamp(progress.Completed!.Value * 100d / progress.Total!.Value, 0, 100)
+            : 0;
+
+        if (hasCount)
+        {
+            var unit = stage switch
+            {
+                "document_pages" => "pages",
+                "document_enrichment" => "enrichment items",
+                "ocr" => "visual items",
+                _ => "items"
+            };
+            var percentage = ImportProgressPercent!.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            var detail = string.IsNullOrWhiteSpace(progress.Detail) ? string.Empty : $" · {progress.Detail}";
+            ImportProgressDetail = $"{progress.Completed:N0} of {progress.Total:N0} {unit} completed ({percentage}%){detail}";
+        }
+        else
+        {
+            ImportProgressDetail = progress.Detail ?? stage switch
+            {
+                "docling_initialize" => "Loading document-processing models. This stage has no reliable percentage.",
+                "docling_build" => "Building the document structure. Waiting for the next measurable event.",
+                "docling_assemble" => "Assembling document content. Waiting for the next measurable event.",
+                "docling_enrich" => "Preparing document enrichment.",
+                _ => "Waiting for the next processing event."
+            };
+        }
+
         ImportElapsed = $"Elapsed: {progress.Elapsed:mm\\:ss}";
     }
 
