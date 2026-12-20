@@ -35,7 +35,7 @@ public sealed class ImportSourceTextExtractorTests
     [Fact]
     public async Task ExtractTextAsync_ReadsDocxParagraphs()
     {
-        var path = TempFile(".docx");
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".docx");
         try
         {
             using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
