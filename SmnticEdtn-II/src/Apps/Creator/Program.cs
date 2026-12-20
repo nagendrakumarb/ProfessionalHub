@@ -1,4 +1,5 @@
 using Avalonia;
+using CSnakes.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using OpenExamSuite.Creator.Services;
@@ -35,6 +36,22 @@ public static class Program
     {
         var services = new ServiceCollection();
         services.AddLogging(builder => builder.AddProvider(new OesFileLoggerProvider()));
+
+        var pythonHome = AppContext.BaseDirectory;
+        var pythonEnvironment = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "OpenExamSuite",
+            "Python",
+            "venv");
+        var pythonRequirements = Path.Combine(pythonHome, "python-requirements.txt");
+        services
+            .WithPython()
+            .WithHome(pythonHome)
+            .WithVirtualEnvironment(pythonEnvironment)
+            .WithPipInstaller(pythonRequirements)
+            .FromRedistributable("3.12");
+
+        services.AddSingleton<PythonDocumentIntelligenceService>();
 
         services.AddSingleton<IAppSettingsService>(_ => new AppSettingsService());
         services.AddSingleton<IExamLibraryService>(_ => new ExamLibraryService());
