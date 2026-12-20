@@ -10,7 +10,10 @@ public sealed record BulkImportPreview(
     IReadOnlyList<BulkQuestionDraft> Drafts,
     string ExtractedText,
     IReadOnlyList<EmbeddedDocumentImage> UnassignedDocumentImages,
-    IReadOnlyList<PuzzleImageAsset> UnassignedPdfImages);
+    IReadOnlyList<PuzzleImageAsset> UnassignedPdfImages)
+{
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+}
 
 /// <summary>
 /// Routes supported source formats into a common editable preview. It never guesses answers
