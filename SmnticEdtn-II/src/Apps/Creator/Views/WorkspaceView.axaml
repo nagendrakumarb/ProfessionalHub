@@ -9,7 +9,7 @@
     <Border Grid.Row="0" Grid.ColumnSpan="4" Padding="14,8"
             Background="{DynamicResource Surface2Brush}"
             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
-      <Button Command="{Binding $parent[Window].DataContext.SaveCommand}"
+      <Button x:CompileBindings="False" Command="{Binding $parent[Window].DataContext.SaveCommand}"
               HorizontalAlignment="Left" MinWidth="112" Classes="accent"
               AutomationProperties.Name="Save exam">
         <StackPanel Orientation="Horizontal" Spacing="7">
@@ -27,7 +27,7 @@
     </Grid.ColumnDefinitions>
 
     <!-- Outline -->
-    <Border Grid.Column="0" Grid.Row="2" Background="{DynamicResource PanelBrush}">
+    <Border Grid.Column="0" Grid.Row="1" Background="{DynamicResource PanelBrush}">
       <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
         <TextBlock Grid.Row="0" Text="{loc:Loc Outline_Exam}" Classes="label" Margin="14,14,14,0"/>
         <TextBox Grid.Row="1" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" Watermark="{loc:Loc Outline_Search}" Margin="12,10,12,8"
@@ -132,19 +132,19 @@
       </Grid>
     </Border>
 
-    <GridSplitter Grid.Column="1" Grid.Row="0" ResizeDirection="Columns"
+    <GridSplitter Grid.Column="1" Grid.Row="1" ResizeDirection="Columns"
                   Background="{DynamicResource BorderBrush}"
                   AutomationProperties.Name="{loc:Loc Outline_Resize}"/>
 
     <!-- Editor -->
-    <Border Grid.Column="2" Grid.Row="0" Background="{DynamicResource SurfaceBrush}">
+    <Border Grid.Column="2" Grid.Row="1" Background="{DynamicResource SurfaceBrush}">
       <ScrollViewer>
         <ContentControl Content="{Binding EditorContent}" Margin="28,22" HorizontalContentAlignment="Stretch"/>
       </ScrollViewer>
     </Border>
 
     <!-- Preview -->
-    <Border Grid.Column="3" Grid.Row="0" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" Background="{DynamicResource Surface2Brush}">
+    <Border Grid.Column="3" Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" Background="{DynamicResource Surface2Brush}">
       <Grid RowDefinitions="Auto,*">
         <TextBlock Grid.Row="0" Text="{loc:Loc Preview_Title}" Classes="label" Margin="18,14,18,0"/>
         <ContentControl Grid.Row="1" Content="{Binding Preview}" Margin="18,10,18,18"/>
@@ -167,7 +167,7 @@
     </Border>
 
     <!-- Validation strip -->
-    <Border Grid.Column="0" Grid.ColumnSpan="4" Grid.Row="1" Background="{DynamicResource ErrorBgBrush}"
+    <Border Grid.Column="0" Grid.ColumnSpan="4" Grid.Row="3" Background="{DynamicResource ErrorBgBrush}"
             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
             IsVisible="{Binding HasProblems}">
       <Grid RowDefinitions="Auto,*">
