@@ -42,11 +42,13 @@
     <AdditionalFiles Include="docintel_bridge.py" SourceItemType="Python">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </AdditionalFiles>
+    <!-- Always refresh the embedded Python package: PreserveNewest can leave a stale
+         CSnakes adapter in bin\PythonRuntime after submodule/source updates. -->
     <Content Include="..\..\Dependencies\PythonDocumentIntelligence\src\docintel\**\*.py"
              Link="PythonRuntime\docintel\%(RecursiveDir)%(Filename)%(Extension)"
-             CopyToOutputDirectory="PreserveNewest" />
+             CopyToOutputDirectory="Always" />
     <Content Include="python-requirements.txt"
-             CopyToOutputDirectory="PreserveNewest" />
+             CopyToOutputDirectory="Always" />
   </ItemGroup>
 
   <ItemGroup>
