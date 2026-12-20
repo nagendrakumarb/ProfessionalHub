@@ -1,25 +1,27 @@
-using System.IO;
 using CSnakes.Runtime;
 
 namespace OpenExamSuite.Creator.Services;
 
 /// <summary>
 /// Calls the Python Document Intelligence core directly inside the Creator process.
+/// Python initialization and dependency installation are deferred until the first request.
 /// </summary>
 public sealed class PythonDocumentIntelligenceService
 {
-    private readonly IPythonEnvironment _environment;
+    private readonly Lazy<IDocintelBridge> _module;
 
     public PythonDocumentIntelligenceService(IPythonEnvironment environment)
     {
-        _environment = environment;
-        _environment.DocintelBridge().ConfigurePackageRoot(
-            Path.Combine(AppContext.BaseDirectory, "PythonRuntime"));
+        _module = new Lazy<IDocintelBridge>(() =>
+        {
+            var module = environment.DocintelBridge();
+            module.ConfigurePackageRoot(Path.Combine(AppContext.BaseDirectory, "PythonRuntime"));
+            return module;
+        }, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
-    public string GetCapabilitiesJson() =>
-        _environment.DocintelBridge().GetCapabilitiesJson();
+    public string GetCapabilitiesJson() => _module.Value.GetCapabilitiesJson();
 
     public string ExtractDocumentJson(string sourcePath) =>
-        _environment.DocintelBridge().ExtractDocumentJson(Path.GetFullPath(sourcePath));
+        _module.Value.ExtractDocumentJson(Path.GetFullPath(sourcePath));
 }
