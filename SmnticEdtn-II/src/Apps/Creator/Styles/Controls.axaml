@@ -232,6 +232,28 @@
     <Setter Property="MinHeight" Value="36"/>
   </Style>
 
+  <!-- NumericUpDown uses an internal TextBox and template buttons. Explicitly style
+       those template parts so the burgundy accent never leaves black, unreadable text. -->
+  <Style Selector="NumericUpDown /template/ TextBox#PART_TextBox">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+    <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}"/>
+    <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}"/>
+    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource AccentForegroundBrush}"/>
+  </Style>
+  <Style Selector="NumericUpDown /template/ Button">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style Selector="NumericUpDown:pointerover /template/ Button">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style Selector="NumericUpDown:disabled /template/ TextBox#PART_TextBox">
+    <Setter Property="Foreground" Value="{DynamicResource DisabledTextBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource DisabledBackgroundBrush}"/>
+  </Style>
+
   <!-- Destructive menu commands, such as Delete in the outline. -->
   <Style Selector="MenuItem.danger">
     <Setter Property="Foreground" Value="{DynamicResource ValidationDotBrush}"/>
