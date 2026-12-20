@@ -70,7 +70,7 @@ public partial class BulkImportReviewDialog : Window
         panel.Children.Add(new TextBlock
         {
             Text = "Edit each option separately. Keep the option labels in their original order.",
-            Classes = "caption"
+            Classes = { "caption" }
         });
 
         for (var optionIndex = 0; optionIndex < draft.Options.Count; optionIndex++)
@@ -127,7 +127,7 @@ public partial class BulkImportReviewDialog : Window
             Text = draft.Images.Count == 0
                 ? "No image associated with this question"
                 : $"{draft.Images.Count} image(s) associated with this question",
-            Classes = "caption"
+            Classes = { "caption" }
         });
 
         return new Border { Classes = { "card" }, Child = panel };
