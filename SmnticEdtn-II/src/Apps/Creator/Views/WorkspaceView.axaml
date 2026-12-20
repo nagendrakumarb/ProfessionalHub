@@ -48,7 +48,7 @@
           <Button Grid.Column="1" Command="{Binding ImportStandardTemplateCommand}" Content="Import template"/>
           <Button Grid.Column="0" Grid.Row="1" Command="{Binding ImportSourceFileCommand}" Content="Import source file" Grid.ColumnSpan="2" Margin="0,5,0,0"/>
         </Grid>
-        <TreeView x:Name="OutlineTree" Grid.Row="4" ItemsSource="{Binding OutlineNodes}" SelectedItem="{Binding SelectedNode}" AllowDrop="True" Margin="8,0">
+        <TreeView x:Name="OutlineTree" Grid.Row="4" ItemsSource="{Binding OutlineNodes}" SelectedItem="{Binding SelectedNode}" DragDrop.AllowDrop="True" Margin="8,0">
           <TreeView.Styles>
             <Style Selector="TreeViewItem">
               <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
