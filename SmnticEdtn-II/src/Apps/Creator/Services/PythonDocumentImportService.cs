@@ -166,6 +166,10 @@ public sealed class PythonDocumentImportService
             return [];
 
         var sourceName = Path.GetFileName(sourcePath);
+        var sourceBlocks = result.TryGetProperty("blocks", out var blockArray)
+            && blockArray.ValueKind == JsonValueKind.Array
+                ? blockArray.EnumerateArray().ToArray()
+                : [];
         var assets = new List<PuzzleImageAsset>();
         foreach (var image in images.EnumerateArray())
         {
@@ -185,8 +189,53 @@ public sealed class PythonDocumentImportService
                 sourceName,
                 assets.Count + 1,
                 bytes,
-                SourceRegion: assetId));
+                SourceRegion: assetId,
+                NearbyText: ReadNearbyText(sourceBlocks, assetId)));
         }
         return assets;
+    }
+
+    private static string? ReadNearbyText(JsonElement[] blocks, string? assetId)
+    {
+        if (string.IsNullOrWhiteSpace(assetId))
+            return null;
+
+        var imageBlock = blocks.FirstOrDefault(block =>
+            block.TryGetProperty("asset_id", out var asset)
+            && asset.ValueKind == JsonValueKind.String
+            && asset.GetString() == assetId);
+        if (imageBlock.ValueKind != JsonValueKind.Object
+            || !imageBlock.TryGetProperty("sequence", out var imageSequenceValue)
+            || !imageSequenceValue.TryGetInt32(out var imageSequence))
+            return null;
+
+        return blocks
+            .Where(block => block.TryGetProperty("sequence", out var sequence)
+                && sequence.TryGetInt32(out var value)
+                && value < imageSequence)
+            .OrderByDescending(block => block.GetProperty("sequence").GetInt32())
+            .Select(ReadBlockText)
+            .FirstOrDefault(text => !string.IsNullOrWhiteSpace(text));
+    }
+
+    private static string? ReadBlockText(JsonElement block)
+    {
+        var parts = new List<string>();
+        if (block.TryGetProperty("text", out var text)
+            && text.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(text.GetString()))
+            parts.Add(text.GetString()!);
+
+        if (block.TryGetProperty("text_observations", out var observations)
+            && observations.ValueKind == JsonValueKind.Array)
+        {
+            parts.AddRange(observations.EnumerateArray()
+                .Where(item => item.TryGetProperty("text", out var value)
+                    && value.ValueKind == JsonValueKind.String)
+                .Select(item => item.GetProperty("text").GetString())
+                .Where(value => !string.IsNullOrWhiteSpace(value))!);
+        }
+
+        return parts.Count == 0 ? null : string.Join(Environment.NewLine, parts);
     }
 }
