@@ -5,20 +5,6 @@
              x:Class="OpenExamSuite.Creator.Views.WorkspaceView"
              x:DataType="vm:WorkspaceViewModel">
   <Grid RowDefinitions="Auto,*,Auto,Auto">
-    <!-- Save remains reachable at the start of the workspace. -->
-    <Border Grid.Row="0" Grid.ColumnSpan="4" Padding="14,8"
-            Background="{DynamicResource Surface2Brush}"
-            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
-      <Button x:CompileBindings="False" Command="{Binding $parent[Window].DataContext.SaveCommand}"
-              HorizontalAlignment="Left" MinWidth="112" Classes="accent"
-              AutomationProperties.Name="Save exam">
-        <StackPanel Orientation="Horizontal" Spacing="7">
-          <PathIcon Data="{StaticResource IconCheck}" Width="15" Height="15"
-                    Foreground="{DynamicResource AccentForegroundBrush}"/>
-          <TextBlock Text="Save"/>
-        </StackPanel>
-      </Button>
-    </Border>
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="280" MinWidth="220" MaxWidth="560"/>
       <ColumnDefinition Width="6"/>
