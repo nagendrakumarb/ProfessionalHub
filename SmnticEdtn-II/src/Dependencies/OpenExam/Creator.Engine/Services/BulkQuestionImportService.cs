@@ -27,7 +27,8 @@ public sealed record ImportedQuestionImage(
     ImportImageTarget Target,
     string? OptionKey = null,
     int? SourcePage = null,
-    string? SourceRegion = null);
+    string? SourceRegion = null,
+    string? NearbyText = null);
 
 /// <summary>
 /// A reviewable question draft. Null/empty text is preserved when the source contains only
