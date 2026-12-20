@@ -104,6 +104,60 @@ public sealed class BulkQuestionImportCoordinator
         return new BulkImportPreview(name, mode, parsed, text, unassigned, []);
     }
 
+    /// <summary>
+    /// Build the same review model from the domain-neutral Python extraction result.
+    /// The Python layer supplies extracted text, table cells and image assets; question
+    /// interpretation remains in this consuming Creator layer.
+    /// </summary>
+    public BulkImportPreview PreviewFromExtractedData(
+        string sourceName,
+        string extractedText,
+        string tabularText,
+        IReadOnlyList<PuzzleImageAsset> imageAssets)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceName);
+        ArgumentNullException.ThrowIfNull(extractedText);
+        ArgumentNullException.ThrowIfNull(tabularText);
+        ArgumentNullException.ThrowIfNull(imageAssets);
+
+        var extension = Path.GetExtension(sourceName).ToLowerInvariant();
+        var isTabular = extension is ".xlsx" or ".csv";
+        var sourceText = isTabular && !string.IsNullOrWhiteSpace(tabularText)
+            ? tabularText
+            : extractedText;
+        var drafts = isTabular
+            ? ParseTabularText(sourceName, sourceText)
+            : ParseQuestionText(sourceName, sourceText);
+
+        var unassignedImages = imageAssets.ToList();
+        if (extension is ".jpg" or ".jpeg" or ".png" or ".bmp" or ".tif" or ".tiff" or ".gif" or ".webp")
+        {
+            if (drafts.Count == 1 && unassignedImages.Count == 1)
+            {
+                drafts[0].Images.Add(new ImportedQuestionImage(
+                    unassignedImages[0].ImageBytes,
+                    ImportImageTarget.Question,
+                    SourcePage: unassignedImages[0].SourcePage,
+                    SourceRegion: unassignedImages[0].SourceRegion));
+                unassignedImages.Clear();
+            }
+        }
+
+        if (drafts.Count == 0 && unassignedImages.Count > 0)
+        {
+            drafts.AddRange(_rules.CreatePuzzleImageDrafts(unassignedImages));
+            unassignedImages.Clear();
+        }
+
+        return new BulkImportPreview(
+            Path.GetFileName(sourceName),
+            BulkQuestionImportMode.TemplateMatch,
+            drafts,
+            extractedText,
+            [],
+            unassignedImages);
+    }
+
     private static List<BulkQuestionDraft> ParseQuestionText(string source, string text)
     {
         var drafts = new List<BulkQuestionDraft>();
