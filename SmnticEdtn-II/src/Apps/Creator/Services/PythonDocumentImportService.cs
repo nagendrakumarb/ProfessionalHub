@@ -233,7 +233,8 @@ public sealed class PythonDocumentImportService
                 .Where(item => item.TryGetProperty("text", out var value)
                     && value.ValueKind == JsonValueKind.String)
                 .Select(item => item.GetProperty("text").GetString())
-                .Where(value => !string.IsNullOrWhiteSpace(value))!);
+                .OfType<string>()
+                .Where(value => !string.IsNullOrWhiteSpace(value)));
         }
 
         return parts.Count == 0 ? null : string.Join(Environment.NewLine, parts);
