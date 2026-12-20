@@ -67,39 +67,87 @@ public partial class BulkImportReviewDialog : Window
         panel.Children.Add(question);
 
         panel.Children.Add(CreateLabel("Answer options"));
-        panel.Children.Add(new TextBlock
+        var optionsHost = new StackPanel { Spacing = 8 };
+        void RenderOptions()
         {
-            Text = "Edit each option separately. Keep the option labels in their original order.",
-            Classes = { "caption" }
-        });
+            optionsHost.Children.Clear();
+            if (draft.Options.Count == 0)
+            {
+                optionsHost.Children.Add(new Border
+                {
+                    Classes = { "option" },
+                    Padding = new Thickness(14),
+                    Child = new TextBlock
+                    {
+                        Text = "No answer choices were found in the source. Add the choices here; none will be invented.",
+                        Classes = { "caption" },
+                        TextWrapping = TextWrapping.Wrap
+                    }
+                });
+            }
 
-        for (var optionIndex = 0; optionIndex < draft.Options.Count; optionIndex++)
-        {
-            var capturedIndex = optionIndex;
-            var option = draft.Options[capturedIndex];
-            var optionText = new TextBox
+            for (var optionIndex = 0; optionIndex < draft.Options.Count; optionIndex++)
             {
-                Text = option.Text,
-                Watermark = $"Enter option {option.Key}…",
-                HorizontalAlignment = HorizontalAlignment.Stretch
-            };
-            optionText.TextChanged += (_, _) =>
-            {
-                if (capturedIndex < draft.Options.Count)
-                    draft.Options[capturedIndex] = (option.Key, optionText.Text ?? string.Empty);
-            };
+                var capturedIndex = optionIndex;
+                var option = draft.Options[capturedIndex];
+                var optionText = new TextBox
+                {
+                    Text = option.Text,
+                    Watermark = $"Enter option {option.Key}…",
+                    HorizontalAlignment = HorizontalAlignment.Stretch
+                };
+                optionText.TextChanged += (_, _) =>
+                {
+                    if (capturedIndex < draft.Options.Count)
+                        draft.Options[capturedIndex] = (option.Key, optionText.Text ?? string.Empty);
+                };
 
-            var letter = new Border
-            {
-                Classes = { "letter" },
-                Child = new TextBlock { Text = option.Key }
-            };
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*"), ColumnSpacing = 10 };
-            row.Children.Add(letter);
-            Grid.SetColumn(optionText, 1);
-            row.Children.Add(optionText);
-            panel.Children.Add(new Border { Classes = { "option" }, Child = row });
+                var letter = new Border
+                {
+                    Classes = { "letter" },
+                    Child = new TextBlock { Text = option.Key }
+                };
+                var remove = new Button
+                {
+                    Content = "Remove",
+                    Classes = { "quiet" },
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                remove.Click += (_, _) =>
+                {
+                    if (capturedIndex >= draft.Options.Count) return;
+                    draft.Options.RemoveAt(capturedIndex);
+                    for (var i = 0; i < draft.Options.Count; i++)
+                        draft.Options[i] = ((char)('A' + i)).ToString() is var key
+                            ? (key, draft.Options[i].Text)
+                            : draft.Options[i];
+                    RenderOptions();
+                };
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,Auto"), ColumnSpacing = 10 };
+                row.Children.Add(letter);
+                Grid.SetColumn(optionText, 1);
+                row.Children.Add(optionText);
+                Grid.SetColumn(remove, 2);
+                row.Children.Add(remove);
+                optionsHost.Children.Add(new Border { Classes = { "option" }, Child = row });
+            }
         }
+
+        RenderOptions();
+        var addOption = new Button
+        {
+            Content = "+ Add answer option",
+            Classes = { "quiet" },
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        addOption.Click += (_, _) =>
+        {
+            var key = ((char)('A' + draft.Options.Count)).ToString();
+            draft.Options.Add((key, string.Empty));
+            RenderOptions();
+        };
+        panel.Children.Add(optionsHost);
+        panel.Children.Add(addOption);
 
         panel.Children.Add(CreateLabel("Correct answer(s)"));
         var answer = new TextBox
