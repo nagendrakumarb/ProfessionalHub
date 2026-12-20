@@ -15,12 +15,22 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 {
     private readonly ShellServices _shell;
     private readonly PythonDocumentImportService? _pythonImport;
+    private CancellationTokenSource? _importCancellation;
 
     [ObservableProperty]
     private bool isImporting;
 
     [ObservableProperty]
     private string importStatus = string.Empty;
+
+    [ObservableProperty]
+    private double? importProgressPercent;
+
+    [ObservableProperty]
+    private string importProgressDetail = string.Empty;
+
+    [ObservableProperty]
+    private string importElapsed = string.Empty;
 
     public WorkspaceViewModel(ShellServices shell, PythonDocumentImportService? pythonImport = null)
     {
@@ -109,12 +119,17 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         try
         {
             IsImporting = true;
+            ImportProgressPercent = null;
+            ImportProgressDetail = "Preparing the selected file...";
+            ImportElapsed = "Elapsed: 00:00";
             ImportStatus = mode == BulkQuestionImportMode.ManualEntryAndStandardTemplate
                 ? "Reading the completed question template..."
                 : "Preparing the local Python engine and analyzing the selected document...";
+            _importCancellation = new CancellationTokenSource();
+            var progress = new Progress<DocumentImportProgress>(UpdateImportProgress);
             var preview = _pythonImport is null
-                ? await new BulkQuestionImportCoordinator().PreviewAsync(path, mode)
-                : await _pythonImport.PreviewAsync(path, mode);
+                ? await new BulkQuestionImportCoordinator().PreviewAsync(path, mode, _importCancellation.Token)
+                : await _pythonImport.PreviewAsync(path, mode, _importCancellation.Token, progress);
             IsImporting = false;
             ImportStatus = string.Empty;
             if (preview.Drafts.Count == 0)
@@ -138,15 +153,48 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             RefreshOutline();
             _shell.Toasts.Show($"Successfully imported {imported.Count} question(s). Review them in the exam outline.");
         }
+        catch (OperationCanceledException)
+        {
+            _shell.Toasts.Show("Import stopped. Completed extraction work was retained where supported.");
+        }
         catch (Exception ex)
         {
             _shell.Toasts.ShowWarning($"Import failed: {ex.Message}");
         }
         finally
         {
+            _importCancellation?.Dispose();
+            _importCancellation = null;
             IsImporting = false;
             ImportStatus = string.Empty;
+            ImportProgressPercent = null;
+            ImportProgressDetail = string.Empty;
         }
+    }
+
+    [RelayCommand]
+    private void StopImport()
+    {
+        _importCancellation?.Cancel();
+        ImportStatus = "Stop requested — waiting for the current safe processing boundary...";
+    }
+
+    private void UpdateImportProgress(DocumentImportProgress progress)
+    {
+        ImportStatus = progress.Stage switch
+        {
+            "document_extraction" => "Extracting document structure...",
+            "document_extraction_complete" => "Document extraction complete.",
+            "ocr" => "Recognizing text in visual content...",
+            _ => progress.Stage
+        };
+        ImportProgressPercent = progress.Completed.HasValue && progress.Total is > 0
+            ? Math.Clamp(progress.Completed.Value * 100d / progress.Total.Value, 0, 100)
+            : null;
+        ImportProgressDetail = progress.Completed.HasValue && progress.Total.HasValue
+            ? $"{progress.Completed.Value} of {progress.Total.Value} items completed"
+            : progress.Detail ?? "This stage does not expose measurable item-level progress.";
+        ImportElapsed = $"Elapsed: {progress.Elapsed:mm\\:ss}";
     }
 
     [RelayCommand]
