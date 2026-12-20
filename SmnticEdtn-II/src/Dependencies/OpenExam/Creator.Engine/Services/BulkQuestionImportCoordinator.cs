@@ -140,7 +140,7 @@ public sealed class BulkQuestionImportCoordinator
         {
             var anchor = Regex.Match(
                 image.NearbyText ?? string.Empty,
-                @"(?i)^\\s*(?:Q(?:uestion)?\\s*)?(\\d{1,4})[.)]");
+                @"(?i)^\s*(?:Q(?:uestion)?\s*)?(\d{1,4})[.)]");
             if (anchor.Success
                 && int.TryParse(anchor.Groups[1].Value, out var questionNumber)
                 && questionNumber > 0
