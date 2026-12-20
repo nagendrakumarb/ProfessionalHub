@@ -1,0 +1,4 @@
+# Dependencies required by the local in-process Document Intelligence runtime.
+docling[easyocr]>=2.0
+easyocr>=1.7
+opencv-python-headless>=4.10
