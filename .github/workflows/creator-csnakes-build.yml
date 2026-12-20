@@ -1,0 +1,34 @@
+name: Creator CSnakes build
+
+on:
+  push:
+    branches: [completion/professionalhub-final]
+    paths:
+      - "SmnticEdtn-II/src/Apps/Creator/**"
+      - "SmnticEdtn-II/src/Dependencies/PythonDocumentIntelligence"
+      - "SmnticEdtn-II/src/Directory.Packages.props"
+      - ".gitmodules"
+      - ".github/workflows/creator-csnakes-build.yml"
+  pull_request:
+    paths:
+      - "SmnticEdtn-II/src/Apps/Creator/**"
+      - "SmnticEdtn-II/src/Dependencies/PythonDocumentIntelligence"
+      - "SmnticEdtn-II/src/Directory.Packages.props"
+      - ".gitmodules"
+      - ".github/workflows/creator-csnakes-build.yml"
+  workflow_dispatch:
+
+jobs:
+  build-creator:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Restore Creator
+        run: dotnet restore SmnticEdtn-II/src/Apps/Creator/Creator.csproj
+      - name: Build Creator
+        run: dotnet build SmnticEdtn-II/src/Apps/Creator/Creator.csproj --no-restore --configuration Release
