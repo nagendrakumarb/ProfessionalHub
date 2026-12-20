@@ -29,3 +29,16 @@ def extract_document_json(source_path: str) -> str:
     from docintel.csnakes_adapter import extract_document_json as extract_document
 
     return extract_document(source_path)
+
+
+def extract_document_json_with_progress(
+    source_path: str,
+    progress_path: str,
+    stop_path: str,
+) -> str:
+    """Run extraction with local progress reporting and safe-boundary stop."""
+    from docintel.csnakes_adapter import (
+        extract_document_json_with_progress as extract_with_progress,
+    )
+
+    return extract_with_progress(source_path, progress_path, stop_path)
