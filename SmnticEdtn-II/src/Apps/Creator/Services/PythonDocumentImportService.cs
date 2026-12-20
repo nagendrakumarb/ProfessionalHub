@@ -22,6 +22,7 @@ public sealed class PythonDocumentImportService
         BulkQuestionImportMode mode,
         CancellationToken cancellationToken = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         if (mode == BulkQuestionImportMode.ManualEntryAndStandardTemplate)
             return await _coordinator.PreviewAsync(sourcePath, mode, cancellationToken);
 
