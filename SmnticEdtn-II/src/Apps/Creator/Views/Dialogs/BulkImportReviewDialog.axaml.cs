@@ -118,9 +118,10 @@ public partial class BulkImportReviewDialog : Window
                     if (capturedIndex >= draft.Options.Count) return;
                     draft.Options.RemoveAt(capturedIndex);
                     for (var i = 0; i < draft.Options.Count; i++)
-                        draft.Options[i] = ((char)('A' + i)).ToString() is var key
-                            ? (key, draft.Options[i].Text)
-                            : draft.Options[i];
+                    {
+                        var key = ((char)('A' + i)).ToString();
+                        draft.Options[i] = (key, draft.Options[i].Text);
+                    }
                     RenderOptions();
                 };
                 var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,Auto"), ColumnSpacing = 10 };
