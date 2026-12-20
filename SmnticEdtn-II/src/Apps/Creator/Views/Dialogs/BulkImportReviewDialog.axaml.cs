@@ -22,6 +22,10 @@ public partial class BulkImportReviewDialog : Window
         SummaryLabel.Text = $"{Drafts.Count} draft(s) detected. Review the extracted text and answers.";
         if (unassignedImageCount > 0)
             SummaryLabel.Text += $" {unassignedImageCount} image(s) remain unassigned because the source did not establish a safe question relationship.";
+        if (preview.Warnings.Count > 0)
+            SummaryLabel.Text += Environment.NewLine + string.Join(
+                Environment.NewLine,
+                preview.Warnings.Select(warning => $"• {warning}"));
         foreach (var (draft, index) in Drafts.Select((draft, index) => (draft, index)))
         {
             var card = new Border
