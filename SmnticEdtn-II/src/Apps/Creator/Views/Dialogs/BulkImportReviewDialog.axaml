@@ -1,19 +1,36 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="OpenExamSuite.Creator.Views.Dialogs.BulkImportReviewDialog"
-        Title="Review imported questions" Width="900" Height="720"
-        MinWidth="700" MinHeight="520" WindowStartupLocation="CenterOwner">
-  <Grid RowDefinitions="Auto,*,Auto" Margin="18">
-    <StackPanel Grid.Row="0" Spacing="4">
-      <TextBlock x:Name="SourceLabel" FontSize="16" FontWeight="SemiBold"/>
-      <TextBlock x:Name="SummaryLabel" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap"/>
-    </StackPanel>
-    <ScrollViewer Grid.Row="1" Margin="0,14">
-      <StackPanel x:Name="DraftHost" Spacing="12"/>
+        Title="Review imported questions"
+        Width="1040" Height="820" MinWidth="760" MinHeight="600"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource SurfaceBrush}">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="28">
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,20">
+      <StackPanel Spacing="7">
+        <TextBlock Text="DOCUMENT IMPORT" Classes="label"/>
+        <TextBlock Text="Review your questions" Classes="title"/>
+        <TextBlock x:Name="SourceLabel" Classes="body"/>
+        <TextBlock x:Name="SummaryLabel" Classes="muted" TextWrapping="Wrap" MaxWidth="850"/>
+      </StackPanel>
+      <Border Grid.Column="1" Classes="chip" VerticalAlignment="Top">
+        <StackPanel Orientation="Horizontal" Spacing="7">
+          <Ellipse Width="7" Height="7" VerticalAlignment="Center"/>
+          <TextBlock Text="REVIEW"/>
+        </StackPanel>
+      </Border>
+    </Grid>
+    <ScrollViewer Grid.Row="1" Margin="0,0,0,18">
+      <StackPanel x:Name="DraftHost" Spacing="16"/>
     </ScrollViewer>
-    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-      <Button Content="Cancel" Click="Cancel_Click"/>
-      <Button Content="Import reviewed questions" Classes="accent" Click="Import_Click"/>
-    </StackPanel>
+    <Border Grid.Row="2" Classes="bar" CornerRadius="12" BorderThickness="1" Padding="16,12">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+        <TextBlock Text="Changes are applied only after you confirm the import."
+                   Classes="caption" VerticalAlignment="Center"/>
+        <Button Grid.Column="1" Content="Cancel" Classes="quiet" Click="Cancel_Click"/>
+        <Button Grid.Column="2" Content="Import reviewed questions" Classes="accent"
+                MinWidth="210" Click="Import_Click"/>
+      </Grid>
+    </Border>
   </Grid>
 </Window>
