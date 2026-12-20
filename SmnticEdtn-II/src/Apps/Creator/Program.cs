@@ -51,6 +51,9 @@ public static class Program
             .WithPipInstaller(pythonRequirements)
             .FromRedistributable("3.12");
 
+        services.AddSingleton<Lazy<IPythonEnvironment>>(provider => new Lazy<IPythonEnvironment>(
+            () => provider.GetRequiredService<IPythonEnvironment>(),
+            LazyThreadSafetyMode.ExecutionAndPublication));
         services.AddSingleton<PythonDocumentIntelligenceService>();
         services.AddSingleton<PythonDocumentImportService>();
 
