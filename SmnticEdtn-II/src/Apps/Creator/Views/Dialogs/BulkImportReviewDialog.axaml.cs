@@ -4,7 +4,6 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Interactivity;
 using OpenExamSuite.Creator.Engine.Services;
-using Avalonia;
 
 namespace OpenExamSuite.Creator.Views.Dialogs;
 
@@ -17,79 +16,125 @@ public partial class BulkImportReviewDialog : Window
         InitializeComponent();
         Drafts = preview.Drafts.ToList();
         SourceLabel.Text = preview.SourceName;
+
         var unassignedImageCount = preview.UnassignedDocumentImages.Count
             + preview.UnassignedPdfImages.Count;
-        SummaryLabel.Text = $"{Drafts.Count} draft(s) detected. Review the extracted text and answers.";
+        SummaryLabel.Text = $"{Drafts.Count} question(s) detected. Check the wording and answers, make any corrections, then import.";
         if (unassignedImageCount > 0)
-            SummaryLabel.Text += $" {unassignedImageCount} image(s) remain unassigned because the source did not establish a safe question relationship.";
+            SummaryLabel.Text += $" {unassignedImageCount} image(s) could not be safely matched to a question.";
         if (preview.Warnings.Count > 0)
             SummaryLabel.Text += Environment.NewLine + string.Join(
-                Environment.NewLine,
-                preview.Warnings.Select(warning => $"• {warning}"));
+                Environment.NewLine, preview.Warnings.Select(warning => $"• {warning}"));
+
         foreach (var (draft, index) in Drafts.Select((draft, index) => (draft, index)))
-        {
-            var borderBrush = Application.Current?.FindResource("BorderBrush") is IBrush resolvedBrush
-                ? resolvedBrush
-                : Brushes.Gray;
-            var card = new Border
-            {
-                Padding = new Avalonia.Thickness(14),
-                CornerRadius = new Avalonia.CornerRadius(8),
-                BorderThickness = new Avalonia.Thickness(1),
-                BorderBrush = borderBrush
-            };
-            var panel = new StackPanel { Spacing = 7 };
-            panel.Children.Add(new TextBlock { Text = $"Question {index + 1} · {draft.SourceName}", FontWeight = FontWeight.SemiBold });
-            panel.Children.Add(new TextBlock { Text = "Question text" });
-            var question = new TextBox { Text = draft.Text, AcceptsReturn = true, MinHeight = 62, TextWrapping = TextWrapping.Wrap };
-            question.TextChanged += (_, _) => draft.Text = question.Text ?? string.Empty;
-            panel.Children.Add(question);
-            panel.Children.Add(new TextBlock { Text = "Answer options" });
-            for (var optionIndex = 0; optionIndex < draft.Options.Count; optionIndex++)
-            {
-                var capturedIndex = optionIndex;
-                var option = draft.Options[capturedIndex];
-                var optionRow = new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    Spacing = 8
-                };
-                optionRow.Children.Add(new TextBlock
-                {
-                    Text = $"{option.Key}.",
-                    Width = 28,
-                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                    FontWeight = FontWeight.SemiBold
-                });
-                var optionText = new TextBox
-                {
-                    Text = option.Text,
-                    Watermark = $"Option {option.Key}",
-                    HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch
-                };
-                optionText.Width = 680;
-                optionText.TextChanged += (_, _) =>
-                {
-                    if (capturedIndex < draft.Options.Count)
-                        draft.Options[capturedIndex] = (option.Key, optionText.Text ?? string.Empty);
-                };
-                optionRow.Children.Add(optionText);
-                panel.Children.Add(optionRow);
-            }
-            panel.Children.Add(new TextBlock { Text = "Correct answer(s) — leave blank if not stated in source" });
-            var answer = new TextBox { Text = draft.Answer };
-            answer.TextChanged += (_, _) => draft.Answer = answer.Text ?? string.Empty;
-            panel.Children.Add(answer);
-            panel.Children.Add(new TextBlock { Text = "Explanation" });
-            var explanation = new TextBox { Text = draft.Explanation, AcceptsReturn = true, MinHeight = 48, TextWrapping = TextWrapping.Wrap };
-            explanation.TextChanged += (_, _) => draft.Explanation = explanation.Text ?? string.Empty;
-            panel.Children.Add(explanation);
-            var imageCount = draft.Images.Count;
-            panel.Children.Add(new TextBlock { Text = imageCount == 0 ? "No image attached" : $"{imageCount} image(s) attached to this question", Foreground = Brushes.Gray });
-            card.Child = panel;
-            DraftHost.Children.Add(card);
-        }
+            DraftHost.Children.Add(CreateDraftCard(draft, index));
     }
+
+    private static Control CreateDraftCard(BulkQuestionDraft draft, int index)
+    {
+        var panel = new StackPanel { Spacing = 12 };
+
+        var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        heading.Children.Add(new StackPanel
+        {
+            Spacing = 3,
+            Children =
+            {
+                new TextBlock { Text = $"QUESTION {index + 1}", Classes = "label" },
+                new TextBlock { Text = draft.SourceName, Classes = "caption" }
+            }
+        });
+        var status = new Border
+        {
+            Classes = { "chip" },
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock { Text = "EDITABLE" }
+        };
+        Grid.SetColumn(status, 1);
+        heading.Children.Add(status);
+        panel.Children.Add(heading);
+
+        panel.Children.Add(CreateLabel("Question"));
+        var question = new TextBox
+        {
+            Text = draft.Text,
+            AcceptsReturn = true,
+            MinHeight = 82,
+            TextWrapping = TextWrapping.Wrap,
+            Watermark = "Enter the question statement…"
+        };
+        question.TextChanged += (_, _) => draft.Text = question.Text ?? string.Empty;
+        panel.Children.Add(question);
+
+        panel.Children.Add(CreateLabel("Answer options"));
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Edit each option separately. Keep the option labels in their original order.",
+            Classes = "caption"
+        });
+
+        for (var optionIndex = 0; optionIndex < draft.Options.Count; optionIndex++)
+        {
+            var capturedIndex = optionIndex;
+            var option = draft.Options[capturedIndex];
+            var optionText = new TextBox
+            {
+                Text = option.Text,
+                Watermark = $"Enter option {option.Key}…",
+                HorizontalAlignment = HorizontalAlignment.Stretch
+            };
+            optionText.TextChanged += (_, _) =>
+            {
+                if (capturedIndex < draft.Options.Count)
+                    draft.Options[capturedIndex] = (option.Key, optionText.Text ?? string.Empty);
+            };
+
+            var letter = new Border
+            {
+                Classes = { "letter" },
+                Child = new TextBlock { Text = option.Key }
+            };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*"), ColumnSpacing = 10 };
+            row.Children.Add(letter);
+            Grid.SetColumn(optionText, 1);
+            row.Children.Add(optionText);
+            panel.Children.Add(new Border { Classes = { "option" }, Child = row });
+        }
+
+        panel.Children.Add(CreateLabel("Correct answer(s)"));
+        var answer = new TextBox
+        {
+            Text = draft.Answer,
+            Watermark = "Example: A, C — leave blank if the source does not specify"
+        };
+        answer.TextChanged += (_, _) => draft.Answer = answer.Text ?? string.Empty;
+        panel.Children.Add(answer);
+
+        panel.Children.Add(CreateLabel("Explanation (optional)"));
+        var explanation = new TextBox
+        {
+            Text = draft.Explanation,
+            AcceptsReturn = true,
+            MinHeight = 64,
+            TextWrapping = TextWrapping.Wrap,
+            Watermark = "Add or correct the explanation…"
+        };
+        explanation.TextChanged += (_, _) => draft.Explanation = explanation.Text ?? string.Empty;
+        panel.Children.Add(explanation);
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = draft.Images.Count == 0
+                ? "No image associated with this question"
+                : $"{draft.Images.Count} image(s) associated with this question",
+            Classes = "caption"
+        });
+
+        return new Border { Classes = { "card" }, Child = panel };
+    }
+
+    private static TextBlock CreateLabel(string text) =>
+        new() { Text = text, Classes = "strong" };
 
     private void Import_Click(object? sender, RoutedEventArgs e)
     {
