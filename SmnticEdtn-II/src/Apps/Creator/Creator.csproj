@@ -14,6 +14,7 @@
     <!-- XmlSerializer and protobuf-net reflection do not survive trimming or AOT. Lock both off. -->
     <PublishTrimmed>false</PublishTrimmed>
     <PublishAot>false</PublishAot>
+    <EmbedPythonSources>true</EmbedPythonSources>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,6 +26,7 @@
     <PackageReference Include="Microsoft.Extensions.Logging" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.Extensions" />
+    <PackageReference Include="CSnakes.Runtime" />
   </ItemGroup>
 
   <ItemGroup>
@@ -34,6 +36,17 @@
     <ProjectReference Include="..\..\Dependencies\OpenExam\Storage\Storage.csproj" />
     <ProjectReference Include="..\..\Dependencies\OpenExam\Creator.Engine\Creator.Engine.csproj" />
     <ProjectReference Include="..\..\Dependencies\OpenExam\Shared.Avalonia\Shared.Avalonia.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="docintel_bridge.py" SourceItemType="Python">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </AdditionalFiles>
+    <Content Include="..\\..\\Dependencies\\PythonDocumentIntelligence\\src\\docintel\\**\\*.py"
+             Link="PythonRuntime\\docintel\\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="python-requirements.txt"
+             CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
