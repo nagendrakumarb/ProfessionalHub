@@ -63,22 +63,47 @@ public sealed class PythonDocumentImportService
 
     private static string ReadExtractedText(JsonElement result)
     {
+        if (result.TryGetProperty("blocks", out var blocks)
+            && blocks.ValueKind == JsonValueKind.Array)
+        {
+            var orderedText = new List<(int Sequence, int Order, string Text)>();
+            foreach (var block in blocks.EnumerateArray())
+            {
+                var sequence = block.TryGetProperty("sequence", out var sequenceValue)
+                    && sequenceValue.TryGetInt32(out var parsedSequence)
+                    ? parsedSequence
+                    : int.MaxValue;
+
+                if (block.TryGetProperty("text", out var blockText)
+                    && blockText.ValueKind == JsonValueKind.String
+                    && !string.IsNullOrWhiteSpace(blockText.GetString()))
+                    orderedText.Add((sequence, 0, blockText.GetString()!));
+
+                if (block.TryGetProperty("text_observations", out var observations)
+                    && observations.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var observation in observations.EnumerateArray())
+                    {
+                        if (observation.TryGetProperty("text", out var observedText)
+                            && observedText.ValueKind == JsonValueKind.String
+                            && !string.IsNullOrWhiteSpace(observedText.GetString()))
+                            orderedText.Add((sequence, 1, observedText.GetString()!));
+                    }
+                }
+            }
+
+            if (orderedText.Count > 0)
+                return string.Join(
+                    Environment.NewLine,
+                    orderedText.OrderBy(item => item.Sequence).ThenBy(item => item.Order)
+                        .Select(item => item.Text));
+        }
+
         if (result.TryGetProperty("full_text", out var fullText)
-            && fullText.ValueKind == JsonValueKind.String
-            && !string.IsNullOrWhiteSpace(fullText.GetString()))
-            return fullText.GetString()!;
+            && fullText.ValueKind == JsonValueKind.String)
+            return fullText.GetString() ?? string.Empty;
 
-        if (!result.TryGetProperty("text", out var segments)
-            || segments.ValueKind != JsonValueKind.Array)
-            return string.Empty;
-
-        return string.Join(
-            Environment.NewLine,
-            segments.EnumerateArray()
-                .Where(segment => segment.TryGetProperty("text", out var value)
-                    && value.ValueKind == JsonValueKind.String)
-                .Select(segment => segment.GetProperty("text").GetString())
-                .Where(value => !string.IsNullOrWhiteSpace(value)));
+        return string.Empty;
     }
 
     private static string ReadTabularText(JsonElement result)
