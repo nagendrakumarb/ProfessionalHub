@@ -117,6 +117,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private string? _pendingImportPath;
     private string? _activeImportPath;
     private string? _reviewSourcePath;
+    private bool _canResumeImport;
     private BulkQuestionImportMode _pendingImportMode;
 
     [ObservableProperty]
@@ -203,6 +204,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             {
                 ImportCompletedQuestions.Clear();
                 _reviewSourcePath = normalizedSourcePath;
+                _canResumeImport = false;
             }
             ImportStatus = mode == BulkQuestionImportMode.ManualEntryAndStandardTemplate
                 ? "Reading the completed question template..."
@@ -222,6 +224,9 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             var preview = _pythonImport is null
                 ? await new BulkQuestionImportCoordinator().PreviewAsync(path, mode, _importCancellation.Token)
                 : await _pythonImport.PreviewAsync(path, mode, _importCancellation.Token, progress, recordProgress);
+            _canResumeImport = preview.Warnings.Any(warning =>
+                warning.Contains("Processing stopped", StringComparison.OrdinalIgnoreCase)
+                || warning.Contains("Extraction stopped", StringComparison.OrdinalIgnoreCase));
             IsImporting = false;
             ImportStatus = string.Empty;
             if (preview.Drafts.Count == 0 && ImportCompletedQuestions.Count == 0)
@@ -263,6 +268,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     private Task TryReviewCompletedImportRecordsAsync(string sourcePath, string statusMessage)
     {
+        _canResumeImport = true;
         var records = ImportCompletedQuestions.ToList();
         if (records.Count == 0)
         {
@@ -309,6 +315,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         // The Python extractor uses a source-identity checkpoint in LocalAppData.
         // Selecting the same source re-enters the pipeline, restores that checkpoint,
         // and replays completed records; Creator's identity merge preserves edits.
+        _canResumeImport = false;
         _pendingImportPath = _reviewSourcePath;
         _pendingImportMode = BulkQuestionImportMode.TemplateMatch;
         await StartPendingImportAsync();
@@ -450,7 +457,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         _taskCenter.UpdateTask(
             IsImporting, ImportStatus, ImportProgressDetail, ImportElapsed,
             ImportProgressPercent, IsImportProgressIndeterminate,
-            !IsImporting && !string.IsNullOrWhiteSpace(_reviewSourcePath) && File.Exists(_reviewSourcePath));
+            !IsImporting && _canResumeImport && !string.IsNullOrWhiteSpace(_reviewSourcePath) && File.Exists(_reviewSourcePath));
         _shell.Dialogs.ShowTaskCenter(_taskCenter);
     }
 
@@ -459,7 +466,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         _taskCenter?.UpdateTask(
             IsImporting, ImportStatus, ImportProgressDetail, ImportElapsed,
             ImportProgressPercent, IsImportProgressIndeterminate,
-            !IsImporting && !string.IsNullOrWhiteSpace(_reviewSourcePath) && File.Exists(_reviewSourcePath));
+            !IsImporting && _canResumeImport && !string.IsNullOrWhiteSpace(_reviewSourcePath) && File.Exists(_reviewSourcePath));
     }
 
     [RelayCommand]
