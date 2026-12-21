@@ -35,8 +35,6 @@ public sealed class PythonDocumentIntelligenceService
             Path.GetFullPath(progressPath),
             Path.GetFullPath(stopPath),
             Path.GetFullPath(checkpointPath));
-}
-
 
     public string ExtractQuestionsJsonlWithProgress(
         string sourcePath,
@@ -48,3 +46,4 @@ public sealed class PythonDocumentIntelligenceService
             Path.GetFullPath(progressPath),
             Path.GetFullPath(stopPath),
             Path.GetFullPath(checkpointPath));
+}
