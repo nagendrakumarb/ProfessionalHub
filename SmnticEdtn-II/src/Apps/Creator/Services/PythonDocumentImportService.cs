@@ -45,9 +45,11 @@ public sealed class PythonDocumentImportService
             Encoding.UTF8.GetBytes(Path.GetFullPath(sourcePath).ToUpperInvariant())));
         var checkpointPath = Path.Combine(checkpointRoot, $"{sourceIdentity}.checkpoint.json");
         var stopwatch = Stopwatch.StartNew();
-        if (extension == ".pdf")
+        if (extension is ".pdf" or ".docx" or ".pptx" or ".xlsx" or ".xlsm"
+            or ".csv" or ".txt" or ".md" or ".markdown"
+            or ".png" or ".jpg" or ".jpeg" or ".bmp" or ".tif" or ".tiff" or ".webp")
         {
-            return await PreviewProgressivePdfAsync(
+            return await PreviewProgressiveDocumentAsync(
                 sourcePath, progressPath, stopPath, checkpointPath,
                 stopwatch, cancellationToken, progress, recordProgress);
         }
@@ -155,7 +157,7 @@ public sealed class PythonDocumentImportService
         return preview with { Warnings = warnings };
     }
 
-    private async Task<BulkImportPreview> PreviewProgressivePdfAsync(
+    private async Task<BulkImportPreview> PreviewProgressiveDocumentAsync(
         string sourcePath,
         string progressPath,
         string stopPath,
@@ -187,7 +189,7 @@ public sealed class PythonDocumentImportService
                     cancellationToken.ThrowIfCancellationRequested();
                 }
 
-                await ConsumeProgressivePdfEventsAsync(
+                await ConsumeProgressiveDocumentEventsAsync(
                     sourcePath, progressPath, records, textParts, images, processedLines,
                     stopwatch, progress, recordProgress, cancellationToken);
                 processedLines = CountCompleteLines(progressPath);
@@ -214,7 +216,7 @@ public sealed class PythonDocumentImportService
             var message = root.TryGetProperty("error", out var error)
                 && error.TryGetProperty("message", out var messageValue)
                     ? messageValue.GetString()
-                    : "Progressive PDF extraction failed.";
+                    : "Progressive document extraction failed.";
             throw new InvalidOperationException(message);
         }
 
