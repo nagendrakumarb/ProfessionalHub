@@ -215,8 +215,7 @@
           <TextBlock Text="{Binding ImportProgressDetail}" FontSize="12"
                      Foreground="{DynamicResource SecondaryTextBrush}"
                      TextWrapping="Wrap" HorizontalAlignment="Center"/>
-          <TextBlock Text="Completed questions" FontSize="12" FontWeight="SemiBold"
-                    />
+          <TextBlock Text="Completed questions" FontSize="12" FontWeight="SemiBold"/>
           <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">
             <ItemsControl ItemsSource="{Binding ImportCompletedQuestions}">
               <ItemsControl.ItemTemplate>
