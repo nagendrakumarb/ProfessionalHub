@@ -323,10 +323,9 @@ public sealed class PythonDocumentImportService
                         }
                     }
 
-                    var ordinal = record.TryGetProperty("ordinal", out var ordinalValue)
-                        && ordinalValue.TryGetInt32(out var parsedOrdinal)
-                            ? parsedOrdinal
-                            : records.Count;
+                    // The Python detector's ordinal is local to its current
+                    // assembly window. Use the stream position for a stable UI sequence.
+                    var ordinal = records.Count;
                     var requiresReview = record.TryGetProperty("requires_human_review", out var reviewValue)
                         && reviewValue.ValueKind == JsonValueKind.True;
                     recordProgress?.Report(new DocumentImportRecord(
