@@ -92,9 +92,17 @@ public sealed class TaskCenterReviewStore
         if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
             return;
 
+        Save(sourcePath, items, GetFingerprint(sourcePath));
+    }
+
+    public void Save(string sourcePath, IEnumerable<TaskCenterQuestionItem> items, string sourceFingerprint)
+    {
+        if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
+            return;
+
         var snapshot = new ReviewSnapshot(
             Path.GetFullPath(sourcePath),
-            GetFingerprint(sourcePath),
+            sourceFingerprint,
             items.Select(item => new ReviewItemSnapshot(
                 item.RecordId,
                 item.Record.Ordinal,
