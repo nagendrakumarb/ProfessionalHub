@@ -24,7 +24,8 @@ public sealed class PythonDocumentImportService
         string sourcePath,
         BulkQuestionImportMode mode,
         CancellationToken cancellationToken = default,
-        IProgress<DocumentImportProgress>? progress = null)
+        IProgress<DocumentImportProgress>? progress = null,
+        IProgress<DocumentImportRecord>? recordProgress = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         if (mode == BulkQuestionImportMode.ManualEntryAndStandardTemplate)
@@ -44,6 +45,13 @@ public sealed class PythonDocumentImportService
             Encoding.UTF8.GetBytes(Path.GetFullPath(sourcePath).ToUpperInvariant())));
         var checkpointPath = Path.Combine(checkpointRoot, $"{sourceIdentity}.checkpoint.json");
         var stopwatch = Stopwatch.StartNew();
+        if (extension == ".pdf")
+        {
+            return await PreviewProgressivePdfAsync(
+                sourcePath, progressPath, stopPath, checkpointPath,
+                stopwatch, cancellationToken, progress, recordProgress);
+        }
+
         string json;
         var processedProgressLines = 0;
         try
@@ -145,6 +153,196 @@ public sealed class PythonDocumentImportService
         if (RequiresHumanReview(result))
             warnings.Add("Visual content was processed with OCR. Verify recognized text and image-question associations before importing.");
         return preview with { Warnings = warnings };
+    }
+
+    private async Task<BulkImportPreview> PreviewProgressivePdfAsync(
+        string sourcePath,
+        string progressPath,
+        string stopPath,
+        string checkpointPath,
+        Stopwatch stopwatch,
+        CancellationToken cancellationToken,
+        IProgress<DocumentImportProgress>? progress,
+        IProgress<DocumentImportRecord>? recordProgress)
+    {
+        var records = new List<JsonElement>();
+        var textParts = new List<string>();
+        var images = new List<PuzzleImageAsset>();
+        var processedLines = 0;
+        var requiresReview = false;
+        string response;
+        try
+        {
+            var extractionTask = Task.Run(
+                () => _python.ExtractQuestionsJsonlWithProgress(
+                    sourcePath, progressPath, stopPath, checkpointPath),
+                CancellationToken.None);
+
+            while (!extractionTask.IsCompleted)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    await File.WriteAllTextAsync(stopPath, "stop");
+                    await extractionTask;
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                await ConsumeProgressivePdfEventsAsync(
+                    progressPath, records, textParts, images, processedLines,
+                    stopwatch, progress, recordProgress, cancellationToken);
+                processedLines = CountCompleteLines(progressPath);
+                await Task.WhenAny(extractionTask, Task.Delay(250));
+            }
+
+            response = await extractionTask;
+            await ConsumeProgressivePdfEventsAsync(
+                progressPath, records, textParts, images, processedLines,
+                stopwatch, progress, recordProgress, cancellationToken);
+        }
+        finally
+        {
+            TryDelete(progressPath);
+            TryDelete(stopPath);
+            TryDelete(progressPath + ".tmp");
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        using var responseDocument = JsonDocument.Parse(response);
+        var root = responseDocument.RootElement;
+        if (!root.TryGetProperty("success", out var success) || !success.GetBoolean())
+        {
+            var message = root.TryGetProperty("error", out var error)
+                && error.TryGetProperty("message", out var messageValue)
+                    ? messageValue.GetString()
+                    : "Progressive PDF extraction failed.";
+            throw new InvalidOperationException(message);
+        }
+
+        foreach (var record in records)
+        {
+            if (record.TryGetProperty("requires_human_review", out var review)
+                && review.ValueKind == JsonValueKind.True)
+                requiresReview = true;
+        }
+
+        var preview = _coordinator.PreviewFromExtractedData(
+            sourcePath,
+            string.Join(Environment.NewLine + Environment.NewLine, textParts),
+            string.Empty,
+            images);
+        var warnings = preview.Warnings.ToList();
+        if (requiresReview)
+            warnings.Add("One or more progressively detected questions require human review. Verify wording, options, answers and image associations.");
+        if (root.TryGetProperty("stopped", out var stopped) && stopped.ValueKind == JsonValueKind.True)
+            warnings.Add("Processing stopped at a safe boundary. Completed questions are shown; resume to continue the remaining source.");
+        return preview with { Warnings = warnings.Distinct(StringComparer.Ordinal).ToList() };
+    }
+
+    private async Task ConsumeProgressivePdfEventsAsync(
+        string progressPath,
+        List<JsonElement> records,
+        List<string> textParts,
+        List<PuzzleImageAsset> images,
+        int alreadyProcessed,
+        Stopwatch stopwatch,
+        IProgress<DocumentImportProgress>? progress,
+        IProgress<DocumentImportRecord>? recordProgress,
+        CancellationToken cancellationToken)
+    {
+        if (!File.Exists(progressPath))
+            return;
+
+        string[] lines;
+        try { lines = await File.ReadAllLinesAsync(progressPath, CancellationToken.None); }
+        catch (IOException) { return; }
+
+        for (var index = alreadyProcessed; index < lines.Length; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var line = lines[index];
+            if (string.IsNullOrWhiteSpace(line))
+                continue;
+            JsonDocument parsed;
+            try { parsed = JsonDocument.Parse(line); }
+            catch (JsonException) { break; }
+
+            using (parsed)
+            {
+                var item = parsed.RootElement;
+                var eventName = item.TryGetProperty("event", out var eventValue)
+                    ? eventValue.GetString()
+                    : null;
+                if (eventName == "progress")
+                {
+                    var stage = item.TryGetProperty("stage", out var stageValue)
+                        ? stageValue.GetString() ?? "Processing"
+                        : "Processing";
+                    int? completed = item.TryGetProperty("completed", out var completedValue)
+                        && completedValue.TryGetInt32(out var completedNumber) ? completedNumber : null;
+                    int? total = item.TryGetProperty("total", out var totalValue)
+                        && totalValue.TryGetInt32(out var totalNumber) ? totalNumber : null;
+                    var detail = item.TryGetProperty("detail", out var detailValue)
+                        ? detailValue.GetString()
+                        : null;
+                    progress?.Report(new DocumentImportProgress(stage, completed, total, detail, stopwatch.Elapsed));
+                }
+                else if (eventName == "record_completed"
+                    && item.TryGetProperty("record", out var record)
+                    && record.ValueKind == JsonValueKind.Object)
+                {
+                    records.Add(record.Clone());
+                    var text = record.TryGetProperty("text", out var textValue)
+                        ? textValue.GetString() ?? string.Empty
+                        : string.Empty;
+                    if (!string.IsNullOrWhiteSpace(text))
+                        textParts.Add(text);
+                    if (record.TryGetProperty("images", out var imageArray)
+                        && imageArray.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var image in imageArray.EnumerateArray())
+                        {
+                            if (!image.TryGetProperty("data_base64", out var data)
+                                || data.ValueKind != JsonValueKind.String
+                                || string.IsNullOrWhiteSpace(data.GetString()))
+                                continue;
+                            var bytes = Convert.FromBase64String(data.GetString()!);
+                            if (bytes.Length == 0) continue;
+                            var assetId = image.TryGetProperty("id", out var idValue)
+                                ? idValue.GetString()
+                                : null;
+                            int? page = image.TryGetProperty("source_page", out var pageValue)
+                                && pageValue.TryGetInt32(out var pageNumber) ? pageNumber : null;
+                            images.Add(new PuzzleImageAsset(
+                                Path.GetFileName(progressPath),
+                                images.Count + 1,
+                                bytes,
+                                SourcePage: page,
+                                SourceRegion: assetId,
+                                NearbyText: text));
+                        }
+                    }
+
+                    var ordinal = record.TryGetProperty("ordinal", out var ordinalValue)
+                        && ordinalValue.TryGetInt32(out var parsedOrdinal)
+                            ? parsedOrdinal
+                            : records.Count;
+                    var requiresReview = record.TryGetProperty("requires_human_review", out var reviewValue)
+                        && reviewValue.ValueKind == JsonValueKind.True;
+                    recordProgress?.Report(new DocumentImportRecord(
+                        ordinal, text, requiresReview));
+                    progress?.Report(new DocumentImportProgress(
+                        "record_completed", records.Count, null,
+                        $"Question {ordinal} identified and ready for review.", stopwatch.Elapsed));
+                }
+            }
+        }
+    }
+
+    private static int CountCompleteLines(string path)
+    {
+        if (!File.Exists(path)) return 0;
+        try { return File.ReadAllLines(path).Length; }
+        catch (IOException) { return 0; }
     }
 
     private static void TryDelete(string path)
@@ -410,3 +608,5 @@ public sealed record DocumentImportProgress(
     int? Total,
     string? Detail,
     TimeSpan Elapsed);
+
+public sealed record DocumentImportRecord(int Ordinal, string Text, bool RequiresHumanReview);
