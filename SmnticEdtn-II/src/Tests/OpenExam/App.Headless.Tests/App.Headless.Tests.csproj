@@ -29,7 +29,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\Apps\Simulator\Simulator.csproj" />
     <ProjectReference Include="..\..\..\Apps\Creator\Creator.csproj" />
   </ItemGroup>
 </Project>
