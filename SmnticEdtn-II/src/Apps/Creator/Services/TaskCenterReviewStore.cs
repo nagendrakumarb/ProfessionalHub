@@ -26,6 +26,8 @@ public sealed class TaskCenterReviewStore
             "OpenExamSuite", "Creator", "ReviewDrafts");
     }
 
+    public string GetSourceFingerprint(string sourcePath) => GetFingerprint(sourcePath);
+
     public IReadOnlyList<TaskCenterQuestionItem> Load(string sourcePath)
     {
         if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
