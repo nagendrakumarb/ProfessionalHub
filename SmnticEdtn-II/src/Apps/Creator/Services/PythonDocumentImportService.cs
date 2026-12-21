@@ -169,7 +169,8 @@ public sealed class PythonDocumentImportService
         var records = new List<JsonElement>();
         var textParts = new List<string>();
         var images = new List<PuzzleImageAsset>();
-        var processedLines = 0;
+        long processedBytes = 0;
+        var pendingLineBytes = new List<byte>();
         var requiresReview = false;
         string response;
         try
@@ -188,17 +189,18 @@ public sealed class PythonDocumentImportService
                     cancellationToken.ThrowIfCancellationRequested();
                 }
 
-                await ConsumeProgressiveDocumentEventsAsync(
-                    sourcePath, progressPath, records, textParts, images, processedLines,
-                    stopwatch, progress, recordProgress, cancellationToken);
-                processedLines = CountCompleteLines(progressPath);
+                processedBytes = await ConsumeProgressiveDocumentEventsAsync(
+                    sourcePath, progressPath, records, textParts, images,
+                    processedBytes, pendingLineBytes, stopwatch, progress, recordProgress,
+                    cancellationToken);
                 await Task.WhenAny(extractionTask, Task.Delay(250));
             }
 
             response = await extractionTask;
-            await ConsumeProgressivePdfEventsAsync(
-                sourcePath, progressPath, records, textParts, images, processedLines,
-                stopwatch, progress, recordProgress, cancellationToken);
+            processedBytes = await ConsumeProgressiveDocumentEventsAsync(
+                sourcePath, progressPath, records, textParts, images,
+                processedBytes, pendingLineBytes, stopwatch, progress, recordProgress,
+                cancellationToken);
         }
         finally
         {
@@ -239,34 +241,72 @@ public sealed class PythonDocumentImportService
         return preview with { Warnings = warnings.Distinct(StringComparer.Ordinal).ToList() };
     }
 
-    private async Task ConsumeProgressivePdfEventsAsync(
+    private async Task<long> ConsumeProgressiveDocumentEventsAsync(
         string sourcePath,
         string progressPath,
         List<JsonElement> records,
         List<string> textParts,
         List<PuzzleImageAsset> images,
-        int alreadyProcessed,
+        long alreadyProcessedBytes,
+        List<byte> pendingLineBytes,
         Stopwatch stopwatch,
         IProgress<DocumentImportProgress>? progress,
         IProgress<DocumentImportRecord>? recordProgress,
         CancellationToken cancellationToken)
     {
         if (!File.Exists(progressPath))
-            return;
+            return alreadyProcessedBytes;
 
-        string[] lines;
-        try { lines = await File.ReadAllLinesAsync(progressPath, CancellationToken.None); }
-        catch (IOException) { return; }
+        var completeLines = new List<string>();
+        try
+        {
+            await using var stream = new FileStream(
+                progressPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
+                8192, FileOptions.Asynchronous);
+            if (stream.Length < alreadyProcessedBytes)
+            {
+                alreadyProcessedBytes = 0;
+                pendingLineBytes.Clear();
+            }
 
-        for (var index = alreadyProcessed; index < lines.Length; index++)
+            stream.Seek(alreadyProcessedBytes, SeekOrigin.Begin);
+            var buffer = new byte[8192];
+            while (true)
+            {
+                var read = await stream.ReadAsync(buffer.AsMemory(), cancellationToken);
+                if (read == 0)
+                    break;
+
+                alreadyProcessedBytes += read;
+                for (var index = 0; index < read; index++)
+                {
+                    var value = buffer[index];
+                    if (value == (byte)'\\n')
+                    {
+                        completeLines.Add(Encoding.UTF8.GetString(pendingLineBytes.ToArray()));
+                        pendingLineBytes.Clear();
+                    }
+                    else
+                    {
+                        pendingLineBytes.Add(value);
+                    }
+                }
+            }
+        }
+        catch (IOException)
+        {
+            return alreadyProcessedBytes;
+        }
+
+        foreach (var line in completeLines)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var line = lines[index];
             if (string.IsNullOrWhiteSpace(line))
                 continue;
+
             JsonDocument parsed;
             try { parsed = JsonDocument.Parse(line); }
-            catch (JsonException) { break; }
+            catch (JsonException) { continue; }
 
             using (parsed)
             {
@@ -324,8 +364,6 @@ public sealed class PythonDocumentImportService
                         }
                     }
 
-                    // The Python detector's ordinal is local to its current
-                    // assembly window. Use the stream position for a stable UI sequence.
                     var ordinal = records.Count;
                     var requiresReview = record.TryGetProperty("requires_human_review", out var reviewValue)
                         && reviewValue.ValueKind == JsonValueKind.True;
@@ -337,17 +375,8 @@ public sealed class PythonDocumentImportService
                 }
             }
         }
-    }
 
-    private static int CountCompleteLines(string path)
-    {
-        if (!File.Exists(path)) return 0;
-        try
-        {
-            var content = File.ReadAllText(path);
-            return content.Count(character => character == '\n');
-        }
-        catch (IOException) { return 0; }
+        return alreadyProcessedBytes;
     }
 
     private static void TryDelete(string path)
