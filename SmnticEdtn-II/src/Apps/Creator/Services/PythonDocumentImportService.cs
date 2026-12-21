@@ -166,7 +166,7 @@ public sealed class PythonDocumentImportService
         IProgress<DocumentImportProgress>? progress,
         IProgress<DocumentImportRecord>? recordProgress)
     {
-        var records = new List<JsonElement>();
+        var reviewFlags = new List<bool>();
         var textParts = new List<string>();
         var images = new List<PuzzleImageAsset>();
         long processedBytes = 0;
@@ -190,7 +190,7 @@ public sealed class PythonDocumentImportService
                 }
 
                 processedBytes = await ConsumeProgressiveDocumentEventsAsync(
-                    sourcePath, progressPath, records, textParts, images,
+                    sourcePath, progressPath, reviewFlags, textParts, images,
                     processedBytes, pendingLineBytes, stopwatch, progress, recordProgress,
                     cancellationToken);
                 await Task.WhenAny(extractionTask, Task.Delay(250));
@@ -221,12 +221,7 @@ public sealed class PythonDocumentImportService
             throw new InvalidOperationException(message);
         }
 
-        foreach (var record in records)
-        {
-            if (record.TryGetProperty("requires_human_review", out var review)
-                && review.ValueKind == JsonValueKind.True)
-                requiresReview = true;
-        }
+        requiresReview = reviewFlags.Any(flag => flag);
 
         var preview = _coordinator.PreviewFromExtractedData(
             sourcePath,
@@ -244,7 +239,7 @@ public sealed class PythonDocumentImportService
     private async Task<long> ConsumeProgressiveDocumentEventsAsync(
         string sourcePath,
         string progressPath,
-        List<JsonElement> records,
+        List<bool> reviewFlags,
         List<string> textParts,
         List<PuzzleImageAsset> images,
         long alreadyProcessedBytes,
@@ -332,7 +327,6 @@ public sealed class PythonDocumentImportService
                     && item.TryGetProperty("record", out var record)
                     && record.ValueKind == JsonValueKind.Object)
                 {
-                    records.Add(record.Clone());
                     var text = record.TryGetProperty("text", out var textValue)
                         ? textValue.GetString() ?? string.Empty
                         : string.Empty;
@@ -364,13 +358,14 @@ public sealed class PythonDocumentImportService
                         }
                     }
 
-                    var ordinal = records.Count;
                     var requiresReview = record.TryGetProperty("requires_human_review", out var reviewValue)
                         && reviewValue.ValueKind == JsonValueKind.True;
+                    reviewFlags.Add(requiresReview);
+                    var ordinal = reviewFlags.Count;
                     recordProgress?.Report(new DocumentImportRecord(
                         ordinal, text, requiresReview));
                     progress?.Report(new DocumentImportProgress(
-                        "record_completed", records.Count, null,
+                        "record_completed", reviewFlags.Count, null,
                         $"Question {ordinal} identified and ready for review.", stopwatch.Elapsed));
                 }
             }
