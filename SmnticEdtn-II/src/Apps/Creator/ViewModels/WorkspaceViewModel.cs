@@ -305,6 +305,13 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     private void UpdateCompletedImportRecord(DocumentImportRecord record)
     {
+        if (string.IsNullOrWhiteSpace(record.RecordId))
+            return;
+
+        if (ImportCompletedQuestions.Any(existing =>
+            string.Equals(existing.RecordId, record.RecordId, StringComparison.Ordinal)))
+            return;
+
         ImportCompletedQuestions.Add(record);
     }
 
@@ -367,14 +374,21 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private void OpenTaskCenter()
     {
         if (_taskCenter == null)
+        {
             _taskCenter = new TaskCenterWindow(ImportCompletedQuestions, StopImport);
-        _taskCenter.UpdateTask(IsImporting, ImportStatus, ImportProgressDetail, ImportElapsed);
+            _taskCenter.Closed += (_, _) => _taskCenter = null;
+        }
+        _taskCenter.UpdateTask(
+            IsImporting, ImportStatus, ImportProgressDetail, ImportElapsed,
+            ImportProgressPercent, IsImportProgressIndeterminate);
         _shell.Dialogs.ShowTaskCenter(_taskCenter);
     }
 
     private void RefreshTaskCenter()
     {
-        _taskCenter?.UpdateTask(IsImporting, ImportStatus, ImportProgressDetail, ImportElapsed);
+        _taskCenter?.UpdateTask(
+            IsImporting, ImportStatus, ImportProgressDetail, ImportElapsed,
+            ImportProgressPercent, IsImportProgressIndeterminate);
     }
 
     [RelayCommand]
