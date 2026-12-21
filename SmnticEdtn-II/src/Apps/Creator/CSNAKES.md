@@ -8,59 +8,83 @@ Creator calls the Python Document Intelligence package in-process through CSnake
 Creator source import
     |
 PythonDocumentImportService
-    |  maps generic extraction into Creator's review model
+    |-- progressive JSONL event reader (byte-offset tailer)
+    |-- Creator question review and explicit user approval
+    |
 PythonDocumentIntelligenceService
     |
 CSnakes generated DocintelBridge binding
     |
 python-document-intelligence/src/docintel/csnakes_adapter.py
     |
-DocumentIntelligenceManager
-    |-- Docling extraction and native structure
-    |-- optional EasyOCR observations attached to image blocks
-    |-- context-preserving processing decisions
+generic progressive source dispatcher
+    |-- PDF page/content blocks (optimized page-level resume)
+    |-- DOCX paragraphs, tables and images
+    |-- PPTX slides, tables and images
+    |-- XLSX/XLSM and CSV rows
+    |-- TXT and Markdown chunks
     |
-Structured JSON result
+bounded producer/handler queue + durable checkpoints
     |
-Creator review dialog and explicit user approval
+JSONL progress + record_completed events
 ```
 
+The Python core remains domain-neutral. The Creator bridge applies question interpretation as a downstream policy. Other applications can supply their own record-boundary detector and handler through the generic pipeline.
+
 The Python repository is pinned as a Git submodule at
-`SmnticEdtn-II/src/Dependencies/PythonDocumentIntelligence`. Initialize it after cloning:
+`SmnticEdtn-II/src/Dependencies/PythonDocumentIntelligence`. The integration branch currently pins the validated core commit `40802e991928286a5d595879b44ed7f46ac9ded8`.
+
+Initialize it after cloning:
 
 ```powershell
 git submodule update --init --recursive
 ```
+
+## Progressive import behavior
+
+For PDF, DOCX, PPTX, XLSX/XLSM, CSV, TXT and Markdown, Creator calls
+`ExtractQuestionsJsonlWithProgress`. Python appends and flushes one JSONL event
+per progress update or completed question record. Previously checkpointed
+records are replayed on resume; new records are published while later source
+units continue processing.
+
+The producer identifies complete logical records and durably hands them to
+the bounded handler queue. Checkpoints preserve completed records and pending
+assembly. PDF continues to use its optimized page-level resume path; other
+registered formats use the generic source-unit pipeline.
+
+Creator tails only newly appended JSONL bytes and retains an incomplete trailing
+line between polls. It does not reread and recount the entire progress file on
+each poll. The UI displays completed-question summaries while extraction
+continues; the full editable review dialog opens after extraction completes.
+User approval is still required before questions are imported into an exam.
+
+### Progressive format boundaries
+
+- PDF uses Docling and EasyOCR by default in the progressive question path.
+- DOCX/PPTX preserve native text, tables, embedded image bytes and their source context. Per-image OCR within these progressive adapters remains a follow-up validation item.
+- Standalone raster images retain the established OCR-first extraction path.
+- Legacy binary DOC/XLS and formats without a progressive source adapter retain the existing extraction fallback.
+- The standard question-template spreadsheet workflow remains separate from source-document import.
 
 ## First-use environment
 
 Python initialization is lazy: Creator does not download Python or install Python packages at ordinary startup. The first source-document import initializes the CSnakes environment:
 
 - CPython 3.12 is provisioned through the CSnakes redistributable locator.
-- A virtual environment is created under `%LOCALAPPDATA%\OpenExamSuite\Python\venv`.
+- A virtual environment is created under `%LOCALAPPDATA%\\OpenExamSuite\\Python\\venv`.
 - Dependencies from `python-requirements.txt` are installed into that environment.
 - EasyOCR model weights are downloaded on the first image OCR operation and cached by EasyOCR.
 
 The first document import therefore requires internet access for runtime/dependency provisioning. Later runs reuse the local environment and cached models. This is local provisioning, not cloud processing.
 
-## Import behavior
-
-- Source-file imports use the Python extraction result for text, table cells and image assets.
-- Creator retains responsibility for question-specific interpretation and the editable review workflow.
-- OCR observations are read from their originating visual blocks; they are not silently treated as independent native paragraphs.
-- Conservative OCR confidence bands and their review rationale are shown in the import review. Engine scores are not presented as probabilities.
-- Images are attached only when an explicit question-number anchor is present; otherwise the review reports them as unassigned.
-- Images without an explicit, reliable question relationship remain unassigned rather than being attached by positional guesswork.
-- The completed standard question-template workflow remains a separate Creator-specific spreadsheet path.
-- Legacy binary `.doc` and `.xls` sources continue through the existing Creator extraction path; modern `.docx` and `.xlsx` use the Python core.
-
 ## Verification status
 
-- Python repository workflow run `50612173169` passed its standard tests, Ruff, Docling integration and real EasyOCR integration jobs.
-- ProfessionalHub branch `completion/professionalhub-final`, commit `ddf6e7efee16d9c9a3a4119a3d28bef2ce87aaa2`, passed Creator CSnakes workflow run `50617448212`. Restore, Creator Engine tests and the Creator application build all completed successfully.
-- The same commit also passed the Publish Professional Hub and Provider Publication Schedules workflows.
+- Python Document Intelligence main: standard tests and Ruff passed; real Docling integration and real EasyOCR integration passed together in GitHub Actions run `50811682440` (validated code commit `59da8b5`; subsequent README/roadmap changes are documentation-only).
+- ProfessionalHub branch `completion/professionalhub-final` now pins the validated Python core.
+- Creator restore, Creator Engine tests and application build passed on the preceding integration commit; the new submodule pin triggers a fresh Creator build and publish verification.
 
-These CI results prove the C# project restores, the Creator Engine test suite passes, and the Creator application compiles. They do **not** execute the Windows desktop application or initialize the CSnakes runtime.
+CI proves the C# project restores, the Creator Engine test suite passes and the application compiles. It does **not** execute the Windows desktop application or initialize the CSnakes runtime.
 
 ## Windows acceptance test — still required
 
@@ -75,6 +99,6 @@ dotnet test SmnticEdtn-II/src/Tests/OpenExam/Creator.Engine.Tests/Creator.Engine
 dotnet build SmnticEdtn-II/src/Apps/Creator/Creator.csproj -c Release
 ```
 
-Then launch Creator and use the source-file import workflow with representative `.docx`, `.xlsx`, `.csv`, `.pdf` and image files. Confirm first-use CPython provisioning and package installation complete, the review preview is populated, images remain correctly associated or explicitly unassigned, and approved questions import into the exam. Repeat an import after restarting Creator to confirm the local environment is reused.
+Then launch Creator and import representative PDF, DOCX, PPTX, XLSX, CSV and Markdown documents. Confirm first-use CPython provisioning, progressive record summaries, correct table/image context, stop/resume behavior, final review and explicit import approval. Test standalone images separately to verify the established OCR-first path. Repeat after restarting Creator to confirm the local environment is reused.
 
 Production readiness remains open until this Windows runtime and real-document acceptance test passes.
