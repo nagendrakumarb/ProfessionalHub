@@ -344,7 +344,7 @@ public sealed class PythonDocumentImportService
         try
         {
             var content = File.ReadAllText(path);
-            return content.Count(character => character == '\\n');
+            return content.Count(character => character == '\n');
         }
         catch (IOException) { return 0; }
     }
