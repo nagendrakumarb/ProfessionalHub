@@ -48,11 +48,18 @@ public partial class BulkImportReviewDialog : Window
         {
             Classes = { "chip" },
             VerticalAlignment = VerticalAlignment.Center,
-            Child = new TextBlock { Text = "EDITABLE" }
+            Child = new TextBlock { Text = draft.RequiresHumanReview ? "REVIEW REQUIRED" : "EDITABLE" }
         };
         Grid.SetColumn(status, 1);
         heading.Children.Add(status);
         panel.Children.Add(heading);
+        if (!string.IsNullOrWhiteSpace(draft.SourceLocation))
+            panel.Children.Add(new TextBlock
+            {
+                Text = $"Source: {draft.SourceLocation}",
+                Classes = { "caption" },
+                TextWrapping = TextWrapping.Wrap
+            });
 
         if (!string.IsNullOrWhiteSpace(draft.Topic))
         {
