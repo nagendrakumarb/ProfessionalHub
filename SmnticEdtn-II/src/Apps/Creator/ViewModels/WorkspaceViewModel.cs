@@ -17,6 +17,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 {
     private readonly ShellServices _shell;
     private readonly PythonDocumentImportService? _pythonImport;
+    private readonly TaskCenterReviewStore _reviewStore = new();
     private CancellationTokenSource? _importCancellation;
     private TaskCenterWindow? _taskCenter;
 
@@ -205,6 +206,11 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
                 ImportCompletedQuestions.Clear();
                 _reviewSourcePath = normalizedSourcePath;
                 _canResumeImport = false;
+                foreach (var restored in _reviewStore.Load(normalizedSourcePath))
+                {
+                    AttachReviewItem(restored);
+                    ImportCompletedQuestions.Add(restored);
+                }
             }
             ImportStatus = mode == BulkQuestionImportMode.ManualEntryAndStandardTemplate
                 ? "Reading the completed question template..."
@@ -351,7 +357,10 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         if (draft is null)
             return;
 
-        ImportCompletedQuestions.Add(new TaskCenterQuestionItem(record.RecordId, record, draft));
+        var item = new TaskCenterQuestionItem(record.RecordId, record, draft);
+        AttachReviewItem(item);
+        ImportCompletedQuestions.Add(item);
+        PersistReviewDrafts();
     }
 
 
@@ -381,6 +390,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
                 sectionNode.Id, selected.Select(item => item.Draft).ToList());
             foreach (var item in selected)
                 item.Status = TaskCenterQuestionStatus.Imported;
+            PersistReviewDrafts();
             RefreshOutline();
             RefreshTaskCenter();
             _shell.Toasts.Show($"Successfully imported {imported.Count} reviewed question(s).");
@@ -451,7 +461,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     {
         if (_taskCenter == null)
         {
-            _taskCenter = new TaskCenterWindow(ImportCompletedQuestions, StopImport, ImportSelectedReviewedQuestions, ResumeImport);
+            _taskCenter = new TaskCenterWindow(ImportCompletedQuestions, StopImport, ImportSelectedReviewedQuestions, ResumeImport, PersistReviewDrafts);
             _taskCenter.Closed += (_, _) => _taskCenter = null;
         }
         _taskCenter.UpdateTask(
@@ -459,6 +469,27 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             ImportProgressPercent, IsImportProgressIndeterminate,
             !IsImporting && _canResumeImport && !string.IsNullOrWhiteSpace(_reviewSourcePath) && File.Exists(_reviewSourcePath));
         _shell.Dialogs.ShowTaskCenter(_taskCenter);
+    }
+
+
+    private void AttachReviewItem(TaskCenterQuestionItem item)
+    {
+        item.PropertyChanged += (_, _) => PersistReviewDrafts();
+    }
+
+    private void PersistReviewDrafts()
+    {
+        if (string.IsNullOrWhiteSpace(_reviewSourcePath) || !File.Exists(_reviewSourcePath))
+            return;
+
+        try
+        {
+            _reviewStore.Save(_reviewSourcePath, ImportCompletedQuestions);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _shell.Toasts.ShowWarning($"Could not save the local review draft: {exception.Message}");
+        }
     }
 
     private void RefreshTaskCenter()
