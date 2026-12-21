@@ -145,6 +145,32 @@ public sealed class BulkQuestionImportCoordinatorTests
     }
 
     [Fact]
+    public void PreviewFromProgressiveRecords_PreservesStructuredFieldsAndNonContiguousOrdinal()
+    {
+        var preview = new BulkQuestionImportCoordinator().PreviewFromProgressiveRecords(
+            "questions.pdf",
+            [new ProgressiveQuestionRecord(
+                7,
+                "Which value is correct?",
+                ["first", "second", "third"],
+                ["B"],
+                ["Verified explanation"],
+                "Page 7",
+                RequiresHumanReview: true)],
+            []);
+
+        var draft = Assert.Single(preview.Drafts);
+        Assert.Equal(7, draft.SourceIndex);
+        Assert.Equal("Which value is correct?", draft.Text);
+        Assert.Equal(new[] { "A", "B", "C" }, draft.Options.Select(option => option.Key));
+        Assert.Equal(new[] { "first", "second", "third" }, draft.Options.Select(option => option.Text));
+        Assert.Equal("B", draft.Answer);
+        Assert.Equal("Verified explanation", draft.Explanation);
+        Assert.Equal("Page 7", draft.SourceLocation);
+        Assert.True(draft.RequiresHumanReview);
+    }
+
+    [Fact]
     public async Task PreviewAsync_StandardTemplateRejectsNonWorkbookSources()
     {
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".txt");
