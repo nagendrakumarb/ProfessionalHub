@@ -215,6 +215,19 @@
           <TextBlock Text="{Binding ImportProgressDetail}" FontSize="12"
                      Foreground="{DynamicResource SecondaryTextBrush}"
                      TextWrapping="Wrap" HorizontalAlignment="Center"/>
+          <TextBlock Text="Completed questions" FontSize="12" FontWeight="SemiBold"
+                     IsVisible="{Binding ImportCompletedQuestions.Count}"/>
+          <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding ImportCompletedQuestions}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding}" FontSize="11"
+                             Foreground="{DynamicResource SecondaryTextBrush}"
+                             TextWrapping="Wrap" Margin="2,3"/>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
           <TextBlock Text="{Binding ImportElapsed}" FontSize="11"
                      Foreground="{DynamicResource SecondaryTextBrush}"
                      HorizontalAlignment="Center"/>
