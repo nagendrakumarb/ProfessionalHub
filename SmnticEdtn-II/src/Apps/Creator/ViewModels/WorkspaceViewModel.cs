@@ -118,6 +118,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private string? _pendingImportPath;
     private string? _activeImportPath;
     private string? _reviewSourcePath;
+    private string? _reviewSourceFingerprint;
     private bool _canResumeImport;
     private BulkQuestionImportMode _pendingImportMode;
 
@@ -201,10 +202,13 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             ImportProgressDetail = "Preparing the selected file...";
             ImportElapsed = "Elapsed: 00:00";
             var normalizedSourcePath = Path.GetFullPath(path);
-            if (!string.Equals(_reviewSourcePath, normalizedSourcePath, StringComparison.OrdinalIgnoreCase))
+            var sourceFingerprint = _reviewStore.GetSourceFingerprint(normalizedSourcePath);
+            if (!string.Equals(_reviewSourcePath, normalizedSourcePath, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(_reviewSourceFingerprint, sourceFingerprint, StringComparison.Ordinal))
             {
                 ImportCompletedQuestions.Clear();
                 _reviewSourcePath = normalizedSourcePath;
+                _reviewSourceFingerprint = sourceFingerprint;
                 _canResumeImport = false;
                 foreach (var restored in _reviewStore.Load(normalizedSourcePath))
                 {
