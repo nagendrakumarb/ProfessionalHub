@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Controls;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenExamSuite.Creator.Localization;
@@ -16,6 +17,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private readonly ShellServices _shell;
     private readonly PythonDocumentImportService? _pythonImport;
     private CancellationTokenSource? _importCancellation;
+    private TaskCenterWindow? _taskCenter;
 
     [ObservableProperty]
     private bool isImporting;
@@ -197,8 +199,17 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
                 ? "Reading the completed question template..."
                 : "Preparing the local Python engine and analyzing the selected document...";
             _importCancellation = new CancellationTokenSource();
-            var progress = new Progress<DocumentImportProgress>(UpdateImportProgress);
-            var recordProgress = new Progress<DocumentImportRecord>(UpdateCompletedImportRecord);
+            OpenTaskCenter();
+            var progress = new Progress<DocumentImportProgress>(value =>
+            {
+                UpdateImportProgress(value);
+                RefreshTaskCenter();
+            });
+            var recordProgress = new Progress<DocumentImportRecord>(value =>
+            {
+                UpdateCompletedImportRecord(value);
+                RefreshTaskCenter();
+            });
             var preview = _pythonImport is null
                 ? await new BulkQuestionImportCoordinator().PreviewAsync(path, mode, _importCancellation.Token)
                 : await _pythonImport.PreviewAsync(path, mode, _importCancellation.Token, progress, recordProgress);
@@ -227,6 +238,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             IsImporting = false;
             ImportStatus = string.Empty;
             ImportProgressPercent = null;
+            RefreshTaskCenter();
             ImportProgressDetail = string.Empty;
         }
     }
@@ -347,6 +359,21 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         }
 
         ImportElapsed = $"Elapsed: {progress.Elapsed:mm\\:ss}";
+        RefreshTaskCenter();
+    }
+
+    [RelayCommand]
+    private void OpenTaskCenter()
+    {
+        if (_taskCenter == null)
+            _taskCenter = new TaskCenterWindow(ImportCompletedQuestions, StopImport);
+        _taskCenter.UpdateTask(IsImporting, ImportStatus, ImportProgressDetail, ImportElapsed);
+        _shell.Dialogs.ShowTaskCenter(_taskCenter);
+    }
+
+    private void RefreshTaskCenter()
+    {
+        _taskCenter?.UpdateTask(IsImporting, ImportStatus, ImportProgressDetail, ImportElapsed);
     }
 
     [RelayCommand]
