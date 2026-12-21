@@ -115,6 +115,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         DialogService.ImportSourceType);
 
     private string? _pendingImportPath;
+    private string? _activeImportPath;
     private BulkQuestionImportMode _pendingImportMode;
 
     [ObservableProperty]
@@ -187,6 +188,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
         IsImportPreflightVisible = false;
         var mode = _pendingImportMode;
+        _activeImportPath = path;
         _pendingImportPath = null;
         try
         {
@@ -216,7 +218,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
                 : await _pythonImport.PreviewAsync(path, mode, _importCancellation.Token, progress, recordProgress);
             IsImporting = false;
             ImportStatus = string.Empty;
-            if (preview.Drafts.Count == 0)
+            if (preview.Drafts.Count == 0 && ImportCompletedQuestions.Count == 0)
             {
                 _shell.Toasts.ShowWarning("No questions could be identified in the selected file.");
                 return;
@@ -246,25 +248,26 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             _importCancellation?.Dispose();
             _importCancellation = null;
             IsImporting = false;
-            ImportStatus = string.Empty;
             ImportProgressPercent = null;
             RefreshTaskCenter();
             ImportProgressDetail = string.Empty;
+            _activeImportPath = null;
         }
     }
 
-    private async Task TryReviewCompletedImportRecordsAsync(string sourcePath, string statusMessage)
+    private Task TryReviewCompletedImportRecordsAsync(string sourcePath, string statusMessage)
     {
         var records = ImportCompletedQuestions.ToList();
         if (records.Count == 0)
         {
             _shell.Toasts.Show(statusMessage);
-            return;
+            return Task.CompletedTask;
         }
 
         ImportStatus = statusMessage;
         RefreshTaskCenter();
         _shell.Toasts.Show($"{statusMessage} {records.Count} completed question(s) remain available in Task Center for review.");
+        return Task.CompletedTask;
     }
 
     private async Task ReviewAndImportPreviewAsync(BulkImportPreview preview)
@@ -313,7 +316,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             record.Explanations, record.SourceLocation, record.RequiresHumanReview);
         var draft = new BulkQuestionImportCoordinator()
             .PreviewFromProgressiveRecords(
-                _pendingImportPath ?? "document",
+                _activeImportPath ?? "document",
                 [progressive], [])
             .Drafts.FirstOrDefault();
         if (draft is null)
