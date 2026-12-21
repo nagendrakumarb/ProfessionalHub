@@ -1,43 +1,33 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="OpenExamSuite.Creator.Views.Dialogs.TaskCenterWindow"
-        Title="Task Center" Width="900" Height="720" MinWidth="680" MinHeight="480"
+        Title="Task Center" Width="1100" Height="760" MinWidth="760" MinHeight="520"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource SurfaceBrush}">
-  <Grid RowDefinitions="Auto,Auto,*" Margin="24">
-    <StackPanel Grid.Row="0" Spacing="5" Margin="0,0,0,18">
+  <Grid RowDefinitions="Auto,Auto,*" Margin="22">
+    <StackPanel Grid.Row="0" Spacing="5" Margin="0,0,0,14">
       <TextBlock Text="CREATOR TASKS" Classes="label"/>
       <TextBlock Text="Task Center" Classes="title"/>
       <TextBlock x:Name="TaskStatus" Classes="body" TextWrapping="Wrap"/>
       <TextBlock x:Name="TaskDetail" Classes="muted" TextWrapping="Wrap"/>
-      <ProgressBar x:Name="TaskProgress" Height="7" IsIndeterminate="True" Margin="0,8,0,0"/>
+      <ProgressBar x:Name="TaskProgress" Height="7" IsIndeterminate="True" Margin="0,6,0,0"/>
       <TextBlock x:Name="TaskElapsed" Classes="caption"/>
     </StackPanel>
-    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
-      <TextBlock x:Name="QuestionCount" Text="0 completed questions" Classes="strong" VerticalAlignment="Center"/>
-      <Button Grid.Column="1" Content="Stop processing" Classes="quiet" Click="Stop_Click"/>
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,10">
+      <TextBlock x:Name="QuestionCount" Text="0 questions" Classes="strong" VerticalAlignment="Center"/>
+      <Button Grid.Column="1" Content="Import reviewed" Classes="primary" Margin="0,0,8,0" Click="Import_Click"/>
+      <Button Grid.Column="2" Content="Stop processing" Classes="quiet" Click="Stop_Click"/>
     </Grid>
-    <Border Grid.Row="2" Classes="card" Padding="12">
-      <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <ItemsControl x:Name="CompletedQuestions">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8">
-                <StackPanel Spacing="4">
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="{Binding Ordinal, StringFormat='Question {0}'}" Classes="strong"/>
-                    <TextBlock Grid.Column="1" Text="REVIEW REQUIRED" Classes="label"
-                               Foreground="{DynamicResource ValidationDotBrush}" IsVisible="{Binding RequiresHumanReview}"/>
-                  </Grid>
-                  <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
-                  <TextBlock Text="{Binding OptionsSummary}" Classes="caption" TextWrapping="Wrap"/>
-                  <TextBlock Text="{Binding AnswersSummary}" Classes="caption" TextWrapping="Wrap"/>
-                  <TextBlock Text="{Binding SourceLocation}" Classes="caption"/>
-                </StackPanel>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </ScrollViewer>
-    </Border>
+    <Grid Grid.Row="2" ColumnDefinitions="300,*" ColumnSpacing="14">
+      <Border Grid.Column="0" Classes="card" Padding="8">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <ListBox x:Name="QuestionList" SelectionChanged="QuestionList_SelectionChanged"/>
+        </ScrollViewer>
+      </Border>
+      <Border Grid.Column="1" Classes="card" Padding="14">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="EditorHost" Spacing="9"/>
+        </ScrollViewer>
+      </Border>
+    </Grid>
   </Grid>
 </Window>
