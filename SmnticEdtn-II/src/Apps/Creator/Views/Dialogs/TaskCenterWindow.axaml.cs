@@ -14,19 +14,22 @@ public partial class TaskCenterWindow : Window
     private readonly Action _stop;
     private readonly Action _importReviewed;
     private readonly Action _resume;
+    private readonly Action _persist;
     private bool _buildingEditor;
 
     public TaskCenterWindow(
         ObservableCollection<TaskCenterQuestionItem> records,
         Action stop,
         Action importReviewed,
-        Action resume)
+        Action resume,
+        Action persist)
     {
         InitializeComponent();
         _records = records;
         _stop = stop;
         _importReviewed = importReviewed;
         _resume = resume;
+        _persist = persist;
         _records.CollectionChanged += (_, _) => RefreshQuestionList();
         RefreshQuestionList();
     }
@@ -104,16 +107,17 @@ public partial class TaskCenterWindow : Window
         AddEditor(item.Draft.Explanation, value => item.Draft.Explanation = value, 90);
         AddLabel("Review");
         var review = new CheckBox { Content = "Requires human review", IsChecked = item.Draft.RequiresHumanReview };
-        review.IsCheckedChanged += (_, _) => item.Draft.RequiresHumanReview = review.IsChecked == true;
+        review.IsCheckedChanged += (_, _) => { item.Draft.RequiresHumanReview = review.IsChecked == true; _persist(); };
         EditorHost.Children.Add(review);
         var selected = new CheckBox { Content = "Include in reviewed import", IsChecked = item.IsSelected };
-        selected.IsCheckedChanged += (_, _) => item.IsSelected = selected.IsChecked == true;
+        selected.IsCheckedChanged += (_, _) => { item.IsSelected = selected.IsChecked == true; _persist(); };
         EditorHost.Children.Add(selected);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var mark = new Button { Content = "Mark reviewed", IsEnabled = item.Status != TaskCenterQuestionStatus.Imported };
         mark.Click += (_, _) =>
         {
             item.Status = TaskCenterQuestionStatus.Reviewed;
+            _persist();
             RefreshQuestionList();
             BuildEditor(item);
         };
@@ -129,7 +133,7 @@ public partial class TaskCenterWindow : Window
     private void AddEditor(string value, Action<string> update, double height)
     {
         var editor = new TextBox { Text = value, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = height, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Top };
-        editor.TextChanged += (_, _) => { if (!_buildingEditor) update(editor.Text ?? string.Empty); };
+        editor.TextChanged += (_, _) => { if (!_buildingEditor) { update(editor.Text ?? string.Empty); _persist(); } };
         EditorHost.Children.Add(editor);
     }
 
