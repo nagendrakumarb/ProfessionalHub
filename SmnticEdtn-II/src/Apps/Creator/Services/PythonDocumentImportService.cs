@@ -191,10 +191,13 @@ public sealed class PythonDocumentImportService
                     break;
                 }
 
+                // Cancellation is a safe-stop request, not permission to abandon
+                // already-written events. Keep draining the progress stream until
+                // Python confirms its boundary and returns its partial result.
                 processedBytes = await ConsumeProgressiveDocumentEventsAsync(
                     sourcePath, progressPath, reviewFlags, textParts, images,
                     processedBytes, pendingLineBytes, stopwatch, progress, recordProgress,
-                    stopRequested ? CancellationToken.None : cancellationToken);
+                    CancellationToken.None);
                 await Task.WhenAny(extractionTask, Task.Delay(250));
             }
 
@@ -213,13 +216,20 @@ public sealed class PythonDocumentImportService
 
         using var responseDocument = JsonDocument.Parse(response);
         var root = responseDocument.RootElement;
-        if (!root.TryGetProperty("success", out var success) || !success.GetBoolean())
+        var extractionSucceeded = root.TryGetProperty("success", out var success)
+            && success.ValueKind == JsonValueKind.True;
+        string? extractionFailure = null;
+        if (!extractionSucceeded)
         {
-            var message = root.TryGetProperty("error", out var error)
+            extractionFailure = root.TryGetProperty("error", out var error)
                 && error.TryGetProperty("message", out var messageValue)
                     ? messageValue.GetString()
                     : "Progressive document extraction failed.";
-            throw new InvalidOperationException(message);
+
+            // A later source unit may fail after earlier records have been durably
+            // published. Never discard those completed records because of that failure.
+            if (textParts.Count == 0 && images.Count == 0)
+                throw new InvalidOperationException(extractionFailure);
         }
 
         requiresReview = reviewFlags.Any(flag => flag);
@@ -232,6 +242,8 @@ public sealed class PythonDocumentImportService
         var warnings = preview.Warnings.ToList();
         if (requiresReview)
             warnings.Add("One or more progressively detected questions require human review. Verify wording, options, answers and image associations.");
+        if (!string.IsNullOrWhiteSpace(extractionFailure))
+            warnings.Add($"Extraction stopped after a later processing error. Previously completed records are preserved for review: {extractionFailure}");
         if (stopRequested || (root.TryGetProperty("stopped", out var stopped) && stopped.ValueKind == JsonValueKind.True))
             warnings.Add("Processing stopped at a safe boundary. Completed questions are available below for review and import; resume to continue the remaining source.");
         return preview with { Warnings = warnings.Distinct(StringComparer.Ordinal).ToList() };
