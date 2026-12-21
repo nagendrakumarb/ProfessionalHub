@@ -52,7 +52,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     public ObservableCollection<OutlineNodeViewModel> OutlineNodes { get; } = [];
 
-    public ObservableCollection<string> ImportCompletedQuestions { get; } = [];
+    public ObservableCollection<DocumentImportRecord> ImportCompletedQuestions { get; } = [];
 
     public ObservableCollection<ValidationProblemViewModel> Problems { get; } = [];
 
@@ -260,15 +260,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     private void UpdateCompletedImportRecord(DocumentImportRecord record)
     {
-        var compactText = string.Join(" ", (record.Text ?? string.Empty)
-            .Split(new[] { '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries))
-            .Trim();
-        if (compactText.Length > 150)
-            compactText = compactText[..147] + "...";
-        var review = record.RequiresHumanReview ? " · Review required" : string.Empty;
-        ImportCompletedQuestions.Add($"Q{record.Ordinal}: {compactText}{review}");
-        while (ImportCompletedQuestions.Count > 6)
-            ImportCompletedQuestions.RemoveAt(0);
+        ImportCompletedQuestions.Add(record);
     }
 
     private void UpdateImportProgress(DocumentImportProgress progress)
