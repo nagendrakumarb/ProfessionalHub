@@ -154,8 +154,9 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
                 : "PDF pages: unable to pre-count; the document engine will determine readable content during extraction.",
             ".png" or ".jpg" or ".jpeg" or ".bmp" or ".tif" or ".tiff" or ".webp" => "Visual items: 1 source image. OCR progress will be reported after extraction.",
             ".docx" => "Document pages and embedded images: discovered during extraction; Word pagination is layout-dependent.",
-            ".xlsx" or ".xls" or ".csv" => "Rows, tables and question count: discovered during extraction and review parsing.",
-            ".txt" or ".md" or ".rtf" => "Question count: detected from the source structure during extraction.",
+            ".pptx" => "Slides, tables and embedded visual assets: discovered during extraction.",
+            ".xlsx" or ".xlsm" or ".xls" or ".csv" => "Rows, tables and question count: discovered during extraction and review parsing.",
+            ".txt" or ".md" or ".markdown" or ".rtf" => "Question count: detected from the source structure during extraction.",
             _ => "Pages, visual items and question count: discovered from the source during extraction."
         };
         ImportPreflightDetails =
