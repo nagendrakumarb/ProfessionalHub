@@ -31,6 +31,7 @@ public partial class TaskCenterWindow : Window
         _resume = resume;
         _persist = persist;
         _records.CollectionChanged += (_, _) => RefreshQuestionList();
+        Closing += (_, _) => _persist();
         RefreshQuestionList();
     }
 
