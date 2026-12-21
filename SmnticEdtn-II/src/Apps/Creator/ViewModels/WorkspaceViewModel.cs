@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenExamSuite.Creator.Localization;
@@ -18,6 +19,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private readonly ShellServices _shell;
     private readonly PythonDocumentImportService? _pythonImport;
     private readonly TaskCenterReviewStore _reviewStore = new();
+    private readonly DispatcherTimer _reviewSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private CancellationTokenSource? _importCancellation;
     private TaskCenterWindow? _taskCenter;
 
@@ -43,6 +45,11 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     {
         _shell = shell;
         _pythonImport = pythonImport;
+        _reviewSaveTimer.Tick += (_, _) =>
+        {
+            _reviewSaveTimer.Stop();
+            PersistReviewDrafts();
+        };
         SearchQuery = string.Empty;
         _shell.Document.Changed += OnDocumentChanged;
         _shell.Document.SelectionChanged += OnSelectionChanged;
@@ -364,7 +371,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         var item = new TaskCenterQuestionItem(record.RecordId, record, draft);
         AttachReviewItem(item);
         ImportCompletedQuestions.Add(item);
-        PersistReviewDrafts();
+        ScheduleReviewDraftSave();
     }
 
 
@@ -465,8 +472,13 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     {
         if (_taskCenter == null)
         {
-            _taskCenter = new TaskCenterWindow(ImportCompletedQuestions, StopImport, ImportSelectedReviewedQuestions, ResumeImport, PersistReviewDrafts);
-            _taskCenter.Closed += (_, _) => _taskCenter = null;
+            _taskCenter = new TaskCenterWindow(ImportCompletedQuestions, StopImport, ImportSelectedReviewedQuestions, ResumeImport, ScheduleReviewDraftSave);
+            _taskCenter.Closed += (_, _) =>
+            {
+                _taskCenter = null;
+                _reviewSaveTimer.Stop();
+                PersistReviewDrafts();
+            };
         }
         _taskCenter.UpdateTask(
             IsImporting, ImportStatus, ImportProgressDetail, ImportElapsed,
@@ -478,7 +490,15 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     private void AttachReviewItem(TaskCenterQuestionItem item)
     {
-        item.PropertyChanged += (_, _) => PersistReviewDrafts();
+        item.PropertyChanged += (_, _) => ScheduleReviewDraftSave();
+    }
+
+    private void ScheduleReviewDraftSave()
+    {
+        if (string.IsNullOrWhiteSpace(_reviewSourcePath))
+            return;
+        _reviewSaveTimer.Stop();
+        _reviewSaveTimer.Start();
     }
 
     private void PersistReviewDrafts()
@@ -488,7 +508,8 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
         try
         {
-            _reviewStore.Save(_reviewSourcePath, ImportCompletedQuestions);
+            if (!string.IsNullOrWhiteSpace(_reviewSourceFingerprint))
+                _reviewStore.Save(_reviewSourcePath, ImportCompletedQuestions, _reviewSourceFingerprint);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
