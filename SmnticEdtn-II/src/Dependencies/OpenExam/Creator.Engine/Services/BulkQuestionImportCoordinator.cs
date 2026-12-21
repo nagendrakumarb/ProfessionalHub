@@ -23,7 +23,8 @@ public sealed record ProgressiveQuestionRecord(
     IReadOnlyList<string> Options,
     IReadOnlyList<string> Answers,
     IReadOnlyList<string> Explanations,
-    string SourceLocation);
+    string SourceLocation,
+    bool RequiresHumanReview = false);
 
 /// <summary>
 /// Routes supported source formats into a common editable preview. It never guesses answers
