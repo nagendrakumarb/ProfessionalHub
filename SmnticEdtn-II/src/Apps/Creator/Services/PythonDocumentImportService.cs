@@ -313,7 +313,7 @@ public sealed class PythonDocumentImportService
                             int? page = image.TryGetProperty("source_page", out var pageValue)
                                 && pageValue.TryGetInt32(out var pageNumber) ? pageNumber : null;
                             images.Add(new PuzzleImageAsset(
-                                Path.GetFileName(progressPath),
+                                Path.GetFileName(sourcePath),
                                 images.Count + 1,
                                 bytes,
                                 SourcePage: page,
@@ -341,7 +341,11 @@ public sealed class PythonDocumentImportService
     private static int CountCompleteLines(string path)
     {
         if (!File.Exists(path)) return 0;
-        try { return File.ReadAllLines(path).Length; }
+        try
+        {
+            var content = File.ReadAllText(path);
+            return content.Count(character => character == '\\n');
+        }
         catch (IOException) { return 0; }
     }
 
