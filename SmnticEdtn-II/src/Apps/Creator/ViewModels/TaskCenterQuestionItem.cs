@@ -29,9 +29,7 @@ public sealed partial class TaskCenterQuestionItem : ObservableObject
         RecordId = recordId;
         Record = record;
         Draft = draft;
-        Status = record.RequiresHumanReview
-            ? TaskCenterQuestionStatus.NeedsReview
-            : TaskCenterQuestionStatus.Extracted;
+        Status = TaskCenterQuestionStatus.NeedsReview;
     }
 
     public override string ToString()
