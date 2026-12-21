@@ -169,6 +169,7 @@ public sealed class PythonDocumentImportService
         var reviewFlags = new List<bool>();
         var textParts = new List<string>();
         var images = new List<PuzzleImageAsset>();
+        var completedRecords = new List<DocumentImportRecord>();
         long processedBytes = 0;
         var pendingLineBytes = new List<byte>();
         var requiresReview = false;
@@ -195,7 +196,7 @@ public sealed class PythonDocumentImportService
                 // already-written events. Keep draining the progress stream until
                 // Python confirms its boundary and returns its partial result.
                 processedBytes = await ConsumeProgressiveDocumentEventsAsync(
-                    sourcePath, progressPath, reviewFlags, textParts, images,
+                    sourcePath, progressPath, reviewFlags, textParts, images, completedRecords,
                     processedBytes, pendingLineBytes, stopwatch, progress, recordProgress,
                     CancellationToken.None);
                 await Task.WhenAny(extractionTask, Task.Delay(250));
@@ -203,7 +204,7 @@ public sealed class PythonDocumentImportService
 
             response = await extractionTask;
             processedBytes = await ConsumeProgressiveDocumentEventsAsync(
-                sourcePath, progressPath, reviewFlags, textParts, images,
+                sourcePath, progressPath, reviewFlags, textParts, images, completedRecords,
                 processedBytes, pendingLineBytes, stopwatch, progress, recordProgress,
                 CancellationToken.None);
         }
@@ -234,11 +235,11 @@ public sealed class PythonDocumentImportService
 
         requiresReview = reviewFlags.Any(flag => flag);
 
-        var preview = _coordinator.PreviewFromExtractedData(
-            sourcePath,
-            string.Join(Environment.NewLine + Environment.NewLine, textParts),
-            string.Empty,
-            images);
+        var progressiveRecords = completedRecords.Select(record => new ProgressiveQuestionRecord(
+            record.Ordinal, record.Text, record.Options, record.Answers,
+            record.Explanations, record.SourceLocation)).ToList();
+        var preview = _coordinator.PreviewFromProgressiveRecords(
+            sourcePath, progressiveRecords, images);
         var warnings = preview.Warnings.ToList();
         if (requiresReview)
             warnings.Add("One or more progressively detected questions require human review. Verify wording, options, answers and image associations.");
@@ -255,6 +256,7 @@ public sealed class PythonDocumentImportService
         List<bool> reviewFlags,
         List<string> textParts,
         List<PuzzleImageAsset> images,
+        List<DocumentImportRecord> completedRecords,
         long alreadyProcessedBytes,
         List<byte> pendingLineBytes,
         Stopwatch stopwatch,
@@ -379,8 +381,10 @@ public sealed class PythonDocumentImportService
                     var sourceLocation = ReadRecordSourceLocation(record);
                     reviewFlags.Add(requiresReview);
                     var ordinal = reviewFlags.Count;
-                    recordProgress?.Report(new DocumentImportRecord(
-                        ordinal, text, requiresReview, options, answers, explanations, sourceLocation));
+                    var completedRecord = new DocumentImportRecord(
+                        ordinal, text, requiresReview, options, answers, explanations, sourceLocation);
+                    completedRecords.Add(completedRecord);
+                    recordProgress?.Report(completedRecord);
                     progress?.Report(new DocumentImportProgress(
                         "record_completed", reviewFlags.Count, null,
                         $"Question {ordinal} identified and ready for review.", stopwatch.Elapsed));
