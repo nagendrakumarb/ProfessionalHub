@@ -236,7 +236,6 @@
                                    TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding SourceLocation}" FontSize="10"
                                    Foreground="{DynamicResource SecondaryTextBrush}"
-                                   IsVisible="{Binding SourceLocation.Length}"
                                    TextWrapping="Wrap"/>
                         <TextBlock Text="Human review required" FontSize="10"
                                    Foreground="{DynamicResource ValidationDotBrush}"
