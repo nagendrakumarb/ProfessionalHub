@@ -116,6 +116,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     private string? _pendingImportPath;
     private string? _activeImportPath;
+    private string? _reviewSourcePath;
     private BulkQuestionImportMode _pendingImportMode;
 
     [ObservableProperty]
@@ -197,7 +198,12 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             IsImportProgressIndeterminate = true;
             ImportProgressDetail = "Preparing the selected file...";
             ImportElapsed = "Elapsed: 00:00";
-            ImportCompletedQuestions.Clear();
+            var normalizedSourcePath = Path.GetFullPath(path);
+            if (!string.Equals(_reviewSourcePath, normalizedSourcePath, StringComparison.OrdinalIgnoreCase))
+            {
+                ImportCompletedQuestions.Clear();
+                _reviewSourcePath = normalizedSourcePath;
+            }
             ImportStatus = mode == BulkQuestionImportMode.ManualEntryAndStandardTemplate
                 ? "Reading the completed question template..."
                 : "Preparing the local Python engine and analyzing the selected document...";
@@ -295,6 +301,19 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         IsImportPreflightVisible = false;
     }
 
+    private async void ResumeImport()
+    {
+        if (IsImporting || string.IsNullOrWhiteSpace(_reviewSourcePath) || !File.Exists(_reviewSourcePath))
+            return;
+
+        // The Python extractor uses a source-identity checkpoint in LocalAppData.
+        // Selecting the same source re-enters the pipeline, restores that checkpoint,
+        // and replays completed records; Creator's identity merge preserves edits.
+        _pendingImportPath = _reviewSourcePath;
+        _pendingImportMode = BulkQuestionImportMode.TemplateMatch;
+        await StartPendingImportAsync();
+    }
+
     [RelayCommand]
     private void StopImport()
     {
@@ -307,6 +326,9 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         if (string.IsNullOrWhiteSpace(record.RecordId))
             return;
 
+        // Checkpoint replay is expected when the same source is resumed. Keep the
+        // user's edited draft, review state and import state; only unseen identities
+        // are added to the live review collection.
         if (ImportCompletedQuestions.Any(existing =>
             string.Equals(existing.RecordId, record.RecordId, StringComparison.Ordinal)))
             return;
@@ -422,12 +444,13 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     {
         if (_taskCenter == null)
         {
-            _taskCenter = new TaskCenterWindow(ImportCompletedQuestions, StopImport, ImportSelectedReviewedQuestions);
+            _taskCenter = new TaskCenterWindow(ImportCompletedQuestions, StopImport, ImportSelectedReviewedQuestions, ResumeImport);
             _taskCenter.Closed += (_, _) => _taskCenter = null;
         }
         _taskCenter.UpdateTask(
             IsImporting, ImportStatus, ImportProgressDetail, ImportElapsed,
-            ImportProgressPercent, IsImportProgressIndeterminate);
+            ImportProgressPercent, IsImportProgressIndeterminate,
+            !IsImporting && !string.IsNullOrWhiteSpace(_reviewSourcePath) && File.Exists(_reviewSourcePath));
         _shell.Dialogs.ShowTaskCenter(_taskCenter);
     }
 
@@ -435,7 +458,8 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     {
         _taskCenter?.UpdateTask(
             IsImporting, ImportStatus, ImportProgressDetail, ImportElapsed,
-            ImportProgressPercent, IsImportProgressIndeterminate);
+            ImportProgressPercent, IsImportProgressIndeterminate,
+            !IsImporting && !string.IsNullOrWhiteSpace(_reviewSourcePath) && File.Exists(_reviewSourcePath));
     }
 
     [RelayCommand]
