@@ -156,6 +156,32 @@ public sealed class PythonDocumentImportService
         return preview with { Warnings = warnings };
     }
 
+    /// <summary>
+    /// Rebuilds an editable review preview from records already delivered to the
+    /// Creator UI when the extraction call exits exceptionally or is cancelled.
+    /// </summary>
+    public BulkImportPreview PreviewFromCompletedRecords(
+        string sourcePath,
+        IReadOnlyCollection<DocumentImportRecord> records)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
+        ArgumentNullException.ThrowIfNull(records);
+
+        var progressiveRecords = records
+            .Where(record => !string.IsNullOrWhiteSpace(record.RecordId))
+            .GroupBy(record => record.RecordId, StringComparer.Ordinal)
+            .Select(group => group.First())
+            .Select(record => new ProgressiveQuestionRecord(
+                record.Ordinal, record.Text, record.Options, record.Answers,
+                record.Explanations, record.SourceLocation, record.RequiresHumanReview))
+            .ToList();
+        var preview = _coordinator.PreviewFromProgressiveRecords(
+            sourcePath, progressiveRecords, []);
+        var warnings = preview.Warnings.ToList();
+        warnings.Add("Extraction ended before normal completion. Records already delivered by the extractor are preserved for review.");
+        return preview with { Warnings = warnings.Distinct(StringComparer.Ordinal).ToList() };
+    }
+
     private async Task<BulkImportPreview> PreviewProgressiveDocumentAsync(
         string sourcePath,
         string progressPath,
