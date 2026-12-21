@@ -260,7 +260,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private void UpdateCompletedImportRecord(DocumentImportRecord record)
     {
         var compactText = string.Join(" ", (record.Text ?? string.Empty)
-            .Split(new[] { '\\r', '\\n', '\\t' }, StringSplitOptions.RemoveEmptyEntries))
+            .Split(new[] { '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries))
             .Trim();
         if (compactText.Length > 150)
             compactText = compactText[..147] + "...";
