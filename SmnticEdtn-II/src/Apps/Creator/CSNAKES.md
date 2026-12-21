@@ -82,7 +82,7 @@ The first document import therefore requires internet access for runtime/depende
 
 - Python Document Intelligence main: standard tests and Ruff passed; real Docling integration and real EasyOCR integration passed together in GitHub Actions run `50811682440` (validated code commit `59da8b5`; subsequent README/roadmap changes are documentation-only).
 - ProfessionalHub branch `completion/professionalhub-final` now pins the validated Python core.
-- Creator restore, Creator Engine tests and application build passed on the preceding integration commit; the new submodule pin triggers a fresh Creator build and publish verification.
+- ProfessionalHub branch `completion/professionalhub-final` pins the validated Python core. Creator restore, Creator Engine tests and application build passed after the pin (run `50812191559`) and again after the latest file-picker/preflight changes (run `50812325115`).
 
 CI proves the C# project restores, the Creator Engine test suite passes and the application compiles. It does **not** execute the Windows desktop application or initialize the CSnakes runtime.
 
