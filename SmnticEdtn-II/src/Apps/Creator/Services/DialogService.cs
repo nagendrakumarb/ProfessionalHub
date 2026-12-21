@@ -54,6 +54,16 @@ public sealed class DialogService
         return await dialog.ShowDialog<bool>(owner);
     }
 
+    public void ShowTaskCenter(TaskCenterWindow dialog)
+    {
+        var owner = Owner;
+        if (owner == null) return;
+        if (!dialog.IsVisible)
+            dialog.Show(owner);
+        else
+            dialog.Activate();
+    }
+
     public async Task ShowAboutAsync()
     {
         var owner = Owner;
