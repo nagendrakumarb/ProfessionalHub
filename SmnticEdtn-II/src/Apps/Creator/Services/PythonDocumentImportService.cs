@@ -46,8 +46,7 @@ public sealed class PythonDocumentImportService
         var checkpointPath = Path.Combine(checkpointRoot, $"{sourceIdentity}.checkpoint.json");
         var stopwatch = Stopwatch.StartNew();
         if (extension is ".pdf" or ".docx" or ".pptx" or ".xlsx" or ".xlsm"
-            or ".csv" or ".txt" or ".md" or ".markdown"
-            or ".png" or ".jpg" or ".jpeg" or ".bmp" or ".tif" or ".tiff" or ".webp")
+            or ".csv" or ".txt" or ".md" or ".markdown")
         {
             return await PreviewProgressiveDocumentAsync(
                 sourcePath, progressPath, stopPath, checkpointPath,
