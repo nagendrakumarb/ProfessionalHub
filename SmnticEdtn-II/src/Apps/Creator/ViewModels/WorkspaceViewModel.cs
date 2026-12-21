@@ -52,6 +52,8 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     public ObservableCollection<OutlineNodeViewModel> OutlineNodes { get; } = [];
 
+    public ObservableCollection<string> ImportCompletedQuestions { get; } = [];
+
     public ObservableCollection<ValidationProblemViewModel> Problems { get; } = [];
 
     [ObservableProperty] private OutlineNodeViewModel? _selectedNode;
@@ -189,14 +191,16 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             IsImportProgressIndeterminate = true;
             ImportProgressDetail = "Preparing the selected file...";
             ImportElapsed = "Elapsed: 00:00";
+            ImportCompletedQuestions.Clear();
             ImportStatus = mode == BulkQuestionImportMode.ManualEntryAndStandardTemplate
                 ? "Reading the completed question template..."
                 : "Preparing the local Python engine and analyzing the selected document...";
             _importCancellation = new CancellationTokenSource();
             var progress = new Progress<DocumentImportProgress>(UpdateImportProgress);
+            var recordProgress = new Progress<DocumentImportRecord>(UpdateCompletedImportRecord);
             var preview = _pythonImport is null
                 ? await new BulkQuestionImportCoordinator().PreviewAsync(path, mode, _importCancellation.Token)
-                : await _pythonImport.PreviewAsync(path, mode, _importCancellation.Token, progress);
+                : await _pythonImport.PreviewAsync(path, mode, _importCancellation.Token, progress, recordProgress);
             IsImporting = false;
             ImportStatus = string.Empty;
             if (preview.Drafts.Count == 0)
@@ -253,11 +257,25 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         ImportStatus = "Stop requested — waiting for the current safe processing boundary...";
     }
 
+    private void UpdateCompletedImportRecord(DocumentImportRecord record)
+    {
+        var compactText = string.Join(" ", (record.Text ?? string.Empty)
+            .Split(new[] { '\\r', '\\n', '\\t' }, StringSplitOptions.RemoveEmptyEntries))
+            .Trim();
+        if (compactText.Length > 150)
+            compactText = compactText[..147] + "...";
+        var review = record.RequiresHumanReview ? " · Review required" : string.Empty;
+        ImportCompletedQuestions.Add($"Q{record.Ordinal}: {compactText}{review}");
+        while (ImportCompletedQuestions.Count > 6)
+            ImportCompletedQuestions.RemoveAt(0);
+    }
+
     private void UpdateImportProgress(DocumentImportProgress progress)
     {
         var stage = progress.Stage ?? string.Empty;
         ImportStatus = stage switch
         {
+            "record_completed" => "Questions are being identified while later pages continue processing...",
             "document_extraction" => "Starting document extraction...",
             "docling_initialize" => "Initializing Docling document pipeline...",
             "docling_build" => "Building document structure...",
