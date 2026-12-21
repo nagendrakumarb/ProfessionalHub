@@ -188,7 +188,7 @@ public sealed class PythonDocumentImportService
                 }
 
                 await ConsumeProgressivePdfEventsAsync(
-                    progressPath, records, textParts, images, processedLines,
+                    sourcePath, progressPath, records, textParts, images, processedLines,
                     stopwatch, progress, recordProgress, cancellationToken);
                 processedLines = CountCompleteLines(progressPath);
                 await Task.WhenAny(extractionTask, Task.Delay(250));
@@ -196,7 +196,7 @@ public sealed class PythonDocumentImportService
 
             response = await extractionTask;
             await ConsumeProgressivePdfEventsAsync(
-                progressPath, records, textParts, images, processedLines,
+                sourcePath, progressPath, records, textParts, images, processedLines,
                 stopwatch, progress, recordProgress, cancellationToken);
         }
         finally
@@ -239,6 +239,7 @@ public sealed class PythonDocumentImportService
     }
 
     private async Task ConsumeProgressivePdfEventsAsync(
+        string sourcePath,
         string progressPath,
         List<JsonElement> records,
         List<string> textParts,
