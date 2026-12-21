@@ -44,7 +44,8 @@ public sealed class TaskCenterReviewStoreTests
             };
 
             store.Save(source, [item]);
-            var restored = Assert.Single(store.Load(source));
+            var reopenedStore = new TaskCenterReviewStore(Path.Combine(root, "review-cache"));
+            var restored = Assert.Single(reopenedStore.Load(source));
 
             Assert.Equal("stable-record-3", restored.RecordId);
             Assert.Equal(TaskCenterQuestionStatus.Reviewed, restored.Status);
