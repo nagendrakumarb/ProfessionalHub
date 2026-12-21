@@ -210,28 +210,15 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
                 return;
             }
 
-            if (!await _shell.Dialogs.ShowBulkImportReviewAsync(preview))
-                return;
-
-            var section = _shell.Document.Exam.Sections.FirstOrDefault();
-            if (section == null)
-                section = _shell.Document.AddSection("Imported questions").Section!;
-
-            var sectionNode = _shell.Document.Nodes.Values.FirstOrDefault(node => node.Section == section);
-            if (sectionNode == null)
-                throw new InvalidOperationException("The destination section could not be located.");
-
-            var imported = _shell.Document.ImportQuestions(sectionNode.Id, preview.Drafts);
-            RefreshOutline();
-            _shell.Toasts.Show($"Successfully imported {imported.Count} question(s). Review them in the exam outline.");
+            await ReviewAndImportPreviewAsync(preview);
         }
         catch (OperationCanceledException)
         {
-            _shell.Toasts.Show("Import stopped. Completed extraction work was retained where supported.");
+            await TryReviewCompletedImportRecordsAsync(path, "Import stopped. Reviewing the questions completed before Stop.");
         }
         catch (Exception ex)
         {
-            _shell.Toasts.ShowWarning($"Import failed: {ex.Message}");
+            await TryReviewCompletedImportRecordsAsync(path, $"Import stopped after an error: {ex.Message}");
         }
         finally
         {
@@ -242,6 +229,51 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             ImportProgressPercent = null;
             ImportProgressDetail = string.Empty;
         }
+    }
+
+    private async Task TryReviewCompletedImportRecordsAsync(string sourcePath, string statusMessage)
+    {
+        var records = ImportCompletedQuestions.ToList();
+        if (_pythonImport is null || records.Count == 0)
+        {
+            _shell.Toasts.Show(statusMessage);
+            return;
+        }
+
+        try
+        {
+            var partialPreview = _pythonImport.PreviewFromCompletedRecords(sourcePath, records);
+            if (partialPreview.Drafts.Count == 0)
+            {
+                _shell.Toasts.Show(statusMessage);
+                return;
+            }
+
+            _shell.Toasts.Show(statusMessage + $" {partialPreview.Drafts.Count} completed question(s) are available in review.");
+            await ReviewAndImportPreviewAsync(partialPreview);
+        }
+        catch (Exception reviewError)
+        {
+            _shell.Toasts.ShowWarning($"{statusMessage} Completed records remain in the import progress list, but review could not be opened: {reviewError.Message}");
+        }
+    }
+
+    private async Task ReviewAndImportPreviewAsync(BulkImportPreview preview)
+    {
+        if (!await _shell.Dialogs.ShowBulkImportReviewAsync(preview))
+            return;
+
+        var section = _shell.Document.Exam.Sections.FirstOrDefault();
+        if (section == null)
+            section = _shell.Document.AddSection("Imported questions").Section!;
+
+        var sectionNode = _shell.Document.Nodes.Values.FirstOrDefault(node => node.Section == section);
+        if (sectionNode == null)
+            throw new InvalidOperationException("The destination section could not be located.");
+
+        var imported = _shell.Document.ImportQuestions(sectionNode.Id, preview.Drafts);
+        RefreshOutline();
+        _shell.Toasts.Show($"Successfully imported {imported.Count} question(s). Review them in the exam outline.");
     }
 
     [RelayCommand]
