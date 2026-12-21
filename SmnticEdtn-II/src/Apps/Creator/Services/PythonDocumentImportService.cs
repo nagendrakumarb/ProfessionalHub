@@ -198,7 +198,7 @@ public sealed class PythonDocumentImportService
 
             response = await extractionTask;
             processedBytes = await ConsumeProgressiveDocumentEventsAsync(
-                sourcePath, progressPath, records, textParts, images,
+                sourcePath, progressPath, reviewFlags, textParts, images,
                 processedBytes, pendingLineBytes, stopwatch, progress, recordProgress,
                 cancellationToken);
         }
