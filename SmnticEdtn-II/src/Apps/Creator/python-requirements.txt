@@ -1,4 +1,6 @@
 # Dependencies required by the local in-process Document Intelligence runtime.
+# PyMuPDF provides the `fitz` module used for PDF page discovery/checkpointing.
+pymupdf>=1.24
 docling[easyocr]>=2.0
 easyocr>=1.7
 opencv-python-headless>=4.10
