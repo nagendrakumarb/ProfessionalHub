@@ -222,13 +222,12 @@ public sealed class BulkQuestionImportCoordinator
             RequiresHumanReview = record.RequiresHumanReview
         }).ToList();
 
-        foreach (var record in records)
+        for (var recordIndex = 0; recordIndex < records.Count; recordIndex++)
         {
-            if (record.Ordinal < 1 || record.Ordinal > drafts.Count)
-                continue;
-            var draft = drafts[record.Ordinal - 1];
-            for (var index = 0; index < record.Options.Count; index++)
-                draft.Options.Add((((char)('A' + index)).ToString(), record.Options[index]));
+            var record = records[recordIndex];
+            var draft = drafts[recordIndex];
+            for (var optionIndex = 0; optionIndex < record.Options.Count; optionIndex++)
+                draft.Options.Add((((char)('A' + optionIndex)).ToString(), record.Options[optionIndex]));
         }
 
         var unassignedImages = new List<PuzzleImageAsset>();
