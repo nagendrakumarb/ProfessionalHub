@@ -281,7 +281,7 @@ public sealed class PythonDocumentImportService
 
             // A later source unit may fail after earlier records have been durably
             // published. Never discard those completed records because of that failure.
-            if (textParts.Count == 0 && images.Count == 0)
+            if (completedRecords.Count == 0 && textParts.Count == 0 && images.Count == 0)
                 throw new InvalidOperationException(extractionFailure);
         }
 
