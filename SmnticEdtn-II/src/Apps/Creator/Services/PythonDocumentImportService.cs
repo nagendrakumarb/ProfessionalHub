@@ -173,6 +173,7 @@ public sealed class PythonDocumentImportService
         var pendingLineBytes = new List<byte>();
         var requiresReview = false;
         string response;
+        var stopRequested = false;
         try
         {
             var extractionTask = Task.Run(
@@ -186,13 +187,14 @@ public sealed class PythonDocumentImportService
                 {
                     await File.WriteAllTextAsync(stopPath, "stop");
                     await extractionTask;
-                    cancellationToken.ThrowIfCancellationRequested();
+                    stopRequested = true;
+                    break;
                 }
 
                 processedBytes = await ConsumeProgressiveDocumentEventsAsync(
                     sourcePath, progressPath, reviewFlags, textParts, images,
                     processedBytes, pendingLineBytes, stopwatch, progress, recordProgress,
-                    cancellationToken);
+                    stopRequested ? CancellationToken.None : cancellationToken);
                 await Task.WhenAny(extractionTask, Task.Delay(250));
             }
 
@@ -200,7 +202,7 @@ public sealed class PythonDocumentImportService
             processedBytes = await ConsumeProgressiveDocumentEventsAsync(
                 sourcePath, progressPath, reviewFlags, textParts, images,
                 processedBytes, pendingLineBytes, stopwatch, progress, recordProgress,
-                cancellationToken);
+                CancellationToken.None);
         }
         finally
         {
@@ -209,7 +211,6 @@ public sealed class PythonDocumentImportService
             TryDelete(progressPath + ".tmp");
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
         using var responseDocument = JsonDocument.Parse(response);
         var root = responseDocument.RootElement;
         if (!root.TryGetProperty("success", out var success) || !success.GetBoolean())
@@ -231,8 +232,8 @@ public sealed class PythonDocumentImportService
         var warnings = preview.Warnings.ToList();
         if (requiresReview)
             warnings.Add("One or more progressively detected questions require human review. Verify wording, options, answers and image associations.");
-        if (root.TryGetProperty("stopped", out var stopped) && stopped.ValueKind == JsonValueKind.True)
-            warnings.Add("Processing stopped at a safe boundary. Completed questions are shown; resume to continue the remaining source.");
+        if (stopRequested || (root.TryGetProperty("stopped", out var stopped) && stopped.ValueKind == JsonValueKind.True))
+            warnings.Add("Processing stopped at a safe boundary. Completed questions are available below for review and import; resume to continue the remaining source.");
         return preview with { Warnings = warnings.Distinct(StringComparer.Ordinal).ToList() };
     }
 
