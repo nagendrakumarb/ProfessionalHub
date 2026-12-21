@@ -281,7 +281,7 @@ public sealed class PythonDocumentImportService
                 for (var index = 0; index < read; index++)
                 {
                     var value = buffer[index];
-                    if (value == (byte)'\\n')
+                    if (value == (byte)'\n')
                     {
                         completeLines.Add(Encoding.UTF8.GetString(pendingLineBytes.ToArray()));
                         pendingLineBytes.Clear();
