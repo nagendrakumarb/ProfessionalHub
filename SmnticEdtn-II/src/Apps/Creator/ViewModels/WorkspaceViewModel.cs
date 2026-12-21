@@ -55,7 +55,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     public ObservableCollection<OutlineNodeViewModel> OutlineNodes { get; } = [];
 
-    public ObservableCollection<DocumentImportRecord> ImportCompletedQuestions { get; } = [];
+    public ObservableCollection<TaskCenterQuestionItem> ImportCompletedQuestions { get; } = [];
 
     public ObservableCollection<ValidationProblemViewModel> Problems { get; } = [];
 
@@ -222,7 +222,16 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
                 return;
             }
 
-            await ReviewAndImportPreviewAsync(preview);
+            if (mode == BulkQuestionImportMode.TemplateMatch && ImportCompletedQuestions.Count > 0)
+            {
+                ImportStatus = "Extraction complete. Review the questions and import reviewed items.";
+                RefreshTaskCenter();
+                _shell.Toasts.Show($"Extraction completed. {ImportCompletedQuestions.Count} question(s) are ready for review.");
+            }
+            else
+            {
+                await ReviewAndImportPreviewAsync(preview);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -247,28 +256,15 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private async Task TryReviewCompletedImportRecordsAsync(string sourcePath, string statusMessage)
     {
         var records = ImportCompletedQuestions.ToList();
-        if (_pythonImport is null || records.Count == 0)
+        if (records.Count == 0)
         {
             _shell.Toasts.Show(statusMessage);
             return;
         }
 
-        try
-        {
-            var partialPreview = _pythonImport.PreviewFromCompletedRecords(sourcePath, records);
-            if (partialPreview.Drafts.Count == 0)
-            {
-                _shell.Toasts.Show(statusMessage);
-                return;
-            }
-
-            _shell.Toasts.Show(statusMessage + $" {partialPreview.Drafts.Count} completed question(s) are available in review.");
-            await ReviewAndImportPreviewAsync(partialPreview);
-        }
-        catch (Exception reviewError)
-        {
-            _shell.Toasts.ShowWarning($"{statusMessage} Completed records remain in the import progress list, but review could not be opened: {reviewError.Message}");
-        }
+        ImportStatus = statusMessage;
+        RefreshTaskCenter();
+        _shell.Toasts.Show($"{statusMessage} {records.Count} completed question(s) remain available in Task Center for review.");
     }
 
     private async Task ReviewAndImportPreviewAsync(BulkImportPreview preview)
@@ -312,7 +308,55 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             string.Equals(existing.RecordId, record.RecordId, StringComparison.Ordinal)))
             return;
 
-        ImportCompletedQuestions.Add(record);
+        var progressive = new ProgressiveQuestionRecord(
+            record.Ordinal, record.Text, record.Options, record.Answers,
+            record.Explanations, record.SourceLocation, record.RequiresHumanReview);
+        var draft = new BulkQuestionImportCoordinator()
+            .PreviewFromProgressiveRecords(
+                _pendingImportPath ?? "document",
+                [progressive], [])
+            .Drafts.FirstOrDefault();
+        if (draft is null)
+            return;
+
+        ImportCompletedQuestions.Add(new TaskCenterQuestionItem(record.RecordId, record, draft));
+    }
+
+
+    private void ImportSelectedReviewedQuestions()
+    {
+        var selected = ImportCompletedQuestions
+            .Where(item => item.IsSelected && item.Status == TaskCenterQuestionStatus.Reviewed)
+            .ToList();
+        if (selected.Count == 0)
+        {
+            _shell.Toasts.Show("Select at least one reviewed question to import.");
+            return;
+        }
+
+        var section = _shell.Document.Exam.Sections.FirstOrDefault()
+            ?? _shell.Document.AddSection("Imported questions").Section!;
+        var sectionNode = _shell.Document.Nodes.Values.FirstOrDefault(node => node.Section == section);
+        if (sectionNode is null)
+        {
+            _shell.Toasts.ShowWarning("The destination section could not be located.");
+            return;
+        }
+
+        try
+        {
+            var imported = _shell.Document.ImportQuestions(
+                sectionNode.Id, selected.Select(item => item.Draft).ToList());
+            foreach (var item in selected)
+                item.Status = TaskCenterQuestionStatus.Imported;
+            RefreshOutline();
+            RefreshTaskCenter();
+            _shell.Toasts.Show($"Successfully imported {imported.Count} reviewed question(s).");
+        }
+        catch (Exception ex)
+        {
+            _shell.Toasts.ShowWarning($"The reviewed questions could not be imported: {ex.Message}");
+        }
     }
 
     private void UpdateImportProgress(DocumentImportProgress progress)
@@ -375,7 +419,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     {
         if (_taskCenter == null)
         {
-            _taskCenter = new TaskCenterWindow(ImportCompletedQuestions, StopImport);
+            _taskCenter = new TaskCenterWindow(ImportCompletedQuestions, StopImport, ImportSelectedReviewedQuestions);
             _taskCenter.Closed += (_, _) => _taskCenter = null;
         }
         _taskCenter.UpdateTask(
