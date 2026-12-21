@@ -170,6 +170,7 @@ public sealed class PythonDocumentImportService
         var textParts = new List<string>();
         var images = new List<PuzzleImageAsset>();
         var completedRecords = new List<DocumentImportRecord>();
+        var seenRecordIds = new HashSet<string>(StringComparer.Ordinal);
         long processedBytes = 0;
         var pendingLineBytes = new List<byte>();
         var requiresReview = false;
@@ -206,7 +207,7 @@ public sealed class PythonDocumentImportService
                 // already-written events. Keep draining the progress stream until
                 // Python confirms its boundary and returns its partial result.
                 processedBytes = await ConsumeProgressiveDocumentEventsAsync(
-                    sourcePath, progressPath, reviewFlags, textParts, images, completedRecords,
+                    sourcePath, progressPath, reviewFlags, textParts, images, completedRecords, seenRecordIds,
                     processedBytes, pendingLineBytes, stopwatch, progress, recordProgress,
                     CancellationToken.None);
                 await Task.WhenAny(extractionTask, Task.Delay(250));
@@ -227,7 +228,7 @@ public sealed class PythonDocumentImportService
             // Always drain the final complete JSONL events, even if the Python
             // worker faulted after publishing earlier completed records.
             processedBytes = await ConsumeProgressiveDocumentEventsAsync(
-                sourcePath, progressPath, reviewFlags, textParts, images, completedRecords,
+                sourcePath, progressPath, reviewFlags, textParts, images, completedRecords, seenRecordIds,
                 processedBytes, pendingLineBytes, stopwatch, progress, recordProgress,
                 CancellationToken.None);
         }
@@ -282,6 +283,7 @@ public sealed class PythonDocumentImportService
         List<string> textParts,
         List<PuzzleImageAsset> images,
         List<DocumentImportRecord> completedRecords,
+        HashSet<string> seenRecordIds,
         long alreadyProcessedBytes,
         List<byte> pendingLineBytes,
         Stopwatch stopwatch,
@@ -367,6 +369,18 @@ public sealed class PythonDocumentImportService
                     && item.TryGetProperty("record", out var record)
                     && record.ValueKind == JsonValueKind.Object)
                 {
+                    // Checkpoint replay and recovery may surface the same completed
+                    // record more than once. Keep the Python identity in Creator and
+                    // make event consumption idempotent as a second safety boundary.
+                    var recordId = record.TryGetProperty("record_id", out var recordIdValue)
+                        && recordIdValue.ValueKind == JsonValueKind.String
+                        && !string.IsNullOrWhiteSpace(recordIdValue.GetString())
+                            ? recordIdValue.GetString()!
+                            : "content:" + Convert.ToHexString(SHA256.HashData(
+                                Encoding.UTF8.GetBytes(record.GetRawText())));
+                    if (!seenRecordIds.Add(recordId))
+                        continue;
+
                     var text = record.TryGetProperty("text", out var textValue)
                         ? textValue.GetString() ?? string.Empty
                         : string.Empty;
@@ -407,7 +421,10 @@ public sealed class PythonDocumentImportService
                     reviewFlags.Add(requiresReview);
                     var ordinal = reviewFlags.Count;
                     var completedRecord = new DocumentImportRecord(
-                        ordinal, text, requiresReview, options, answers, explanations, sourceLocation);
+                        ordinal, text, requiresReview, options, answers, explanations, sourceLocation)
+                    {
+                        RecordId = recordId
+                    };
                     completedRecords.Add(completedRecord);
                     recordProgress?.Report(completedRecord);
                     progress?.Report(new DocumentImportProgress(
@@ -739,6 +756,9 @@ public sealed record DocumentImportRecord(
     IReadOnlyList<string> Explanations,
     string SourceLocation)
 {
+    /// <summary>Stable Python checkpoint identity used to prevent duplicate review entries.</summary>
+    public string RecordId { get; init; } = string.Empty;
+
     public string OptionsSummary => Options.Count == 0
         ? "Options: not confidently identified"
         : "Options: " + string.Join(" · ", Options);
