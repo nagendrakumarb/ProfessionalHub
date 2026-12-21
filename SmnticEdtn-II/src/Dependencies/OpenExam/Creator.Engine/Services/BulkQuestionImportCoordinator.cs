@@ -225,7 +225,7 @@ public sealed class BulkQuestionImportCoordinator
                 continue;
             var draft = drafts[record.Ordinal - 1];
             for (var index = 0; index < record.Options.Count; index++)
-                draft.Options.Add(((char)('A' + index)).ToString(), record.Options[index]);
+                draft.Options.Add((((char)('A' + index)).ToString(), record.Options[index]));
         }
 
         var unassignedImages = new List<PuzzleImageAsset>();
