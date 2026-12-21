@@ -373,10 +373,14 @@ public sealed class PythonDocumentImportService
 
                     var requiresReview = record.TryGetProperty("requires_human_review", out var reviewValue)
                         && reviewValue.ValueKind == JsonValueKind.True;
+                    var options = ReadStringArray(record, "options");
+                    var answers = ReadStringArray(record, "answers");
+                    var explanations = ReadStringArray(record, "explanations");
+                    var sourceLocation = ReadRecordSourceLocation(record);
                     reviewFlags.Add(requiresReview);
                     var ordinal = reviewFlags.Count;
                     recordProgress?.Report(new DocumentImportRecord(
-                        ordinal, text, requiresReview));
+                        ordinal, text, requiresReview, options, answers, explanations, sourceLocation));
                     progress?.Report(new DocumentImportProgress(
                         "record_completed", reviewFlags.Count, null,
                         $"Question {ordinal} identified and ready for review.", stopwatch.Elapsed));
@@ -385,6 +389,52 @@ public sealed class PythonDocumentImportService
         }
 
         return alreadyProcessedBytes;
+    }
+
+    private static IReadOnlyList<string> ReadStringArray(JsonElement record, string propertyName)
+    {
+        if (!record.TryGetProperty(propertyName, out var value)
+            || value.ValueKind != JsonValueKind.Array)
+            return [];
+        return value.EnumerateArray()
+            .Where(item => item.ValueKind == JsonValueKind.String)
+            .Select(item => item.GetString())
+            .OfType<string>()
+            .Where(item => !string.IsNullOrWhiteSpace(item))
+            .ToList();
+    }
+
+    private static string ReadRecordSourceLocation(JsonElement record)
+    {
+        if (!record.TryGetProperty("source_units", out var units)
+            || units.ValueKind != JsonValueKind.Array)
+            return string.Empty;
+        var locations = new List<string>();
+        foreach (var unit in units.EnumerateArray())
+        {
+            if (!unit.TryGetProperty("location", out var location)
+                || location.ValueKind != JsonValueKind.Object)
+                continue;
+            foreach (var key in new[] { "page_number", "sheet_name", "slide_number", "row_number" })
+            {
+                if (location.TryGetProperty(key, out var value)
+                    && value.ValueKind is JsonValueKind.String or JsonValueKind.Number)
+                {
+                    var label = key switch
+                    {
+                        "page_number" => "Page",
+                        "sheet_name" => "Sheet",
+                        "slide_number" => "Slide",
+                        "row_number" => "Row",
+                        _ => key
+                    };
+                    var item = value.ToString();
+                    if (!string.IsNullOrWhiteSpace(item))
+                        locations.Add($"{label} {item}");
+                }
+            }
+        }
+        return string.Join(", ", locations.Distinct(StringComparer.Ordinal));
     }
 
     private static void TryDelete(string path)
@@ -651,4 +701,19 @@ public sealed record DocumentImportProgress(
     string? Detail,
     TimeSpan Elapsed);
 
-public sealed record DocumentImportRecord(int Ordinal, string Text, bool RequiresHumanReview);
+public sealed record DocumentImportRecord(
+    int Ordinal,
+    string Text,
+    bool RequiresHumanReview,
+    IReadOnlyList<string> Options,
+    IReadOnlyList<string> Answers,
+    IReadOnlyList<string> Explanations,
+    string SourceLocation)
+{
+    public string OptionsSummary => Options.Count == 0
+        ? "Options: not confidently identified"
+        : "Options: " + string.Join(" · ", Options);
+    public string AnswersSummary => Answers.Count == 0
+        ? "Answer: not explicitly identified"
+        : "Answer: " + string.Join(" · ", Answers);
+}
