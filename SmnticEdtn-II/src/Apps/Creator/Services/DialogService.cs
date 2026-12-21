@@ -162,7 +162,7 @@ public sealed class DialogService
 
     public static FilePickerFileType ImportSourceType { get; } = new("Supported question sources")
     {
-        Patterns = ["*.pdf", "*.docx", "*.xlsx", "*.csv", "*.txt", "*.jpg", "*.jpeg", "*.png", "*.bmp", "*.tif", "*.tiff", "*.gif", "*.webp"]
+        Patterns = ["*.pdf", "*.doc", "*.docx", "*.pptx", "*.xls", "*.xlsx", "*.xlsm", "*.csv", "*.txt", "*.md", "*.markdown", "*.rtf", "*.jpg", "*.jpeg", "*.png", "*.bmp", "*.tif", "*.tiff", "*.gif", "*.webp"]
     };
 
     public static FilePickerFileType PdfType { get; } = new("PDF document")
