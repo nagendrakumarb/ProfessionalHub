@@ -15,6 +15,16 @@ public sealed record BulkImportPreview(
     public IReadOnlyList<string> Warnings { get; init; } = [];
 }
 
+
+/// <summary>One completed logical question emitted by progressive document extraction.</summary>
+public sealed record ProgressiveQuestionRecord(
+    int Ordinal,
+    string Text,
+    IReadOnlyList<string> Options,
+    IReadOnlyList<string> Answers,
+    IReadOnlyList<string> Explanations,
+    string SourceLocation);
+
 /// <summary>
 /// Routes supported source formats into a common editable preview. It never guesses answers
 /// or associates an image with a question unless the source provides a nearby explicit anchor.
@@ -184,6 +194,64 @@ public sealed class BulkQuestionImportCoordinator
             extractedText,
             [],
             unassignedImages);
+    }
+
+
+    /// <summary>
+    /// Creates editable drafts directly from completed progressive records. Structured
+    /// options, answers and explanations are preserved instead of being flattened into text.
+    /// </summary>
+    public BulkImportPreview PreviewFromProgressiveRecords(
+        string sourceName,
+        IReadOnlyList<ProgressiveQuestionRecord> records,
+        IReadOnlyList<PuzzleImageAsset> imageAssets)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceName);
+        ArgumentNullException.ThrowIfNull(records);
+        ArgumentNullException.ThrowIfNull(imageAssets);
+
+        var drafts = records.Select(record => new BulkQuestionDraft
+        {
+            SourceName = sourceName,
+            SourceIndex = record.Ordinal,
+            Text = record.Text,
+            Answer = string.Join(", ", record.Answers),
+            Explanation = string.Join(Environment.NewLine + Environment.NewLine, record.Explanations)
+        }).ToList();
+
+        foreach (var record in records)
+        {
+            if (record.Ordinal < 1 || record.Ordinal > drafts.Count)
+                continue;
+            var draft = drafts[record.Ordinal - 1];
+            for (var index = 0; index < record.Options.Count; index++)
+                draft.Options.Add(((char)('A' + index)).ToString(), record.Options[index]);
+        }
+
+        var unassignedImages = new List<PuzzleImageAsset>();
+        foreach (var image in imageAssets)
+        {
+            var anchor = Regex.Match(image.NearbyText ?? string.Empty,
+                @"(?i)^\\s*(?:Q(?:uestion)?\\s*)?(\\d{1,4})[.)]");
+            if (anchor.Success && int.TryParse(anchor.Groups[1].Value, out var questionNumber)
+                && questionNumber > 0 && questionNumber <= drafts.Count)
+                drafts[questionNumber - 1].Images.Add(new ImportedQuestionImage(
+                    image.ImageBytes, ImportImageTarget.Question,
+                    SourcePage: image.SourcePage, SourceRegion: image.SourceRegion));
+            else
+                unassignedImages.Add(image);
+        }
+
+        if (drafts.Count == 0 && unassignedImages.Count > 0)
+        {
+            drafts.AddRange(_rules.CreatePuzzleImageDrafts(unassignedImages));
+            unassignedImages.Clear();
+        }
+
+        var extractedText = string.Join(Environment.NewLine + Environment.NewLine,
+            records.Select(record => record.Text));
+        return new BulkImportPreview(Path.GetFileName(sourceName),
+            BulkQuestionImportMode.TemplateMatch, drafts, extractedText, [], unassignedImages);
     }
 
     private static List<BulkQuestionDraft> ParseQuestionText(string source, string text)
