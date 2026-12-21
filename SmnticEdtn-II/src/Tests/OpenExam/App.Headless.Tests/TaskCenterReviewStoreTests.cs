@@ -1,0 +1,91 @@
+using OpenExamSuite.Creator.Engine.Services;
+using OpenExamSuite.Creator.Services;
+using OpenExamSuite.Creator.ViewModels;
+
+namespace OpenExamSuite.App.Headless.Tests;
+
+public sealed class TaskCenterReviewStoreTests
+{
+    [Fact]
+    public void SaveAndLoad_RestoresEditedDraftStatusAndImageAssociation()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "creator-review-tests", Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(root, "source.pdf");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(source, "original source");
+        try
+        {
+            var store = new TaskCenterReviewStore(Path.Combine(root, "review-cache"));
+            var record = new DocumentImportRecord(
+                3, "Extracted question", true, ["Original option"], ["A"],
+                ["Original explanation"], "Page 2")
+            {
+                RecordId = "stable-record-3"
+            };
+            var draft = new BulkQuestionDraft
+            {
+                SourceName = source,
+                SourceIndex = 3,
+                Text = "User corrected question",
+                Topic = "Algebra",
+                Answer = "B",
+                Explanation = "User explanation",
+                SourceLocation = "Page 2",
+                RequiresHumanReview = false
+            };
+            draft.Options.Add(("A", "Corrected option"));
+            draft.Images.Add(new ImportedQuestionImage(
+                [1, 2, 3], ImportImageTarget.Question, SourceRegion: "image-2"));
+            var item = new TaskCenterQuestionItem(record.RecordId, record, draft)
+            {
+                Status = TaskCenterQuestionStatus.Reviewed,
+                IsSelected = false
+            };
+
+            store.Save(source, [item]);
+            var restored = Assert.Single(store.Load(source));
+
+            Assert.Equal("stable-record-3", restored.RecordId);
+            Assert.Equal(TaskCenterQuestionStatus.Reviewed, restored.Status);
+            Assert.False(restored.IsSelected);
+            Assert.Equal("User corrected question", restored.Draft.Text);
+            Assert.Equal("Algebra", restored.Draft.Topic);
+            Assert.Equal("B", restored.Draft.Answer);
+            Assert.Equal(("A", "Corrected option"), Assert.Single(restored.Draft.Options));
+            Assert.Equal(new byte[] { 1, 2, 3 }, Assert.Single(restored.Draft.Images).Data);
+            Assert.Equal("image-2", restored.Draft.Images[0].SourceRegion);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_RejectsReviewDraftWhenSourceContentsChanged()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "creator-review-tests", Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(root, "source.pdf");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(source, "original source");
+        try
+        {
+            var store = new TaskCenterReviewStore(Path.Combine(root, "review-cache"));
+            var record = new DocumentImportRecord(1, "Question", false, [], [], [], "")
+            {
+                RecordId = "record-1"
+            };
+            var item = new TaskCenterQuestionItem(
+                record.RecordId, record,
+                new BulkQuestionDraft { SourceName = source, SourceIndex = 1, Text = "Edited" });
+            store.Save(source, [item]);
+
+            File.WriteAllText(source, "changed source");
+            Assert.Empty(store.Load(source));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+}
