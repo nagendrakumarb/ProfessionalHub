@@ -43,3 +43,18 @@ def extract_document_json_with_progress(
     )
 
     return extract_with_progress(source_path, progress_path, stop_path, checkpoint_path)
+
+
+
+def extract_questions_jsonl_with_progress(
+    source_path: str,
+    progress_path: str,
+    stop_path: str,
+    checkpoint_path: str,
+) -> str:
+    """Stream completed question records and progress as JSONL events."""
+    from docintel.csnakes_adapter import (
+        extract_questions_jsonl_with_progress as extract_questions,
+    )
+
+    return extract_questions(source_path, progress_path, stop_path, checkpoint_path)
