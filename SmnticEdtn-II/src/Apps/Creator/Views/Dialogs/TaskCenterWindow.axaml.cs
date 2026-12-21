@@ -1,21 +1,31 @@
 using System.Collections.ObjectModel;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using OpenExamSuite.Creator.Services;
+using OpenExamSuite.Creator.ViewModels;
+using OpenExamSuite.Creator.Engine.Services;
 
 namespace OpenExamSuite.Creator.Views.Dialogs;
 
 public partial class TaskCenterWindow : Window
 {
+    private readonly ObservableCollection<TaskCenterQuestionItem> _records;
     private readonly Action _stop;
+    private readonly Action _importReviewed;
+    private bool _buildingEditor;
 
-    public TaskCenterWindow(ObservableCollection<DocumentImportRecord> records, Action stop)
+    public TaskCenterWindow(
+        ObservableCollection<TaskCenterQuestionItem> records,
+        Action stop,
+        Action importReviewed)
     {
         InitializeComponent();
+        _records = records;
         _stop = stop;
-        CompletedQuestions.ItemsSource = records;
-        QuestionCount.Text = $"{records.Count} completed question(s)";
-        records.CollectionChanged += (_, _) => QuestionCount.Text = $"{records.Count} completed question(s)";
+        _importReviewed = importReviewed;
+        _records.CollectionChanged += (_, _) => RefreshQuestionList();
+        RefreshQuestionList();
     }
 
     public void UpdateTask(bool running, string status, string detail, string elapsed, double? percent = null, bool indeterminate = true)
@@ -30,5 +40,94 @@ public partial class TaskCenterWindow : Window
         TaskProgress.Value = percent.HasValue ? Math.Clamp(percent.Value, 0, 100) : 0;
     }
 
+    private void RefreshQuestionList()
+    {
+        var selected = QuestionList.SelectedItem as TaskCenterQuestionItem;
+        QuestionList.Items.Clear();
+        foreach (var item in _records)
+            QuestionList.Items.Add(item);
+        QuestionCount.Text = $"{_records.Count} questions · {_records.Count(x => x.Status == TaskCenterQuestionStatus.Reviewed)} reviewed · {_records.Count(x => x.Status == TaskCenterQuestionStatus.Imported)} imported";
+        if (selected is not null)
+            QuestionList.SelectedItem = selected;
+        else if (_records.Count > 0 && QuestionList.SelectedItem is null)
+            QuestionList.SelectedIndex = 0;
+    }
+
+    private void QuestionList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (QuestionList.SelectedItem is TaskCenterQuestionItem item)
+            BuildEditor(item);
+        else
+            EditorHost.Children.Clear();
+    }
+
+    private void BuildEditor(TaskCenterQuestionItem item)
+    {
+        _buildingEditor = true;
+        EditorHost.Children.Clear();
+        AddHeading($"Question {item.Record.Ordinal} · {item.Status}");
+        AddLabel("Source");
+        AddValue(item.Record.SourceLocation);
+        AddLabel("Question");
+        AddEditor(item.Draft.Text, value => item.Draft.Text = value, 110);
+        AddLabel("Topic");
+        AddEditor(item.Draft.Topic, value => item.Draft.Topic = value, 36);
+        AddLabel("Options (one per line; optional A./B. prefixes)");
+        var optionText = string.Join(Environment.NewLine, item.Draft.Options.Select(option => $"{option.Key}. {option.Text}"));
+        AddEditor(optionText, value =>
+        {
+            item.Draft.Options.Clear();
+            var index = 0;
+            foreach (var line in value.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var trimmed = line.Trim();
+                if (trimmed.Length == 0) continue;
+                var key = ((char)('A' + index)).ToString();
+                var dot = trimmed.IndexOf('.');
+                if (dot > 0 && dot <= 2 && char.IsLetter(trimmed[0]))
+                {
+                    key = trimmed[..dot].Trim().ToUpperInvariant();
+                    trimmed = trimmed[(dot + 1)..].Trim();
+                }
+                item.Draft.Options.Add((key, trimmed));
+                index++;
+            }
+        }, 110);
+        AddLabel("Answer");
+        AddEditor(item.Draft.Answer, value => item.Draft.Answer = value, 45);
+        AddLabel("Explanation");
+        AddEditor(item.Draft.Explanation, value => item.Draft.Explanation = value, 90);
+        AddLabel("Review");
+        var review = new CheckBox { Content = "Requires human review", IsChecked = item.Draft.RequiresHumanReview };
+        review.IsCheckedChanged += (_, _) => item.Draft.RequiresHumanReview = review.IsChecked == true;
+        EditorHost.Children.Add(review);
+        var selected = new CheckBox { Content = "Include in reviewed import", IsChecked = item.IsSelected };
+        selected.IsCheckedChanged += (_, _) => item.IsSelected = selected.IsChecked == true;
+        EditorHost.Children.Add(selected);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var mark = new Button { Content = "Mark reviewed", IsEnabled = item.Status != TaskCenterQuestionStatus.Imported };
+        mark.Click += (_, _) =>
+        {
+            item.Status = TaskCenterQuestionStatus.Reviewed;
+            RefreshQuestionList();
+            BuildEditor(item);
+        };
+        buttons.Children.Add(mark);
+        EditorHost.Children.Add(buttons);
+        _buildingEditor = false;
+    }
+
+    private void AddHeading(string text) => EditorHost.Children.Add(new TextBlock { Text = text, FontSize = 18, FontWeight = Avalonia.Media.FontWeight.SemiBold });
+    private void AddLabel(string text) => EditorHost.Children.Add(new TextBlock { Text = text, FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Avalonia.Thickness(0, 7, 0, 0) });
+    private void AddValue(string text) => EditorHost.Children.Add(new TextBlock { Text = string.IsNullOrWhiteSpace(text) ? "Not supplied" : text, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+
+    private void AddEditor(string value, Action<string> update, double height)
+    {
+        var editor = new TextBox { Text = value, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = height, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Top };
+        editor.TextChanged += (_, _) => { if (!_buildingEditor) update(editor.Text ?? string.Empty); };
+        EditorHost.Children.Add(editor);
+    }
+
     private void Stop_Click(object? sender, RoutedEventArgs e) => _stop();
+    private void Import_Click(object? sender, RoutedEventArgs e) => _importReviewed();
 }
