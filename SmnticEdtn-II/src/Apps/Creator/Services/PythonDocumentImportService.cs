@@ -173,7 +173,8 @@ public sealed class PythonDocumentImportService
         long processedBytes = 0;
         var pendingLineBytes = new List<byte>();
         var requiresReview = false;
-        string response;
+        string response = "{}";
+        Exception? extractionTaskFailure = null;
         var stopRequested = false;
         try
         {
@@ -187,7 +188,16 @@ public sealed class PythonDocumentImportService
                 if (cancellationToken.IsCancellationRequested)
                 {
                     await File.WriteAllTextAsync(stopPath, "stop");
-                    await extractionTask;
+                    try
+                    {
+                        response = await extractionTask;
+                    }
+                    catch (Exception exception)
+                    {
+                        // A worker failure must not prevent us from draining records
+                        // already durably written to the progress stream.
+                        extractionTaskFailure = exception;
+                    }
                     stopRequested = true;
                     break;
                 }
@@ -202,7 +212,20 @@ public sealed class PythonDocumentImportService
                 await Task.WhenAny(extractionTask, Task.Delay(250));
             }
 
-            response = await extractionTask;
+            if (!stopRequested)
+            {
+                try
+                {
+                    response = await extractionTask;
+                }
+                catch (Exception exception)
+                {
+                    extractionTaskFailure = exception;
+                }
+            }
+
+            // Always drain the final complete JSONL events, even if the Python
+            // worker faulted after publishing earlier completed records.
             processedBytes = await ConsumeProgressiveDocumentEventsAsync(
                 sourcePath, progressPath, reviewFlags, textParts, images, completedRecords,
                 processedBytes, pendingLineBytes, stopwatch, progress, recordProgress,
@@ -217,15 +240,17 @@ public sealed class PythonDocumentImportService
 
         using var responseDocument = JsonDocument.Parse(response);
         var root = responseDocument.RootElement;
-        var extractionSucceeded = root.TryGetProperty("success", out var success)
+        var extractionSucceeded = extractionTaskFailure is null
+            && root.TryGetProperty("success", out var success)
             && success.ValueKind == JsonValueKind.True;
         string? extractionFailure = null;
         if (!extractionSucceeded)
         {
-            extractionFailure = root.TryGetProperty("error", out var error)
-                && error.TryGetProperty("message", out var messageValue)
-                    ? messageValue.GetString()
-                    : "Progressive document extraction failed.";
+            extractionFailure = extractionTaskFailure?.GetBaseException().Message
+                ?? (root.TryGetProperty("error", out var error)
+                    && error.TryGetProperty("message", out var messageValue)
+                        ? messageValue.GetString()
+                        : "Progressive document extraction failed.");
 
             // A later source unit may fail after earlier records have been durably
             // published. Never discard those completed records because of that failure.
