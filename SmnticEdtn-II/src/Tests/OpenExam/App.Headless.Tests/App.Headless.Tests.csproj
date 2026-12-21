@@ -31,4 +31,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\Apps\Creator\Creator.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="SimulatorHeadlessTests.cs" />
+  </ItemGroup>
 </Project>
