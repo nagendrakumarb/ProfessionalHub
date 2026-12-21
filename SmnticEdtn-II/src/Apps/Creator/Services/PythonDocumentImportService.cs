@@ -237,7 +237,7 @@ public sealed class PythonDocumentImportService
 
         var progressiveRecords = completedRecords.Select(record => new ProgressiveQuestionRecord(
             record.Ordinal, record.Text, record.Options, record.Answers,
-            record.Explanations, record.SourceLocation)).ToList();
+            record.Explanations, record.SourceLocation, record.RequiresHumanReview)).ToList();
         var preview = _coordinator.PreviewFromProgressiveRecords(
             sourcePath, progressiveRecords, images);
         var warnings = preview.Warnings.ToList();
