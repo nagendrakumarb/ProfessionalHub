@@ -216,7 +216,9 @@ public sealed class BulkQuestionImportCoordinator
             SourceIndex = record.Ordinal,
             Text = record.Text,
             Answer = string.Join(", ", record.Answers),
-            Explanation = string.Join(Environment.NewLine + Environment.NewLine, record.Explanations)
+            Explanation = string.Join(Environment.NewLine + Environment.NewLine, record.Explanations),
+            SourceLocation = record.SourceLocation,
+            RequiresHumanReview = record.RequiresHumanReview
         }).ToList();
 
         foreach (var record in records)
