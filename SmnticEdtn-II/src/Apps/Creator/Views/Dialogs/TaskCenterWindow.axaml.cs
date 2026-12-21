@@ -13,22 +13,25 @@ public partial class TaskCenterWindow : Window
     private readonly ObservableCollection<TaskCenterQuestionItem> _records;
     private readonly Action _stop;
     private readonly Action _importReviewed;
+    private readonly Action _resume;
     private bool _buildingEditor;
 
     public TaskCenterWindow(
         ObservableCollection<TaskCenterQuestionItem> records,
         Action stop,
-        Action importReviewed)
+        Action importReviewed,
+        Action resume)
     {
         InitializeComponent();
         _records = records;
         _stop = stop;
         _importReviewed = importReviewed;
+        _resume = resume;
         _records.CollectionChanged += (_, _) => RefreshQuestionList();
         RefreshQuestionList();
     }
 
-    public void UpdateTask(bool running, string status, string detail, string elapsed, double? percent = null, bool indeterminate = true)
+    public void UpdateTask(bool running, string status, string detail, string elapsed, double? percent = null, bool indeterminate = true, bool canResume = false)
     {
         TaskStatus.Text = string.IsNullOrWhiteSpace(status)
             ? running ? "Processing document..." : "No active processing task."
@@ -38,6 +41,8 @@ public partial class TaskCenterWindow : Window
         TaskProgress.IsVisible = running;
         TaskProgress.IsIndeterminate = running && (indeterminate || !percent.HasValue);
         TaskProgress.Value = percent.HasValue ? Math.Clamp(percent.Value, 0, 100) : 0;
+        ResumeButton.IsVisible = canResume;
+        StopButton.IsVisible = running;
     }
 
     private void RefreshQuestionList()
@@ -129,5 +134,6 @@ public partial class TaskCenterWindow : Window
     }
 
     private void Stop_Click(object? sender, RoutedEventArgs e) => _stop();
+    private void Resume_Click(object? sender, RoutedEventArgs e) => _resume();
     private void Import_Click(object? sender, RoutedEventArgs e) => _importReviewed();
 }
