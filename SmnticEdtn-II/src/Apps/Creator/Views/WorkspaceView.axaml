@@ -43,12 +43,14 @@
             </StackPanel>
           </Button>
         </Grid>
-        <Grid Grid.Row="3" ColumnDefinitions="*,*" ColumnSpacing="6" Margin="12,0,12,8">
-          <Button Grid.Column="0" Command="{Binding DownloadQuestionTemplateCommand}" Content="Get template" ToolTip.Tip="Download the text-only Excel template"/>
-          <Button Grid.Column="1" Command="{Binding ImportStandardTemplateCommand}" Content="Import template"/>
-          <Button Grid.Column="0" Grid.Row="1" Command="{Binding ImportSourceFileCommand}" Content="Import source file" Grid.ColumnSpan="2" Margin="0,5,0,0"/>
-          <Button Grid.Row="2" Grid.ColumnSpan="2" Command="{Binding OpenTaskCenterCommand}" Content="Task Center" Margin="0,5,0,0"/>
-        </Grid>
+        <StackPanel Grid.Row="3" Spacing="6" Margin="12,0,12,8">
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+            <Button Grid.Column="0" Command="{Binding DownloadQuestionTemplateCommand}" Content="Get template" ToolTip.Tip="Download the text-only Excel template"/>
+            <Button Grid.Column="1" Command="{Binding ImportStandardTemplateCommand}" Content="Import template"/>
+          </Grid>
+          <Button Command="{Binding ImportSourceFileCommand}" Content="Import source file"/>
+          <Button Command="{Binding OpenTaskCenterCommand}" Content="Task Center"/>
+        </StackPanel>
         <TreeView x:Name="OutlineTree" Grid.Row="4" ItemsSource="{Binding OutlineNodes}" SelectedItem="{Binding SelectedNode}" DragDrop.AllowDrop="True" Margin="8,0">
           <TreeView.Styles>
             <Style Selector="TreeViewItem">
