@@ -49,3 +49,17 @@ jobs:
           path: SmnticEdtn-II/src/Apps/Creator/bin/Release/net10.0/win-x64/publish/
           if-no-files-found: error
           retention-days: 7
+
+
+  verify-windows-csnakes-runtime:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Exercise the actual in-process CSnakes runtime
+        run: dotnet test SmnticEdtn-II/src/Tests/OpenExam/App.Headless.Tests/App.Headless.Tests.csproj --configuration Release --filter FullyQualifiedName~PythonRuntimeIntegrationTests --logger "console;verbosity=normal"
