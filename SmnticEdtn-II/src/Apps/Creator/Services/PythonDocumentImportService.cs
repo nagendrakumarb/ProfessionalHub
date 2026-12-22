@@ -470,6 +470,13 @@ public sealed class PythonDocumentImportService
 
                     var requiresReview = record.TryGetProperty("requires_human_review", out var reviewValue)
                         && reviewValue.ValueKind == JsonValueKind.True;
+                    var representation = record.TryGetProperty("representation", out var representationValue)
+                        ? representationValue.GetString() ?? "unclassified"
+                        : "unclassified";
+                    var reviewReasons = ReadStringArray(record, "review_reasons");
+                    var boundaryConfidence = record.TryGetProperty("boundary_confidence", out var confidenceValue)
+                        ? confidenceValue.GetString() ?? string.Empty
+                        : string.Empty;
                     var options = ReadStringArray(record, "options");
                     var answers = ReadStringArray(record, "answers");
                     var explanations = ReadStringArray(record, "explanations");
@@ -479,13 +486,18 @@ public sealed class PythonDocumentImportService
                     var completedRecord = new DocumentImportRecord(
                         ordinal, text, requiresReview, options, answers, explanations, sourceLocation)
                     {
-                        RecordId = recordId
+                        RecordId = recordId,
+                        Representation = representation,
+                        ReviewReasons = reviewReasons,
+                        BoundaryConfidence = boundaryConfidence
                     };
                     completedRecords.Add(completedRecord);
                     recordProgress?.Report(completedRecord);
                     progress?.Report(new DocumentImportProgress(
                         "record_completed", reviewFlags.Count, null,
-                        $"Question {ordinal} identified and ready for review.", stopwatch.Elapsed));
+                        $"Question {ordinal}: {representation} representation; " +
+                        (reviewReasons.Count == 0 ? "no explicit review flags." : string.Join(" ", reviewReasons)),
+                        stopwatch.Elapsed));
                 }
             }
         }
@@ -814,6 +826,9 @@ public sealed record DocumentImportRecord(
 {
     /// <summary>Stable Python checkpoint identity used to prevent duplicate review entries.</summary>
     public string RecordId { get; init; } = string.Empty;
+    public string Representation { get; init; } = "unclassified";
+    public IReadOnlyList<string> ReviewReasons { get; init; } = [];
+    public string BoundaryConfidence { get; init; } = string.Empty;
 
     public string OptionsSummary => Options.Count == 0
         ? "Options: not confidently identified"
