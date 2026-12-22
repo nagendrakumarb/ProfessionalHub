@@ -323,11 +323,25 @@ public sealed class CreatorDocument
         if (!_nodes.TryGetValue(sectionId, out var sectionNode) || sectionNode.Section == null)
             throw new ArgumentException("Section not found.", nameof(sectionId));
 
-        var imported = drafts.ToArray();
+        var requested = drafts.ToArray();
+        if (requested.Length == 0)
+            return Array.Empty<DocumentNode>();
+        if (requested.Any(draft => draft == null))
+            throw new ArgumentException("Import drafts cannot contain null entries.", nameof(drafts));
+
+        // ImportIdentity is persisted with the question, so replay after a crash is
+        // idempotent even when the Task Center status snapshot was not yet saved.
+        var existingIdentities = _exam.Sections
+            .SelectMany(section => section.Questions)
+            .Select(question => question.ImportIdentity)
+            .Where(identity => !string.IsNullOrWhiteSpace(identity))
+            .ToHashSet(StringComparer.Ordinal);
+        var imported = requested
+            .Where(draft => string.IsNullOrWhiteSpace(draft.ImportIdentity)
+                || !existingIdentities.Contains(draft.ImportIdentity))
+            .ToArray();
         if (imported.Length == 0)
             return Array.Empty<DocumentNode>();
-        if (imported.Any(draft => draft == null))
-            throw new ArgumentException("Import drafts cannot contain null entries.", nameof(drafts));
 
         PushUndo($"Import {imported.Length} questions");
         var section = sectionNode.Section;
