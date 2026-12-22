@@ -25,6 +25,8 @@ public partial class TaskCenterWindow : Window
     private readonly string _rawEventLogPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "OpenExamSuite", "Creator", "Diagnostics", $"raw-extraction-{Guid.NewGuid():N}.jsonl");
+    private readonly object _rawEventWriteGate = new();
+    private Task _rawEventWriteTail = Task.CompletedTask;
     private string _lastTaskStatus = "Task Center opened";
     private string _lastTaskDetail = string.Empty;
     private string _lastElapsed = string.Empty;
@@ -76,21 +78,27 @@ public partial class TaskCenterWindow : Window
             ActivityList.ScrollIntoView(_activity[^1]);
     }
 
-    /// <summary>Persist the exact extractor event without adding raw payloads to the visible activity feed.</summary>
+    /// <summary>Queue the exact extractor event for ordered background persistence.</summary>
     public void AddDiagnosticEvent(string? rawJson)
     {
         if (string.IsNullOrWhiteSpace(rawJson)) return;
-        try
-        {
-            using var parsed = JsonDocument.Parse(rawJson);
-            var directory = Path.GetDirectoryName(_rawEventLogPath)!;
-            Directory.CreateDirectory(directory);
-            File.AppendAllText(_rawEventLogPath, parsed.RootElement.GetRawText() + Environment.NewLine);
-        }
-        catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
-        {
-            AddActivity($"RAW EXTRACTION DIAGNOSTIC WRITE FAILED: {exception.GetType().Name}: {exception.Message}");
-        }
+        lock (_rawEventWriteGate)
+            _rawEventWriteTail = AppendDiagnosticEventAsync(_rawEventWriteTail, rawJson);
+    }
+
+    private async Task AppendDiagnosticEventAsync(Task previous, string rawJson)
+    {
+        await previous.ConfigureAwait(false);
+        var directory = Path.GetDirectoryName(_rawEventLogPath)!;
+        Directory.CreateDirectory(directory);
+        await File.AppendAllTextAsync(_rawEventLogPath, rawJson + Environment.NewLine).ConfigureAwait(false);
+    }
+
+    private async Task FlushDiagnosticEventsAsync()
+    {
+        Task pending;
+        lock (_rawEventWriteGate) pending = _rawEventWriteTail;
+        await pending.ConfigureAwait(false);
     }
 
     private JsonElement[] ReadRawExtractionEvents()
@@ -295,6 +303,7 @@ public partial class TaskCenterWindow : Window
     {
         try
         {
+            await FlushDiagnosticEventsAsync();
             var snapshot = new
             {
                 schemaVersion = 1,
