@@ -412,7 +412,10 @@ public sealed class PythonDocumentImportService
                             detailParts.Add($"{property.Name.Replace("_", " ")}: {value}");
                     }
                     var detail = detailParts.Count == 0 ? null : string.Join(" · ", detailParts);
-                    progress?.Report(new DocumentImportProgress(stage, completed, total, detail, stopwatch.Elapsed));
+                    progress?.Report(new DocumentImportProgress(stage, completed, total, detail, stopwatch.Elapsed)
+                    {
+                        RawEventJson = item.GetRawText()
+                    });
                 }
                 else if (eventName == "record_completed"
                     && item.TryGetProperty("record", out var record)
