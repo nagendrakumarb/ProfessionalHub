@@ -283,8 +283,28 @@ public partial class TaskCenterWindow : Window
                     reviewReasons = x.Record.ReviewReasons,
                     selectedForImport = x.IsSelected,
                     requiresHumanReview = x.Draft.RequiresHumanReview,
-                    textLength = x.Draft.Text?.Length ?? 0,
-                    optionCount = x.Draft.Options.Count,
+                    // Raw extraction is kept separate from user-edited review fields.
+                    rawText = x.Record.Text,
+                    rawOptions = x.Record.Options,
+                    rawAnswers = x.Record.Answers,
+                    rawExplanations = x.Record.Explanations,
+                    rawJson = x.Record.RawJson,
+                    rawImages = x.Record.Images.Select(image => new
+                    {
+                        target = image.Target.ToString(),
+                        optionKey = image.OptionKey,
+                        sourcePage = image.SourcePage,
+                        sourceRegion = image.SourceRegion,
+                        byteLength = image.Data.Length,
+                        dataBase64 = Convert.ToBase64String(image.Data)
+                    }).ToArray(),
+                    editedDraft = new
+                    {
+                        text = x.Draft.Text,
+                        options = x.Draft.Options.Select(option => new { key = option.Key, text = option.Text }).ToArray(),
+                        answer = x.Draft.Answer,
+                        explanation = x.Draft.Explanation
+                    },
                     imageCount = x.Draft.Images.Count
                 }).ToArray()
             };
