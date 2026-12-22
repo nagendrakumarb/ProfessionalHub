@@ -225,6 +225,10 @@ public class Question
 
     [ProtoMember(8)]
     public string Explanation { get; set; } = string.Empty;
+
+    // Creator import provenance. Empty for manually authored or legacy questions.
+    [ProtoMember(18)]
+    public string ImportIdentity { get; set; } = string.Empty;
 }
 
 [Serializable]
