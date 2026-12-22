@@ -51,7 +51,10 @@ public sealed class TaskCenterReviewStore
                     item.Ordinal, item.RecordText, item.RequiresHumanReview,
                     item.RecordOptions, item.Answers, item.Explanations, item.SourceLocation)
                 {
-                    RecordId = item.RecordId
+                    RecordId = item.RecordId,
+                    Representation = item.Representation,
+                    ReviewReasons = item.ReviewReasons,
+                    BoundaryConfidence = item.BoundaryConfidence
                 };
                 var draft = new BulkQuestionDraft
                 {
@@ -130,7 +133,12 @@ public sealed class TaskCenterReviewStore
                     image.Data, image.Target, image.OptionKey, image.SourcePage,
                     image.SourceRegion, image.NearbyText)).ToList(),
                 item.Status,
-                item.IsSelected)).ToList());
+                item.IsSelected)
+            {
+                Representation = item.Record.Representation,
+                ReviewReasons = item.Record.ReviewReasons,
+                BoundaryConfidence = item.Record.BoundaryConfidence
+            }).ToList());
 
         Directory.CreateDirectory(_root);
         var path = GetStorePath(sourcePath);
@@ -246,7 +254,12 @@ public sealed class TaskCenterReviewStore
         List<OptionSnapshot> Options,
         List<ImageSnapshot> Images,
         TaskCenterQuestionStatus Status,
-        bool IsSelected);
+        bool IsSelected)
+    {
+        public string Representation { get; init; } = "unclassified";
+        public IReadOnlyList<string> ReviewReasons { get; init; } = [];
+        public string BoundaryConfidence { get; init; } = string.Empty;
+    }
 
     private sealed record OptionSnapshot(string Key, string Text);
     private sealed record ImageSnapshot(
