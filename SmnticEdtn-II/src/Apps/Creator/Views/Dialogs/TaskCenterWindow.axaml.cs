@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using Avalonia.Interactivity;
@@ -157,6 +158,60 @@ public partial class TaskCenterWindow : Window
             AddValue($"Boundary confidence: {item.Record.BoundaryConfidence}");
         foreach (var reason in item.Record.ReviewReasons)
             AddValue($"Review reason: {reason}");
+        AddLabel("Original Python extraction — read-only source data");
+        AddValue("This is what the document-intelligence engine actually returned. It is separate from the editable question below; review corrections do not overwrite the original extraction.");
+        AddLabel("Python extracted text");
+        AddValue(item.Record.Text);
+        AddLabel("Python extracted options");
+        AddValue(item.Record.Options.Count == 0 ? "No options returned" : string.Join(Environment.NewLine, item.Record.Options));
+        AddLabel("Python extracted answers");
+        AddValue(item.Record.Answers.Count == 0 ? "No answers returned" : string.Join(Environment.NewLine, item.Record.Answers));
+        AddLabel("Python extracted explanations");
+        AddValue(item.Record.Explanations.Count == 0 ? "No explanations returned" : string.Join(Environment.NewLine, item.Record.Explanations));
+        AddLabel("Python image assets");
+        AddValue(item.Record.Images.Count == 0
+            ? "No image assets returned"
+            : string.Join(Environment.NewLine, item.Record.Images.Select((image, index) =>
+                $"Image {index + 1}: {image.Target}; page {image.SourcePage?.ToString() ?? "unknown"}; region {image.SourceRegion ?? "unknown"}; {image.Data.Length:N0} bytes")));
+        if (!string.IsNullOrWhiteSpace(item.Record.RawJson))
+        {
+            try
+            {
+                var rawNode = JsonNode.Parse(item.Record.RawJson);
+                SanitizeBinaryPayloads(rawNode);
+                var rawView = new TextBox
+                {
+                    Text = rawNode?.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) ?? item.Record.RawJson,
+                    IsReadOnly = true,
+                    AcceptsReturn = true,
+                    TextWrapping = Avalonia.Media.TextWrapping.NoWrap,
+                    MinHeight = 150,
+                    MaxHeight = 320,
+                    FontFamily = new Avalonia.Media.FontFamily("Consolas"),
+                    VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Top
+                };
+                EditorHost.Children.Add(new Expander
+                {
+                    Header = "Complete original Python record (technical details)",
+                    IsExpanded = false,
+                    Content = new Border
+                    {
+                        Padding = new Avalonia.Thickness(6),
+                        Child = new ScrollViewer
+                        {
+                            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+                            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+                            Content = rawView
+                        }
+                    }
+                });
+            }
+            catch (JsonException)
+            {
+                AddValue("The original Python payload was retained, but could not be formatted for display.");
+            }
+        }
+        AddLabel("Creator review and corrections");
         AddLabel("Source");
         AddValue(item.Record.SourceLocation);
         AddLabel("Question");
@@ -251,6 +306,26 @@ public partial class TaskCenterWindow : Window
         buttons.Children.Add(mark);
         EditorHost.Children.Add(buttons);
         _buildingEditor = false;
+    }
+
+
+    private static void SanitizeBinaryPayloads(JsonNode? node)
+    {
+        if (node is JsonObject obj)
+        {
+            foreach (var pair in obj.ToList())
+            {
+                if (string.Equals(pair.Key, "data_base64", StringComparison.OrdinalIgnoreCase))
+                    obj[pair.Key] = "[binary image bytes retained and displayed in the visual preview]";
+                else
+                    SanitizeBinaryPayloads(pair.Value);
+            }
+        }
+        else if (node is JsonArray array)
+        {
+            foreach (var child in array)
+                SanitizeBinaryPayloads(child);
+        }
     }
 
     private void AddHeading(string text) => EditorHost.Children.Add(new TextBlock { Text = text, FontSize = 18, FontWeight = Avalonia.Media.FontWeight.SemiBold });
