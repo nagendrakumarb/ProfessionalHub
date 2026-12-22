@@ -17,6 +17,11 @@ public partial class TaskCenterWindow : Window
     private readonly Action _persist;
     private bool _buildingEditor;
 
+    public TaskCenterWindow()
+        : this(new ObservableCollection<TaskCenterQuestionItem>(), static () => { }, static () => { }, static () => { }, static () => { })
+    {
+    }
+
     public TaskCenterWindow(
         ObservableCollection<TaskCenterQuestionItem> records,
         Action stop,
@@ -30,7 +35,18 @@ public partial class TaskCenterWindow : Window
         _importReviewed = importReviewed;
         _resume = resume;
         _persist = persist;
-        _records.CollectionChanged += (_, _) => RefreshQuestionList();
+        _records.CollectionChanged += (_, args) =>
+        {
+            if (args.OldItems is not null)
+                foreach (TaskCenterQuestionItem item in args.OldItems)
+                    item.PropertyChanged -= ReviewItem_PropertyChanged;
+            if (args.NewItems is not null)
+                foreach (TaskCenterQuestionItem item in args.NewItems)
+                    item.PropertyChanged += ReviewItem_PropertyChanged;
+            RefreshQuestionList();
+        };
+        foreach (var item in _records)
+            item.PropertyChanged += ReviewItem_PropertyChanged;
         Closing += (_, _) => _persist();
         RefreshQuestionList();
     }
@@ -47,6 +63,12 @@ public partial class TaskCenterWindow : Window
         TaskProgress.Value = percent.HasValue ? Math.Clamp(percent.Value, 0, 100) : 0;
         ResumeButton.IsVisible = canResume;
         StopButton.IsVisible = running;
+    }
+
+    private void ReviewItem_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(TaskCenterQuestionItem.Status) or nameof(TaskCenterQuestionItem.IsSelected))
+            RefreshQuestionList();
     }
 
     private void RefreshQuestionList()
