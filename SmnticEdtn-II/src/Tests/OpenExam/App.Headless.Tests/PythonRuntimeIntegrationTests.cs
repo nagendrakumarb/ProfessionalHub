@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using OpenExamSuite.Creator;
 using OpenExamSuite.Creator.Services;
+using Xunit;
 
 namespace OpenExamSuite.App.Headless.Tests;
 
