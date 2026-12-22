@@ -19,7 +19,7 @@ public sealed class PythonRuntimeIntegrationTests
 
         var capabilitiesJson = await Task.Run(engine.GetCapabilitiesJson);
         using var capabilities = JsonDocument.Parse(capabilitiesJson);
-        Assert.Equal("1", capabilities.RootElement.GetProperty("bridge_version").GetString());
+        Assert.Equal("2", capabilities.RootElement.GetProperty("bridge_version").GetString());
         Assert.Contains(
             ".txt",
             capabilities.RootElement.GetProperty("supported_extensions")
@@ -44,9 +44,14 @@ public sealed class PythonRuntimeIntegrationTests
                 result.RootElement.GetProperty("success").GetBoolean(),
                 response);
             Assert.True(File.Exists(progress), "The Python bridge did not create its progress stream.");
-            Assert.True(
-                (await File.ReadAllLinesAsync(progress)).Any(line => !string.IsNullOrWhiteSpace(line)),
-                "The Python bridge returned without emitting truthful progress events.");
+            var progressLines = await File.ReadAllLinesAsync(progress);
+            Assert.Contains(progressLines, line =>
+            {
+                using var item = JsonDocument.Parse(line);
+                return item.RootElement.TryGetProperty("_diagnostic", out var diagnostic)
+                    && diagnostic.GetProperty("bridge_version").GetString() == "2"
+                    && !string.IsNullOrWhiteSpace(diagnostic.GetProperty("python_module").GetString());
+            });
         }
         finally
         {
