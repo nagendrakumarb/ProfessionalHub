@@ -60,4 +60,94 @@ public sealed class PythonRuntimeIntegrationTests
             catch (UnauthorizedAccessException) { }
         }
     }
+
+    [Fact]
+    public async Task Pdf_raw_page_survives_csnakes_consumer_and_diagnostic_export()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var services = Program.ConfigureServices();
+        var engine = services.GetRequiredService<PythonDocumentIntelligenceService>();
+        var directory = Directory.CreateTempSubdirectory("creator-csnakes-pdf-");
+        try
+        {
+            var source = Path.Combine(directory.FullName, "page.pdf");
+            var progressPath = Path.Combine(directory.FullName, "progress.jsonl");
+            var log = new DiagnosticEventLog(Path.Combine(directory.FullName, "diagnostic.jsonl"));
+            await File.WriteAllBytesAsync(source, CreatePdf());
+            var response = await Task.Run(() => engine.ExtractQuestionsJsonlWithProgress(
+                source, progressPath, Path.Combine(directory.FullName, "stop"),
+                Path.Combine(directory.FullName, "checkpoint.json")));
+            using var result = JsonDocument.Parse(response);
+            Assert.True(result.RootElement.GetProperty("success").GetBoolean(), response);
+
+            var originals = new List<string>();
+            foreach (var line in await File.ReadAllLinesAsync(progressPath))
+            {
+                using var item = JsonDocument.Parse(line);
+                if (item.RootElement.TryGetProperty("stage", out var stage) &&
+                    stage.GetString() == "source_unit_completed" &&
+                    item.RootElement.TryGetProperty("page_number", out _))
+                {
+                    Assert.Equal(JsonValueKind.Object, item.RootElement.GetProperty("raw_extraction").ValueKind);
+                    originals.Add(item.RootElement.GetProperty("raw_extraction").GetRawText());
+                }
+            }
+            Assert.Single(originals);
+
+            var importer = new PythonDocumentImportService(engine);
+            await importer.ConsumeProgressiveDocumentEventsAsync(
+                source, progressPath, [], [], [], [], [], 0, [],
+                System.Diagnostics.Stopwatch.StartNew(), new LogProgress(log), null, CancellationToken.None);
+            var snapshot = await log.SnapshotAsync();
+            Assert.Equal(1, snapshot.CapturedPages);
+            Assert.Equal(0, snapshot.MissingPages);
+            Assert.Empty(snapshot.Errors);
+            using var export = JsonDocument.Parse(JsonSerializer.Serialize(new { rawExtractionEvents = snapshot.Events }));
+            var exported = export.RootElement.GetProperty("rawExtractionEvents").EnumerateArray()
+                .Single(e => e.TryGetProperty("raw_extraction", out _)).GetProperty("raw_extraction");
+            Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(
+                System.Text.Json.Nodes.JsonNode.Parse(originals[0]),
+                System.Text.Json.Nodes.JsonNode.Parse(exported.GetRawText())));
+        }
+        finally
+        {
+            try { directory.Delete(recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private sealed class LogProgress(DiagnosticEventLog log) : IProgress<DocumentImportProgress>
+    {
+        public void Report(DocumentImportProgress value) => log.Append(value.RawEventJson);
+    }
+
+    private static byte[] CreatePdf()
+    {
+        // A small self-contained PDF with native text and an embedded RGB image.
+        var pixels = Enumerable.Range(0, 128 * 128 * 3).Select(i => (byte)(i % 251)).ToArray();
+        var hex = Convert.ToHexString(pixels) + ">";
+        var drawing = "BT /F1 18 Tf 50 740 Td (Sample page text) Tj ET\nq 200 0 0 200 50 480 cm /Im1 Do Q\n";
+        string[] objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> /XObject << /Im1 6 0 R >> >> /Contents 5 0 R >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            $"<< /Length {drawing.Length} >>\nstream\n{drawing}endstream",
+            $"<< /Type /XObject /Subtype /Image /Width 128 /Height 128 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length {hex.Length} >>\nstream\n{hex}\nendstream"
+        ];
+        var pdf = new System.Text.StringBuilder("%PDF-1.4\n");
+        var offsets = new List<int> { 0 };
+        for (var i = 0; i < objects.Length; i++)
+        {
+            offsets.Add(pdf.Length);
+            pdf.Append($"{i + 1} 0 obj\n{objects[i]}\nendobj\n");
+        }
+        var xref = pdf.Length;
+        pdf.Append($"xref\n0 {offsets.Count}\n0000000000 65535 f \n");
+        foreach (var offset in offsets.Skip(1)) pdf.Append($"{offset:D10} 00000 n \n");
+        pdf.Append($"trailer\n<< /Size {offsets.Count} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        return System.Text.Encoding.ASCII.GetBytes(pdf.ToString());
+    }
 }

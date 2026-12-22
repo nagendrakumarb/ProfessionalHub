@@ -22,11 +22,7 @@ public partial class TaskCenterWindow : Window
     private bool _buildingEditor;
     private readonly List<Bitmap> _editorBitmaps = [];
     private readonly string _diagnosticRunId = Guid.NewGuid().ToString("N");
-    private readonly string _rawEventLogPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "OpenExamSuite", "Creator", "Diagnostics", $"raw-extraction-{Guid.NewGuid():N}.jsonl");
-    private readonly object _rawEventWriteGate = new();
-    private Task _rawEventWriteTail = Task.CompletedTask;
+    private readonly DiagnosticEventLog _diagnosticLog;
     private string _lastTaskStatus = "Task Center opened";
     private string _lastTaskDetail = string.Empty;
     private string _lastElapsed = string.Empty;
@@ -39,12 +35,19 @@ public partial class TaskCenterWindow : Window
 
     public TaskCenterWindow(
         ObservableCollection<TaskCenterQuestionItem> records,
+        Action stop, Action importReviewed, Action resume, Action persist)
+        : this(records, stop, importReviewed, resume, persist, null) { }
+
+    internal TaskCenterWindow(
+        ObservableCollection<TaskCenterQuestionItem> records,
         Action stop,
         Action importReviewed,
         Action resume,
-        Action persist)
+        Action persist,
+        DiagnosticEventLog? diagnosticLog)
     {
         InitializeComponent();
+        _diagnosticLog = diagnosticLog ?? new DiagnosticEventLog();
         _records = records;
         _stop = stop;
         _importReviewed = importReviewed;
@@ -79,48 +82,7 @@ public partial class TaskCenterWindow : Window
     }
 
     /// <summary>Queue the exact extractor event for ordered background persistence.</summary>
-    public void AddDiagnosticEvent(string? rawJson)
-    {
-        if (string.IsNullOrWhiteSpace(rawJson)) return;
-        lock (_rawEventWriteGate)
-            _rawEventWriteTail = AppendDiagnosticEventAsync(_rawEventWriteTail, rawJson);
-    }
-
-    private async Task AppendDiagnosticEventAsync(Task previous, string rawJson)
-    {
-        // A failed earlier write must not poison the queue and silently discard
-        // every subsequent page event.
-        try { await previous.ConfigureAwait(false); }
-        catch (Exception) { /* Continue with the next event; export reports persisted events. */ }
-
-        var directory = Path.GetDirectoryName(_rawEventLogPath)!;
-        Directory.CreateDirectory(directory);
-        await File.AppendAllTextAsync(_rawEventLogPath, rawJson + Environment.NewLine).ConfigureAwait(false);
-    }
-
-    private async Task FlushDiagnosticEventsAsync()
-    {
-        Task pending;
-        lock (_rawEventWriteGate) pending = _rawEventWriteTail;
-        await pending.ConfigureAwait(false);
-    }
-
-    private JsonElement[] ReadRawExtractionEvents()
-    {
-        if (!File.Exists(_rawEventLogPath)) return [];
-        var events = new List<JsonElement>();
-        foreach (var line in File.ReadLines(_rawEventLogPath))
-        {
-            if (string.IsNullOrWhiteSpace(line)) continue;
-            try
-            {
-                using var parsed = JsonDocument.Parse(line);
-                events.Add(parsed.RootElement.Clone());
-            }
-            catch (JsonException) { }
-        }
-        return events.ToArray();
-    }
+    public void AddDiagnosticEvent(string? rawJson) => _diagnosticLog.Append(rawJson);
 
     public void RestoreActivity(IEnumerable<string> entries)
     {
@@ -307,7 +269,7 @@ public partial class TaskCenterWindow : Window
     {
         try
         {
-            await FlushDiagnosticEventsAsync();
+            var diagnostic = await _diagnosticLog.SnapshotAsync();
             var snapshot = new
             {
                 schemaVersion = 1,
@@ -316,9 +278,16 @@ public partial class TaskCenterWindow : Window
                 application = "OpenExamSuite Creator",
                 task = new { running = _lastTaskRunning, status = _lastTaskStatus, detail = _lastTaskDetail, elapsed = _lastElapsed },
                 activity = _activity.ToArray(),
-                rawExtractionEventLog = _rawEventLogPath,
-                rawExtractionEventCount = File.Exists(_rawEventLogPath) ? File.ReadLines(_rawEventLogPath).Count() : 0,
-                rawExtractionEvents = ReadRawExtractionEvents(),
+                rawExtractionEventLog = _diagnosticLog.LogPath,
+                rawExtractionEventCount = diagnostic.Events.Length,
+                rawExtractionEvents = diagnostic.Events,
+                rawExtractionIntegrity = new
+                {
+                    capturedPages = diagnostic.CapturedPages,
+                    missingPages = diagnostic.MissingPages,
+                    serializationFailedPages = diagnostic.SerializationFailedPages,
+                    persistenceErrors = diagnostic.Errors
+                },
                 questionCounts = new
                 {
                     total = _records.Count,

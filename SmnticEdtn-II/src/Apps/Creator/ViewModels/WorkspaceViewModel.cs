@@ -22,6 +22,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private readonly DispatcherTimer _reviewSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private CancellationTokenSource? _importCancellation;
     private TaskCenterWindow? _taskCenter;
+    private readonly DiagnosticEventLog _diagnosticLog = new();
 
     [ObservableProperty]
     private bool isImporting;
@@ -228,10 +229,17 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
                 : "Preparing the local Python engine and analyzing the selected document...";
             _importCancellation = new CancellationTokenSource();
             OpenTaskCenter();
-            var progress = new Progress<DocumentImportProgress>(value =>
+            IProgress<DocumentImportProgress> displayProgress = new Progress<DocumentImportProgress>(value =>
             {
                 UpdateImportProgress(value);
                 RefreshTaskCenter();
+            });
+            // Capture before posting to the UI so export can flush every event
+            // already consumed by the importer, even if the UI queue is busy.
+            var progress = new InlineProgress<DocumentImportProgress>(value =>
+            {
+                _diagnosticLog.Append(value.RawEventJson);
+                displayProgress.Report(value);
             });
             var recordProgress = new Progress<DocumentImportRecord>(value =>
             {
@@ -512,7 +520,6 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             : $"{stageLabel}: {progress.Detail}";
         if (progress.Completed.HasValue || progress.Total.HasValue)
             diagnostic += $" ({progress.Completed?.ToString() ?? "?"}/{progress.Total?.ToString() ?? "?"})";
-        _taskCenter?.AddDiagnosticEvent(progress.RawEventJson);
         AddTaskActivity(diagnostic);
         ImportStatus = stage switch
         {
@@ -600,7 +607,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     {
         if (_taskCenter == null)
         {
-            _taskCenter = new TaskCenterWindow(ImportCompletedQuestions, StopImport, ImportSelectedReviewedQuestions, ResumeImport, ScheduleReviewDraftSave);
+            _taskCenter = new TaskCenterWindow(ImportCompletedQuestions, StopImport, ImportSelectedReviewedQuestions, ResumeImport, ScheduleReviewDraftSave, _diagnosticLog);
             if (!string.IsNullOrWhiteSpace(_reviewSourcePath)
                 && !string.IsNullOrWhiteSpace(_reviewSourceFingerprint))
             {
@@ -984,4 +991,8 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     }
 
     private bool ContainsNode(string nodeId) => FindNode(nodeId) != null;
+    private sealed class InlineProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
+    }
 }

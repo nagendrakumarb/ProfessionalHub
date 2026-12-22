@@ -307,7 +307,42 @@ public sealed class PythonDocumentImportService
         return preview with { Warnings = warnings.Distinct(StringComparer.Ordinal).ToList() };
     }
 
-    private async Task<long> ConsumeProgressiveDocumentEventsAsync(
+    internal static DocumentImportProgress CreateProgress(JsonElement item, TimeSpan elapsed)
+    {
+        var stage = item.TryGetProperty("stage", out var stageValue)
+            ? stageValue.GetString() ?? "Processing" : "Processing";
+        int? completed = item.TryGetProperty("completed", out var completedValue)
+            && completedValue.TryGetInt32(out var completedNumber) ? completedNumber : null;
+        int? total = item.TryGetProperty("total", out var totalValue)
+            && totalValue.TryGetInt32(out var totalNumber) ? totalNumber : null;
+        var detailParts = new List<string>();
+        if (item.TryGetProperty("detail", out var detailValue)
+            && detailValue.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(detailValue.GetString()))
+            detailParts.Add(detailValue.GetString()!);
+        foreach (var property in item.EnumerateObject())
+        {
+            if (property.Name is "event" or "stage" or "detail" or "completed" or "total"
+                or "raw_extraction" or "_diagnostic") continue;
+            var value = property.Value.ValueKind switch
+            {
+                JsonValueKind.String => property.Value.GetString(),
+                JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => property.Value.ToString(),
+                JsonValueKind.Array => string.Join(", ", property.Value.EnumerateArray().Select(value => value.ToString())),
+                JsonValueKind.Null or JsonValueKind.Undefined => null,
+                _ => property.Value.GetRawText()
+            };
+            if (!string.IsNullOrWhiteSpace(value))
+                detailParts.Add($"{property.Name.Replace("_", " ")}: {value}");
+        }
+        return new DocumentImportProgress(stage, completed, total,
+            detailParts.Count == 0 ? null : string.Join(" · ", detailParts), elapsed)
+        {
+            RawEventJson = item.GetRawText()
+        };
+    }
+
+    internal async Task<long> ConsumeProgressiveDocumentEventsAsync(
         string sourcePath,
         string progressPath,
         List<bool> reviewFlags,
@@ -374,7 +409,21 @@ public sealed class PythonDocumentImportService
 
             JsonDocument parsed;
             try { parsed = JsonDocument.Parse(line); }
-            catch (JsonException) { continue; }
+            catch (JsonException exception)
+            {
+                progress?.Report(new DocumentImportProgress(
+                    "diagnostic_jsonl_invalid", null, null,
+                    $"Invalid Python progress JSONL: {exception.Message}", stopwatch.Elapsed)
+                {
+                    RawEventJson = JsonSerializer.Serialize(new
+                    {
+                        @event = "diagnostic_error",
+                        stage = "diagnostic_jsonl_invalid",
+                        error = exception.Message
+                    })
+                });
+                continue;
+            }
 
             using (parsed)
             {
@@ -384,42 +433,7 @@ public sealed class PythonDocumentImportService
                     : null;
                 if (eventName == "progress")
                 {
-                    var stage = item.TryGetProperty("stage", out var stageValue)
-                        ? stageValue.GetString() ?? "Processing"
-                        : "Processing";
-                    int? completed = item.TryGetProperty("completed", out var completedValue)
-                        && completedValue.TryGetInt32(out var completedNumber) ? completedNumber : null;
-                    int? total = item.TryGetProperty("total", out var totalValue)
-                        && totalValue.TryGetInt32(out var totalNumber) ? totalNumber : null;
-                    var detailParts = new List<string>();
-                    if (item.TryGetProperty("detail", out var detailValue)
-                        && detailValue.ValueKind == JsonValueKind.String
-                        && !string.IsNullOrWhiteSpace(detailValue.GetString()))
-                        detailParts.Add(detailValue.GetString()!);
-                    foreach (var property in item.EnumerateObject())
-                    {
-                        // Full extraction is retained in RawEventJson for the
-                        // diagnostic export only. Never push image Base64 or the
-                        // complete page object into Task Center activity text.
-                        if (property.Name is "event" or "stage" or "detail" or "completed" or "total"
-                            or "raw_extraction" or "_diagnostic")
-                            continue;
-                        var value = property.Value.ValueKind switch
-                        {
-                            JsonValueKind.String => property.Value.GetString(),
-                            JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => property.Value.ToString(),
-                            JsonValueKind.Array => string.Join(", ", property.Value.EnumerateArray().Select(value => value.ToString())),
-                            JsonValueKind.Null or JsonValueKind.Undefined => null,
-                            _ => property.Value.GetRawText()
-                        };
-                        if (!string.IsNullOrWhiteSpace(value))
-                            detailParts.Add($"{property.Name.Replace("_", " ")}: {value}");
-                    }
-                    var detail = detailParts.Count == 0 ? null : string.Join(" · ", detailParts);
-                    progress?.Report(new DocumentImportProgress(stage, completed, total, detail, stopwatch.Elapsed)
-                    {
-                        RawEventJson = item.GetRawText()
-                    });
+                    progress?.Report(CreateProgress(item, stopwatch.Elapsed));
                 }
                 else if (eventName == "record_completed"
                     && item.TryGetProperty("record", out var record)

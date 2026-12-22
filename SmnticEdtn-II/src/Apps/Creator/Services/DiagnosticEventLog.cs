@@ -1,0 +1,104 @@
+using System.Text.Json;
+
+namespace OpenExamSuite.Creator.Services;
+
+/// <summary>Ordered diagnostic persistence shared by the importer and Task Center.</summary>
+internal sealed class DiagnosticEventLog
+{
+    private readonly object _gate = new();
+    private readonly List<string> _errors = [];
+    private Task _tail = Task.CompletedTask;
+
+    public string LogPath { get; }
+
+    public DiagnosticEventLog(string? path = null)
+    {
+        LogPath = path ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "OpenExamSuite", "Creator", "Diagnostics", $"raw-extraction-{Guid.NewGuid():N}.jsonl");
+    }
+
+    public void Append(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return;
+        lock (_gate) _tail = AppendAfterAsync(_tail, json);
+    }
+
+    private async Task AppendAfterAsync(Task previous, string json)
+    {
+        await previous.ConfigureAwait(false);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
+            await File.AppendAllTextAsync(LogPath, json + Environment.NewLine).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            _errors.Add($"Diagnostic write failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    public Task<DiagnosticSnapshot> SnapshotAsync()
+    {
+        lock (_gate)
+        {
+            var previous = _tail;
+            var snapshot = Task.Run(() => ReadAfterAsync(previous));
+            _tail = snapshot;
+            return snapshot;
+        }
+    }
+
+    private async Task<DiagnosticSnapshot> ReadAfterAsync(Task previous)
+    {
+        await previous.ConfigureAwait(false);
+        var events = new List<JsonElement>();
+        var errors = new List<string>(_errors);
+        int captured = 0, missing = 0, serializationFailed = 0;
+        try
+        {
+            if (File.Exists(LogPath))
+            {
+                foreach (var line in File.ReadLines(LogPath))
+                {
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    try
+                    {
+                        using var document = JsonDocument.Parse(line);
+                        var item = document.RootElement;
+                        events.Add(item.Clone());
+                        if (item.ValueKind != JsonValueKind.Object ||
+                            !item.TryGetProperty("stage", out var stage) ||
+                            stage.ValueKind != JsonValueKind.String ||
+                            stage.GetString() != "source_unit_completed" ||
+                            !item.TryGetProperty("page_number", out _)) continue;
+                        if (item.TryGetProperty("_diagnostic", out var diagnostic) &&
+                            diagnostic.ValueKind == JsonValueKind.Object &&
+                            diagnostic.TryGetProperty("raw_extraction_status", out var status) &&
+                            status.ValueKind == JsonValueKind.String &&
+                            status.GetString() == "serialization_failed")
+                            serializationFailed++;
+                        else if (item.TryGetProperty("raw_extraction", out var raw) &&
+                                 raw.ValueKind == JsonValueKind.Object)
+                            captured++;
+                        else
+                            missing++;
+                    }
+                    catch (JsonException ex)
+                    {
+                        errors.Add($"Invalid diagnostic JSONL: {ex.Message}");
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            errors.Add($"Diagnostic read failed: {ex.GetType().Name}: {ex.Message}");
+        }
+        return new DiagnosticSnapshot(events.ToArray(), captured, missing, serializationFailed, errors.ToArray());
+    }
+}
+
+internal sealed record DiagnosticSnapshot(
+    JsonElement[] Events, int CapturedPages, int MissingPages,
+    int SerializationFailedPages, string[] Errors);
