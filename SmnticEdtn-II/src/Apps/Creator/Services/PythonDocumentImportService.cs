@@ -96,7 +96,10 @@ public sealed class PythonDocumentImportService
                                 var detail = item.TryGetProperty("detail", out var detailValue)
                                     ? detailValue.GetString()
                                     : null;
-                                progress?.Report(new DocumentImportProgress(stage, completed, total, detail, stopwatch.Elapsed));
+                                progress?.Report(new DocumentImportProgress(stage, completed, total, detail, stopwatch.Elapsed)
+                    {
+                        RawEventJson = item.GetRawText()
+                    });
                             }
                             catch (JsonException)
                             {
@@ -430,7 +433,10 @@ public sealed class PythonDocumentImportService
                         progress?.Report(new DocumentImportProgress(
                             "checkpoint_restored", null, null,
                             $"Restored previously completed question record {recordId}.",
-                            stopwatch.Elapsed));
+                            stopwatch.Elapsed)
+                        {
+                            RawEventJson = item.GetRawText()
+                        });
                     }
                     if (!seenRecordIds.Add(recordId))
                         continue;
@@ -507,7 +513,10 @@ public sealed class PythonDocumentImportService
                         "record_completed", reviewFlags.Count, null,
                         $"Question {ordinal}: {representation} representation; " +
                         (reviewReasons.Count == 0 ? "no explicit review flags." : string.Join(" ", reviewReasons)),
-                        stopwatch.Elapsed));
+                        stopwatch.Elapsed)
+                    {
+                        RawEventJson = item.GetRawText()
+                    });
                 }
             }
         }
@@ -823,7 +832,11 @@ public sealed record DocumentImportProgress(
     int? Completed,
     int? Total,
     string? Detail,
-    TimeSpan Elapsed);
+    TimeSpan Elapsed)
+{
+    /// <summary>Exact JSONL event emitted by Python, before Creator formats it for display.</summary>
+    public string? RawEventJson { get; init; }
+}
 
 public sealed record DocumentImportRecord(
     int Ordinal,
