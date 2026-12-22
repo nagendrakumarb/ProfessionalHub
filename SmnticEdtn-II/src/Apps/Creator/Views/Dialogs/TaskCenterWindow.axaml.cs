@@ -131,6 +131,11 @@ public partial class TaskCenterWindow : Window
             bitmap.Dispose();
         _editorBitmaps.Clear();
         AddHeading($"Question {item.Record.Ordinal} · {item.Status}");
+        AddLabel($"Representation: {item.Record.Representation}");
+        if (!string.IsNullOrWhiteSpace(item.Record.BoundaryConfidence))
+            AddValue($"Boundary confidence: {item.Record.BoundaryConfidence}");
+        foreach (var reason in item.Record.ReviewReasons)
+            AddValue($"Review reason: {reason}");
         AddLabel("Source");
         AddValue(item.Record.SourceLocation);
         AddLabel("Question");
