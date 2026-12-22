@@ -230,14 +230,19 @@ public sealed class BulkQuestionImportCoordinator
                 draft.Options.Add((((char)('A' + optionIndex)).ToString(), record.Options[optionIndex]));
         }
 
+        var draftsBySourceOrdinal = records
+            .Select((record, index) => (record.Ordinal, Draft: drafts[index]))
+            .GroupBy(item => item.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First().Draft);
         var unassignedImages = new List<PuzzleImageAsset>();
         foreach (var image in imageAssets)
         {
             var anchor = Regex.Match(image.NearbyText ?? string.Empty,
                 @"(?i)^\s*(?:Q(?:uestion)?\s*)?(\d{1,4})[.)]");
-            if (anchor.Success && int.TryParse(anchor.Groups[1].Value, out var questionNumber)
-                && questionNumber > 0 && questionNumber <= drafts.Count)
-                drafts[questionNumber - 1].Images.Add(new ImportedQuestionImage(
+            if (anchor.Success
+                && int.TryParse(anchor.Groups[1].Value, out var questionNumber)
+                && draftsBySourceOrdinal.TryGetValue(questionNumber, out var anchoredDraft))
+                anchoredDraft.Images.Add(new ImportedQuestionImage(
                     image.ImageBytes, ImportImageTarget.Question,
                     SourcePage: image.SourcePage, SourceRegion: image.SourceRegion));
             else
