@@ -386,9 +386,27 @@ public sealed class PythonDocumentImportService
                         && completedValue.TryGetInt32(out var completedNumber) ? completedNumber : null;
                     int? total = item.TryGetProperty("total", out var totalValue)
                         && totalValue.TryGetInt32(out var totalNumber) ? totalNumber : null;
-                    var detail = item.TryGetProperty("detail", out var detailValue)
-                        ? detailValue.GetString()
-                        : null;
+                    var detailParts = new List<string>();
+                    if (item.TryGetProperty("detail", out var detailValue)
+                        && detailValue.ValueKind == JsonValueKind.String
+                        && !string.IsNullOrWhiteSpace(detailValue.GetString()))
+                        detailParts.Add(detailValue.GetString()!);
+                    foreach (var property in item.EnumerateObject())
+                    {
+                        if (property.Name is "event" or "stage" or "detail" or "completed" or "total")
+                            continue;
+                        var value = property.Value.ValueKind switch
+                        {
+                            JsonValueKind.String => property.Value.GetString(),
+                            JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => property.Value.ToString(),
+                            JsonValueKind.Array => string.Join(", ", property.Value.EnumerateArray().Select(value => value.ToString())),
+                            JsonValueKind.Null or JsonValueKind.Undefined => null,
+                            _ => property.Value.GetRawText()
+                        };
+                        if (!string.IsNullOrWhiteSpace(value))
+                            detailParts.Add($"{property.Name.Replace("_", " ")}: {value}");
+                    }
+                    var detail = detailParts.Count == 0 ? null : string.Join(" · ", detailParts);
                     progress?.Report(new DocumentImportProgress(stage, completed, total, detail, stopwatch.Elapsed));
                 }
                 else if (eventName == "record_completed"
