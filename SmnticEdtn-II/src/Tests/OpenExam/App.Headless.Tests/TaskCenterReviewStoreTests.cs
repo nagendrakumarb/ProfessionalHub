@@ -21,7 +21,10 @@ public sealed class TaskCenterReviewStoreTests
                 3, "Extracted question", true, ["Original option"], ["A"],
                 ["Original explanation"], "Page 2")
             {
-                RecordId = "stable-record-3"
+                RecordId = "stable-record-3",
+                RawJson = """{"record_id":"stable-record-3","representation":"combined","text":"Extracted question","images":[{"id":"python-image-1","data_base64":"AQID"}]}""",
+                Images = [new ImportedQuestionImage(
+                    [1, 2, 3], ImportImageTarget.Question, SourcePage: 2, SourceRegion: "python-image-1")]
             };
             var draft = new BulkQuestionDraft
             {
@@ -48,6 +51,10 @@ public sealed class TaskCenterReviewStoreTests
             var restored = Assert.Single(reopenedStore.Load(source));
 
             Assert.Equal("stable-record-3", restored.RecordId);
+            Assert.Equal(record.RawJson, restored.Record.RawJson);
+            Assert.Equal(new byte[] { 1, 2, 3 }, Assert.Single(restored.Record.Images).Data);
+            Assert.Equal(2, restored.Record.Images[0].SourcePage);
+            Assert.Equal("python-image-1", restored.Record.Images[0].SourceRegion);
             Assert.Equal(TaskCenterQuestionStatus.Reviewed, restored.Status);
             Assert.False(restored.IsSelected);
             Assert.Equal("User corrected question", restored.Draft.Text);
