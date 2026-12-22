@@ -22,6 +22,9 @@ public partial class TaskCenterWindow : Window
     private bool _buildingEditor;
     private readonly List<Bitmap> _editorBitmaps = [];
     private readonly string _diagnosticRunId = Guid.NewGuid().ToString("N");
+    private readonly string _rawEventLogPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "OpenExamSuite", "Creator", "Diagnostics", $"raw-extraction-{Guid.NewGuid():N}.jsonl");
     private string _lastTaskStatus = "Task Center opened";
     private string _lastTaskDetail = string.Empty;
     private string _lastElapsed = string.Empty;
@@ -71,6 +74,40 @@ public partial class TaskCenterWindow : Window
         _activity.Add($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}  {message}");
         if (followLatest)
             ActivityList.ScrollIntoView(_activity[^1]);
+    }
+
+    /// <summary>Persist the exact extractor event without adding raw payloads to the visible activity feed.</summary>
+    public void AddDiagnosticEvent(string? rawJson)
+    {
+        if (string.IsNullOrWhiteSpace(rawJson)) return;
+        try
+        {
+            using var parsed = JsonDocument.Parse(rawJson);
+            var directory = Path.GetDirectoryName(_rawEventLogPath)!;
+            Directory.CreateDirectory(directory);
+            File.AppendAllText(_rawEventLogPath, parsed.RootElement.GetRawText() + Environment.NewLine);
+        }
+        catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
+        {
+            AddActivity($"RAW EXTRACTION DIAGNOSTIC WRITE FAILED: {exception.GetType().Name}: {exception.Message}");
+        }
+    }
+
+    private JsonElement[] ReadRawExtractionEvents()
+    {
+        if (!File.Exists(_rawEventLogPath)) return [];
+        var events = new List<JsonElement>();
+        foreach (var line in File.ReadLines(_rawEventLogPath))
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            try
+            {
+                using var parsed = JsonDocument.Parse(line);
+                events.Add(parsed.RootElement.Clone());
+            }
+            catch (JsonException) { }
+        }
+        return events.ToArray();
     }
 
     public void RestoreActivity(IEnumerable<string> entries)
@@ -266,6 +303,9 @@ public partial class TaskCenterWindow : Window
                 application = "OpenExamSuite Creator",
                 task = new { running = _lastTaskRunning, status = _lastTaskStatus, detail = _lastTaskDetail, elapsed = _lastElapsed },
                 activity = _activity.ToArray(),
+                rawExtractionEventLog = _rawEventLogPath,
+                rawExtractionEventCount = File.Exists(_rawEventLogPath) ? File.ReadLines(_rawEventLogPath).Count() : 0,
+                rawExtractionEvents = ReadRawExtractionEvents(),
                 questionCounts = new
                 {
                     total = _records.Count,
