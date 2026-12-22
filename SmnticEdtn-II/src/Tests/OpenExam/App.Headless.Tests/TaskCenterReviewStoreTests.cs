@@ -75,7 +75,10 @@ public sealed class TaskCenterReviewStoreTests
             var store = new TaskCenterReviewStore(Path.Combine(root, "review-cache"));
             var record = new DocumentImportRecord(13, string.Empty, true, [], [], [], "Page 13")
             {
-                RecordId = "visual-record-13"
+                RecordId = "visual-record-13",
+                Representation = "visual_only",
+                ReviewReasons = ["Original visual retained; human interpretation required."],
+                BoundaryConfidence = "finalized_at_end_of_document"
             };
             var draft = new BulkQuestionDraft
             {
@@ -93,6 +96,9 @@ public sealed class TaskCenterReviewStoreTests
             var restored = Assert.Single(new TaskCenterReviewStore(Path.Combine(root, "review-cache")).Load(source));
             Assert.Empty(restored.Draft.Text);
             Assert.True(restored.Draft.RequiresHumanReview);
+            Assert.Equal("visual_only", restored.Record.Representation);
+            Assert.Equal("finalized_at_end_of_document", restored.Record.BoundaryConfidence);
+            Assert.Equal("Original visual retained; human interpretation required.", Assert.Single(restored.Record.ReviewReasons));
             Assert.Equal(imageBytes, Assert.Single(restored.Draft.Images).Data);
             Assert.Equal(13, restored.Draft.Images[0].SourcePage);
             Assert.Equal("figure-13", restored.Draft.Images[0].SourceRegion);
