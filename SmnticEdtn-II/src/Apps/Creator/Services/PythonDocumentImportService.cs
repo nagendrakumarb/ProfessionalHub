@@ -398,7 +398,11 @@ public sealed class PythonDocumentImportService
                         detailParts.Add(detailValue.GetString()!);
                     foreach (var property in item.EnumerateObject())
                     {
-                        if (property.Name is "event" or "stage" or "detail" or "completed" or "total")
+                        // Full extraction is retained in RawEventJson for the
+                        // diagnostic export only. Never push image Base64 or the
+                        // complete page object into Task Center activity text.
+                        if (property.Name is "event" or "stage" or "detail" or "completed" or "total"
+                            or "raw_extraction" or "_diagnostic")
                             continue;
                         var value = property.Value.ValueKind switch
                         {
