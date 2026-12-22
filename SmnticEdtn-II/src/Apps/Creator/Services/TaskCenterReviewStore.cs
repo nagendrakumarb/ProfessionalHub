@@ -159,7 +159,7 @@ public sealed class TaskCenterReviewStore
                     var entry = JsonSerializer.Deserialize<ActivityLogEntry>(line);
                     if (entry is not null
                         && string.Equals(entry.SourceFingerprint, sourceFingerprint, StringComparison.Ordinal))
-                        entries.Add($"{entry.Timestamp:HH:mm:ss.fff}  {entry.Message}");
+                        entries.Add($"{entry.Timestamp:yyyy-MM-dd HH:mm:ss.fff}  {entry.Message}");
                 }
                 catch (JsonException)
                 {
