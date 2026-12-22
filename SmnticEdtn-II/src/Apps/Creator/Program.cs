@@ -32,7 +32,7 @@ public static class Program
             .UsePlatformDetect()
             .LogToTrace();
 
-    private static ServiceProvider ConfigureServices()
+    internal static ServiceProvider ConfigureServices()
     {
         var services = new ServiceCollection();
         services.AddLogging(builder => builder.AddProvider(new OesFileLoggerProvider()));
