@@ -422,6 +422,14 @@ public sealed class PythonDocumentImportService
                             ? recordIdValue.GetString()!
                             : "content:" + Convert.ToHexString(SHA256.HashData(
                                 Encoding.UTF8.GetBytes(record.GetRawText())));
+                    if (item.TryGetProperty("restored", out var restoredValue)
+                        && restoredValue.ValueKind == JsonValueKind.True)
+                    {
+                        progress?.Report(new DocumentImportProgress(
+                            "checkpoint_restored", null, null,
+                            $"Restored previously completed question record {recordId}.",
+                            stopwatch.Elapsed));
+                    }
                     if (!seenRecordIds.Add(recordId))
                         continue;
 
