@@ -338,7 +338,7 @@ public sealed class CreatorDocument
             .ToHashSet(StringComparer.Ordinal);
         var imported = requested
             .Where(draft => string.IsNullOrWhiteSpace(draft.ImportIdentity)
-                || !existingIdentities.Contains(draft.ImportIdentity))
+                || existingIdentities.Add(draft.ImportIdentity))
             .ToArray();
         if (imported.Length == 0)
             return Array.Empty<DocumentNode>();
