@@ -156,7 +156,7 @@ public sealed class TaskCenterReviewStore
             {
                 try
                 {
-                    var entry = JsonSerializer.Deserialize<ActivityLogEntry>(line, JsonOptions);
+                    var entry = JsonSerializer.Deserialize<ActivityLogEntry>(line);
                     if (entry is not null
                         && string.Equals(entry.SourceFingerprint, sourceFingerprint, StringComparison.Ordinal))
                         entries.Add($"{entry.Timestamp:HH:mm:ss.fff}  {entry.Message}");
@@ -189,7 +189,7 @@ public sealed class TaskCenterReviewStore
         using var stream = new FileStream(
             GetActivityStorePath(sourcePath, sourceFingerprint), FileMode.Append, FileAccess.Write, FileShare.Read);
         using var writer = new StreamWriter(stream);
-        writer.WriteLine(JsonSerializer.Serialize(entry, JsonOptions));
+        writer.WriteLine(JsonSerializer.Serialize(entry));
     }
 
     private string GetActivityStorePath(string sourcePath, string sourceFingerprint)
