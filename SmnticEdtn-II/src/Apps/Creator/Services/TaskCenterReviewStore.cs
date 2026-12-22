@@ -139,6 +139,51 @@ public sealed class TaskCenterReviewStore
         File.Move(temporaryPath, path, overwrite: true);
     }
 
+    public IReadOnlyList<string> LoadActivity(string sourcePath, string sourceFingerprint)
+    {
+        if (string.IsNullOrWhiteSpace(sourcePath) || string.IsNullOrWhiteSpace(sourceFingerprint)
+            || !File.Exists(sourcePath))
+            return [];
+
+        var path = GetActivityStorePath(sourcePath);
+        if (!File.Exists(path))
+            return [];
+
+        var entries = new List<string>();
+        foreach (var line in File.ReadLines(path))
+        {
+            try
+            {
+                var entry = JsonSerializer.Deserialize<ActivityLogEntry>(line, JsonOptions);
+                if (entry is not null
+                    && string.Equals(entry.SourceFingerprint, sourceFingerprint, StringComparison.Ordinal))
+                    entries.Add($"{entry.Timestamp:HH:mm:ss.fff}  {entry.Message}");
+            }
+            catch (JsonException)
+            {
+                // Ignore an incomplete final JSONL line; earlier activity remains readable.
+            }
+        }
+        return entries;
+    }
+
+    public void AppendActivity(string sourcePath, string sourceFingerprint, string message)
+    {
+        if (string.IsNullOrWhiteSpace(sourcePath) || string.IsNullOrWhiteSpace(sourceFingerprint)
+            || string.IsNullOrWhiteSpace(message) || !File.Exists(sourcePath))
+            return;
+
+        Directory.CreateDirectory(_root);
+        var entry = new ActivityLogEntry(sourceFingerprint, DateTimeOffset.Now, message);
+        using var stream = new FileStream(
+            GetActivityStorePath(sourcePath), FileMode.Append, FileAccess.Write, FileShare.Read);
+        using var writer = new StreamWriter(stream);
+        writer.WriteLine(JsonSerializer.Serialize(entry, JsonOptions));
+    }
+
+    private string GetActivityStorePath(string sourcePath) =>
+        Path.ChangeExtension(GetStorePath(sourcePath), ".activity.jsonl");
+
     private string GetStorePath(string sourcePath)
     {
         var identity = Convert.ToHexString(SHA256.HashData(
@@ -151,6 +196,11 @@ public sealed class TaskCenterReviewStore
         using var stream = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read);
         return Convert.ToHexString(SHA256.HashData(stream));
     }
+
+    private sealed record ActivityLogEntry(
+        string SourceFingerprint,
+        DateTimeOffset Timestamp,
+        string Message);
 
     private sealed record ReviewSnapshot(
         string SourcePath,
