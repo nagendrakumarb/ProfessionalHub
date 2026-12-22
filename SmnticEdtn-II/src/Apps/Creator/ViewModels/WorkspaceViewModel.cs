@@ -448,15 +448,34 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private void UpdateImportProgress(DocumentImportProgress progress)
     {
         var stage = progress.Stage ?? string.Empty;
+        var stageLabel = stage switch
+        {
+            "source_unit_started" => "PAGE STARTED",
+            "source_unit_completed" => "PAGE EXTRACTION COMPLETED",
+            "content_block_inspected" => "CONTENT BLOCK INSPECTED",
+            "question_boundary_decision" => "QUESTION DETECTION DECISION",
+            "page_context_persisted" => "CHECKPOINT SAVED",
+            "record_completed" => "QUESTION READY FOR REVIEW",
+            "ocr" => "IMAGE / OCR PROCESSING",
+            "checkpoint_restored" => "CHECKPOINT RESTORED",
+            "document_extraction" => "DOCUMENT EXTRACTION",
+            "document_extraction_complete" => "DOCUMENT EXTRACTION COMPLETED",
+            _ => stage.Replace("_", " ").ToUpperInvariant()
+        };
         var diagnostic = string.IsNullOrWhiteSpace(progress.Detail)
-            ? $"Extractor event: {stage}"
-            : $"Extractor event: {stage} — {progress.Detail}";
+            ? $"{stageLabel}: no additional detail was supplied by the engine."
+            : $"{stageLabel}: {progress.Detail}";
         if (progress.Completed.HasValue || progress.Total.HasValue)
             diagnostic += $" ({progress.Completed?.ToString() ?? "?"}/{progress.Total?.ToString() ?? "?"})";
         _taskCenter?.AddActivity(diagnostic);
         ImportStatus = stage switch
         {
             "record_completed" => "Questions are being identified while later pages continue processing...",
+            "source_unit_started" => "Inspecting the next document page...",
+            "source_unit_completed" => "Page extraction completed; inspecting its content...",
+            "content_block_inspected" => "Inspecting text, tables and visual content...",
+            "question_boundary_decision" => "Deciding whether content forms a complete question...",
+            "page_context_persisted" => "Saving unfinished page context for continuation...",
             "document_extraction" => "Starting document extraction...",
             "docling_initialize" => "Initializing Docling document pipeline...",
             "docling_build" => "Building document structure...",
