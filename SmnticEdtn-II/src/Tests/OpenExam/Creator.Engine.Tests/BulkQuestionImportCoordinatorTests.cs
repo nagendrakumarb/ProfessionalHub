@@ -171,6 +171,30 @@ public sealed class BulkQuestionImportCoordinatorTests
     }
 
     [Fact]
+    public void PreviewFromProgressiveRecords_AttachesImagesByNonContiguousSourceOrdinal()
+    {
+        var firstImage = new byte[] { 7, 1 };
+        var secondImage = new byte[] { 13, 1 };
+        var preview = new BulkQuestionImportCoordinator().PreviewFromProgressiveRecords(
+            "questions.pdf",
+            [
+                new ProgressiveQuestionRecord(7, "Question seven", [], [], [], "Page 7"),
+                new ProgressiveQuestionRecord(13, "Question thirteen", [], [], [], "Page 13")
+            ],
+            [
+                new PuzzleImageAsset("questions.pdf", 1, firstImage,
+                    SourceRegion: "q7", NearbyText: "Q7. Question seven"),
+                new PuzzleImageAsset("questions.pdf", 2, secondImage,
+                    SourceRegion: "q13", NearbyText: "Question 13. Question thirteen")
+            ]);
+
+        Assert.Equal(2, preview.Drafts.Count);
+        Assert.Equal(firstImage, Assert.Single(preview.Drafts[0].Images).Data);
+        Assert.Equal(secondImage, Assert.Single(preview.Drafts[1].Images).Data);
+        Assert.Empty(preview.UnassignedPdfImages);
+    }
+
+    [Fact]
     public async Task PreviewAsync_StandardTemplateRejectsNonWorkbookSources()
     {
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".txt");
