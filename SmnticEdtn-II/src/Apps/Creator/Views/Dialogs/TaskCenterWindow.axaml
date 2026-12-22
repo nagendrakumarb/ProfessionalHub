@@ -12,7 +12,7 @@
       <ProgressBar x:Name="TaskProgress" Height="7" IsIndeterminate="True" Margin="0,6,0,0"/>
       <TextBlock x:Name="TaskElapsed" Classes="caption"/>
     </StackPanel>
-    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,0,0,10">
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="0,0,0,10">
       <TextBlock x:Name="QuestionCount" Text="0 questions" Classes="strong" VerticalAlignment="Center"/>
       <Button x:Name="ResumeButton" Grid.Column="1" Content="Resume processing" Classes="quiet" Margin="0,0,8,0" IsVisible="False" Click="Resume_Click"/>
       <Button Grid.Column="2" Content="Import reviewed" Classes="primary" Margin="0,0,8,0" Click="Import_Click"/>
