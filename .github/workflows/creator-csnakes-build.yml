@@ -33,6 +33,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+      - name: Test packaged Python bridge validation
+        run: python3 SmnticEdtn-II/src/Tests/OpenExam/App.Headless.Tests/test_docintel_bridge.py
       - name: Restore Creator
         run: dotnet restore SmnticEdtn-II/src/Apps/Creator/Creator.csproj
       - name: Test Creator Engine

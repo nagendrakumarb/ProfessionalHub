@@ -2,33 +2,61 @@
 
 from __future__ import annotations
 
+import importlib
 import sys
 from pathlib import Path
 
+_package_root = None
+
+
+def _verify_module_location(module, root):
+    location = getattr(module, "__file__", None)
+    if not location or not Path(location).resolve().is_relative_to(root / "docintel"):
+        raise RuntimeError(
+            f"Creator requires docintel from {root / 'docintel'}, "
+            f"but {module.__name__} loaded from {location!r}. Restart Creator with the current build."
+        )
+
+
+def _verified_adapter():
+    if _package_root is None:
+        raise RuntimeError("Creator's packaged Python runtime has not been configured.")
+    for name in ("docintel", "docintel.csnakes_adapter", "docintel.source_units"):
+        if name in sys.modules:
+            _verify_module_location(sys.modules[name], _package_root)
+    adapter = importlib.import_module("docintel.csnakes_adapter")
+    source_units = importlib.import_module("docintel.source_units")
+    for module in (sys.modules["docintel"], adapter, source_units):
+        _verify_module_location(module, _package_root)
+        if module is not sys.modules["docintel"] and getattr(
+            module, "PDF_RAW_DIAGNOSTIC_PROTOCOL", None
+        ) != 1:
+            raise RuntimeError(
+                f"Outdated Creator Python module {module.__name__} at {module.__file__}. "
+                "Install the current Creator build with its matching PythonRuntime folder."
+            )
+    return adapter
+
 
 def configure_package_root(package_root: str) -> bool:
-    """Add the packaged Python Document Intelligence source to sys.path."""
+    """Require the packaged runtime and its raw PDF diagnostic protocol."""
+    global _package_root
     root = Path(package_root).expanduser().resolve()
-    if not root.is_dir():
-        raise FileNotFoundError(f"Document Intelligence package folder is missing: {root}")
+    if not (root / "docintel" / "__init__.py").is_file():
+        raise FileNotFoundError(f"Packaged Document Intelligence is missing: {root}")
     resolved = str(root)
-    if resolved not in sys.path:
-        sys.path.insert(0, resolved)
+    sys.path[:] = [resolved, *(entry for entry in sys.path if entry != resolved)]
+    _package_root = root
+    _verified_adapter()
     return True
 
 
 def get_capabilities_json() -> str:
-    """Return the Python core's advertised capabilities."""
-    from docintel.csnakes_adapter import get_capabilities_json as get_capabilities
-
-    return get_capabilities()
+    return _verified_adapter().get_capabilities_json()
 
 
 def extract_document_json(source_path: str) -> str:
-    """Call the shared Python core and return its structured JSON result."""
-    from docintel.csnakes_adapter import extract_document_json as extract_document
-
-    return extract_document(source_path)
+    return _verified_adapter().extract_document_json(source_path)
 
 
 def extract_document_json_with_progress(
@@ -37,13 +65,9 @@ def extract_document_json_with_progress(
     stop_path: str,
     checkpoint_path: str,
 ) -> str:
-    """Run extraction with local progress, safe stop and durable resume checkpoint."""
-    from docintel.csnakes_adapter import (
-        extract_document_json_with_progress as extract_with_progress,
+    return _verified_adapter().extract_document_json_with_progress(
+        source_path, progress_path, stop_path, checkpoint_path
     )
-
-    return extract_with_progress(source_path, progress_path, stop_path, checkpoint_path)
-
 
 
 def extract_questions_jsonl_with_progress(
@@ -52,9 +76,6 @@ def extract_questions_jsonl_with_progress(
     stop_path: str,
     checkpoint_path: str,
 ) -> str:
-    """Stream completed question records and progress as JSONL events."""
-    from docintel.csnakes_adapter import (
-        extract_questions_jsonl_with_progress as extract_questions,
+    return _verified_adapter().extract_questions_jsonl_with_progress(
+        source_path, progress_path, stop_path, checkpoint_path
     )
-
-    return extract_questions(source_path, progress_path, stop_path, checkpoint_path)

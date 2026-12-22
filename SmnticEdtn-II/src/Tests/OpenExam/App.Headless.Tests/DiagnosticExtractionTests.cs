@@ -77,4 +77,19 @@ public sealed class DiagnosticExtractionTests
         }
         finally { directory.Delete(recursive: true); }
     }
+
+    [Fact]
+    public async Task LegacyPdfCompletionWithoutPageNumberIsReportedMissing()
+    {
+        var directory = Directory.CreateTempSubdirectory("creator-legacy-diagnostic-");
+        try
+        {
+            var log = new DiagnosticEventLog(Path.Combine(directory.FullName, "events.jsonl"));
+            log.Append("""{"event":"progress","stage":"source_unit_completed","completed":1,"total":277,"detail":"PDF page 1 extracted"}""");
+            var snapshot = await log.SnapshotAsync();
+            Assert.Equal(0, snapshot.CapturedPages);
+            Assert.Equal(1, snapshot.MissingPages);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
 }

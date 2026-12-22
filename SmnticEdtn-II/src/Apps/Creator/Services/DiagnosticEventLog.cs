@@ -70,8 +70,14 @@ internal sealed class DiagnosticEventLog
                         if (item.ValueKind != JsonValueKind.Object ||
                             !item.TryGetProperty("stage", out var stage) ||
                             stage.ValueKind != JsonValueKind.String ||
-                            stage.GetString() != "source_unit_completed" ||
-                            !item.TryGetProperty("page_number", out _)) continue;
+                            stage.GetString() != "source_unit_completed") continue;
+                        // Older Python runtimes reported PDF completion without page_number.
+                        // Count those events as missing instead of silently ignoring them.
+                        var hasPageNumber = item.TryGetProperty("page_number", out _);
+                        var legacyPdf = item.TryGetProperty("detail", out var detail) &&
+                            detail.ValueKind == JsonValueKind.String &&
+                            detail.GetString()!.StartsWith("PDF page ", StringComparison.OrdinalIgnoreCase);
+                        if (!hasPageNumber && !legacyPdf) continue;
                         if (item.TryGetProperty("_diagnostic", out var diagnostic) &&
                             diagnostic.ValueKind == JsonValueKind.Object &&
                             diagnostic.TryGetProperty("raw_extraction_status", out var status) &&
