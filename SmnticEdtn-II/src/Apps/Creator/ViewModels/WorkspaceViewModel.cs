@@ -391,7 +391,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
         var progressive = new ProgressiveQuestionRecord(
             record.Ordinal, record.Text, record.Options, record.Answers,
-            record.Explanations, record.SourceLocation, record.RequiresHumanReview);
+            record.Explanations, record.SourceLocation, record.RequiresHumanReview, record.Images);
         var draft = new BulkQuestionImportCoordinator()
             .PreviewFromProgressiveRecords(
                 _activeImportPath ?? "document",
