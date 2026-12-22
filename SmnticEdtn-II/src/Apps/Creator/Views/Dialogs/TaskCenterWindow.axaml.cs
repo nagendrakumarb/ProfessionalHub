@@ -65,6 +65,18 @@ public partial class TaskCenterWindow : Window
             ActivityList.ScrollIntoView(_activity[^1]);
     }
 
+    public void RestoreActivity(IEnumerable<string> entries)
+    {
+        _activity.Clear();
+        foreach (var entry in entries)
+        {
+            if (!string.IsNullOrWhiteSpace(entry))
+                _activity.Add(entry);
+        }
+        if (_activity.Count > 0)
+            ActivityList.ScrollIntoView(_activity[^1]);
+    }
+
     public void UpdateTask(bool running, string status, string detail, string elapsed, double? percent = null, bool indeterminate = true, bool canResume = false)
     {
         TaskStatus.Text = string.IsNullOrWhiteSpace(status)
