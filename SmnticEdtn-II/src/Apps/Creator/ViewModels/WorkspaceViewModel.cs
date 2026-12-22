@@ -241,6 +241,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             var preview = _pythonImport is null
                 ? await new BulkQuestionImportCoordinator().PreviewAsync(path, mode, _importCancellation.Token)
                 : await _pythonImport.PreviewAsync(path, mode, _importCancellation.Token, progress, recordProgress);
+            MergeProgressivePreviewImages(preview);
             _canResumeImport = preview.Warnings.Any(warning =>
                 warning.Contains("Processing stopped", StringComparison.OrdinalIgnoreCase)
                 || warning.Contains("Extraction stopped", StringComparison.OrdinalIgnoreCase));
@@ -343,6 +344,36 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     {
         _importCancellation?.Cancel();
         ImportStatus = "Stop requested — waiting for the current safe processing boundary...";
+    }
+
+    private void MergeProgressivePreviewImages(BulkImportPreview preview)
+    {
+        if (preview.Drafts.Count == 0 || ImportCompletedQuestions.Count == 0)
+            return;
+
+        var draftsByOrdinal = preview.Drafts
+            .GroupBy(draft => draft.SourceIndex)
+            .ToDictionary(group => group.Key, group => group.First());
+
+        foreach (var item in ImportCompletedQuestions)
+        {
+            if (!draftsByOrdinal.TryGetValue(item.Record.Ordinal, out var completedDraft))
+                continue;
+
+            foreach (var image in completedDraft.Images)
+            {
+                var alreadyPresent = item.Draft.Images.Any(existing =>
+                    existing.Target == image.Target
+                    && existing.OptionKey == image.OptionKey
+                    && existing.SourcePage == image.SourcePage
+                    && existing.SourceRegion == image.SourceRegion
+                    && existing.Data.AsSpan().SequenceEqual(image.Data));
+                if (!alreadyPresent)
+                    item.Draft.Images.Add(image);
+            }
+        }
+
+        PersistReviewDrafts();
     }
 
     private void UpdateCompletedImportRecord(DocumentImportRecord record)
