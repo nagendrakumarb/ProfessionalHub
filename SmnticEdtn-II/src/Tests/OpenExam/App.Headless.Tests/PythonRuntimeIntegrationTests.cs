@@ -59,14 +59,11 @@ public sealed class PythonRuntimeIntegrationTests
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+        await VerifyPdfRawPage(engine);
     }
 
-    [Fact]
-    public async Task Pdf_raw_page_survives_csnakes_consumer_and_diagnostic_export()
+    private static async Task VerifyPdfRawPage(PythonDocumentIntelligenceService engine)
     {
-        if (!OperatingSystem.IsWindows()) return;
-        using var services = Program.ConfigureServices();
-        var engine = services.GetRequiredService<PythonDocumentIntelligenceService>();
         var directory = Directory.CreateTempSubdirectory("creator-csnakes-pdf-");
         try
         {
