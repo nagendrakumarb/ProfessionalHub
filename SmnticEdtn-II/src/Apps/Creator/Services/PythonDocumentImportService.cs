@@ -433,6 +433,10 @@ public sealed class PythonDocumentImportService
                     if (!seenRecordIds.Add(recordId))
                         continue;
 
+                    var sourceOrdinal = record.TryGetProperty("ordinal", out var ordinalValue)
+                        && ordinalValue.TryGetInt32(out var parsedOrdinal) && parsedOrdinal > 0
+                            ? parsedOrdinal
+                            : reviewFlags.Count + 1;
                     var text = record.TryGetProperty("text", out var textValue)
                         ? textValue.GetString() ?? string.Empty
                         : string.Empty;
@@ -460,7 +464,7 @@ public sealed class PythonDocumentImportService
                                 bytes,
                                 SourcePage: page,
                                 SourceRegion: assetId,
-                                NearbyText: text));
+                                NearbyText: $"Question {sourceOrdinal}. {text}"));
                         }
                     }
 
@@ -471,7 +475,7 @@ public sealed class PythonDocumentImportService
                     var explanations = ReadStringArray(record, "explanations");
                     var sourceLocation = ReadRecordSourceLocation(record);
                     reviewFlags.Add(requiresReview);
-                    var ordinal = reviewFlags.Count;
+                    var ordinal = sourceOrdinal;
                     var completedRecord = new DocumentImportRecord(
                         ordinal, text, requiresReview, options, answers, explanations, sourceLocation)
                     {
