@@ -472,6 +472,10 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             "record_published_to_consumer" => "QUESTION SENT TO REVIEW",
             "record_processing_failed" => "QUESTION PROCESSING FAILED",
             "ocr" => "IMAGE / OCR PROCESSING",
+            "ocr_block_skipped" => "OCR NOT ATTEMPTED / SKIPPED",
+            "ocr_attempt_started" => "OCR ENGINE INVOKED",
+            "ocr_attempt_completed" => "OCR ATTEMPT COMPLETED",
+            "ocr_attempt_failed" => "OCR ATTEMPT FAILED",
             "checkpoint_restored" => "CHECKPOINT RESTORED",
             "document_extraction" => "DOCUMENT EXTRACTION",
             "document_extraction_complete" => "DOCUMENT EXTRACTION COMPLETED",
@@ -516,6 +520,10 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             "document_conversion_complete" => "Docling conversion finished; preparing extracted content...",
             "document_extraction_complete" => "Document extraction complete.",
             "ocr" => "Recognizing text in visual content...",
+            "ocr_block_skipped" => "This visual block was not sent to OCR; the activity detail states why...",
+            "ocr_attempt_started" => "The selected OCR engine is now processing this image block...",
+            "ocr_attempt_completed" => "The OCR engine returned its actual observation count...",
+            "ocr_attempt_failed" => "The OCR engine failed for this block; the exception is recorded...",
             "checkpoint_restored" => "Restored previously completed extraction work...",
             _ => string.IsNullOrWhiteSpace(stage) ? "Processing document..." : stage
         };
