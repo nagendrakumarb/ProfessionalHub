@@ -64,6 +64,46 @@ public sealed class TaskCenterReviewStoreTests
     }
 
     [Fact]
+    public void SaveAndLoad_PreservesVisualOnlyQuestionForHumanReview()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "creator-review-tests", Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(root, "visual-source.pdf");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(source, "visual source");
+        try
+        {
+            var store = new TaskCenterReviewStore(Path.Combine(root, "review-cache"));
+            var record = new DocumentImportRecord(13, string.Empty, true, [], [], [], "Page 13")
+            {
+                RecordId = "visual-record-13"
+            };
+            var draft = new BulkQuestionDraft
+            {
+                SourceName = source,
+                SourceIndex = 13,
+                Text = string.Empty,
+                SourceLocation = "Page 13",
+                RequiresHumanReview = true
+            };
+            var imageBytes = new byte[] { 9, 8, 7, 6 };
+            draft.Images.Add(new ImportedQuestionImage(
+                imageBytes, ImportImageTarget.Question, SourcePage: 13, SourceRegion: "figure-13"));
+            store.Save(source, [new TaskCenterQuestionItem(record.RecordId, record, draft)]);
+
+            var restored = Assert.Single(new TaskCenterReviewStore(Path.Combine(root, "review-cache")).Load(source));
+            Assert.Empty(restored.Draft.Text);
+            Assert.True(restored.Draft.RequiresHumanReview);
+            Assert.Equal(imageBytes, Assert.Single(restored.Draft.Images).Data);
+            Assert.Equal(13, restored.Draft.Images[0].SourcePage);
+            Assert.Equal("figure-13", restored.Draft.Images[0].SourceRegion);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Load_RejectsReviewDraftWhenSourceContentsChanged()
     {
         var root = Path.Combine(Path.GetTempPath(), "creator-review-tests", Guid.NewGuid().ToString("N"));
