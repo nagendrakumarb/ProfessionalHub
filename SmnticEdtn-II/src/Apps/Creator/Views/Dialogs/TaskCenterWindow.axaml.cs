@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.VisualTree;
 using OpenExamSuite.Creator.Services;
 using OpenExamSuite.Creator.ViewModels;
 using OpenExamSuite.Creator.Engine.Services;
@@ -56,8 +57,12 @@ public partial class TaskCenterWindow : Window
     public void AddActivity(string message)
     {
         if (string.IsNullOrWhiteSpace(message)) return;
+        var activityScroll = ActivityList.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+        var followLatest = activityScroll is null
+            || activityScroll.Offset.Y >= activityScroll.Extent.Height - activityScroll.Viewport.Height - 24;
         _activity.Add($"{DateTime.Now:HH:mm:ss.fff}  {message}");
-        ActivityList.ScrollIntoView(_activity[^1]);
+        if (followLatest)
+            ActivityList.ScrollIntoView(_activity[^1]);
     }
 
     public void UpdateTask(bool running, string status, string detail, string elapsed, double? percent = null, bool indeterminate = true, bool canResume = false)
