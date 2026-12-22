@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Avalonia.Controls;
+using Avalonia.Media.Imaging;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.VisualTree;
@@ -18,6 +19,7 @@ public partial class TaskCenterWindow : Window
     private readonly Action _resume;
     private readonly Action _persist;
     private bool _buildingEditor;
+    private readonly List<Bitmap> _editorBitmaps = [];
 
     public TaskCenterWindow()
         : this(new ObservableCollection<TaskCenterQuestionItem>(), static () => { }, static () => { }, static () => { }, static () => { })
@@ -125,11 +127,58 @@ public partial class TaskCenterWindow : Window
     {
         _buildingEditor = true;
         EditorHost.Children.Clear();
+        foreach (var bitmap in _editorBitmaps)
+            bitmap.Dispose();
+        _editorBitmaps.Clear();
         AddHeading($"Question {item.Record.Ordinal} · {item.Status}");
         AddLabel("Source");
         AddValue(item.Record.SourceLocation);
         AddLabel("Question");
         AddEditor(item.Draft.Text, value => item.Draft.Text = value, 110);
+        if (item.Draft.Images.Count > 0)
+        {
+            AddLabel($"Original visual retained ({item.Draft.Images.Count})");
+            foreach (var visual in item.Draft.Images)
+            {
+                try
+                {
+                    using var stream = new MemoryStream(visual.Data);
+                    var bitmap = new Bitmap(stream);
+                    _editorBitmaps.Add(bitmap);
+                    EditorHost.Children.Add(new Border
+                    {
+                        Padding = new Avalonia.Thickness(6),
+                        BorderThickness = new Avalonia.Thickness(1),
+                        BorderBrush = Avalonia.Media.Brushes.Gray,
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        Child = new Image
+                        {
+                            Source = bitmap,
+                            Stretch = Avalonia.Media.Stretch.Uniform,
+                            MaxWidth = 640,
+                            MaxHeight = 420
+                        }
+                    });
+                    var sourceDetails = new List<string>();
+                    if (visual.SourcePage.HasValue)
+                        sourceDetails.Add($"Page {visual.SourcePage.Value}");
+                    if (!string.IsNullOrWhiteSpace(visual.SourceRegion))
+                        sourceDetails.Add($"Region {visual.SourceRegion}");
+                    if (sourceDetails.Count > 0)
+                        AddValue(string.Join(" · ", sourceDetails));
+                    if (!string.IsNullOrWhiteSpace(visual.NearbyText))
+                        AddValue($"Nearby source text: {visual.NearbyText}");
+                }
+                catch (Exception)
+                {
+                    AddValue("Original visual was retained, but its preview could not be decoded.");
+                }
+            }
+        }
+        else if (string.IsNullOrWhiteSpace(item.Draft.Text))
+        {
+            AddValue("No question text was extracted. Review the source visual or add the question wording.");
+        }
         AddLabel("Topic");
         AddEditor(item.Draft.Topic, value => item.Draft.Topic = value, 36);
         AddLabel("Options (one per line; optional A./B. prefixes)");
