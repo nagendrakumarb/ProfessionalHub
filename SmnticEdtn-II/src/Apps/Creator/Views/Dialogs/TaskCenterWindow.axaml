@@ -17,6 +17,7 @@
       <Button x:Name="ResumeButton" Grid.Column="1" Content="Resume processing" Classes="quiet" Margin="0,0,8,0" IsVisible="False" Click="Resume_Click"/>
       <Button Grid.Column="2" Content="Import reviewed" Classes="primary" Margin="0,0,8,0" Click="Import_Click"/>
       <Button x:Name="StopButton" Grid.Column="3" Content="Stop processing" Classes="quiet" Click="Stop_Click"/>
+      <Button Grid.Column="4" Content="Export diagnostics" Classes="quiet" Click="ExportDiagnostics_Click"/>
     </Grid>
     <TabControl Grid.Row="2">
       <TabItem Header="Live activity">
