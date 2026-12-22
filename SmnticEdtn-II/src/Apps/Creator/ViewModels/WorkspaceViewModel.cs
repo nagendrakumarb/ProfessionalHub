@@ -512,6 +512,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             : $"{stageLabel}: {progress.Detail}";
         if (progress.Completed.HasValue || progress.Total.HasValue)
             diagnostic += $" ({progress.Completed?.ToString() ?? "?"}/{progress.Total?.ToString() ?? "?"})";
+        _taskCenter?.AddDiagnosticEvent(progress.RawEventJson);
         AddTaskActivity(diagnostic);
         ImportStatus = stage switch
         {
