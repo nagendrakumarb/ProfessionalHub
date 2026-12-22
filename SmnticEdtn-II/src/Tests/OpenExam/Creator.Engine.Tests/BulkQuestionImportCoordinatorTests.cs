@@ -195,6 +195,26 @@ public sealed class BulkQuestionImportCoordinatorTests
     }
 
     [Fact]
+    public void PreviewFromProgressiveRecords_VisualOnlyRecordRetainsItsOriginalImage()
+    {
+        var bytes = new byte[] { 21, 34, 55, 89 };
+        var preview = new BulkQuestionImportCoordinator().PreviewFromProgressiveRecords(
+            "visual-questions.pdf",
+            [new ProgressiveQuestionRecord(
+                13, string.Empty, [], [], [], "Page 13", RequiresHumanReview: true)],
+            [new PuzzleImageAsset(
+                "visual-questions.pdf", 1, bytes, SourcePage: 13,
+                SourceRegion: "figure-13", NearbyText: "Question 13. ")]);
+
+        var draft = Assert.Single(preview.Drafts);
+        Assert.Equal(13, draft.SourceIndex);
+        Assert.Empty(draft.Text);
+        Assert.True(draft.RequiresHumanReview);
+        Assert.Equal(bytes, Assert.Single(draft.Images).Data);
+        Assert.Empty(preview.UnassignedPdfImages);
+    }
+
+    [Fact]
     public async Task PreviewAsync_StandardTemplateRejectsNonWorkbookSources()
     {
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".txt");
