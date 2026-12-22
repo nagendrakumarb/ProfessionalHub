@@ -57,7 +57,6 @@ public partial class TaskCenterWindow : Window
     {
         if (string.IsNullOrWhiteSpace(message)) return;
         _activity.Add($"{DateTime.Now:HH:mm:ss.fff}  {message}");
-        while (_activity.Count > 5000) _activity.RemoveAt(0);
         ActivityList.ScrollIntoView(_activity[^1]);
     }
 
