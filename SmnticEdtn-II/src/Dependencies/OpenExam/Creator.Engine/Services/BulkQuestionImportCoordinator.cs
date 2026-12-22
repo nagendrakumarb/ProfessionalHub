@@ -24,7 +24,8 @@ public sealed record ProgressiveQuestionRecord(
     IReadOnlyList<string> Answers,
     IReadOnlyList<string> Explanations,
     string SourceLocation,
-    bool RequiresHumanReview = false);
+    bool RequiresHumanReview = false,
+    IReadOnlyList<ImportedQuestionImage>? Images = null);
 
 /// <summary>
 /// Routes supported source formats into a common editable preview. It never guesses answers
@@ -221,6 +222,14 @@ public sealed class BulkQuestionImportCoordinator
             SourceLocation = record.SourceLocation,
             RequiresHumanReview = record.RequiresHumanReview
         }).ToList();
+
+        // Record-scoped assets already have an authoritative owner. Never infer
+        // their question association again from nearby text or page numbering.
+        for (var recordIndex = 0; recordIndex < records.Count; recordIndex++)
+        {
+            foreach (var image in records[recordIndex].Images ?? [])
+                drafts[recordIndex].Images.Add(image);
+        }
 
         for (var recordIndex = 0; recordIndex < records.Count; recordIndex++)
         {

@@ -173,7 +173,7 @@ public sealed class PythonDocumentImportService
             .Select(group => group.First())
             .Select(record => new ProgressiveQuestionRecord(
                 record.Ordinal, record.Text, record.Options, record.Answers,
-                record.Explanations, record.SourceLocation, record.RequiresHumanReview))
+                record.Explanations, record.SourceLocation, record.RequiresHumanReview, record.Images))
             .ToList();
         var preview = _coordinator.PreviewFromProgressiveRecords(
             sourcePath, progressiveRecords, []);
@@ -289,9 +289,11 @@ public sealed class PythonDocumentImportService
 
         var progressiveRecords = completedRecords.Select(record => new ProgressiveQuestionRecord(
             record.Ordinal, record.Text, record.Options, record.Answers,
-            record.Explanations, record.SourceLocation, record.RequiresHumanReview)).ToList();
+            record.Explanations, record.SourceLocation, record.RequiresHumanReview, record.Images)).ToList();
+        // Progressive images stay attached to their completed record. Do not pass
+        // the flattened diagnostic collection through the legacy text matcher.
         var preview = _coordinator.PreviewFromProgressiveRecords(
-            sourcePath, progressiveRecords, images);
+            sourcePath, progressiveRecords, []);
         var warnings = preview.Warnings.ToList();
         if (requiresReview)
             warnings.Add("One or more progressively detected questions require human review. Verify wording, options, answers and image associations.");
@@ -442,6 +444,7 @@ public sealed class PythonDocumentImportService
                         : string.Empty;
                     if (!string.IsNullOrWhiteSpace(text))
                         textParts.Add(text);
+                    var recordImages = new List<ImportedQuestionImage>();
                     if (record.TryGetProperty("images", out var imageArray)
                         && imageArray.ValueKind == JsonValueKind.Array)
                     {
@@ -454,17 +457,22 @@ public sealed class PythonDocumentImportService
                             var bytes = Convert.FromBase64String(data.GetString()!);
                             if (bytes.Length == 0) continue;
                             var assetId = image.TryGetProperty("id", out var idValue)
-                                ? idValue.GetString()
-                                : null;
+                                && idValue.ValueKind == JsonValueKind.String ? idValue.GetString() : null;
                             int? page = image.TryGetProperty("source_page", out var pageValue)
                                 && pageValue.TryGetInt32(out var pageNumber) ? pageNumber : null;
+                            var targetName = image.TryGetProperty("target", out var targetValue)
+                                && targetValue.ValueKind == JsonValueKind.String ? targetValue.GetString() : null;
+                            var target = string.Equals(targetName, "option", StringComparison.OrdinalIgnoreCase)
+                                ? ImportImageTarget.Option : ImportImageTarget.Question;
+                            var optionKey = image.TryGetProperty("option_key", out var optionValue)
+                                && optionValue.ValueKind == JsonValueKind.String ? optionValue.GetString() : null;
+                            var region = image.TryGetProperty("source_region", out var regionValue)
+                                && regionValue.ValueKind == JsonValueKind.String ? regionValue.GetString() : assetId;
+                            recordImages.Add(new ImportedQuestionImage(bytes, target, optionKey, page, region));
+                            // Keep aggregate diagnostics only; recordImages owns association.
                             images.Add(new PuzzleImageAsset(
-                                Path.GetFileName(sourcePath),
-                                images.Count + 1,
-                                bytes,
-                                SourcePage: page,
-                                SourceRegion: assetId,
-                                NearbyText: $"Question {sourceOrdinal}. {text}"));
+                                Path.GetFileName(sourcePath), images.Count + 1, bytes,
+                                SourcePage: page, SourceRegion: region));
                         }
                     }
 
@@ -489,7 +497,8 @@ public sealed class PythonDocumentImportService
                         RecordId = recordId,
                         Representation = representation,
                         ReviewReasons = reviewReasons,
-                        BoundaryConfidence = boundaryConfidence
+                        BoundaryConfidence = boundaryConfidence,
+                        Images = recordImages
                     };
                     completedRecords.Add(completedRecord);
                     recordProgress?.Report(completedRecord);
@@ -829,6 +838,7 @@ public sealed record DocumentImportRecord(
     public string Representation { get; init; } = "unclassified";
     public IReadOnlyList<string> ReviewReasons { get; init; } = [];
     public string BoundaryConfidence { get; init; } = string.Empty;
+    public IReadOnlyList<ImportedQuestionImage> Images { get; init; } = [];
 
     public string OptionsSummary => Options.Count == 0
         ? "Options: not confidently identified"

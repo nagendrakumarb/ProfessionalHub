@@ -8,6 +8,7 @@ namespace OpenExamSuite.Creator.ViewModels;
 public sealed partial class QuestionPreviewViewModel : ViewModelBase
 {
     [ObservableProperty] private Bitmap? _image;
+    [ObservableProperty] private string? _imageLoadError;
 
     public QuestionPreviewViewModel(Question question)
     {
@@ -35,9 +36,10 @@ public sealed partial class QuestionPreviewViewModel : ViewModelBase
             using var stream = new MemoryStream(data);
             Image = new Bitmap(stream);
         }
-        catch
+        catch (Exception exception)
         {
             Image = null;
+            ImageLoadError = $"The original question image could not be displayed: {exception.Message}";
         }
     }
 }

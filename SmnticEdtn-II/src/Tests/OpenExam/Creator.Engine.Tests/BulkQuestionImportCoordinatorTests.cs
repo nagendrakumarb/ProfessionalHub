@@ -215,6 +215,46 @@ public sealed class BulkQuestionImportCoordinatorTests
     }
 
     [Fact]
+    public void PreviewFromProgressiveRecords_UsesRecordOwnedImagesWithoutNearbyTextMatching()
+    {
+        var questionImageA = new byte[] { 10, 20, 30 };
+        var optionImageA = new byte[] { 70, 80, 90 };
+        var questionImageB = new byte[] { 40, 50, 60 };
+        var records = new[]
+        {
+            new ProgressiveQuestionRecord(41, "Identify diagram A", ["Choice A"], [], [], "Page 4",
+                RequiresHumanReview: true,
+                Images:
+                [
+                    new ImportedQuestionImage(questionImageA, ImportImageTarget.Question, SourcePage: 4, SourceRegion: "asset-a"),
+                    new ImportedQuestionImage(optionImageA, ImportImageTarget.Option, OptionKey: "A", SourcePage: 4, SourceRegion: "asset-a-option")
+                ]),
+            new ProgressiveQuestionRecord(92, string.Empty, [], [], [], "Page 9",
+                RequiresHumanReview: true,
+                Images:
+                [
+                    new ImportedQuestionImage(questionImageB, ImportImageTarget.Question, SourcePage: 9, SourceRegion: "asset-b")
+                ])
+        };
+
+        var preview = new BulkQuestionImportCoordinator().PreviewFromProgressiveRecords("questions.pdf", records, []);
+
+        Assert.Equal(2, preview.Drafts.Count);
+        Assert.Equal(questionImageA, Assert.Single(preview.Drafts[0].Images.Where(image => image.Target == ImportImageTarget.Question)).Data);
+        Assert.Equal(optionImageA, Assert.Single(preview.Drafts[0].Images.Where(image => image.Target == ImportImageTarget.Option)).Data);
+        Assert.Equal("A", preview.Drafts[0].Images.Single(image => image.Target == ImportImageTarget.Option).OptionKey);
+        Assert.Equal(questionImageB, Assert.Single(preview.Drafts[1].Images).Data);
+        Assert.Empty(preview.Drafts[1].Text);
+        Assert.True(preview.Drafts[1].RequiresHumanReview);
+
+        var questionA = preview.Drafts[0].ToQuestion(1);
+        var questionB = preview.Drafts[1].ToQuestion(2);
+        Assert.Equal(questionImageA, questionA.ImageData);
+        Assert.Equal(optionImageA, questionA.Options[0].ImageData);
+        Assert.Equal(questionImageB, questionB.ImageData);
+    }
+
+    [Fact]
     public async Task PreviewAsync_StandardTemplateRejectsNonWorkbookSources()
     {
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".txt");
