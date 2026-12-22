@@ -498,7 +498,8 @@ public sealed class PythonDocumentImportService
                         Representation = representation,
                         ReviewReasons = reviewReasons,
                         BoundaryConfidence = boundaryConfidence,
-                        Images = recordImages
+                        Images = recordImages,
+                        RawJson = record.GetRawText()
                     };
                     completedRecords.Add(completedRecord);
                     recordProgress?.Report(completedRecord);
@@ -839,6 +840,8 @@ public sealed record DocumentImportRecord(
     public IReadOnlyList<string> ReviewReasons { get; init; } = [];
     public string BoundaryConfidence { get; init; } = string.Empty;
     public IReadOnlyList<ImportedQuestionImage> Images { get; init; } = [];
+    /// <summary>Exact JSON emitted by Python, retained for diagnostic export.</summary>
+    public string RawJson { get; init; } = string.Empty;
 
     public string OptionsSummary => Options.Count == 0
         ? "Options: not confidently identified"
