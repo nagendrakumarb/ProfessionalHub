@@ -43,14 +43,48 @@
             </StackPanel>
           </Button>
         </Grid>
-        <StackPanel Grid.Row="3" Spacing="6" Margin="12,0,12,8">
-          <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
-            <Button Grid.Column="0" Command="{Binding DownloadQuestionTemplateCommand}" Content="Get template" ToolTip.Tip="Download the text-only Excel template"/>
-            <Button Grid.Column="1" Command="{Binding ImportStandardTemplateCommand}" Content="Import template"/>
-          </Grid>
-          <Button Command="{Binding ImportSourceFileCommand}" Content="Import source file"/>
-          <Button Command="{Binding OpenTaskCenterCommand}" Content="Task Center"/>
-        </StackPanel>
+        <Border Grid.Row="3" Margin="12,0,12,12" Padding="12"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                CornerRadius="12">
+          <StackPanel Spacing="9">
+            <StackPanel Spacing="2">
+              <TextBlock Text="IMPORT &amp; PROCESS" Classes="label"/>
+              <TextBlock Text="Bring questions into your exam" FontSize="12"
+                         Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <Button Command="{Binding ImportSourceFileCommand}" Classes="accent"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                    Padding="10,11" MinHeight="44">
+              <StackPanel Orientation="Horizontal" Spacing="9">
+                <PathIcon Data="{StaticResource IconImport}" Width="17" Height="17"
+                          Foreground="{DynamicResource AccentForegroundBrush}"/>
+                <StackPanel Spacing="1">
+                  <TextBlock Text="Upload file to process" FontWeight="SemiBold"/>
+                  <TextBlock Text="PDF, Word, Excel, CSV or image" FontSize="11"
+                             Foreground="{DynamicResource AccentForegroundBrush}"/>
+                </StackPanel>
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding OpenTaskCenterCommand}" HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left" Padding="10,8" MinHeight="38">
+              <StackPanel Orientation="Horizontal" Spacing="9">
+                <PathIcon Data="{StaticResource IconOpen}" Width="15" Height="15"
+                          Foreground="{DynamicResource TextBrush}"/>
+                <TextBlock Text="Open Task Center" FontWeight="SemiBold"/>
+              </StackPanel>
+            </Button>
+            <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,2"/>
+            <TextBlock Text="SPREADSHEET TEMPLATE" FontSize="10" FontWeight="SemiBold"
+                       Foreground="{DynamicResource SecondaryTextBrush}"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="7">
+              <Button Grid.Column="0" Command="{Binding DownloadQuestionTemplateCommand}"
+                      Content="Get template" ToolTip.Tip="Download the text-only Excel template"/>
+              <Button Grid.Column="1" Command="{Binding ImportStandardTemplateCommand}"
+                      Content="Import template"/>
+            </Grid>
+          </StackPanel>
+        </Border>
         <TreeView x:Name="OutlineTree" Grid.Row="4" ItemsSource="{Binding OutlineNodes}" SelectedItem="{Binding SelectedNode}" DragDrop.AllowDrop="True" Margin="8,0">
           <TreeView.Styles>
             <Style Selector="TreeViewItem">
