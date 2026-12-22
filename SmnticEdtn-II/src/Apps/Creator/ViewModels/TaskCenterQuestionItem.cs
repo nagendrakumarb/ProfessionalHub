@@ -35,6 +35,6 @@ public sealed partial class TaskCenterQuestionItem : ObservableObject
     public override string ToString()
     {
         var text = string.IsNullOrWhiteSpace(Draft.Text) ? "(visual or empty question)" : Draft.Text;
-        return $"{Record.Ordinal}. [{Status}] {text}";
+        return $"{Record.Ordinal}. [{Status}] [{Record.Representation}] {text}";
     }
 }
