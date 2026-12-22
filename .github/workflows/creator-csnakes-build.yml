@@ -1,3 +1,4 @@
+# Raw page extraction payloads are included in Creator diagnostics and verified with the Python bridge tests.
 name: Creator CSnakes build
 
 on:
