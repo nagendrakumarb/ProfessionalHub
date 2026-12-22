@@ -11,6 +11,7 @@ namespace OpenExamSuite.Creator.Views.Dialogs;
 public partial class TaskCenterWindow : Window
 {
     private readonly ObservableCollection<TaskCenterQuestionItem> _records;
+    private readonly ObservableCollection<string> _activity = [];
     private readonly Action _stop;
     private readonly Action _importReviewed;
     private readonly Action _resume;
@@ -48,7 +49,16 @@ public partial class TaskCenterWindow : Window
         foreach (var item in _records)
             item.PropertyChanged += ReviewItem_PropertyChanged;
         Closing += (_, _) => _persist();
+        ActivityList.ItemsSource = _activity;
         RefreshQuestionList();
+    }
+
+    public void AddActivity(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return;
+        _activity.Add($"{DateTime.Now:HH:mm:ss.fff}  {message}");
+        while (_activity.Count > 5000) _activity.RemoveAt(0);
+        ActivityList.ScrollIntoView(_activity[^1]);
     }
 
     public void UpdateTask(bool running, string status, string detail, string elapsed, double? percent = null, bool indeterminate = true, bool canResume = false)
