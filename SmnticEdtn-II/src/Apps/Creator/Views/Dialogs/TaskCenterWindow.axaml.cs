@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using Avalonia.Interactivity;
@@ -20,6 +21,11 @@ public partial class TaskCenterWindow : Window
     private readonly Action _persist;
     private bool _buildingEditor;
     private readonly List<Bitmap> _editorBitmaps = [];
+    private readonly string _diagnosticRunId = Guid.NewGuid().ToString("N");
+    private string _lastTaskStatus = "Task Center opened";
+    private string _lastTaskDetail = string.Empty;
+    private string _lastElapsed = string.Empty;
+    private bool _lastTaskRunning;
 
     public TaskCenterWindow()
         : this(new ObservableCollection<TaskCenterQuestionItem>(), static () => { }, static () => { }, static () => { }, static () => { })
@@ -84,6 +90,10 @@ public partial class TaskCenterWindow : Window
 
     public void UpdateTask(bool running, string status, string detail, string elapsed, double? percent = null, bool indeterminate = true, bool canResume = false)
     {
+        _lastTaskRunning = running;
+        _lastTaskStatus = status;
+        _lastTaskDetail = detail;
+        _lastElapsed = elapsed;
         TaskStatus.Text = string.IsNullOrWhiteSpace(status)
             ? running ? "Processing document..." : "No active processing task."
             : status;
@@ -241,6 +251,59 @@ public partial class TaskCenterWindow : Window
         var editor = new TextBox { Text = value, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = height, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Top };
         editor.TextChanged += (_, _) => { if (!_buildingEditor) { update(editor.Text ?? string.Empty); _persist(); } };
         EditorHost.Children.Add(editor);
+    }
+
+
+    private async void ExportDiagnostics_Click(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var snapshot = new
+            {
+                schemaVersion = 1,
+                diagnosticRunId = _diagnosticRunId,
+                exportedAtUtc = DateTimeOffset.UtcNow,
+                application = "OpenExamSuite Creator",
+                task = new { running = _lastTaskRunning, status = _lastTaskStatus, detail = _lastTaskDetail, elapsed = _lastElapsed },
+                activity = _activity.ToArray(),
+                questionCounts = new
+                {
+                    total = _records.Count,
+                    reviewed = _records.Count(x => x.Status == TaskCenterQuestionStatus.Reviewed),
+                    imported = _records.Count(x => x.Status == TaskCenterQuestionStatus.Imported),
+                    requiringReview = _records.Count(x => x.Draft.RequiresHumanReview)
+                },
+                questions = _records.Select(x => new
+                {
+                    ordinal = x.Record.Ordinal,
+                    status = x.Status.ToString(),
+                    representation = x.Record.Representation,
+                    sourceLocation = x.Record.SourceLocation,
+                    boundaryConfidence = x.Record.BoundaryConfidence,
+                    reviewReasons = x.Record.ReviewReasons,
+                    selectedForImport = x.IsSelected,
+                    requiresHumanReview = x.Draft.RequiresHumanReview,
+                    textLength = x.Draft.Text?.Length ?? 0,
+                    optionCount = x.Draft.Options.Count,
+                    imageCount = x.Draft.Images.Count
+                }).ToArray()
+            };
+            var file = await StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
+            {
+                Title = "Export Creator diagnostics",
+                SuggestedFileName = $"creator-diagnostics-{_diagnosticRunId[..8]}-{DateTime.Now:yyyyMMdd-HHmmss}.json",
+                DefaultExtension = "json",
+                FileTypeChoices = [new Avalonia.Platform.Storage.FilePickerFileType("JSON diagnostics") { Patterns = ["*.json"] }]
+            });
+            if (file is null) return;
+            await using var stream = await file.OpenWriteAsync();
+            await JsonSerializer.SerializeAsync(stream, snapshot, new JsonSerializerOptions { WriteIndented = true });
+            AddActivity($"DIAGNOSTICS EXPORTED: {file.Name} · Run ID {_diagnosticRunId}");
+        }
+        catch (Exception exception)
+        {
+            AddActivity($"DIAGNOSTICS EXPORT FAILED: {exception.GetType().Name}: {exception.Message}");
+        }
     }
 
     private void Stop_Click(object? sender, RoutedEventArgs e) => _stop();
