@@ -60,7 +60,7 @@ public partial class TaskCenterWindow : Window
         var activityScroll = ActivityList.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
         var followLatest = activityScroll is null
             || activityScroll.Offset.Y >= activityScroll.Extent.Height - activityScroll.Viewport.Height - 24;
-        _activity.Add($"{DateTime.Now:HH:mm:ss.fff}  {message}");
+        _activity.Add($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}  {message}");
         if (followLatest)
             ActivityList.ScrollIntoView(_activity[^1]);
     }
