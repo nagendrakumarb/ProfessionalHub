@@ -37,6 +37,7 @@ public sealed record ImportedQuestionImage(
 public sealed class BulkQuestionDraft
 {
     public string SourceName { get; init; } = string.Empty;
+    public string ImportIdentity { get; set; } = string.Empty;
     public int SourceIndex { get; init; }
     public string SourceLocation { get; set; } = string.Empty;
     public bool RequiresHumanReview { get; set; }
@@ -58,6 +59,7 @@ public sealed class BulkQuestionDraft
         {
             No = questionNumber,
             Id = Guid.NewGuid().ToString("N"),
+            ImportIdentity = ImportIdentity,
             Text = Text,
             Explanation = Explanation,
             Difficulty = string.IsNullOrWhiteSpace(Difficulty) ? "Intermediate" : Difficulty,
