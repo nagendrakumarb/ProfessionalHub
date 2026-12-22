@@ -86,6 +86,15 @@ public sealed class PythonRuntimeIntegrationTests
                     item.RootElement.TryGetProperty("page_number", out _))
                 {
                     Assert.Equal(JsonValueKind.Object, item.RootElement.GetProperty("raw_extraction").ValueKind);
+                    var runtime = item.RootElement.GetProperty("_diagnostic").GetProperty("runtime");
+                    foreach (var module in new[] { "source_units", "csnakes_adapter" })
+                    {
+                        var identity = runtime.GetProperty(module == "csnakes_adapter" ? "adapter" : module);
+                        var packaged = Path.Combine(AppContext.BaseDirectory, "PythonRuntime", "docintel", module + ".py");
+                        var expected = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                            await File.ReadAllBytesAsync(packaged))).ToLowerInvariant();
+                        Assert.Equal(expected, identity.GetProperty("sha256").GetString());
+                    }
                     originals.Add(item.RootElement.GetProperty("raw_extraction").GetRawText());
                 }
             }

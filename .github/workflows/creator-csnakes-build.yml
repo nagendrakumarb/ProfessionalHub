@@ -43,6 +43,21 @@ jobs:
         run: dotnet build SmnticEdtn-II/src/Apps/Creator/Creator.csproj --no-restore --configuration Release
       - name: Publish Windows desktop build
         run: dotnet publish SmnticEdtn-II/src/Apps/Creator/Creator.csproj --configuration Release --runtime win-x64 --self-contained false
+      - name: Verify published Python package matches the submodule
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          source = Path("SmnticEdtn-II/src/Dependencies/PythonDocumentIntelligence/src/docintel")
+          published = Path("SmnticEdtn-II/src/Apps/Creator/bin/Release/net10.0/win-x64/publish/PythonRuntime/docintel")
+          files = list(source.rglob("*.py"))
+          assert files, "No Python sources found"
+          for file in files:
+              target = published / file.relative_to(source)
+              assert target.is_file(), f"Missing published module: {target}"
+              assert hashlib.sha256(file.read_bytes()).digest() == hashlib.sha256(target.read_bytes()).digest(), f"Published module differs: {target}"
+          print(f"Verified {len(files)} published Python modules")
+          PY
       - name: Upload Creator desktop artifact
         uses: actions/upload-artifact@v4
         with:
