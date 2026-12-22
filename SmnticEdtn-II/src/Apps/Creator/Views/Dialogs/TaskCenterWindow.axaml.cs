@@ -88,7 +88,11 @@ public partial class TaskCenterWindow : Window
 
     private async Task AppendDiagnosticEventAsync(Task previous, string rawJson)
     {
-        await previous.ConfigureAwait(false);
+        // A failed earlier write must not poison the queue and silently discard
+        // every subsequent page event.
+        try { await previous.ConfigureAwait(false); }
+        catch (Exception) { /* Continue with the next event; export reports persisted events. */ }
+
         var directory = Path.GetDirectoryName(_rawEventLogPath)!;
         Directory.CreateDirectory(directory);
         await File.AppendAllTextAsync(_rawEventLogPath, rawJson + Environment.NewLine).ConfigureAwait(false);
