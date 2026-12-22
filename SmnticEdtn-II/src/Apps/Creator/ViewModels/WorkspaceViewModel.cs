@@ -344,6 +344,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     {
         _importCancellation?.Cancel();
         ImportStatus = "Stop requested — waiting for the current safe processing boundary...";
+        _taskCenter?.AddActivity("Stop requested. Waiting for extractor safe boundary; already delivered records will be retained.");
     }
 
     private void MergeProgressivePreviewImages(BulkImportPreview preview)
@@ -399,6 +400,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         if (draft is null)
             return;
 
+        _taskCenter?.AddActivity($"Record detected: source ordinal {record.Ordinal}; {record.SourceLocation}; review required: {record.RequiresHumanReview}. Added to question review.");
         var item = new TaskCenterQuestionItem(record.RecordId, record, draft);
         AttachReviewItem(item);
         ImportCompletedQuestions.Add(item);
@@ -446,6 +448,12 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private void UpdateImportProgress(DocumentImportProgress progress)
     {
         var stage = progress.Stage ?? string.Empty;
+        var diagnostic = string.IsNullOrWhiteSpace(progress.Detail)
+            ? $"Extractor event: {stage}"
+            : $"Extractor event: {stage} — {progress.Detail}";
+        if (progress.Completed.HasValue || progress.Total.HasValue)
+            diagnostic += $" ({progress.Completed?.ToString() ?? "?"}/{progress.Total?.ToString() ?? "?"})";
+        _taskCenter?.AddActivity(diagnostic);
         ImportStatus = stage switch
         {
             "record_completed" => "Questions are being identified while later pages continue processing...",
