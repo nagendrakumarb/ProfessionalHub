@@ -145,24 +145,35 @@ public sealed class TaskCenterReviewStore
             || !File.Exists(sourcePath))
             return [];
 
-        var path = GetActivityStorePath(sourcePath);
+        var path = GetActivityStorePath(sourcePath, sourceFingerprint);
         if (!File.Exists(path))
             return [];
 
         var entries = new List<string>();
-        foreach (var line in File.ReadLines(path))
+        try
         {
-            try
+            foreach (var line in File.ReadLines(path))
             {
-                var entry = JsonSerializer.Deserialize<ActivityLogEntry>(line, JsonOptions);
-                if (entry is not null
-                    && string.Equals(entry.SourceFingerprint, sourceFingerprint, StringComparison.Ordinal))
-                    entries.Add($"{entry.Timestamp:HH:mm:ss.fff}  {entry.Message}");
+                try
+                {
+                    var entry = JsonSerializer.Deserialize<ActivityLogEntry>(line, JsonOptions);
+                    if (entry is not null
+                        && string.Equals(entry.SourceFingerprint, sourceFingerprint, StringComparison.Ordinal))
+                        entries.Add($"{entry.Timestamp:HH:mm:ss.fff}  {entry.Message}");
+                }
+                catch (JsonException)
+                {
+                    // Ignore an incomplete final JSONL line; earlier activity remains readable.
+                }
             }
-            catch (JsonException)
-            {
-                // Ignore an incomplete final JSONL line; earlier activity remains readable.
-            }
+        }
+        catch (IOException)
+        {
+            // Activity history is diagnostic and must not prevent the review window opening.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Activity history is diagnostic and must not prevent the review window opening.
         }
         return entries;
     }
@@ -176,13 +187,16 @@ public sealed class TaskCenterReviewStore
         Directory.CreateDirectory(_root);
         var entry = new ActivityLogEntry(sourceFingerprint, DateTimeOffset.Now, message);
         using var stream = new FileStream(
-            GetActivityStorePath(sourcePath), FileMode.Append, FileAccess.Write, FileShare.Read);
+            GetActivityStorePath(sourcePath, sourceFingerprint), FileMode.Append, FileAccess.Write, FileShare.Read);
         using var writer = new StreamWriter(stream);
         writer.WriteLine(JsonSerializer.Serialize(entry, JsonOptions));
     }
 
-    private string GetActivityStorePath(string sourcePath) =>
-        Path.ChangeExtension(GetStorePath(sourcePath), ".activity.jsonl");
+    private string GetActivityStorePath(string sourcePath, string sourceFingerprint)
+    {
+        var sourceIdentity = Path.GetFileNameWithoutExtension(GetStorePath(sourcePath));
+        return Path.Combine(_root, $"{sourceIdentity}.{sourceFingerprint}.activity.jsonl");
+    }
 
     private string GetStorePath(string sourcePath)
     {
