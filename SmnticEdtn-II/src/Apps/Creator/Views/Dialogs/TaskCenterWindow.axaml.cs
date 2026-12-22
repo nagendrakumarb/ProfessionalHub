@@ -74,7 +74,10 @@ public partial class TaskCenterWindow : Window
                 _activity.Add(entry);
         }
         if (_activity.Count > 0)
-            ActivityList.ScrollIntoView(_activity[^1]);
+        {
+            var latest = _activity[^1];
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => ActivityList.ScrollIntoView(latest));
+        }
     }
 
     public void UpdateTask(bool running, string status, string detail, string elapsed, double? percent = null, bool indeterminate = true, bool canResume = false)
