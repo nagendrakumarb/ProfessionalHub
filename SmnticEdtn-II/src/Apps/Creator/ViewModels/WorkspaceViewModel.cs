@@ -344,7 +344,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     {
         _importCancellation?.Cancel();
         ImportStatus = "Stop requested — waiting for the current safe processing boundary...";
-        _taskCenter?.AddActivity("Stop requested. Waiting for extractor safe boundary; already delivered records will be retained.");
+        AddTaskActivity("Stop requested. Waiting for extractor safe boundary; already delivered records will be retained.");
     }
 
     private void MergeProgressivePreviewImages(BulkImportPreview preview)
@@ -400,7 +400,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         if (draft is null)
             return;
 
-        _taskCenter?.AddActivity($"Record detected: source ordinal {record.Ordinal}; {record.SourceLocation}; review required: {record.RequiresHumanReview}. Added to question review.");
+        AddTaskActivity($"Record detected: source ordinal {record.Ordinal}; {record.SourceLocation}; review required: {record.RequiresHumanReview}. Added to question review.");
         var item = new TaskCenterQuestionItem(record.RecordId, record, draft);
         AttachReviewItem(item);
         ImportCompletedQuestions.Add(item);
@@ -443,6 +443,25 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         {
             _shell.Toasts.ShowWarning($"The reviewed questions could not be imported: {ex.Message}");
         }
+    }
+
+    private void AddTaskActivity(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+            return;
+        if (!string.IsNullOrWhiteSpace(_reviewSourcePath)
+            && !string.IsNullOrWhiteSpace(_reviewSourceFingerprint))
+        {
+            try
+            {
+                _reviewStore.AppendActivity(_reviewSourcePath, _reviewSourceFingerprint, message);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                _shell.Toasts.ShowWarning($"Could not persist Task Center activity: {exception.Message}");
+            }
+        }
+        _taskCenter?.AddActivity(message);
     }
 
     private void UpdateImportProgress(DocumentImportProgress progress)
@@ -489,7 +508,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             : $"{stageLabel}: {progress.Detail}";
         if (progress.Completed.HasValue || progress.Total.HasValue)
             diagnostic += $" ({progress.Completed?.ToString() ?? "?"}/{progress.Total?.ToString() ?? "?"})";
-        _taskCenter?.AddActivity(diagnostic);
+        AddTaskActivity(diagnostic);
         ImportStatus = stage switch
         {
             "record_completed" => "Questions are being identified while later pages continue processing...",
@@ -575,6 +594,12 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         if (_taskCenter == null)
         {
             _taskCenter = new TaskCenterWindow(ImportCompletedQuestions, StopImport, ImportSelectedReviewedQuestions, ResumeImport, ScheduleReviewDraftSave);
+            if (!string.IsNullOrWhiteSpace(_reviewSourcePath)
+                && !string.IsNullOrWhiteSpace(_reviewSourceFingerprint))
+            {
+                _taskCenter.RestoreActivity(
+                    _reviewStore.LoadActivity(_reviewSourcePath, _reviewSourceFingerprint));
+            }
             _taskCenter.Closed += (_, _) =>
             {
                 _taskCenter = null;
