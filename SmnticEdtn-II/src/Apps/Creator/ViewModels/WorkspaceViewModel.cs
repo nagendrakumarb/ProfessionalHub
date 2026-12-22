@@ -521,6 +521,20 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     private void AttachReviewItem(TaskCenterQuestionItem item)
     {
+        // The exam question and Task Center draft share this durable identity.
+        // If a crash occurs after the exam is saved but before review status is saved,
+        // the next import replay will detect the already-persisted question.
+        if (!string.IsNullOrWhiteSpace(_reviewSourceFingerprint))
+        {
+            item.Draft.ImportIdentity =
+                $"docintel:{_reviewSourceFingerprint}:{item.RecordId}";
+            if (_shell.Document.Exam.Sections
+                .SelectMany(section => section.Questions)
+                .Any(question => string.Equals(
+                    question.ImportIdentity, item.Draft.ImportIdentity, StringComparison.Ordinal)))
+                item.Status = TaskCenterQuestionStatus.Imported;
+        }
+
         item.PropertyChanged += (_, _) => ScheduleReviewDraftSave();
     }
 
