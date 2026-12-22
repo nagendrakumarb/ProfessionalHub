@@ -474,6 +474,8 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             "content_block_inspected" => "CONTENT BLOCK INSPECTED",
             "page_fallback_unit" => "PAGE RETAINED AS FALLBACK CONTENT",
             "question_boundary_decision" => "QUESTION DETECTION DECISION",
+            "question_scan_completed" => "QUESTION SCAN EXECUTED — INPUTS AND MARKERS",
+
             "page_context_persisted" => "CHECKPOINT SAVED",
             "page_checkpoint_failed" => "PAGE CHECKPOINT FAILED",
             "page_processing_outcome" => "PAGE TERMINAL OUTCOME",
