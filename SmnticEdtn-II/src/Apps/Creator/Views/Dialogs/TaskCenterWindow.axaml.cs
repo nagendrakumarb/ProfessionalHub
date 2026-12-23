@@ -131,6 +131,8 @@ public partial class TaskCenterWindow : Window
         for (var index = 0; index < _records.Count; index++)
         {
             var item = _records[index];
+            // The list position is the user-facing number. Source ordinals can
+            // repeat across pages and must never be used as display numbering.
             item.DisplayNumber = index + 1;
             QuestionList.Items.Add(item);
         }
@@ -339,7 +341,14 @@ public partial class TaskCenterWindow : Window
     private void AddEditor(string value, Action<string> update, double height)
     {
         var editor = new TextBox { Text = value, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = height, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Top };
-        editor.TextChanged += (_, _) => { if (!_buildingEditor) { update(editor.Text ?? string.Empty); _persist(); } };
+        editor.TextChanged += (_, _) =>
+        {
+            if (_buildingEditor) return;
+            update(editor.Text ?? string.Empty);
+            _persist();
+            // Keep the left-hand question summary synchronized with edits.
+            RefreshQuestionList();
+        };
         EditorHost.Children.Add(editor);
     }
 
