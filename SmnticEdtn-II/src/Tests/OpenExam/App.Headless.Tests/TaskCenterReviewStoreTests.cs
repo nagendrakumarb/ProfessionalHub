@@ -8,6 +8,33 @@ namespace OpenExamSuite.App.Headless.Tests;
 public sealed class TaskCenterReviewStoreTests
 {
     [Fact]
+    public void ReviewItem_UsesSequentialDisplayNumberAndRefreshesEditableSummary()
+    {
+        var record = new DocumentImportRecord(1, "raw extraction", true, [], [], [], "Page 1")
+        {
+            RecordId = "record-display-test"
+        };
+        var draft = new BulkQuestionDraft
+        {
+            SourceName = "source.pdf",
+            SourceIndex = 1,
+            Text = "First extracted wording"
+        };
+        var item = new TaskCenterQuestionItem(record.RecordId, record, draft)
+        {
+            DisplayNumber = 7
+        };
+
+        Assert.Equal("Question 007 · Needs review", item.ListTitle);
+        Assert.Equal("First extracted wording", item.ListSummary);
+
+        draft.Text = "Corrected question wording";
+        item.NotifyDraftChanged();
+
+        Assert.Equal("Corrected question wording", item.ListSummary);
+    }
+
+    [Fact]
     public void SaveAndLoad_RestoresEditedDraftStatusAndImageAssociation()
     {
         var root = Path.Combine(Path.GetTempPath(), "creator-review-tests", Guid.NewGuid().ToString("N"));
