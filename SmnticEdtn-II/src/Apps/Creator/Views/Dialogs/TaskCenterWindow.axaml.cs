@@ -212,6 +212,25 @@ public partial class TaskCenterWindow : Window
                         AddValue(string.Join(" · ", sourceDetails));
                     if (!string.IsNullOrWhiteSpace(visual.NearbyText))
                         AddValue($"Nearby source text: {visual.NearbyText}");
+
+                    // Keep image association editable: an extractor may preserve a
+                    // decorative or ambiguous visual for review, but the user can
+                    // explicitly detach it without losing the original diagnostic.
+                    var removeVisual = new Button
+                    {
+                        Content = visual.Target == ImportImageTarget.Option
+                            ? $"Remove image from option {visual.OptionKey ?? "?"}"
+                            : "Remove unrelated visual",
+                        Classes = { "quiet" },
+                        HorizontalAlignment = HorizontalAlignment.Left
+                    };
+                    removeVisual.Click += (_, _) =>
+                    {
+                        item.Draft.Images.Remove(visual);
+                        _persist();
+                        BuildEditor(item);
+                    };
+                    EditorHost.Children.Add(removeVisual);
                 }
                 catch (Exception)
                 {
