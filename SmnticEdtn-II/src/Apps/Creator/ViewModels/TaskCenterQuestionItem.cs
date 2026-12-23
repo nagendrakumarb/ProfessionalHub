@@ -19,7 +19,9 @@ public sealed partial class TaskCenterQuestionItem : ObservableObject
     public BulkQuestionDraft Draft { get; }
 
     /// <summary>Stable, human-facing position in this review run; independent of source ordinals.</summary>
-    public int DisplayNumber { get; set; }
+    [ObservableProperty]
+    [CommunityToolkit.Mvvm.ComponentModel.NotifyPropertyChangedFor(nameof(ListTitle))]
+    private int displayNumber;
 
     public string ListTitle =>
         $"Question {DisplayNumber:000} · {Status switch
