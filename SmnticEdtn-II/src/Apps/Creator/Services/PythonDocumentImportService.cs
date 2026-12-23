@@ -489,6 +489,12 @@ public sealed class PythonDocumentImportService
                                 && pageValue.TryGetInt32(out var pageNumber) ? pageNumber : null;
                             var targetName = image.TryGetProperty("target", out var targetValue)
                                 && targetValue.ValueKind == JsonValueKind.String ? targetValue.GetString() : null;
+                            // Reconstructed composites are the review-facing visual.
+                            // Their source fragments remain in the raw Python record for
+                            // provenance and diagnostics, but must not appear as duplicate
+                            // question images beside the composite.
+                            if (string.Equals(targetName, "source_fragment", StringComparison.OrdinalIgnoreCase))
+                                continue;
                             var target = string.Equals(targetName, "option", StringComparison.OrdinalIgnoreCase)
                                 ? ImportImageTarget.Option : ImportImageTarget.Question;
                             var optionKey = image.TryGetProperty("option_key", out var optionValue)
