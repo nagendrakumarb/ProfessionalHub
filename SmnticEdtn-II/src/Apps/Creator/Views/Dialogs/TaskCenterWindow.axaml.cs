@@ -345,9 +345,8 @@ public partial class TaskCenterWindow : Window
         {
             if (_buildingEditor) return;
             update(editor.Text ?? string.Empty);
+            item.NotifyDraftChanged();
             _persist();
-            // Keep the left-hand question summary synchronized with edits.
-            RefreshQuestionList();
         };
         EditorHost.Children.Add(editor);
     }
