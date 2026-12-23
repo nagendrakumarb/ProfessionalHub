@@ -53,7 +53,7 @@
                       <TextBlock Text="{Binding ListSummary}" TextWrapping="Wrap"
                                  MaxHeight="48" TextTrimming="CharacterEllipsis"/>
                       <TextBlock Text="{Binding ListSource}" Classes="muted"
-                                 IsVisible="{Binding ListSource, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                 IsVisible="{Binding HasSource}"/>
                     </StackPanel>
                   </Border>
                 </DataTemplate>

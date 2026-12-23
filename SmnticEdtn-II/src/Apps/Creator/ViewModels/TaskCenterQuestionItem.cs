@@ -36,6 +36,8 @@ public sealed partial class TaskCenterQuestionItem : ObservableObject
             ? "Image-based question — inspect the source visual and enter wording if needed."
             : "Question wording was not detected. Enter or correct it in the editor.";
 
+    public bool HasSource => !string.IsNullOrWhiteSpace(Record.SourceLocation);
+
     public string ListSource => string.IsNullOrWhiteSpace(Record.SourceLocation)
         ? string.Empty
         : Record.SourceLocation;
