@@ -58,5 +58,7 @@ public sealed partial class TaskCenterQuestionItem : ObservableObject
         Status = TaskCenterQuestionStatus.NeedsReview;
     }
 
+    public void NotifyDraftChanged() => OnPropertyChanged(nameof(ListSummary));
+
     public override string ToString() => ListTitle;
 }
