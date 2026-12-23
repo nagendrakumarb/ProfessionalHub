@@ -55,8 +55,8 @@ registered formats use the generic source-unit pipeline.
 
 Creator tails only newly appended JSONL bytes and retains an incomplete trailing
 line between polls. It does not reread and recount the entire progress file on
-each poll. The UI displays completed-question summaries while extraction
-continues; the full editable review dialog opens after extraction completes.
+each poll. The Task Center displays completed question records while extraction
+continues, allowing review and editing without blocking the Creator workspace.
 User approval is still required before questions are imported into an exam.
 
 ### Progressive format boundaries
@@ -80,11 +80,12 @@ The first document import therefore requires internet access for runtime/depende
 
 ## Verification status
 
-- Python Document Intelligence main: standard tests and Ruff passed; real Docling integration and real EasyOCR integration passed together in GitHub Actions run `50811682440` (validated code commit `59da8b5`; subsequent README/roadmap changes are documentation-only).
-- ProfessionalHub branch `completion/professionalhub-final` now pins the validated Python core.
-- ProfessionalHub branch `completion/professionalhub-final` pins the validated Python core. Creator restore, Creator Engine tests and application build passed after the pin (run `50812191559`) and again after the latest file-picker/preflight changes (run `50812325115`).
+- Python Document Intelligence `main`: standard tests and Ruff passed; real Docling integration and real EasyOCR integration passed together in GitHub Actions run `50811682440` (validated code commit `59da8b5`; subsequent README/roadmap changes are documentation-only).
+- ProfessionalHub branch `completion/professionalhub-final` pins the validated Python core.
+- Creator restore, Engine tests, application build and Windows desktop publishing passed in GitHub Actions run `51113108013`.
+- The same run's `verify-windows-csnakes-runtime` job successfully exercised the actual in-process CSnakes runtime. This verifies runtime initialization and bridge invocation in CI.
 
-CI proves the C# project restores, the Creator Engine test suite passes and the application compiles. It does **not** execute the Windows desktop application or initialize the CSnakes runtime.
+CI does **not** launch the interactive Creator desktop and complete representative real-document imports through the Task Center. Those end-to-end acceptance checks remain outstanding.
 
 ## Windows acceptance test — still required
 
@@ -99,6 +100,6 @@ dotnet test SmnticEdtn-II/src/Tests/OpenExam/Creator.Engine.Tests/Creator.Engine
 dotnet build SmnticEdtn-II/src/Apps/Creator/Creator.csproj -c Release
 ```
 
-Then launch Creator and import representative PDF, DOCX, PPTX, XLSX, CSV and Markdown documents. Confirm first-use CPython provisioning, progressive record summaries, correct table/image context, stop/resume behavior, final review and explicit import approval. Test standalone images separately to verify the established OCR-first path. Repeat after restarting Creator to confirm the local environment is reused.
+Then launch Creator and import representative PDF, DOCX, PPTX, XLSX, CSV and Markdown documents. Confirm first-use CPython provisioning, progressive records appearing in Task Center while Creator remains usable, correct table/image context, stop/resume behavior, review-draft persistence, final review and explicit import approval. Test standalone images separately to verify the established OCR-first path. Repeat after restarting Creator to confirm the local environment is reused.
 
-Production readiness remains open until this Windows runtime and real-document acceptance test passes.
+Production readiness remains open until this Windows desktop and real-document acceptance test passes.
