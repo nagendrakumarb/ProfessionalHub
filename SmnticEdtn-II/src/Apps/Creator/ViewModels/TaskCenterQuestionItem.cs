@@ -18,6 +18,28 @@ public sealed partial class TaskCenterQuestionItem : ObservableObject
     public DocumentImportRecord Record { get; }
     public BulkQuestionDraft Draft { get; }
 
+    /// <summary>Stable, human-facing position in this review run; independent of source ordinals.</summary>
+    public int DisplayNumber { get; set; }
+
+    public string ListTitle =>
+        $"Question {DisplayNumber:000} · {Status switch
+        {
+            TaskCenterQuestionStatus.NeedsReview => "Needs review",
+            TaskCenterQuestionStatus.Reviewed => "Reviewed",
+            TaskCenterQuestionStatus.Imported => "Imported",
+            _ => "Extracted"
+        }}";
+
+    public string ListSummary => !string.IsNullOrWhiteSpace(Draft.Text)
+        ? Draft.Text.Trim()
+        : Draft.Images.Count > 0
+            ? "Image-based question — inspect the source visual and enter wording if needed."
+            : "Question wording was not detected. Enter or correct it in the editor.";
+
+    public string ListSource => string.IsNullOrWhiteSpace(Record.SourceLocation)
+        ? string.Empty
+        : Record.SourceLocation;
+
     [ObservableProperty]
     private TaskCenterQuestionStatus status;
 
@@ -32,9 +54,5 @@ public sealed partial class TaskCenterQuestionItem : ObservableObject
         Status = TaskCenterQuestionStatus.NeedsReview;
     }
 
-    public override string ToString()
-    {
-        var text = string.IsNullOrWhiteSpace(Draft.Text) ? "(visual or empty question)" : Draft.Text;
-        return $"{Record.Ordinal}. [{Status}] [{Record.Representation}] {text}";
-    }
+    public override string ToString() => ListTitle;
 }

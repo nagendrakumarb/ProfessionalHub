@@ -42,7 +42,23 @@
         <Grid ColumnDefinitions="300,*" ColumnSpacing="14">
           <Border Grid.Column="0" Classes="card" Padding="8">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
-              <ListBox x:Name="QuestionList" SelectionChanged="QuestionList_SelectionChanged"/>
+              <ListBox x:Name="QuestionList" SelectionChanged="QuestionList_SelectionChanged">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Border Padding="10,9" Margin="0,0,0,6"
+                          BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                          CornerRadius="7">
+                    <StackPanel Spacing="4">
+                      <TextBlock Text="{Binding ListTitle}" Classes="strong"/>
+                      <TextBlock Text="{Binding ListSummary}" TextWrapping="Wrap"
+                                 MaxHeight="48" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding ListSource}" Classes="muted"
+                                 IsVisible="{Binding ListSource, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
             </ScrollViewer>
           </Border>
           <Border Grid.Column="1" Classes="card" Padding="14">

@@ -128,8 +128,13 @@ public partial class TaskCenterWindow : Window
     {
         var selected = QuestionList.SelectedItem as TaskCenterQuestionItem;
         QuestionList.Items.Clear();
-        foreach (var item in _records)
+        for (var index = 0; index < _records.Count; index++)
+        {
+            var item = _records[index];
+            item.DisplayNumber = index + 1;
             QuestionList.Items.Add(item);
+        }
+
         QuestionCount.Text = $"{_records.Count} questions · {_records.Count(x => x.Status == TaskCenterQuestionStatus.Reviewed)} reviewed · {_records.Count(x => x.Status == TaskCenterQuestionStatus.Imported)} imported";
         if (selected is not null)
             QuestionList.SelectedItem = selected;
@@ -152,74 +157,31 @@ public partial class TaskCenterWindow : Window
         foreach (var bitmap in _editorBitmaps)
             bitmap.Dispose();
         _editorBitmaps.Clear();
-        AddHeading($"Question {item.Record.Ordinal} · {item.Status}");
-        AddLabel($"Representation: {item.Record.Representation}");
-        if (!string.IsNullOrWhiteSpace(item.Record.BoundaryConfidence))
-            AddValue($"Boundary confidence: {item.Record.BoundaryConfidence}");
-        foreach (var reason in item.Record.ReviewReasons)
-            AddValue($"Review reason: {reason}");
-        AddLabel("Original Python extraction — read-only source data");
-        AddValue("This is what the document-intelligence engine actually returned. It is separate from the editable question below; review corrections do not overwrite the original extraction.");
-        AddLabel("Python extracted text");
-        AddValue(item.Record.Text);
-        AddLabel("Python extracted options");
-        AddValue(item.Record.Options.Count == 0 ? "No options returned" : string.Join(Environment.NewLine, item.Record.Options));
-        AddLabel("Python extracted answers");
-        AddValue(item.Record.Answers.Count == 0 ? "No answers returned" : string.Join(Environment.NewLine, item.Record.Answers));
-        AddLabel("Python extracted explanations");
-        AddValue(item.Record.Explanations.Count == 0 ? "No explanations returned" : string.Join(Environment.NewLine, item.Record.Explanations));
-        AddLabel("Python image assets");
-        AddValue(item.Record.Images.Count == 0
-            ? "No image assets returned"
-            : string.Join(Environment.NewLine, item.Record.Images.Select((image, index) =>
-                $"Image {index + 1}: {image.Target}; page {image.SourcePage?.ToString() ?? "unknown"}; region {image.SourceRegion ?? "unknown"}; {image.Data.Length:N0} bytes")));
-        if (!string.IsNullOrWhiteSpace(item.Record.RawJson))
+
+        AddHeading($"Question {item.DisplayNumber:000}");
+        AddValue(item.Status switch
         {
-            try
-            {
-                var rawNode = JsonNode.Parse(item.Record.RawJson);
-                SanitizeBinaryPayloads(rawNode);
-                var rawView = new TextBox
-                {
-                    Text = rawNode?.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) ?? item.Record.RawJson,
-                    IsReadOnly = true,
-                    AcceptsReturn = true,
-                    TextWrapping = Avalonia.Media.TextWrapping.NoWrap,
-                    MinHeight = 150,
-                    MaxHeight = 320,
-                    FontFamily = new Avalonia.Media.FontFamily("Consolas"),
-                    VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Top
-                };
-                EditorHost.Children.Add(new Expander
-                {
-                    Header = "Complete original Python record (technical details)",
-                    IsExpanded = false,
-                    Content = new Border
-                    {
-                        Padding = new Avalonia.Thickness(6),
-                        Child = new ScrollViewer
-                        {
-                            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
-                            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
-                            Content = rawView
-                        }
-                    }
-                });
-            }
-            catch (JsonException)
-            {
-                AddValue("The original Python payload was retained, but could not be formatted for display.");
-            }
-        }
-        AddLabel("Creator review and corrections");
-        AddLabel("Source");
-        AddValue(item.Record.SourceLocation);
+            TaskCenterQuestionStatus.NeedsReview => "Needs review",
+            TaskCenterQuestionStatus.Reviewed => "Reviewed",
+            TaskCenterQuestionStatus.Imported => "Imported",
+            _ => "Extracted"
+        });
+
+        // Keep only concise provenance in the working view. Raw engine payloads,
+        // confidence internals and empty extraction fields belong in diagnostics,
+        // not in front of the person correcting the question.
+        if (!string.IsNullOrWhiteSpace(item.Record.SourceLocation))
+            AddValue($"Source: {item.Record.SourceLocation}");
+
         AddLabel("Question");
-        AddEditor(item.Draft.Text, value => item.Draft.Text = value, 110);
+        AddEditor(item.Draft.Text, value => item.Draft.Text = value, 120);
+
         if (item.Draft.Images.Count > 0)
         {
-            AddLabel($"Original visual retained ({item.Draft.Images.Count})");
-            foreach (var visual in item.Draft.Images)
+            AddLabel("Source visuals");
+            foreach (var visual in item.Draft.Images
+                         .GroupBy(image => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(image.Data)))
+                         .Select(group => group.First()))
             {
                 try
                 {
@@ -231,13 +193,14 @@ public partial class TaskCenterWindow : Window
                         Padding = new Avalonia.Thickness(6),
                         BorderThickness = new Avalonia.Thickness(1),
                         BorderBrush = Avalonia.Media.Brushes.Gray,
-                        HorizontalAlignment = HorizontalAlignment.Left,
+                        HorizontalAlignment = HorizontalAlignment.Stretch,
                         Child = new Image
                         {
                             Source = bitmap,
                             Stretch = Avalonia.Media.Stretch.Uniform,
-                            MaxWidth = 640,
-                            MaxHeight = 420
+                            MaxWidth = 560,
+                            MaxHeight = 360,
+                            HorizontalAlignment = HorizontalAlignment.Left
                         }
                     });
                     var sourceDetails = new List<string>();
@@ -252,16 +215,17 @@ public partial class TaskCenterWindow : Window
                 }
                 catch (Exception)
                 {
-                    AddValue("Original visual was retained, but its preview could not be decoded.");
+                    // Invalid image payloads are not shown as broken thumbnails.
                 }
             }
         }
-        else if (string.IsNullOrWhiteSpace(item.Draft.Text))
+        else
         {
-            AddValue("No question text was extracted. Review the source visual or add the question wording.");
+            AddValue("No source visual was associated with this question.");
         }
+
         AddLabel("Topic");
-        AddEditor(item.Draft.Topic, value => item.Draft.Topic = value, 36);
+        AddEditor(item.Draft.Topic, value => item.Draft.Topic = value, 38);
         AddLabel("Options (one per line; optional A./B. prefixes)");
         var optionText = string.Join(Environment.NewLine, item.Draft.Options.Select(option => $"{option.Key}. {option.Text}"));
         AddEditor(optionText, value =>
@@ -284,18 +248,40 @@ public partial class TaskCenterWindow : Window
             }
         }, 110);
         AddLabel("Answer");
-        AddEditor(item.Draft.Answer, value => item.Draft.Answer = value, 45);
+        AddEditor(item.Draft.Answer, value => item.Draft.Answer = value, 48);
         AddLabel("Explanation");
         AddEditor(item.Draft.Explanation, value => item.Draft.Explanation = value, 90);
-        AddLabel("Review");
-        var review = new CheckBox { Content = "Requires human review", IsChecked = item.Draft.RequiresHumanReview };
-        review.IsCheckedChanged += (_, _) => { item.Draft.RequiresHumanReview = review.IsChecked == true; _persist(); };
+
+        var review = new CheckBox
+        {
+            Content = "Requires human review",
+            IsChecked = item.Draft.RequiresHumanReview
+        };
+        review.IsCheckedChanged += (_, _) =>
+        {
+            item.Draft.RequiresHumanReview = review.IsChecked == true;
+            _persist();
+        };
         EditorHost.Children.Add(review);
-        var selected = new CheckBox { Content = "Include in reviewed import", IsChecked = item.IsSelected };
-        selected.IsCheckedChanged += (_, _) => { item.IsSelected = selected.IsChecked == true; _persist(); };
+
+        var selected = new CheckBox
+        {
+            Content = "Include in reviewed import",
+            IsChecked = item.IsSelected
+        };
+        selected.IsCheckedChanged += (_, _) =>
+        {
+            item.IsSelected = selected.IsChecked == true;
+            _persist();
+        };
         EditorHost.Children.Add(selected);
+
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var mark = new Button { Content = "Mark reviewed", IsEnabled = item.Status != TaskCenterQuestionStatus.Imported };
+        var mark = new Button
+        {
+            Content = "Mark reviewed",
+            IsEnabled = item.Status != TaskCenterQuestionStatus.Imported
+        };
         mark.Click += (_, _) =>
         {
             item.Status = TaskCenterQuestionStatus.Reviewed;
@@ -307,7 +293,6 @@ public partial class TaskCenterWindow : Window
         EditorHost.Children.Add(buttons);
         _buildingEditor = false;
     }
-
 
     private static void SanitizeBinaryPayloads(JsonNode? node)
     {
