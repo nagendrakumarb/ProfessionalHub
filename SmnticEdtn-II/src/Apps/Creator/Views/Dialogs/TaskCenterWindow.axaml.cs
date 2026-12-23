@@ -176,7 +176,8 @@ public partial class TaskCenterWindow : Window
             AddValue($"Source: {item.Record.SourceLocation}");
 
         AddLabel("Question");
-        AddEditor(item.Draft.Text, value => item.Draft.Text = value, 120);
+        AddEditor(item.Draft.Text, value => item.Draft.Text = value, 120,
+            () => item.NotifyDraftChanged());
 
         if (item.Draft.Images.Count > 0)
         {
@@ -338,14 +339,14 @@ public partial class TaskCenterWindow : Window
     private void AddLabel(string text) => EditorHost.Children.Add(new TextBlock { Text = text, FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Avalonia.Thickness(0, 7, 0, 0) });
     private void AddValue(string text) => EditorHost.Children.Add(new TextBlock { Text = string.IsNullOrWhiteSpace(text) ? "Not supplied" : text, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
 
-    private void AddEditor(string value, Action<string> update, double height)
+    private void AddEditor(string value, Action<string> update, double height, Action? changed = null)
     {
         var editor = new TextBox { Text = value, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = height, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Top };
         editor.TextChanged += (_, _) =>
         {
             if (_buildingEditor) return;
             update(editor.Text ?? string.Empty);
-            item.NotifyDraftChanged();
+            changed?.Invoke();
             _persist();
         };
         EditorHost.Children.Add(editor);
