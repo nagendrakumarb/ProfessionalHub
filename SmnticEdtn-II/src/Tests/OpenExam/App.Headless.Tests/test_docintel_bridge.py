@@ -10,7 +10,7 @@ BRIDGE = Path(__file__).resolve().parents[3] / "Apps" / "Creator" / "docintel_br
 
 
 class BridgeRuntimeTests(unittest.TestCase):
-    def run_case(self, protocol, preload=False):
+    def run_case(self, protocol, preload=False, order_protocol=1):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             packaged = root / "packaged"
@@ -21,7 +21,8 @@ class BridgeRuntimeTests(unittest.TestCase):
                 f"PDF_RAW_DIAGNOSTIC_PROTOCOL = {protocol}\n", encoding="utf-8"
             )
             (package / "source_units.py").write_text(
-                "PDF_RAW_DIAGNOSTIC_PROTOCOL = 1\n", encoding="utf-8"
+                f"PDF_RAW_DIAGNOSTIC_PROTOCOL = 1\nPDF_SOURCE_ORDER_PROTOCOL = {order_protocol}\n",
+                encoding="utf-8"
             )
             stale = root / "stale" / "docintel"
             stale.mkdir(parents=True)
@@ -44,6 +45,11 @@ class BridgeRuntimeTests(unittest.TestCase):
         result = self.run_case(0)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Outdated Creator Python module", result.stderr)
+
+    def test_old_source_order_protocol_is_rejected(self):
+        result = self.run_case(1, order_protocol=0)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Outdated Creator PDF source ordering runtime", result.stderr)
 
     def test_preloaded_external_package_is_rejected(self):
         result = self.run_case(1, preload=True)

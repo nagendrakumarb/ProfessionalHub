@@ -35,6 +35,11 @@ def _verified_adapter():
                 f"Outdated Creator Python module {module.__name__} at {module.__file__}. "
                 "Install the current Creator build with its matching PythonRuntime folder."
             )
+    if getattr(source_units, "PDF_SOURCE_ORDER_PROTOCOL", None) != 1:
+        raise RuntimeError(
+            f"Outdated Creator PDF source ordering runtime at {source_units.__file__}. "
+            "Update the Python submodule and rebuild Creator."
+        )
     return adapter
 
 
