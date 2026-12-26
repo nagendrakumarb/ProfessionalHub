@@ -131,7 +131,7 @@ public sealed class PythonRuntimeIntegrationTests
                     && (!item.RootElement.TryGetProperty("restored", out var restored)
                         || !restored.GetBoolean());
             });
-            Assert.InRange(producedRecords, 1, recordLimit);
+            Assert.Equal(recordLimit, producedRecords);
             var reviewEvents = events.Where(line =>
             {
                 using var item = JsonDocument.Parse(line);
