@@ -296,6 +296,23 @@ public sealed class PythonDocumentImportService
                     && error.TryGetProperty("message", out var messageValue)
                     ? messageValue.GetString() : "Progressive document extraction failed.";
                 extractionFailure = $"{errorType}: {errorMessage}";
+                if (error.ValueKind == JsonValueKind.Object
+                    && error.TryGetProperty("traceback", out var tracebackValue)
+                    && tracebackValue.ValueKind == JsonValueKind.String
+                    && !string.IsNullOrWhiteSpace(tracebackValue.GetString()))
+                {
+                    extractionFailure += Environment.NewLine
+                        + "Python traceback:" + Environment.NewLine
+                        + tracebackValue.GetString();
+                }
+                if (error.ValueKind == JsonValueKind.Object
+                    && error.TryGetProperty("runtime", out var runtimeValue)
+                    && runtimeValue.ValueKind == JsonValueKind.Object)
+                {
+                    extractionFailure += Environment.NewLine
+                        + "Python runtime identity:" + Environment.NewLine
+                        + runtimeValue.GetRawText();
+                }
             }
 
             // A later source unit may fail after earlier records have been durably
