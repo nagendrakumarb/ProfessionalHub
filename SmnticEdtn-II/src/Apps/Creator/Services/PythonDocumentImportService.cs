@@ -284,18 +284,6 @@ public sealed class PythonDocumentImportService
                 extractionFailure =
                     $"Python worker exception ({extractionTaskFailure.GetType().FullName}):"
                     + Environment.NewLine + extractionTaskFailure;
-                progress?.Report(new DocumentImportProgress(
-                    "Python runtime failure", null, null,
-                    extractionFailure, stopwatch.Elapsed)
-                {
-                    RawEventJson = JsonSerializer.Serialize(new
-                    {
-                        event_type = "python_worker_exception",
-                        exception_type = extractionTaskFailure.GetType().FullName,
-                        exception = extractionTaskFailure.ToString(),
-                        inner_exception = extractionTaskFailure.InnerException?.ToString()
-                    })
-                });
             }
             else
             {
