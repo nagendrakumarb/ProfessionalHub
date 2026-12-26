@@ -103,33 +103,14 @@ public sealed class PythonRuntimeIntegrationTests
             var progressPath = Path.Combine(directoryInfo.FullName, "progress.jsonl");
             var stopPath = Path.Combine(directoryInfo.FullName, "stop");
             const int recordLimit = 3;
+            // The bridge reads this control before processing and stops only
+            // after the requested number of newly completed records has been
+            // durably checkpointed and published to the progress stream.
+            await File.WriteAllTextAsync(stopPath, $"record_limit={recordLimit}");
             var processing = Task.Run(() => engine.ExtractQuestionsJsonlWithProgress(
                 source!, progressPath, stopPath,
                 Path.Combine(directoryInfo.FullName, "checkpoint.json")));
-
-            // Bound this expensive real-PDF regression by completed records, not
-            // by scanning/rasterizing the entire source. The bridge observes the
-            // stop marker at its next safe source-unit boundary and retains its
-            // durable checkpoint for a later continuation.
-            while (!processing.IsCompleted)
-            {
-                if (File.Exists(progressPath))
-                {
-                    var observed = await ReadProgressLinesSharedAsync(progressPath);
-                    var completedRecords = observed.Count(line =>
-                    {
-                        using var item = JsonDocument.Parse(line);
-                        return item.RootElement.TryGetProperty("event", out var eventName)
-                            && eventName.GetString() == "record_completed"
-                            && (!item.RootElement.TryGetProperty("restored", out var restored)
-                                || !restored.GetBoolean());
-                    });
-                    if (completedRecords >= recordLimit)
-                        await File.WriteAllTextAsync(stopPath, "record limit reached");
-                }
-
-                await Task.Delay(250);
-            }
+            await processing;
 
             var response = await processing;
             using var result = JsonDocument.Parse(response);
