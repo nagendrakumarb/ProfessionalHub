@@ -77,8 +77,8 @@ public sealed class PythonRuntimeIntegrationTests
     private static async Task VerifyOriginalPuzzlePdf(PythonDocumentIntelligenceService engine)
     {
         // Exercise the exact repository PDF that exposed the page-1/page-2
-        // cross-page visual ordering failure. The fixture stays in its original
-        // repository location; no duplicate 20 MB test asset is created.
+        // cross-page visual ordering failure. Resume the same durable checkpoint
+        // in exact three-record batches until the entire source is exhausted.
         var relativePath = Path.Combine(
             "Data Sources", "Exams", "Olawale Kolawole Puzzle Artiles-CmpressedFile.pdf");
         string? source = null;
@@ -102,37 +102,80 @@ public sealed class PythonRuntimeIntegrationTests
         {
             var progressPath = Path.Combine(directoryInfo.FullName, "progress.jsonl");
             var stopPath = Path.Combine(directoryInfo.FullName, "stop");
+            var checkpointPath = Path.Combine(directoryInfo.FullName, "checkpoint.json");
             const int recordLimit = 3;
-            // The bridge reads this control before processing and stops only
-            // after the requested number of newly completed records has been
-            // durably checkpointed and published to the progress stream.
+            const int maximumBatches = 100;
             await File.WriteAllTextAsync(stopPath, $"record_limit={recordLimit}");
-            var processing = Task.Run(() => engine.ExtractQuestionsJsonlWithProgress(
-                source!, progressPath, stopPath,
-                Path.Combine(directoryInfo.FullName, "checkpoint.json")));
-            await processing;
 
-            var response = await processing;
-            using var result = JsonDocument.Parse(response);
-            Assert.True(
-                result.RootElement.GetProperty("success").GetBoolean(),
-                "The real puzzle PDF failed in the packaged Windows CSnakes runtime: " + response);
-            Assert.True(
-                result.RootElement.TryGetProperty("stopped", out var stopped) && stopped.GetBoolean(),
-                "The real PDF run did not stop at the configured record limit: " + response);
+            var completedRecordIds = new HashSet<string>(StringComparer.Ordinal);
+            var allEvents = new List<string>();
+            var boundedStops = 0;
+            var completedNaturally = false;
+            var completedTotal = 0;
 
-            Assert.True(File.Exists(progressPath), "The real PDF produced no progress stream.");
-            var events = await ReadProgressLinesSharedAsync(progressPath);
-            var producedRecords = events.Count(line =>
+            for (var batch = 1; batch <= maximumBatches; batch++)
             {
-                using var item = JsonDocument.Parse(line);
-                return item.RootElement.TryGetProperty("event", out var eventName)
-                    && eventName.GetString() == "record_completed"
-                    && (!item.RootElement.TryGetProperty("restored", out var restored)
-                        || !restored.GetBoolean());
-            });
-            Assert.Equal(recordLimit, producedRecords);
-            var reviewEvents = events.Where(line =>
+                var previousLineCount = File.Exists(progressPath)
+                    ? (await ReadProgressLinesSharedAsync(progressPath)).Length
+                    : 0;
+
+                var response = await Task.Run(() => engine.ExtractQuestionsJsonlWithProgress(
+                    source!, progressPath, stopPath, checkpointPath));
+                using var result = JsonDocument.Parse(response);
+                Assert.True(
+                    result.RootElement.GetProperty("success").GetBoolean(),
+                    $"Real puzzle PDF batch {batch} failed: {response}");
+
+                Assert.True(File.Exists(progressPath),
+                    $"Real PDF batch {batch} produced no progress stream.");
+                var currentLines = await ReadProgressLinesSharedAsync(progressPath);
+                var batchEvents = currentLines.Skip(previousLineCount).ToArray();
+                allEvents.AddRange(batchEvents);
+
+                var newlyCompleted = 0;
+                foreach (var line in batchEvents)
+                {
+                    using var item = JsonDocument.Parse(line);
+                    if (!item.RootElement.TryGetProperty("event", out var eventName)
+                        || eventName.GetString() != "record_completed"
+                        || (item.RootElement.TryGetProperty("restored", out var restored)
+                            && restored.GetBoolean()))
+                        continue;
+
+                    newlyCompleted++;
+                    var recordId = item.RootElement.GetProperty("record")
+                        .GetProperty("record_id").GetString();
+                    Assert.False(string.IsNullOrWhiteSpace(recordId),
+                        $"Batch {batch} published a record without an ID.");
+                    Assert.True(completedRecordIds.Add(recordId!),
+                        $"Record '{recordId}' was newly completed more than once across resumed batches.");
+                }
+
+                var stopped = result.RootElement.TryGetProperty("stopped", out var stoppedValue)
+                    && stoppedValue.GetBoolean();
+                if (stopped)
+                {
+                    boundedStops++;
+                    Assert.Equal(recordLimit, newlyCompleted);
+                }
+                else
+                {
+                    completedNaturally = true;
+                    completedTotal = result.RootElement.GetProperty("completed_total").GetInt32();
+                    Assert.Equal(newlyCompleted, completedTotal - completedRecordIds.Count + newlyCompleted);
+                    break;
+                }
+            }
+
+            Assert.True(completedNaturally,
+                $"The real PDF did not finish within {maximumBatches} bounded batches.");
+            Assert.True(boundedStops >= 2,
+                $"Expected multiple checkpoint/resume cycles; observed {boundedStops} bounded stops.");
+            Assert.Equal(completedTotal, completedRecordIds.Count);
+            Assert.True(completedTotal > recordLimit,
+                "The real PDF did not produce records beyond the first bounded batch.");
+
+            var reviewEvents = allEvents.Where(line =>
             {
                 using var item = JsonDocument.Parse(line);
                 return item.RootElement.TryGetProperty("stage", out var stage)
