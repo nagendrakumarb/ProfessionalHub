@@ -297,7 +297,7 @@ public sealed class PythonDocumentImportService
                     ? messageValue.GetString() : "Progressive document extraction failed.";
                 extractionFailure = $"{errorType}: {errorMessage}";
                 // Preserve the pinned Python bridge's traceback and runtime identity
-                // in Task Center; never reduce a structured failure to message-only text.
+                // in Task Center; source-unit ordering failures need their exact indices.
                 if (error.ValueKind == JsonValueKind.Object
                     && error.TryGetProperty("traceback", out var tracebackValue)
                     && tracebackValue.ValueKind == JsonValueKind.String
