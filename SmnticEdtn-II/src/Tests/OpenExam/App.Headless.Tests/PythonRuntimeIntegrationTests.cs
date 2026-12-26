@@ -90,17 +90,56 @@ public sealed class PythonRuntimeIntegrationTests
         try
         {
             var progressPath = Path.Combine(directoryInfo.FullName, "progress.jsonl");
-            var response = await Task.Run(() => engine.ExtractQuestionsJsonlWithProgress(
-                source!, progressPath, Path.Combine(directoryInfo.FullName, "stop"),
+            var stopPath = Path.Combine(directoryInfo.FullName, "stop");
+            const int recordLimit = 3;
+            var processing = Task.Run(() => engine.ExtractQuestionsJsonlWithProgress(
+                source!, progressPath, stopPath,
                 Path.Combine(directoryInfo.FullName, "checkpoint.json")));
 
+            // Bound this expensive real-PDF regression by completed records, not
+            // by scanning/rasterizing the entire source. The bridge observes the
+            // stop marker at its next safe source-unit boundary and retains its
+            // durable checkpoint for a later continuation.
+            while (!processing.IsCompleted)
+            {
+                if (File.Exists(progressPath))
+                {
+                    var observed = await File.ReadAllLinesAsync(progressPath);
+                    var completedRecords = observed.Count(line =>
+                    {
+                        using var item = JsonDocument.Parse(line);
+                        return item.RootElement.TryGetProperty("event", out var eventName)
+                            && eventName.GetString() == "record_completed"
+                            && (!item.RootElement.TryGetProperty("restored", out var restored)
+                                || !restored.GetBoolean());
+                    });
+                    if (completedRecords >= recordLimit)
+                        await File.WriteAllTextAsync(stopPath, "record limit reached");
+                }
+
+                await Task.Delay(250);
+            }
+
+            var response = await processing;
             using var result = JsonDocument.Parse(response);
             Assert.True(
                 result.RootElement.GetProperty("success").GetBoolean(),
                 "The real puzzle PDF failed in the packaged Windows CSnakes runtime: " + response);
+            Assert.True(
+                result.RootElement.TryGetProperty("stopped", out var stopped) && stopped.GetBoolean(),
+                "The real PDF run did not stop at the configured record limit: " + response);
 
             Assert.True(File.Exists(progressPath), "The real PDF produced no progress stream.");
             var events = await File.ReadAllLinesAsync(progressPath);
+            var producedRecords = events.Count(line =>
+            {
+                using var item = JsonDocument.Parse(line);
+                return item.RootElement.TryGetProperty("event", out var eventName)
+                    && eventName.GetString() == "record_completed"
+                    && (!item.RootElement.TryGetProperty("restored", out var restored)
+                        || !restored.GetBoolean());
+            });
+            Assert.InRange(producedRecords, 1, recordLimit);
             var reviewEvents = events.Where(line =>
             {
                 using var item = JsonDocument.Parse(line);
