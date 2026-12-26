@@ -60,6 +60,69 @@ public sealed class PythonRuntimeIntegrationTests
             catch (UnauthorizedAccessException) { }
         }
         await VerifyPdfRawPage(engine);
+        await VerifyOriginalPuzzlePdf(engine);
+    }
+
+    private static async Task VerifyOriginalPuzzlePdf(PythonDocumentIntelligenceService engine)
+    {
+        // Exercise the exact repository PDF that exposed the page-1/page-2
+        // cross-page visual ordering failure. The fixture stays in its original
+        // repository location; no duplicate 20 MB test asset is created.
+        var relativePath = Path.Combine(
+            "Data Sources", "Exams", "Olawale Kolawole Puzzle Artiles-CmpressedFile.pdf");
+        string? source = null;
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory);
+             directory is not null;
+             directory = directory.Parent)
+        {
+            var candidate = Path.Combine(directory.FullName, relativePath);
+            if (File.Exists(candidate))
+            {
+                source = candidate;
+                break;
+            }
+        }
+
+        Assert.False(string.IsNullOrWhiteSpace(source),
+            $"The real PDF regression fixture was not found: {relativePath}");
+
+        var directoryInfo = Directory.CreateTempSubdirectory("creator-real-puzzle-pdf-");
+        try
+        {
+            var progressPath = Path.Combine(directoryInfo.FullName, "progress.jsonl");
+            var response = await Task.Run(() => engine.ExtractQuestionsJsonlWithProgress(
+                source!, progressPath, Path.Combine(directoryInfo.FullName, "stop"),
+                Path.Combine(directoryInfo.FullName, "checkpoint.json")));
+
+            using var result = JsonDocument.Parse(response);
+            Assert.True(
+                result.RootElement.GetProperty("success").GetBoolean(),
+                "The real puzzle PDF failed in the packaged Windows CSnakes runtime: " + response);
+
+            Assert.True(File.Exists(progressPath), "The real PDF produced no progress stream.");
+            var events = await File.ReadAllLinesAsync(progressPath);
+            var reviewEvents = events.Where(line =>
+            {
+                using var item = JsonDocument.Parse(line);
+                return item.RootElement.TryGetProperty("stage", out var stage)
+                    && stage.GetString() == "cross_page_visual_review_required";
+            }).ToArray();
+
+            Assert.NotEmpty(reviewEvents);
+            Assert.Contains(reviewEvents, line =>
+            {
+                using var item = JsonDocument.Parse(line);
+                var pages = item.RootElement.GetProperty("source_pages")
+                    .EnumerateArray().Select(value => value.GetInt32()).ToArray();
+                return pages.SequenceEqual(new[] { 1, 2 });
+            });
+        }
+        finally
+        {
+            try { directoryInfo.Delete(recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     private static async Task VerifyPdfRawPage(PythonDocumentIntelligenceService engine)
