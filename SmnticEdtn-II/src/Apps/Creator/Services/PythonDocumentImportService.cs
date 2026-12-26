@@ -276,11 +276,39 @@ public sealed class PythonDocumentImportService
         string? extractionFailure = null;
         if (!extractionSucceeded)
         {
-            extractionFailure = extractionTaskFailure?.GetBaseException().Message
-                ?? (root.TryGetProperty("error", out var error)
+            if (extractionTaskFailure is not null)
+            {
+                // Preserve the complete managed/Python interop exception chain.
+                // GetBaseException().Message alone hides the CSnakes boundary and
+                // makes runtime-version mismatches indistinguishable from core bugs.
+                extractionFailure =
+                    $"Python worker exception ({extractionTaskFailure.GetType().FullName}):"
+                    + Environment.NewLine + extractionTaskFailure;
+                progress?.Report(new DocumentImportProgress(
+                    "Python runtime failure", null, null,
+                    extractionFailure, stopwatch.Elapsed)
+                {
+                    RawEventJson = JsonSerializer.Serialize(new
+                    {
+                        event_type = "python_worker_exception",
+                        exception_type = extractionTaskFailure.GetType().FullName,
+                        exception = extractionTaskFailure.ToString(),
+                        inner_exception = extractionTaskFailure.InnerException?.ToString()
+                    })
+                });
+            }
+            else
+            {
+                var error = root.TryGetProperty("error", out var errorElement)
+                    ? errorElement : default;
+                var errorType = error.ValueKind == JsonValueKind.Object
+                    && error.TryGetProperty("type", out var typeValue)
+                    ? typeValue.GetString() : "PythonExtractionError";
+                var errorMessage = error.ValueKind == JsonValueKind.Object
                     && error.TryGetProperty("message", out var messageValue)
-                        ? messageValue.GetString()
-                        : "Progressive document extraction failed.");
+                    ? messageValue.GetString() : "Progressive document extraction failed.";
+                extractionFailure = $"{errorType}: {errorMessage}";
+            }
 
             // A later source unit may fail after earlier records have been durably
             // published. Never discard those completed records because of that failure.
