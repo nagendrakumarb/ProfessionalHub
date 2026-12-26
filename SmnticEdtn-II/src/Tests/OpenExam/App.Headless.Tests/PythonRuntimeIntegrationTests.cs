@@ -63,6 +63,17 @@ public sealed class PythonRuntimeIntegrationTests
         await VerifyOriginalPuzzlePdf(engine);
     }
 
+    private static async Task<string[]> ReadProgressLinesSharedAsync(string path)
+    {
+        await using var stream = new FileStream(
+            path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream);
+        var lines = new List<string>();
+        while (await reader.ReadLineAsync() is { } line)
+            lines.Add(line);
+        return lines.ToArray();
+    }
+
     private static async Task VerifyOriginalPuzzlePdf(PythonDocumentIntelligenceService engine)
     {
         // Exercise the exact repository PDF that exposed the page-1/page-2
@@ -104,7 +115,7 @@ public sealed class PythonRuntimeIntegrationTests
             {
                 if (File.Exists(progressPath))
                 {
-                    var observed = await File.ReadAllLinesAsync(progressPath);
+                    var observed = await ReadProgressLinesSharedAsync(progressPath);
                     var completedRecords = observed.Count(line =>
                     {
                         using var item = JsonDocument.Parse(line);
@@ -130,7 +141,7 @@ public sealed class PythonRuntimeIntegrationTests
                 "The real PDF run did not stop at the configured record limit: " + response);
 
             Assert.True(File.Exists(progressPath), "The real PDF produced no progress stream.");
-            var events = await File.ReadAllLinesAsync(progressPath);
+            var events = await ReadProgressLinesSharedAsync(progressPath);
             var producedRecords = events.Count(line =>
             {
                 using var item = JsonDocument.Parse(line);
