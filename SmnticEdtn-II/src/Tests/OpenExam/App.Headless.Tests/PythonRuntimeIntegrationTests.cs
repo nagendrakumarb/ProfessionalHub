@@ -68,7 +68,7 @@ public sealed class PythonRuntimeIntegrationTests
         // Run a single bounded pass against the real regression PDF. This deliberately
         // verifies only the first three records; it must not scan the entire document.
         var relativePath = Path.Combine(
-            "Data Sources", "Exams", "Olawale Kolawale Puzzle Artiles-CmpressedFile.pdf");
+            "Data Sources", "Exams", "Olawale Kolawole Puzzle Artiles-CmpressedFile.pdf");
         string? source = null;
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory);
              directory is not null;
