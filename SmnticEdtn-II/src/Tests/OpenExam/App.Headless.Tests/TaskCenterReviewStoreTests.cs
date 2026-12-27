@@ -186,7 +186,7 @@ public sealed class TaskCenterReviewStoreTests
             store.AppendActivity(source, "different-source-fingerprint", "Unrelated source activity");
 
             var activityPath = Directory.GetFiles(Path.Combine(root, "review-cache"), "*.activity.jsonl")
-                .Single();
+                .Single(path => Path.GetFileName(path).Contains(fingerprint, StringComparison.Ordinal));
             File.AppendAllText(activityPath, "{incomplete-json");
 
             var restored = store.LoadActivity(source, fingerprint);
