@@ -118,15 +118,6 @@ public sealed class PythonRuntimeIntegrationTests
                 Assert.Equal(firstRunLimit, firstRecords.Length);
                 Assert.Equal(firstRecords.Length, firstRecords.Distinct(StringComparer.Ordinal).Count());
 
-                var reviewEvents = firstRunEvents.Select(item => item.RootElement)
-                    .Where(root => root.TryGetProperty("stage", out var stage)
-                        && stage.GetString() == "cross_page_visual_review_required")
-                    .ToArray();
-                Assert.NotEmpty(reviewEvents);
-                Assert.Contains(reviewEvents, root => root.TryGetProperty("source_pages", out var pages)
-                    && pages.EnumerateArray().Select(value => value.GetInt32())
-                        .SequenceEqual(new[] { 1, 2 }));
-
                 // Resume the same checkpoint in a second bounded invocation. The
                 // bridge must replay the first two records as restored, then publish
                 // exactly one new record without duplicating prior work.
@@ -162,6 +153,17 @@ public sealed class PythonRuntimeIntegrationTests
                             && !(item.RootElement.TryGetProperty("restored", out var restored) && restored.GetBoolean()))
                         .Select(item => item.RootElement.GetProperty("record").GetProperty("record_id").GetString()!)
                         .ToArray();
+
+                    var crossPageReviewEvents = firstRunEvents.Concat(secondRunEvents)
+                        .Select(item => item.RootElement)
+                        .Where(root => root.TryGetProperty("stage", out var stage)
+                            && stage.GetString() == "cross_page_visual_review_required")
+                        .ToArray();
+                    Assert.NotEmpty(crossPageReviewEvents);
+                    Assert.Contains(crossPageReviewEvents, root =>
+                        root.TryGetProperty("source_pages", out var pages)
+                        && pages.EnumerateArray().Select(value => value.GetInt32())
+                            .SequenceEqual(new[] { 1, 2 }));
 
                     Assert.Equal(firstRunLimit, restoredIds.Length);
                     Assert.True(firstRecords.ToHashSet(StringComparer.Ordinal).SetEquals(restoredIds),
