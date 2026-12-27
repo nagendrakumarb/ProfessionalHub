@@ -5,8 +5,8 @@
         WindowStartupLocation="CenterOwner" Background="{DynamicResource SurfaceBrush}">
   <Grid RowDefinitions="Auto,Auto,*" Margin="22">
     <StackPanel Grid.Row="0" Spacing="5" Margin="0,0,0,14">
-      <TextBlock Text="CREATOR TASKS" Classes="label"/>
-      <TextBlock Text="Task Center" Classes="title"/>
+      <TextBlock Text="CREATOR · TASK CENTER" Classes="label"/>
+      <TextBlock Text="Live processing" Classes="title"/>
       <TextBlock x:Name="TaskStatus" Classes="body" TextWrapping="Wrap"/>
       <TextBlock x:Name="TaskDetail" Classes="muted" TextWrapping="Wrap"/>
       <ProgressBar x:Name="TaskProgress" Height="7" IsIndeterminate="True" Margin="0,6,0,0"/>
@@ -14,16 +14,16 @@
     </StackPanel>
     <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="0,0,0,10">
       <TextBlock x:Name="QuestionCount" Text="0 questions" Classes="strong" VerticalAlignment="Center"/>
-      <Button x:Name="ResumeButton" Grid.Column="1" Content="Resume processing" Classes="quiet" Margin="0,0,8,0" IsVisible="False" Click="Resume_Click"/>
-      <Button Grid.Column="2" Content="Import reviewed" Classes="primary" Margin="0,0,8,0" Click="Import_Click"/>
-      <Button x:Name="StopButton" Grid.Column="3" Content="Stop processing" Classes="quiet" Click="Stop_Click"/>
-      <Button Grid.Column="4" Content="Export diagnostics" Classes="quiet" Click="ExportDiagnostics_Click"/>
+      <Button x:Name="ResumeButton" Grid.Column="1" Content="Resume task" Classes="quiet" Margin="0,0,8,0" IsVisible="False" Click="Resume_Click"/>
+      <Button Grid.Column="2" Content="Import reviewed questions" Classes="primary" Margin="0,0,8,0" Click="Import_Click"/>
+      <Button x:Name="StopButton" Grid.Column="3" Content="Stop task" Classes="quiet" Click="Stop_Click"/>
+      <Button Grid.Column="4" Content="Export activity log" Classes="quiet" Click="ExportDiagnostics_Click"/>
     </Grid>
     <TabControl Grid.Row="2">
       <TabItem Header="Live activity">
         <Border Classes="card" Padding="10">
           <Grid RowDefinitions="Auto,*">
-            <TextBlock Text="Chronological engine events. Entries report only events actually received from the extractor; missing diagnostics are identified rather than guessed." Classes="muted" TextWrapping="Wrap" Margin="4,2,4,10"/>
+            <TextBlock Text="Processing updates appear here as they happen." Classes="muted" TextWrapping="Wrap" Margin="4,2,4,10"/>
             <ListBox x:Name="ActivityList" Grid.Row="1">
               <ListBox.ItemTemplate>
                 <DataTemplate>
@@ -38,7 +38,7 @@
           </Grid>
         </Border>
       </TabItem>
-      <TabItem Header="Question review">
+      <TabItem Header="Review questions">
         <Grid ColumnDefinitions="300,*" ColumnSpacing="14">
           <Border Grid.Column="0" Classes="card" Padding="8">
             <ScrollViewer VerticalScrollBarVisibility="Auto">

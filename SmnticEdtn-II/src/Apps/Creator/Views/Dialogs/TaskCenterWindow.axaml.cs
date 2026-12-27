@@ -160,7 +160,7 @@ public partial class TaskCenterWindow : Window
             bitmap.Dispose();
         _editorBitmaps.Clear();
 
-        AddHeading($"Question {item.DisplayNumber:000}");
+        AddHeading($"Question {item.DisplayNumber}");
         AddValue(item.Status switch
         {
             TaskCenterQuestionStatus.NeedsReview => "Needs review",
@@ -222,7 +222,7 @@ public partial class TaskCenterWindow : Window
                     var removeVisual = new Button
                     {
                         Content = visual.Target == ImportImageTarget.Option
-                            ? $"Remove image from option {visual.OptionKey ?? "?"}"
+                            ? $"Remove option image ({visual.OptionKey ?? "?"})"
                             : "Remove unrelated visual",
                         Classes = { "quiet" },
                         HorizontalAlignment = HorizontalAlignment.Left
@@ -276,7 +276,7 @@ public partial class TaskCenterWindow : Window
 
         var review = new CheckBox
         {
-            Content = "Requires human review",
+            Content = "Flag for human review",
             IsChecked = item.Draft.RequiresHumanReview
         };
         review.IsCheckedChanged += (_, _) =>
@@ -288,7 +288,7 @@ public partial class TaskCenterWindow : Window
 
         var selected = new CheckBox
         {
-            Content = "Include in reviewed import",
+            Content = "Include in import",
             IsChecked = item.IsSelected
         };
         selected.IsCheckedChanged += (_, _) =>
@@ -301,7 +301,7 @@ public partial class TaskCenterWindow : Window
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var mark = new Button
         {
-            Content = "Mark reviewed",
+            Content = item.Status == TaskCenterQuestionStatus.Reviewed ? "Reviewed" : "Mark as reviewed",
             IsEnabled = item.Status != TaskCenterQuestionStatus.Imported
         };
         mark.Click += (_, _) =>

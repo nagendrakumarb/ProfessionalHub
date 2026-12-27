@@ -19,7 +19,7 @@ public partial class BulkImportReviewDialog : Window
 
         var unassignedImageCount = preview.UnassignedDocumentImages.Count
             + preview.UnassignedPdfImages.Count;
-        SummaryLabel.Text = $"{Drafts.Count} question(s) detected. Check the wording and answers, make any corrections, then import.";
+        SummaryLabel.Text = $"{Drafts.Count} questions found. Check the wording and answers, make corrections where needed, then import.";
         if (unassignedImageCount > 0)
             SummaryLabel.Text += $" {unassignedImageCount} image(s) could not be safely matched to a question.";
         if (preview.Warnings.Count > 0)
@@ -48,7 +48,7 @@ public partial class BulkImportReviewDialog : Window
         {
             Classes = { "chip" },
             VerticalAlignment = VerticalAlignment.Center,
-            Child = new TextBlock { Text = draft.RequiresHumanReview ? "REVIEW REQUIRED" : "EDITABLE" }
+            Child = new TextBlock { Text = draft.RequiresHumanReview ? "CHECK THIS QUESTION" : "READY TO EDIT" }
         };
         Grid.SetColumn(status, 1);
         heading.Children.Add(status);
@@ -67,7 +67,7 @@ public partial class BulkImportReviewDialog : Window
             var topic = new TextBox
             {
                 Text = draft.Topic,
-                Watermark = "Question topic…"
+                Watermark = "Enter a topic (optional)…"
             };
             topic.TextChanged += (_, _) => draft.Topic = topic.Text ?? string.Empty;
             panel.Children.Add(topic);
@@ -128,7 +128,7 @@ public partial class BulkImportReviewDialog : Window
                 };
                 var remove = new Button
                 {
-                    Content = "Remove",
+                    Content = "Remove option",
                     Classes = { "quiet" },
                     VerticalAlignment = VerticalAlignment.Center
                 };
@@ -156,7 +156,7 @@ public partial class BulkImportReviewDialog : Window
         RenderOptions();
         var addOption = new Button
         {
-            Content = "+ Add answer option",
+            Content = "Add answer option",
             Classes = { "quiet" },
             HorizontalAlignment = HorizontalAlignment.Left
         };
@@ -194,7 +194,7 @@ public partial class BulkImportReviewDialog : Window
         {
             Text = draft.Images.Count == 0
                 ? "No image associated with this question"
-                : $"{draft.Images.Count} image(s) associated with this question",
+                : $"{draft.Images.Count} source image(s) attached",
             Classes = { "caption" }
         });
 
