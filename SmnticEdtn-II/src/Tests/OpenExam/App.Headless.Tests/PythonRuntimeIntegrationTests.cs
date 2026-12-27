@@ -88,59 +88,98 @@ public sealed class PythonRuntimeIntegrationTests
         var directoryInfo = Directory.CreateTempSubdirectory("creator-real-puzzle-pdf-");
         try
         {
-            var progressPath = Path.Combine(directoryInfo.FullName, "progress.jsonl");
-            var stopPath = Path.Combine(directoryInfo.FullName, "stop");
+            var firstProgressPath = Path.Combine(directoryInfo.FullName, "first-progress.jsonl");
+            var firstStopPath = Path.Combine(directoryInfo.FullName, "first-stop");
             var checkpointPath = Path.Combine(directoryInfo.FullName, "checkpoint.json");
-            const int recordLimit = 3;
-            await File.WriteAllTextAsync(stopPath, $"record_limit={recordLimit}");
+            const int firstRunLimit = 2;
+            await File.WriteAllTextAsync(firstStopPath, $"record_limit={firstRunLimit}");
 
-            var response = await Task.Run(() => engine.ExtractQuestionsJsonlWithProgress(
-                source!, progressPath, stopPath, checkpointPath));
-            using var result = JsonDocument.Parse(response);
-            Assert.True(
-                result.RootElement.GetProperty("success").GetBoolean(),
-                $"Real puzzle PDF bounded run failed: {response}");
-            Assert.True(
-                result.RootElement.TryGetProperty("stopped", out var stopped)
-                    && stopped.GetBoolean(),
-                $"The real PDF run should stop at the configured {recordLimit}-record limit: {response}");
-            Assert.True(File.Exists(progressPath),
-                "The bounded real PDF run produced no progress stream.");
+            var firstResponse = await Task.Run(() => engine.ExtractQuestionsJsonlWithProgress(
+                source!, firstProgressPath, firstStopPath, checkpointPath));
+            using var firstResult = JsonDocument.Parse(firstResponse);
+            Assert.True(firstResult.RootElement.GetProperty("success").GetBoolean(),
+                $"First bounded PDF run failed: {firstResponse}");
+            Assert.True(firstResult.RootElement.TryGetProperty("stopped", out var firstStopped)
+                && firstStopped.GetBoolean(),
+                $"First run should stop at {firstRunLimit} newly completed records: {firstResponse}");
 
-            var completedRecordIds = new HashSet<string>(StringComparer.Ordinal);
-            var reviewFound = false;
-            var firstTwoPageReviewFound = false;
-            foreach (var line in await File.ReadAllLinesAsync(progressPath))
+            var firstRunEvents = (await File.ReadAllLinesAsync(firstProgressPath))
+                .Where(line => !string.IsNullOrWhiteSpace(line))
+                .Select(line => JsonDocument.Parse(line))
+                .ToList();
+            try
             {
-                using var item = JsonDocument.Parse(line);
-                var root = item.RootElement;
-                if (root.TryGetProperty("event", out var eventName)
-                    && eventName.GetString() == "record_completed"
-                    && !(root.TryGetProperty("restored", out var restored) && restored.GetBoolean()))
-                {
-                    var recordId = root.GetProperty("record").GetProperty("record_id").GetString();
-                    Assert.False(string.IsNullOrWhiteSpace(recordId),
-                        "The bounded PDF run published a record without an ID.");
-                    Assert.True(completedRecordIds.Add(recordId!),
-                        $"Record '{recordId}' was completed more than once.");
-                }
+                var firstRecords = firstRunEvents
+                    .Where(item => item.RootElement.TryGetProperty("event", out var eventName)
+                        && eventName.GetString() == "record_completed"
+                        && !(item.RootElement.TryGetProperty("restored", out var restored) && restored.GetBoolean()))
+                    .Select(item => item.RootElement.GetProperty("record").GetProperty("record_id").GetString()!)
+                    .ToArray();
+                Assert.Equal(firstRunLimit, firstRecords.Length);
+                Assert.Equal(firstRecords.Length, firstRecords.Distinct(StringComparer.Ordinal).Count());
 
-                if (root.TryGetProperty("stage", out var stage)
-                    && stage.GetString() == "cross_page_visual_review_required")
+                var reviewEvents = firstRunEvents.Select(item => item.RootElement)
+                    .Where(root => root.TryGetProperty("stage", out var stage)
+                        && stage.GetString() == "cross_page_visual_review_required")
+                    .ToArray();
+                Assert.NotEmpty(reviewEvents);
+                Assert.Contains(reviewEvents, root => root.TryGetProperty("source_pages", out var pages)
+                    && pages.EnumerateArray().Select(value => value.GetInt32())
+                        .SequenceEqual(new[] { 1, 2 }));
+
+                // Resume the same checkpoint in a second bounded invocation. The
+                // bridge must replay the first two records as restored, then publish
+                // exactly one new record without duplicating prior work.
+                var secondProgressPath = Path.Combine(directoryInfo.FullName, "second-progress.jsonl");
+                var secondStopPath = Path.Combine(directoryInfo.FullName, "second-stop");
+                const int secondRunLimit = 1;
+                await File.WriteAllTextAsync(secondStopPath, $"record_limit={secondRunLimit}");
+                var secondResponse = await Task.Run(() => engine.ExtractQuestionsJsonlWithProgress(
+                    source!, secondProgressPath, secondStopPath, checkpointPath));
+                using var secondResult = JsonDocument.Parse(secondResponse);
+                Assert.True(secondResult.RootElement.GetProperty("success").GetBoolean(),
+                    $"Resumed bounded PDF run failed: {secondResponse}");
+                Assert.True(secondResult.RootElement.TryGetProperty("stopped", out var secondStopped)
+                    && secondStopped.GetBoolean(),
+                    $"Resumed run should stop after {secondRunLimit} new record: {secondResponse}");
+
+                var secondRunEvents = (await File.ReadAllLinesAsync(secondProgressPath))
+                    .Where(line => !string.IsNullOrWhiteSpace(line))
+                    .Select(line => JsonDocument.Parse(line))
+                    .ToList();
+                try
                 {
-                    reviewFound = true;
-                    if (root.TryGetProperty("source_pages", out var pages)
-                        && pages.EnumerateArray().Select(value => value.GetInt32())
-                            .SequenceEqual(new[] { 1, 2 }))
-                        firstTwoPageReviewFound = true;
+                    var restoredIds = secondRunEvents
+                        .Where(item => item.RootElement.TryGetProperty("event", out var eventName)
+                            && eventName.GetString() == "record_completed"
+                            && item.RootElement.TryGetProperty("restored", out var restored)
+                            && restored.GetBoolean())
+                        .Select(item => item.RootElement.GetProperty("record").GetProperty("record_id").GetString()!)
+                        .ToArray();
+                    var resumedIds = secondRunEvents
+                        .Where(item => item.RootElement.TryGetProperty("event", out var eventName)
+                            && eventName.GetString() == "record_completed"
+                            && !(item.RootElement.TryGetProperty("restored", out var restored) && restored.GetBoolean()))
+                        .Select(item => item.RootElement.GetProperty("record").GetProperty("record_id").GetString()!)
+                        .ToArray();
+
+                    Assert.Equal(firstRunLimit, restoredIds.Length);
+                    Assert.True(firstRecords.ToHashSet(StringComparer.Ordinal).SetEquals(restoredIds),
+                        "Resume did not restore exactly the records committed by the first run.");
+                    Assert.Equal(secondRunLimit, resumedIds.Length);
+                    Assert.DoesNotContain(resumedIds[0], firstRecords);
+                    Assert.Equal(firstRunLimit + secondRunLimit,
+                        firstRecords.Concat(resumedIds).Distinct(StringComparer.Ordinal).Count());
+                }
+                finally
+                {
+                    foreach (var item in secondRunEvents) item.Dispose();
                 }
             }
-
-            Assert.Equal(recordLimit, completedRecordIds.Count);
-            Assert.True(reviewFound,
-                "The bounded PDF run did not surface cross-page visual review evidence.");
-            Assert.True(firstTwoPageReviewFound,
-                "The bounded PDF run did not surface the expected page-1/page-2 visual review evidence.");
+            finally
+            {
+                foreach (var item in firstRunEvents) item.Dispose();
+            }
         }
         finally
         {
