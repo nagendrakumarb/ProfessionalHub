@@ -170,4 +170,72 @@ public sealed class TaskCenterReviewStoreTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    [Fact]
+    public void ActivityLog_RestoresMatchingSourceEntriesAndIgnoresIncompleteTail()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "creator-review-tests", Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(root, "source.pdf");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(source, "original source");
+        try
+        {
+            var store = new TaskCenterReviewStore(Path.Combine(root, "review-cache"));
+            var fingerprint = store.GetSourceFingerprint(source);
+            store.AppendActivity(source, fingerprint, "Extraction started");
+            store.AppendActivity(source, "different-source-fingerprint", "Unrelated source activity");
+
+            var activityPath = Directory.GetFiles(Path.Combine(root, "review-cache"), "*.activity.jsonl")
+                .Single();
+            File.AppendAllText(activityPath, "{incomplete-json");
+
+            var restored = store.LoadActivity(source, fingerprint);
+
+            Assert.Single(restored);
+            Assert.Contains("Extraction started", restored[0]);
+            Assert.DoesNotContain(restored, entry => entry.Contains("Unrelated source activity"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SaveAndLoad_PreservesImportedStateForCrashRecovery()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "creator-review-tests", Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(root, "source.pdf");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(source, "original source");
+        try
+        {
+            var store = new TaskCenterReviewStore(Path.Combine(root, "review-cache"));
+            var record = new DocumentImportRecord(2, "Question", false, [], [], [], "Page 2")
+            {
+                RecordId = "imported-record-2"
+            };
+            var draft = new BulkQuestionDraft
+            {
+                SourceName = source,
+                SourceIndex = 2,
+                Text = "Reviewed and imported question"
+            };
+            store.Save(source, [new TaskCenterQuestionItem(record.RecordId, record, draft)
+            {
+                Status = TaskCenterQuestionStatus.Imported
+            }]);
+
+            var restored = Assert.Single(new TaskCenterReviewStore(Path.Combine(root, "review-cache")).Load(source));
+
+            Assert.Equal(TaskCenterQuestionStatus.Imported, restored.Status);
+            Assert.Equal("imported-record-2", restored.RecordId);
+            Assert.Equal("Reviewed and imported question", restored.Draft.Text);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
 }
