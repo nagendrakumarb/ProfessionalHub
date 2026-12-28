@@ -259,6 +259,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
                     AttachReviewItem(restored);
                     ImportCompletedQuestions.Add(restored);
                 }
+                SyncReviewImportStatuses();
             }
             ImportStatus = mode == BulkQuestionImportMode.ManualEntryAndStandardTemplate
                 ? "Reading the completed question template..."
@@ -469,6 +470,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         var item = new TaskCenterQuestionItem(record.RecordId, record, draft);
         AttachReviewItem(item);
         ImportCompletedQuestions.Add(item);
+        SyncReviewImportStatuses();
         ScheduleReviewDraftSave();
     }
 
