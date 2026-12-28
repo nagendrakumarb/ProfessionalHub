@@ -150,8 +150,9 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             return;
 
         var info = new FileInfo(path);
-        _pendingImportPath = path;
+        _pendingImportPath = Path.GetFullPath(path);
         _pendingImportMode = mode;
+        StartPendingImportCommand.NotifyCanExecuteChanged();
         ImportPreflightTitle = Path.GetFileName(path);
         var extension = info.Extension.ToLowerInvariant();
         var size = info.Length < 1024 * 1024
@@ -187,7 +188,12 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         IsImportPreflightVisible = true;
     }
 
-    [RelayCommand]
+    private bool CanStartPendingImport() =>
+        !IsImporting &&
+        !string.IsNullOrWhiteSpace(_pendingImportPath) &&
+        File.Exists(_pendingImportPath);
+
+    [RelayCommand(CanExecute = nameof(CanStartPendingImport))]
     private async Task StartPendingImportAsync()
     {
         var path = _pendingImportPath;
@@ -205,6 +211,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         try
         {
             IsImporting = true;
+            StartPendingImportCommand.NotifyCanExecuteChanged();
             ImportProgressPercent = null;
             IsImportProgressIndeterminate = true;
             ImportProgressDetail = "Preparing the selected file...";
@@ -285,6 +292,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             _importCancellation?.Dispose();
             _importCancellation = null;
             IsImporting = false;
+            StartPendingImportCommand.NotifyCanExecuteChanged();
             ImportProgressPercent = null;
             RefreshTaskCenter();
             ImportProgressDetail = string.Empty;
@@ -330,6 +338,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private void CancelImportPreflight()
     {
         _pendingImportPath = null;
+        StartPendingImportCommand.NotifyCanExecuteChanged();
         IsImportPreflightVisible = false;
     }
 
