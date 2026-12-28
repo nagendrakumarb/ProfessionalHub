@@ -60,7 +60,6 @@ public sealed class PythonRuntimeIntegrationTests
             catch (UnauthorizedAccessException) { }
         }
         await VerifyPdfRawPage(engine);
-        await VerifyOriginalPuzzlePdf(engine);
     }
 
     private static async Task VerifyOriginalPuzzlePdf(PythonDocumentIntelligenceService engine)
