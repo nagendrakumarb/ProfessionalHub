@@ -195,23 +195,31 @@
             IsVisible="{Binding HasProblems}">
       <Grid RowDefinitions="Auto,*">
         <TextBlock Text="{loc:Loc Validation_Title}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ValidationDotBrush}" Margin="16,10,16,0"/>
-        <ItemsControl Grid.Row="1" ItemsSource="{Binding Problems}" Margin="10,4,10,6">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <WrapPanel/>
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate DataType="vm:ValidationProblemViewModel">
-              <Button Classes="quiet" Command="{Binding GoToCommand}" Margin="0,0,4,0" Padding="6,4" FontWeight="Normal">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <PathIcon Data="{StaticResource IconWarning}" Width="14" Height="14" Foreground="{DynamicResource ValidationDotBrush}"/>
-                  <TextBlock Text="{Binding Message}" FontSize="13" Foreground="{DynamicResource ValidationDotBrush}"/>
-                </StackPanel>
-              </Button>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <ScrollViewer Grid.Row="1" MaxHeight="132" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" Margin="10,4,10,6">
+          <ItemsControl ItemsSource="{Binding Problems}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel/>
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:ValidationProblemViewModel">
+                <Button Classes="quiet" Command="{Binding GoToCommand}"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                        Margin="0,0,0,2" Padding="6,4" FontWeight="Normal">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource IconWarning}" Width="14" Height="14"
+                              Foreground="{DynamicResource ValidationDotBrush}"/>
+                    <TextBlock Text="{Binding Message}" FontSize="13"
+                               Foreground="{DynamicResource ValidationDotBrush}"
+                               TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
       </Grid>
     </Border>
 
