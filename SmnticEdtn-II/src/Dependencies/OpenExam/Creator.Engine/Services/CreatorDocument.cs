@@ -415,6 +415,30 @@ public sealed class CreatorDocument
         }
     }
 
+    public void DeleteNodes(IEnumerable<string> nodeIds)
+    {
+        var ids = nodeIds.Distinct(StringComparer.Ordinal).ToArray();
+        var questions = ids
+            .Where(id => _nodes.TryGetValue(id, out var node) && node.Type == NodeType.Question && node.Question != null && node.ParentId != null)
+            .Select(id => _nodes[id])
+            .ToArray();
+        if (questions.Length == 0) return;
+
+        var selectedWasDeleted = questions.Any(node => node.Id == SelectedNodeId);
+        PushUndo($"Delete {questions.Length} questions");
+        foreach (var questionNode in questions)
+        {
+            if (questionNode.ParentId != null && _nodes.TryGetValue(questionNode.ParentId, out var parent) && parent.Section != null && questionNode.Question != null)
+                parent.Section.Questions.Remove(questionNode.Question);
+        }
+
+        RebuildNodes();
+        RenumberQuestions();
+        Revalidate();
+        if (selectedWasDeleted || SelectedNodeId == null || !_nodes.ContainsKey(SelectedNodeId))
+            SelectedNodeId = _nodes.Values.First(node => node.Type == NodeType.Exam).Id;
+    }
+
     public void DeleteNode(string nodeId)
     {
         if (!_nodes.TryGetValue(nodeId, out var node) || node.Type == NodeType.Exam)
