@@ -168,25 +168,22 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
         var info = new FileInfo(path);
         var extension = info.Extension.ToLowerInvariant();
-        if (extension == ".pdf")
+        var existingQuestionIds = _shell.Document.Nodes.Values
+            .Where(node => node.Type == NodeType.Question)
+            .Select(node => node.Id)
+            .ToArray();
+        if (existingQuestionIds.Length > 0)
         {
-            var existingQuestionIds = _shell.Document.Nodes.Values
-                .Where(node => node.Type == NodeType.Question)
-                .Select(node => node.Id)
-                .ToArray();
-            if (existingQuestionIds.Length > 0)
-            {
-                var confirmed = await _shell.Dialogs.ConfirmPdfImportReplacementAsync();
-                if (!confirmed)
-                    return;
+            var confirmed = await _shell.Dialogs.ConfirmImportReplacementAsync();
+            if (!confirmed)
+                return;
 
-                _shell.Document.DeleteNodes(existingQuestionIds);
-                ImportCompletedQuestions.Clear();
-                RefreshOutline();
-                RefreshEditor();
-                RefreshPreview();
-                RefreshTaskCenter();
-            }
+            _shell.Document.DeleteNodes(existingQuestionIds);
+            ImportCompletedQuestions.Clear();
+            RefreshOutline();
+            RefreshEditor();
+            RefreshPreview();
+            RefreshTaskCenter();
         }
 
         _pendingImportPath = Path.GetFullPath(path);
