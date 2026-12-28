@@ -144,7 +144,6 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private bool _pendingImportForceFreshExtraction = true;
     private BulkQuestionImportMode _pendingImportMode;
     private bool _pendingPdfImageQuestions;
-    private bool _pendingImportIsPdf;
     private bool _pendingImportOverwriteConfirmed;
     private bool _reviewImportOverwrite;
 
@@ -189,11 +188,11 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         StartPendingImportCommand.NotifyCanExecuteChanged();
         ImportPreflightTitle = Path.GetFileName(path);
         var extension = info.Extension.ToLowerInvariant();
-        _pendingImportIsPdf = extension == ".pdf";
+        var isPdfSource = extension == ".pdf";
         _pendingImportOverwriteConfirmed = false;
         IsAppendImportMode = true;
         IsOverwriteImportMode = false;
-        IsPdfImportModeChoiceVisible = _pendingImportIsPdf
+        IsPdfImportModeChoiceVisible = isPdfSource
             && _shell.Document.Exam.Sections.Sum(section => section.Questions.Count) > 0;
         var size = info.Length < 1024 * 1024
             ? $"{Math.Max(1, info.Length / 1024)} KB"
@@ -453,7 +452,6 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     {
         _pendingImportPath = null;
         _pendingPdfImageQuestions = false;
-        _pendingImportIsPdf = false;
         _pendingImportOverwriteConfirmed = false;
         IsPdfImportModeChoiceVisible = false;
         IsOverwriteConfirmationVisible = false;
@@ -559,6 +557,13 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             return;
 
         SyncReviewImportStatuses();
+        if (_reviewImportOverwrite && (IsImporting || _canResumeImport))
+        {
+            const string incompleteMessage = "Overwrite is available only after the PDF extraction completes successfully. Resume or finish extraction before replacing the current exam.";
+            AddTaskActivity(incompleteMessage);
+            _shell.Toasts.ShowWarning(incompleteMessage);
+            return;
+        }
         // Clicking Import is the user's explicit approval. Do not require a second,
         // easy-to-miss "Mark as reviewed" action after they have checked/corrected a draft.
         // Selection is the user's import intent. Status is a cached UI summary and
