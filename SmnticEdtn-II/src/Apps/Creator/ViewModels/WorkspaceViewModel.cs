@@ -473,6 +473,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     private void ImportSelectedReviewedQuestions()
     {
+        SyncReviewImportStatuses();
         var selected = ImportCompletedQuestions
             .Where(item => item.IsSelected && item.Status == TaskCenterQuestionStatus.Reviewed)
             .ToList();
@@ -693,14 +694,32 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         {
             item.Draft.ImportIdentity =
                 $"docintel:{_reviewSourceFingerprint}:{item.RecordId}";
-            if (_shell.Document.Exam.Sections
-                .SelectMany(section => section.Questions)
-                .Any(question => string.Equals(
-                    question.ImportIdentity, item.Draft.ImportIdentity, StringComparison.Ordinal)))
-                item.Status = TaskCenterQuestionStatus.Imported;
         }
 
+        // Reconcile both directions. A question may have been removed from the exam
+        // after it was imported; its saved Task Center status must not permanently
+        // prevent the user from importing it again.
+        SyncReviewImportStatuses();
         item.PropertyChanged += (_, _) => ScheduleReviewDraftSave();
+    }
+
+    private void SyncReviewImportStatuses()
+    {
+        var importedIdentities = _shell.Document.Exam.Sections
+            .SelectMany(section => section.Questions)
+            .Select(question => question.ImportIdentity)
+            .Where(identity => !string.IsNullOrWhiteSpace(identity))
+            .ToHashSet(StringComparer.Ordinal);
+
+        foreach (var item in ImportCompletedQuestions)
+        {
+            var isInExam = !string.IsNullOrWhiteSpace(item.Draft.ImportIdentity)
+                && importedIdentities.Contains(item.Draft.ImportIdentity);
+            if (isInExam && item.Status != TaskCenterQuestionStatus.Imported)
+                item.Status = TaskCenterQuestionStatus.Imported;
+            else if (!isInExam && item.Status == TaskCenterQuestionStatus.Imported)
+                item.Status = TaskCenterQuestionStatus.Reviewed;
+        }
     }
 
     private void ScheduleReviewDraftSave()
@@ -876,6 +895,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     private void OnDocumentChanged()
     {
+        SyncReviewImportStatuses();
         RefreshOutline();
         RefreshEditor();
         RefreshPreview();
