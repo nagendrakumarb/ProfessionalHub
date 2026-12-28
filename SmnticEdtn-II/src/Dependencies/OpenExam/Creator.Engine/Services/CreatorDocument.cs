@@ -1168,12 +1168,13 @@ public sealed class CreatorDocument
             NegativeMarks = question.NegativeMarks,
             No = question.No,
             Text = question.Text,
-            ImageData = question.ImageData,
+            ImageData = question.ImageData?.ToArray(),
             Answer = question.Answer,
             IsMultipleChoice = question.IsMultipleChoice,
             Answers = question.Answers.ToArray(),
             Options = question.Options.Select(o => new Option { Alphabet = o.Alphabet, Text = o.Text }).ToList(),
-            Explanation = question.Explanation
+            Explanation = question.Explanation,
+            ImportIdentity = question.ImportIdentity
         };
     }
 
@@ -1276,7 +1277,6 @@ public sealed class CreatorDocument
     {
         return new Section
         {
-            Id = section.Id,
             Id = section.Id,
             Title = section.Title,
             BlueprintQuestionCount = section.BlueprintQuestionCount,
