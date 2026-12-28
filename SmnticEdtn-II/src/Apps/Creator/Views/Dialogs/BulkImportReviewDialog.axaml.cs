@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Interactivity;
 using OpenExamSuite.Creator.Engine.Services;
 
@@ -53,6 +54,49 @@ public partial class BulkImportReviewDialog : Window
         Grid.SetColumn(status, 1);
         heading.Children.Add(status);
         panel.Children.Add(heading);
+
+        var isImageOnly = string.IsNullOrWhiteSpace(draft.Text)
+            && draft.Images.Any(image => image.Target == ImportImageTarget.Question);
+        var include = new CheckBox
+        {
+            Content = "Include this question",
+            IsChecked = draft.IsSelected,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        include.IsCheckedChanged += (_, _) => draft.IsSelected = include.IsChecked == true;
+        Grid.SetColumn(include, 1);
+        heading.Children.Add(include);
+
+        if (isImageOnly)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = "The image itself is the complete question. No wording, options or answer are required.",
+                Classes = { "caption" },
+                TextWrapping = TextWrapping.Wrap
+            });
+
+            foreach (var image in draft.Images.Where(image => image.Target == ImportImageTarget.Question))
+            {
+                using var stream = new MemoryStream(image.Data, writable: false);
+                var bitmap = new Bitmap(stream);
+                panel.Children.Add(new Border
+                {
+                    Classes = { "option" },
+                    Padding = new Thickness(8),
+                    Child = new Image
+                    {
+                        Source = bitmap,
+                        MaxWidth = 900,
+                        MaxHeight = 460,
+                        Stretch = Stretch.Uniform,
+                        HorizontalAlignment = HorizontalAlignment.Center
+                    }
+                });
+            }
+
+            return new Border { Classes = { "card" }, Child = panel };
+        }
         if (!string.IsNullOrWhiteSpace(draft.SourceLocation))
             panel.Children.Add(new TextBlock
             {
@@ -206,8 +250,20 @@ public partial class BulkImportReviewDialog : Window
 
     private void Import_Click(object? sender, RoutedEventArgs e)
     {
-        if (Drafts.Any(draft => string.IsNullOrWhiteSpace(draft.Text) && draft.Images.Count == 0))
+        Drafts.RemoveAll(draft => !draft.IsSelected);
+        if (Drafts.Count == 0)
+        {
+            SummaryLabel.Text = "Select at least one question image to import.";
             return;
+        }
+
+        if (Drafts.Any(draft => string.IsNullOrWhiteSpace(draft.Text)
+            && !draft.Images.Any(image => image.Target == ImportImageTarget.Question)))
+        {
+            SummaryLabel.Text = "A selected question needs either question text or an attached question image.";
+            return;
+        }
+
         Close(true);
     }
 
