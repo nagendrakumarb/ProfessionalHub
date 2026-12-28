@@ -138,6 +138,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private string? _reviewSourcePath;
     private string? _reviewSourceFingerprint;
     private bool _canResumeImport;
+    private bool _pendingImportForceFreshExtraction = true;
     private BulkQuestionImportMode _pendingImportMode;
     private bool _pendingPdfImageQuestions;
 
@@ -163,6 +164,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         var info = new FileInfo(path);
         _pendingImportPath = Path.GetFullPath(path);
         _pendingImportMode = mode;
+        _pendingImportForceFreshExtraction = true;
         StartPendingImportCommand.NotifyCanExecuteChanged();
         ImportPreflightTitle = Path.GetFileName(path);
         var extension = info.Extension.ToLowerInvariant();
@@ -233,6 +235,8 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         IsImportPreflightVisible = false;
         var mode = _pendingImportMode;
         var oneQuestionPerEmbeddedPdfImage = _pendingPdfImageQuestions;
+        var forceFreshExtraction = _pendingImportForceFreshExtraction;
+        _pendingImportForceFreshExtraction = false;
         _pendingPdfImageQuestions = false;
         _activeImportPath = path;
         _pendingImportPath = null;
@@ -289,7 +293,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
                     : await coordinator!.PreviewAsync(path, mode, _importCancellation.Token)
                 : await _pythonImport.PreviewAsync(
                     path, mode, _importCancellation.Token, progress, recordProgress,
-                    oneQuestionPerEmbeddedPdfImage);
+                    oneQuestionPerEmbeddedPdfImage, forceFreshExtraction);
             MergeProgressivePreviewImages(preview);
             _canResumeImport = preview.Warnings.Any(warning =>
                 warning.Contains("Processing stopped", StringComparison.OrdinalIgnoreCase)
@@ -410,6 +414,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         _canResumeImport = false;
         _pendingImportPath = _reviewSourcePath;
         _pendingImportMode = BulkQuestionImportMode.TemplateMatch;
+        _pendingImportForceFreshExtraction = false;
         await StartPendingImportAsync();
     }
 
@@ -927,6 +932,10 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private void OnDocumentChanged()
     {
         SyncReviewImportStatuses();
+        // Keep the open Task Center and its durable review snapshot synchronized
+        // when questions are deleted or otherwise changed in the main exam.
+        RefreshTaskCenter();
+        ScheduleReviewDraftSave();
         RefreshOutline();
         RefreshEditor();
         RefreshPreview();
