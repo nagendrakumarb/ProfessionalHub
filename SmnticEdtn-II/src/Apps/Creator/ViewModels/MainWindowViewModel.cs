@@ -224,7 +224,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
         _shell.Document.NewDocument();
         _isNewExamSession = true;
-        _workspace.ResetPdfImportState();
         UpdateTitle();
     }
 
