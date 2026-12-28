@@ -56,14 +56,26 @@ public sealed class PdfImportProcessor
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var text = await _textExtractor.ExtractTextAsync(filePath, cancellationToken);
+        // PdfPig parsing, image decoding and blank-image sampling are CPU-bound.
+        // Running them directly inside an async method still blocks the Avalonia UI
+        // thread before the first incomplete await. Keep all synchronous PDF work
+        // on a worker thread; the caller remains responsive and can stop at stage boundaries.
+        var text = await Task.Run(
+            () => _textExtractor.ExtractTextAsync(filePath, cancellationToken),
+            cancellationToken).Unwrap();
         cancellationToken.ThrowIfCancellationRequested();
 
-        var embeddedImages = _textExtractor.ExtractPdfImages(filePath).ToList();
+        var embeddedImages = await Task.Run(
+            () => _textExtractor.ExtractPdfImages(filePath).ToList(),
+            cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+
         var renderedFallbackUsed = false;
-        int pageCount;
-        using (var document = PdfDocument.Open(filePath))
-            pageCount = document.NumberOfPages;
+        var pageCount = await Task.Run(() =>
+        {
+            using var document = PdfDocument.Open(filePath);
+            return document.NumberOfPages;
+        }, cancellationToken);
 
         if (pageCount > maximumPages)
             throw new InvalidDataException("The PDF exceeds the configured page safety limit.");
