@@ -905,6 +905,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
         _shell.Document.DeleteNodes(ids);
         SelectedQuestionCount = 0;
+        ReconcileReviewStateAfterExamMutation();
         RefreshOutline();
     }
 
@@ -932,6 +933,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             return;
 
         _shell.Document.DeleteNode(SelectedNode.Id);
+        ReconcileReviewStateAfterExamMutation();
         RefreshOutline();
     }
 
@@ -994,15 +996,22 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         }
     }
 
-    private void OnDocumentChanged()
+    private void ReconcileReviewStateAfterExamMutation()
     {
+        // The document's Changed event is also used for dirty-state notifications and
+        // may not fire for every later edit. Reconcile directly after deletion commands
+        // so removed imported questions become available for restoration immediately.
         var restoredForReimport = SyncReviewImportStatuses();
         if (restoredForReimport > 0)
             AddTaskActivity($"Detected {restoredForReimport} previously imported question(s) deleted from the exam; selected them for restoration.");
-        // Keep the open Task Center and its durable review snapshot synchronized
-        // when questions are deleted or otherwise changed in the main exam.
         RefreshTaskCenter();
         ScheduleReviewDraftSave();
+    }
+
+    private void OnDocumentChanged()
+    {
+        // Also reconcile external mutations and document changes that raise Changed.
+        ReconcileReviewStateAfterExamMutation();
         RefreshOutline();
         RefreshEditor();
         RefreshPreview();
