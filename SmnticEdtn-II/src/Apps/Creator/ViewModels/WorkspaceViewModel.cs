@@ -492,15 +492,25 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     }
 
 
+    internal static IReadOnlyList<TaskCenterQuestionItem> GetSelectedImportCandidates(
+        IEnumerable<TaskCenterQuestionItem> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        return items.Where(item => item.IsSelected).ToList();
+    }
+
     private void ImportSelectedReviewedQuestions()
     {
         SyncReviewImportStatuses();
         // Clicking Import is the user's explicit approval. Do not require a second,
         // easy-to-miss "Mark as reviewed" action after they have checked/corrected a draft.
         // A deleted imported question is reconciled back to Reviewed by SyncReviewImportStatuses.
-        var selected = ImportCompletedQuestions
-            .Where(item => item.IsSelected && item.Status != TaskCenterQuestionStatus.Imported)
-            .ToList();
+        // Selection is the user's import intent. Status is a cached UI summary and
+        // can be stale after an exam question was deleted. Let CreatorDocument compare
+        // ImportIdentity against the questions currently in the exam and decide which
+        // selected drafts are truly missing.
+        var selected = GetSelectedImportCandidates(ImportCompletedQuestions);
+        AddTaskActivity($"Import request received: selected={selected.Count}; markedImported={ImportCompletedQuestions.Count(item => item.Status == TaskCenterQuestionStatus.Imported)}; examQuestionsBefore={_shell.Document.Exam.Sections.Sum(section => section.Questions.Count)}.");
         if (selected.Count == 0)
         {
             const string selectionMessage = "Select at least one question that is not already in the exam.";
@@ -524,6 +534,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
             var imported = _shell.Document.ImportQuestions(
                 sectionNode.Id, selected.Select(item => item.Draft).ToList());
+            AddTaskActivity($"Import result: selected={selected.Count}; inserted={imported.Count}; alreadyPresentOrDuplicate={selected.Count - imported.Count}; examQuestionsAfter={_shell.Document.Exam.Sections.Sum(examSection => examSection.Questions.Count)}.");
 
             // Reconcile against identities actually present in the exam. This avoids
             // marking skipped/duplicate drafts as imported and makes deletion reversible.
