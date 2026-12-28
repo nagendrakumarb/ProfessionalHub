@@ -281,7 +281,11 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
                 _diagnosticLog.Append(value.RawEventJson);
                 displayProgress.Report(value);
             });
-            var recordProgress = new Progress<DocumentImportRecord>(value =>
+            // Record delivery must be synchronous with extraction event draining.
+            // Progress<T> posts to the dispatcher and can leave the preview method
+            // returning before the review collection has been populated, making the
+            // Task Center appear stale or empty when the upload window closes.
+            var recordProgress = new InlineProgress<DocumentImportRecord>(value =>
             {
                 UpdateCompletedImportRecord(value);
                 RefreshTaskCenter();
