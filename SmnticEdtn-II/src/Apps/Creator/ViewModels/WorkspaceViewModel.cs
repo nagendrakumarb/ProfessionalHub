@@ -654,7 +654,16 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             // upload control whether this batch inserted restored questions or found
             // that every selected question was already present.
             _reviewImportOverwrite = false;
-            _taskCenter?.Close();
+
+            // Window.Close must run on Avalonia's UI dispatcher. Keep the reference
+            // until the Closed event fires so the existing lifecycle handler persists
+            // drafts and clears the cached window before another Task Center is opened.
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (_taskCenter is { IsVisible: true } taskCenter)
+                    taskCenter.Close();
+            });
+
             UploadFocusRequested?.Invoke();
         }
         catch (Exception ex)
