@@ -70,6 +70,10 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     [ObservableProperty] private OutlineNodeViewModel? _selectedNode;
 
+    [ObservableProperty] private int _selectedQuestionCount;
+
+    public bool HasBulkSelection => SelectedQuestionCount > 0;
+
     [ObservableProperty] private object? _editorContent;
 
     [ObservableProperty] private QuestionPreviewViewModel? _preview;
@@ -83,6 +87,12 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     partial void OnSearchQueryChanged(string value)
     {
         RefreshOutline();
+    }
+
+    partial void OnSelectedQuestionCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(HasBulkSelection));
+        DeleteSelectedQuestionsCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnSelectedNodeChanged(OutlineNodeViewModel? value)
@@ -760,6 +770,39 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
         _shell.Document.DuplicateNode(SelectedNode.Id);
         RefreshOutline();
+    }
+
+    private bool CanDeleteSelectedQuestions() => SelectedQuestionCount > 0;
+
+    [RelayCommand(CanExecute = nameof(CanDeleteSelectedQuestions))]
+    private void DeleteSelectedQuestions()
+    {
+        var ids = FlattenOutline(OutlineNodes)
+            .Where(node => node.Type == NodeType.Question && node.IsBulkSelected)
+            .Select(node => node.Id)
+            .ToArray();
+        if (ids.Length == 0) return;
+
+        _shell.Document.DeleteNodes(ids);
+        SelectedQuestionCount = 0;
+        RefreshOutline();
+    }
+
+    public void SetQuestionBulkSelection(string nodeId, bool selected)
+    {
+        var node = FlattenOutline(OutlineNodes).FirstOrDefault(item => item.Id == nodeId);
+        if (node == null || node.Type != NodeType.Question) return;
+        node.IsBulkSelected = selected;
+        SelectedQuestionCount = FlattenOutline(OutlineNodes).Count(item => item.Type == NodeType.Question && item.IsBulkSelected);
+    }
+
+    private static IEnumerable<OutlineNodeViewModel> FlattenOutline(IEnumerable<OutlineNodeViewModel> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            yield return node;
+            foreach (var child in FlattenOutline(node.Children)) yield return child;
+        }
     }
 
     [RelayCommand]
