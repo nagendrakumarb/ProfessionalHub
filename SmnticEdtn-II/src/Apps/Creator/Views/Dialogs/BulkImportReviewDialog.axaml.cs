@@ -4,6 +4,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Interactivity;
+using Avalonia.Input;
 using OpenExamSuite.Creator.Engine.Services;
 
 namespace OpenExamSuite.Creator.Views.Dialogs;
@@ -250,6 +251,33 @@ public partial class BulkImportReviewDialog : Window
 
     private static TextBlock CreateLabel(string text) =>
         new() { Text = text, Classes = { "strong" } };
+
+    private void ReviewScrollViewer_KeyDown(object? sender, KeyEventArgs e)
+    {
+        // Keep normal cursor/navigation behavior when editing question fields.
+        if (e.Source is TextBox || sender is not ScrollViewer scrollViewer)
+            return;
+
+        var current = scrollViewer.Offset;
+        var maxOffset = Math.Max(0, scrollViewer.Extent.Height - scrollViewer.Viewport.Height);
+        var pageStep = Math.Max(80, scrollViewer.Viewport.Height * 0.85);
+        var nextOffset = e.Key switch
+        {
+            Key.Up => current.Y - 48,
+            Key.Down => current.Y + 48,
+            Key.PageUp => current.Y - pageStep,
+            Key.PageDown => current.Y + pageStep,
+            Key.Home => 0,
+            Key.End => maxOffset,
+            _ => double.NaN
+        };
+
+        if (double.IsNaN(nextOffset))
+            return;
+
+        scrollViewer.Offset = new Vector(current.X, Math.Clamp(nextOffset, 0, maxOffset));
+        e.Handled = true;
+    }
 
     private void Import_Click(object? sender, RoutedEventArgs e)
     {
