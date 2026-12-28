@@ -1104,3 +1104,191 @@ public sealed class CreatorDocument
     {
         if (current < 0)
             return true;
+
+        var clamped = Math.Clamp(requested, 0, count);
+        return clamped == current || (clamped == count && current == count - 1);
+    }
+
+    private void RenumberQuestions()
+    {
+        foreach (var section in _exam.Sections)
+        {
+            for (var i = 0; i < section.Questions.Count; i++)
+                section.Questions[i].No = i + 1;
+        }
+    }
+
+    private void ReassignOptionLetters(Question question)
+    {
+        var letter = 'A';
+        foreach (var option in question.Options)
+            option.Alphabet = letter++;
+    }
+
+    private static List<Option> CreateDefaultOptions() =>
+        [new() { Alphabet = 'A', Text = string.Empty }, new() { Alphabet = 'B', Text = string.Empty }];
+
+    private string NewSectionName()
+    {
+        var index = 1;
+        var names = new HashSet<string>(_exam.Sections.Select(s => s.Title), StringComparer.OrdinalIgnoreCase);
+        while (names.Contains($"Section {index}"))
+            index++;
+
+        return $"Section {index}";
+    }
+
+    private static Section CloneSection(Section section)
+    {
+        return new Section
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Title = $"{section.Title} (Copy)",
+            BlueprintQuestionCount = section.BlueprintQuestionCount,
+            BlueprintWeightPercent = section.BlueprintWeightPercent,
+            FoundationalDifficultyPercent = section.FoundationalDifficultyPercent,
+            IntermediateDifficultyPercent = section.IntermediateDifficultyPercent,
+            AdvancedDifficultyPercent = section.AdvancedDifficultyPercent,
+            Questions = section.Questions.Select(q => CloneQuestion(q, newIdentity: true)).ToList()
+        };
+    }
+
+    private static Question CloneQuestion(Question question, bool newIdentity = false)
+    {
+        return new Question
+        {
+            Id = newIdentity ? Guid.NewGuid().ToString("N") : question.Id,
+            Pool = question.Pool,
+            Difficulty = question.Difficulty,
+            QuestionType = question.QuestionType,
+            Objective = question.Objective,
+            Tags = question.Tags,
+            Marks = question.Marks,
+            IsActive = question.IsActive,
+            NegativeMarks = question.NegativeMarks,
+            No = question.No,
+            Text = question.Text,
+            ImageData = question.ImageData,
+            Answer = question.Answer,
+            IsMultipleChoice = question.IsMultipleChoice,
+            Answers = question.Answers.ToArray(),
+            Options = question.Options.Select(o => new Option { Alphabet = o.Alphabet, Text = o.Text }).ToList(),
+            Explanation = question.Explanation
+        };
+    }
+
+    private void PushUndo(string label, bool questionBankChanged = true)
+    {
+        _redoStack.Clear();
+        _undoStack.Add(CaptureSnapshot(label));
+        TrimUndoStack();
+        if (questionBankChanged)
+            _questionBankDirty = true;
+        IsDirty = true;
+        _coalescing = false;
+    }
+
+    private void CoalesceEdit(string label, Action apply)
+    {
+        var now = DateTime.UtcNow;
+        var sinceLast = now - _lastTextEdit;
+        _lastTextEdit = now;
+
+        if (!_coalescing || sinceLast.TotalMilliseconds > CoalesceMilliseconds)
+        {
+            PushUndo(label);
+            _coalescing = true;
+        }
+
+        apply();
+        Revalidate();
+    }
+
+    private void TrimUndoStack()
+    {
+        while (_undoStack.Count > MaxUndoStack)
+            _undoStack.RemoveAt(0);
+    }
+
+    private DocumentSnapshot CaptureSnapshot(string? label = null)
+    {
+        return new DocumentSnapshot(CloneExam(_exam), CaptureNodeIdentities(), _selectedNodeId, label, _questionBankDirty);
+    }
+
+    private void RestoreSnapshot(DocumentSnapshot snapshot)
+    {
+        var currentBankVersion = _exam.Properties.QuestionBankVersion;
+        _exam = snapshot.Exam;
+        var restoredBankVersion = _exam.Properties.QuestionBankVersion;
+        _exam.Properties.QuestionBankVersion = Math.Max(currentBankVersion, restoredBankVersion);
+        _questionBankDirty = snapshot.QuestionBankDirty || restoredBankVersion < currentBankVersion;
+        RebuildNodes(snapshot.Identities);
+        RenumberQuestions();
+        _selectedNodeId = snapshot.SelectedNodeId;
+        if (_selectedNodeId != null && !_nodes.ContainsKey(_selectedNodeId))
+            _selectedNodeId = _nodes.Values.FirstOrDefault(n => n.Type == NodeType.Exam)?.Id;
+
+        Revalidate();
+        IsDirty = true;
+        SelectionChanged?.Invoke(_selectedNodeId);
+    }
+
+    private void ClearUndoRedo()
+    {
+        _undoStack.Clear();
+        _redoStack.Clear();
+        _coalescing = false;
+    }
+
+    private static Exam CloneExam(Exam exam)
+    {
+        return new Exam
+        {
+            Properties = new Properties
+            {
+                Title = exam.Properties.Title,
+                Code = exam.Properties.Code,
+                Version = exam.Properties.Version,
+                Passmark = exam.Properties.Passmark,
+                TimeLimit = exam.Properties.TimeLimit,
+                Instructions = exam.Properties.Instructions,
+                HideAnswers = exam.Properties.HideAnswers,
+                ExamId = exam.Properties.ExamId,
+                QuestionBankId = exam.Properties.QuestionBankId,
+                QuestionBankVersion = exam.Properties.QuestionBankVersion,
+                MinimumAdvanceSchedulingHours = exam.Properties.MinimumAdvanceSchedulingHours,
+                FailureCooldownHours = exam.Properties.FailureCooldownHours,
+                RequiredPracticeAttempts = exam.Properties.RequiredPracticeAttempts,
+                MinimumPracticePassRatePercent = exam.Properties.MinimumPracticePassRatePercent,
+                CancellationCutoffHours = exam.Properties.CancellationCutoffHours,
+                NoShowGraceMinutes = exam.Properties.NoShowGraceMinutes,
+                AllowPassedRetake = exam.Properties.AllowPassedRetake,
+                MaximumReschedules = exam.Properties.MaximumReschedules,
+                MaximumFailedRetakes = exam.Properties.MaximumFailedRetakes,
+                ProviderId = exam.Properties.ProviderId,
+                ProviderName = exam.Properties.ProviderName
+            },
+            Sections = exam.Sections.Select(CloneSectionExact).ToList()
+        };
+    }
+
+    private static Section CloneSectionExact(Section section)
+    {
+        return new Section
+        {
+            Id = section.Id,
+            Id = section.Id,
+            Title = section.Title,
+            BlueprintQuestionCount = section.BlueprintQuestionCount,
+            BlueprintWeightPercent = section.BlueprintWeightPercent,
+            FoundationalDifficultyPercent = section.FoundationalDifficultyPercent,
+            IntermediateDifficultyPercent = section.IntermediateDifficultyPercent,
+            AdvancedDifficultyPercent = section.AdvancedDifficultyPercent,
+            Questions = section.Questions.Select(question => CloneQuestion(question)).ToList()
+        };
+    }
+
+    private sealed record NodeIdentity(NodeType Type, int SectionIndex, int QuestionIndex);
+
+    private sealed record DocumentSnapshot(Exam Exam, IReadOnlyDictionary<NodeIdentity, string> Identities, string? SelectedNodeId, string? Label, bool QuestionBankDirty);
+}
