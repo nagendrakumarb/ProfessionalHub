@@ -523,14 +523,14 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             RefreshOutline();
             RefreshTaskCenter();
 
-            var message = imported.Count > 0
+            var importMessage = imported.Count > 0
                 ? $"Imported {imported.Count} question(s) into the exam. They are now visible in the outline."
                 : "No questions were added. The selected questions may already exist in the exam.";
-            AddTaskActivity(message);
+            AddTaskActivity(importMessage);
             if (imported.Count > 0)
-                _shell.Toasts.Show(message);
+                _shell.Toasts.Show(importMessage);
             else
-                _shell.Toasts.ShowWarning(message);
+                _shell.Toasts.ShowWarning(importMessage);
         }
         catch (Exception ex)
         {
