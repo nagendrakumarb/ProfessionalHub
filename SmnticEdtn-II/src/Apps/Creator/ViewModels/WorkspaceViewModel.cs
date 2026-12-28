@@ -494,9 +494,9 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             .ToList();
         if (selected.Count == 0)
         {
-            const string message = "Select at least one question that is not already in the exam.";
-            AddTaskActivity(message);
-            _shell.Toasts.Show(message);
+            const string selectionMessage = "Select at least one question that is not already in the exam.";
+            AddTaskActivity(selectionMessage);
+            _shell.Toasts.Show(selectionMessage);
             return;
         }
 
@@ -507,9 +507,9 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             var sectionNode = _shell.Document.Nodes.Values.FirstOrDefault(node => node.Section == section);
             if (sectionNode is null)
             {
-                const string message = "The destination section could not be located.";
-                AddTaskActivity(message);
-                _shell.Toasts.ShowWarning(message);
+                const string destinationMessage = "The destination section could not be located.";
+                AddTaskActivity(destinationMessage);
+                _shell.Toasts.ShowWarning(destinationMessage);
                 return;
             }
 
@@ -534,9 +534,9 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            var message = $"The selected questions could not be imported: {ex.Message}";
-            AddTaskActivity(message);
-            _shell.Toasts.ShowWarning(message);
+            var failureMessage = $"The selected questions could not be imported: {ex.Message}";
+            AddTaskActivity(failureMessage);
+            _shell.Toasts.ShowWarning(failureMessage);
         }
     }
 
