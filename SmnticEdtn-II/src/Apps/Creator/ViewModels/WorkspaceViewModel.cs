@@ -386,7 +386,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         RefreshTaskCenter();
         _taskCenter?.ShowReviewQuestions();
         _shell.Toasts.Show($"{statusMessage} {records.Count} completed question(s) remain available in Task Center for review.");
-        return Task.CompletedTask;
+        return;
     }
 
     private async Task ReviewAndImportPreviewAsync(BulkImportPreview preview)
