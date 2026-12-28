@@ -27,6 +27,20 @@ public partial class WorkspaceView : UserControl
         AddHandler(DragDrop.DropEvent, OnDrop);
     }
 
+    private void OnOutlineQuestionChecked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { DataContext: OutlineNodeViewModel node }
+            && DataContext is WorkspaceViewModel workspace)
+            workspace.SetQuestionBulkSelection(node.Id, true);
+    }
+
+    private void OnOutlineQuestionUnchecked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { DataContext: OutlineNodeViewModel node }
+            && DataContext is WorkspaceViewModel workspace)
+            workspace.SetQuestionBulkSelection(node.Id, false);
+    }
+
     private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
