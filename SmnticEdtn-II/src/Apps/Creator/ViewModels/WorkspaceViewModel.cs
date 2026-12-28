@@ -165,8 +165,16 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         {
             try
             {
-                pdfPageCount = new OpenExamSuite.Creator.Engine.Services.PdfPageRenderer().GetPageCount(path);
-                _pendingPdfImageQuestions = new PdfImportProcessor().IsImageCollectionPdf(path);
+                // PDF page enumeration and image-density detection are synchronous
+                // PdfPig operations. Never perform them on the UI dispatcher.
+                var inspection = await Task.Run(() =>
+                {
+                    var pages = new OpenExamSuite.Creator.Engine.Services.PdfPageRenderer().GetPageCount(path);
+                    var imageCollection = new PdfImportProcessor().IsImageCollectionPdf(path);
+                    return (Pages: pages, IsImageCollection: imageCollection);
+                });
+                pdfPageCount = inspection.Pages;
+                _pendingPdfImageQuestions = inspection.IsImageCollection;
             }
             catch (Exception) { /* The extraction stage will report any invalid or unreadable PDF. */ }
         }
