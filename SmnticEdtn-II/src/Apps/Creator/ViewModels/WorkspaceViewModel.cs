@@ -144,6 +144,24 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private bool _pendingImportForceFreshExtraction = true;
     private BulkQuestionImportMode _pendingImportMode;
     private bool _pendingPdfImageQuestions;
+    private bool _pendingImportIsPdf;
+    private bool _pendingImportOverwriteConfirmed;
+    private bool _reviewImportOverwrite;
+
+    [ObservableProperty] private bool isPdfImportModeChoiceVisible;
+    [ObservableProperty] private bool isOverwriteConfirmationVisible;
+    [ObservableProperty] private bool isAppendImportMode = true;
+    [ObservableProperty] private bool isOverwriteImportMode;
+
+    partial void OnIsAppendImportModeChanged(bool value)
+    {
+        if (value) IsOverwriteImportMode = false;
+    }
+
+    partial void OnIsOverwriteImportModeChanged(bool value)
+    {
+        if (value) IsAppendImportMode = false;
+    }
 
     [ObservableProperty]
     private bool isImportPreflightVisible;
@@ -171,6 +189,12 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         StartPendingImportCommand.NotifyCanExecuteChanged();
         ImportPreflightTitle = Path.GetFileName(path);
         var extension = info.Extension.ToLowerInvariant();
+        _pendingImportIsPdf = extension == ".pdf";
+        _pendingImportOverwriteConfirmed = false;
+        IsAppendImportMode = true;
+        IsOverwriteImportMode = false;
+        IsPdfImportModeChoiceVisible = _pendingImportIsPdf
+            && _shell.Document.Exam.Sections.Sum(section => section.Questions.Count) > 0;
         var size = info.Length < 1024 * 1024
             ? $"{Math.Max(1, info.Length / 1024)} KB"
             : $"{info.Length / 1024d / 1024d:0.0} MB";
@@ -235,7 +259,15 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             return;
         }
 
+        if (IsPdfImportModeChoiceVisible && IsOverwriteImportMode && !_pendingImportOverwriteConfirmed)
+        {
+            IsOverwriteConfirmationVisible = true;
+            return;
+        }
+
         IsImportPreflightVisible = false;
+        IsOverwriteConfirmationVisible = false;
+        _reviewImportOverwrite = IsPdfImportModeChoiceVisible && IsOverwriteImportMode;
         var mode = _pendingImportMode;
         var oneQuestionPerEmbeddedPdfImage = _pendingPdfImageQuestions;
         var forceFreshExtraction = _pendingImportForceFreshExtraction;
@@ -402,10 +434,29 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private async Task ConfirmOverwriteImportAsync()
+    {
+        IsOverwriteConfirmationVisible = false;
+        _pendingImportOverwriteConfirmed = true;
+        await StartPendingImportAsync();
+    }
+
+    [RelayCommand]
+    private void CancelOverwriteImport()
+    {
+        IsOverwriteConfirmationVisible = false;
+        IsImportPreflightVisible = true;
+    }
+
+    [RelayCommand]
     private void CancelImportPreflight()
     {
         _pendingImportPath = null;
         _pendingPdfImageQuestions = false;
+        _pendingImportIsPdf = false;
+        _pendingImportOverwriteConfirmed = false;
+        IsPdfImportModeChoiceVisible = false;
+        IsOverwriteConfirmationVisible = false;
         StartPendingImportCommand.NotifyCanExecuteChanged();
         IsImportPreflightVisible = false;
     }
@@ -514,7 +565,14 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         // can be stale after an exam question was deleted. Let CreatorDocument compare
         // ImportIdentity against the questions currently in the exam and decide which
         // selected drafts are truly missing.
-        var selected = GetSelectedImportCandidates(ImportCompletedQuestions);
+        if (_reviewImportOverwrite)
+        {
+            foreach (var item in ImportCompletedQuestions)
+                item.IsSelected = true;
+        }
+        var selected = _reviewImportOverwrite
+            ? ImportCompletedQuestions.ToList()
+            : GetSelectedImportCandidates(ImportCompletedQuestions);
         AddTaskActivity($"Import request received: selected={selected.Count}; markedImported={ImportCompletedQuestions.Count(item => item.Status == TaskCenterQuestionStatus.Imported)}; examQuestionsBefore={_shell.Document.Exam.Sections.Sum(section => section.Questions.Count)}.");
         if (selected.Count == 0)
         {
@@ -538,6 +596,20 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             // the document mutation starts. The document itself is UI-owned and must
             // be mutated on this thread.
             await Task.Delay(50);
+
+            if (_reviewImportOverwrite)
+            {
+                // Overwrite means replace all current exam questions, including manually
+                // authored ones. Keep section/exam metadata intact and repopulate the first
+                // section from the complete reviewed PDF record set.
+                var existingQuestionIds = _shell.Document.Nodes.Values
+                    .Where(node => node.Type == NodeType.Question)
+                    .Select(node => node.Id)
+                    .ToArray();
+                if (existingQuestionIds.Length > 0)
+                    _shell.Document.DeleteNodes(existingQuestionIds);
+                AddTaskActivity($"Overwrite confirmed: removed {existingQuestionIds.Length} existing exam question(s) before importing the PDF question set.");
+            }
 
             var section = _shell.Document.Exam.Sections.FirstOrDefault()
                 ?? _shell.Document.AddSection("Imported questions").Section!;
@@ -577,6 +649,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             // Import is a completed user action. Return directly to the workspace's
             // upload control whether this batch inserted restored questions or found
             // that every selected question was already present.
+            _reviewImportOverwrite = false;
             _taskCenter?.Close();
             UploadFocusRequested?.Invoke();
         }
