@@ -10,7 +10,7 @@ namespace OpenExamSuite.Creator.Views.Dialogs;
 
 public partial class BulkImportReviewDialog : Window
 {
-    public IReadOnlyList<BulkQuestionDraft> Drafts { get; }
+    public List<BulkQuestionDraft> Drafts { get; }
 
     public BulkImportReviewDialog(BulkImportPreview preview)
     {
@@ -20,7 +20,11 @@ public partial class BulkImportReviewDialog : Window
 
         var unassignedImageCount = preview.UnassignedDocumentImages.Count
             + preview.UnassignedPdfImages.Count;
-        SummaryLabel.Text = $"{Drafts.Count} questions found. Check the wording and answers, make corrections where needed, then import.";
+        var imageOnlyCount = Drafts.Count(draft => string.IsNullOrWhiteSpace(draft.Text)
+            && draft.Images.Any(image => image.Target == ImportImageTarget.Question));
+        SummaryLabel.Text = imageOnlyCount == Drafts.Count && Drafts.Count > 0
+            ? $"{Drafts.Count} image questions found. Deselect any image you do not want to import."
+            : $"{Drafts.Count} questions found. Check the wording and answers, make corrections where needed, then import.";
         if (unassignedImageCount > 0)
             SummaryLabel.Text += $" {unassignedImageCount} image(s) could not be safely matched to a question.";
         if (preview.Warnings.Count > 0)
@@ -64,8 +68,7 @@ public partial class BulkImportReviewDialog : Window
             VerticalAlignment = VerticalAlignment.Center
         };
         include.IsCheckedChanged += (_, _) => draft.IsSelected = include.IsChecked == true;
-        Grid.SetColumn(include, 1);
-        heading.Children.Add(include);
+        panel.Children.Add(include);
 
         if (isImageOnly)
         {
