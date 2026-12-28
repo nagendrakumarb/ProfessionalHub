@@ -243,6 +243,16 @@
           <TextBlock Text="Review import plan" FontSize="19" FontWeight="Bold"/>
           <TextBlock Text="{Binding ImportPreflightTitle}" FontSize="14"
                      FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <StackPanel IsVisible="{Binding IsPdfImportModeChoiceVisible}" Spacing="8">
+            <TextBlock Text="How should this PDF update the open exam?" FontWeight="SemiBold"/>
+            <RadioButton GroupName="PdfImportMode" IsChecked="{Binding IsAppendImportMode}"
+                         Content="Append to current OEF — keep existing questions; add only missing questions, including previously deleted ones."/>
+            <RadioButton GroupName="PdfImportMode" IsChecked="{Binding IsOverwriteImportMode}"
+                         Content="Overwrite current OEF — replace all current questions with the PDF question set."/>
+            <TextBlock Text="Overwrite removes every existing question from the current exam, including questions not imported from this PDF. Exam settings and section structure are retained."
+                       IsVisible="{Binding IsOverwriteImportMode}" Foreground="{DynamicResource ValidationDotBrush}"
+                       FontSize="12" TextWrapping="Wrap"/>
+          </StackPanel>
           <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto">
             <TextBlock Text="{Binding ImportPreflightDetails}" FontSize="13"
                        TextWrapping="Wrap" LineHeight="21"/>
@@ -251,6 +261,25 @@
             <Button Command="{Binding CancelImportPreflightCommand}" Content="Cancel"/>
             <Button Command="{Binding StartPendingImportCommand}" Content="Start processing"
                     Classes="accent"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <Border Grid.Row="0" Grid.RowSpan="4" Grid.Column="0" Grid.ColumnSpan="4"
+            Background="#BB000000" IsVisible="{Binding IsOverwriteConfirmationVisible}" ZIndex="102">
+      <Border HorizontalAlignment="Center" VerticalAlignment="Center"
+              MaxWidth="480" Padding="24" CornerRadius="12"
+              Background="{DynamicResource SurfaceBrush}"
+              BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+        <StackPanel Spacing="14">
+          <TextBlock Text="Confirm exam overwrite" FontSize="19" FontWeight="Bold"/>
+          <TextBlock Text="This will replace all questions currently in the open OEF with the reviewed questions extracted from this PDF. Existing question content will be removed. This cannot be undone from the import window."
+                     TextWrapping="Wrap"/>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+            <Button Command="{Binding CancelOverwriteImportCommand}" Content="Go back"/>
+            <Button Command="{Binding ConfirmOverwriteImportCommand}" Content="Confirm overwrite and process"
+                    Classes="danger"/>
           </StackPanel>
         </StackPanel>
       </Border>
