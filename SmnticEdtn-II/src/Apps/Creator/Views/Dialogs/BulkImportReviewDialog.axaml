@@ -12,6 +12,8 @@
         <TextBlock Text="Check and correct questions" Classes="title"/>
         <TextBlock x:Name="SourceLabel" Classes="body"/>
         <TextBlock x:Name="SummaryLabel" Classes="muted" TextWrapping="Wrap" MaxWidth="850"/>
+        <TextBlock Text="Keyboard: ↑ / ↓ scroll · Page Up / Page Down · Home / End"
+                   Classes="caption"/>
       </StackPanel>
       <Border Grid.Column="1" Classes="chip" VerticalAlignment="Top">
         <StackPanel Orientation="Horizontal" Spacing="7">
@@ -20,7 +22,9 @@
         </StackPanel>
       </Border>
     </Grid>
-    <ScrollViewer Grid.Row="1" Margin="0,0,0,18">
+    <ScrollViewer x:Name="ReviewScrollViewer" Grid.Row="1" Margin="0,0,0,18"
+                  Focusable="True" IsTabStop="True"
+                  KeyDown="ReviewScrollViewer_KeyDown">
       <StackPanel x:Name="DraftHost" Spacing="16"/>
     </ScrollViewer>
     <Border Grid.Row="2" Classes="bar" CornerRadius="12" BorderThickness="1" Padding="16,12">
