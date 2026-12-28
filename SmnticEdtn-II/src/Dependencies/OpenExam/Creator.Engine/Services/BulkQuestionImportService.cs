@@ -41,6 +41,7 @@ public sealed class BulkQuestionDraft
     public int SourceIndex { get; init; }
     public string SourceLocation { get; set; } = string.Empty;
     public bool RequiresHumanReview { get; set; }
+    public bool IsSelected { get; set; } = true;
     public string Topic { get; set; } = string.Empty;
     public string Text { get; set; } = string.Empty;
     public string Explanation { get; set; } = string.Empty;
