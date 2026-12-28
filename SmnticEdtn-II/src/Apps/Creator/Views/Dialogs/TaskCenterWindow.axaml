@@ -40,7 +40,7 @@
       </TabItem>
       <TabItem Header="Review questions">
         <Grid ColumnDefinitions="300,*" ColumnSpacing="14">
-          <Border Grid.Column="0" Classes="card" Padding="8">
+          <Border x:Name="QuestionSidebar" Grid.Column="0" Classes="card" Padding="8">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
               <ListBox x:Name="QuestionList" SelectionChanged="QuestionList_SelectionChanged">
               <ListBox.ItemTemplate>
@@ -62,9 +62,16 @@
             </ScrollViewer>
           </Border>
           <Border Grid.Column="1" Classes="card" Padding="14">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-              <StackPanel x:Name="EditorHost" Spacing="9"/>
-            </ScrollViewer>
+            <Grid RowDefinitions="Auto,*" RowSpacing="10">
+              <Grid ColumnDefinitions="*,Auto,Auto">
+                <TextBlock Text="Selected question" Classes="strong" VerticalAlignment="Center"/>
+                <Button Grid.Column="1" Content="Expand editor" Classes="quiet" Margin="0,0,8,0" Click="ExpandEditor_Click"/>
+                <Button Grid.Column="2" Content="Copy question" Classes="quiet" Click="CopyQuestion_Click"/>
+              </Grid>
+              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="EditorHost" Spacing="9"/>
+              </ScrollViewer>
+            </Grid>
           </Border>
         </Grid>
       </TabItem>
