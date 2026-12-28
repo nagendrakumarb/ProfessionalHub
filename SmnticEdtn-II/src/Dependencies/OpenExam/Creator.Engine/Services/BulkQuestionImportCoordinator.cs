@@ -80,7 +80,7 @@ public sealed class BulkQuestionImportCoordinator
 
         var warning = drafts.Count == 0
             ? "No embedded images were found in the selected PDF."
-            : $"Created {drafts.Count} visual question drafts, one per embedded PDF image. Original image bytes are preserved; add question wording and options during review.";
+            : $"Created {drafts.Count} image-only questions. Each original image is the complete question; select the images you want to import.";
         return new BulkImportPreview(
             Path.GetFileName(filePath), BulkQuestionImportMode.TemplateMatch,
             drafts, pdf.ExtractedText, [], []) { Warnings = [warning] };
