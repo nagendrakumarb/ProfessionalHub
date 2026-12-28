@@ -25,7 +25,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private string? _untitledKey;
     private bool _initialized;
     private bool _closingWithoutSave;
-    private bool _isNewExamSession;
 
     public MainWindowViewModel(
         ShellServices shell,
@@ -37,7 +36,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _theme = theme;
         _toasts = toasts;
 
-        _workspace = new WorkspaceViewModel(shell, pythonImport, () => _isNewExamSession);
+        _workspace = new WorkspaceViewModel(shell, pythonImport);
         _start = new StartViewModel(shell, this);
         _currentScreen = _start;
         _title = Strings.Get("AppName");
@@ -223,7 +222,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             return;
 
         _shell.Document.NewDocument();
-        _isNewExamSession = true;
         UpdateTitle();
     }
 
@@ -235,7 +233,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
         DiscardRecovery();
         _shell.Document.CloseDocument();
-        _isNewExamSession = false;
         _start.RefreshRecents();
         CurrentScreen = _start;
         UpdateTitle();
@@ -606,7 +603,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
-        _isNewExamSession = string.IsNullOrWhiteSpace(offer.SourcePath);
         if (string.IsNullOrWhiteSpace(offer.SourcePath))
             RecoveryCatalog.RememberUntitledKey(offer.Key, ref _untitledKey);
         else
