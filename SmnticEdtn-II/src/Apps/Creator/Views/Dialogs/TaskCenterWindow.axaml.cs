@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -461,55 +463,50 @@ public partial class TaskCenterWindow : Window
         if (QuestionList.SelectedItem is not TaskCenterQuestionItem item)
             return;
 
-        var options = item.Draft.Options.Count == 0
-            ? "(none)"
-            : string.Join(Environment.NewLine, item.Draft.Options.Select(option => $"{option.Key}. {option.Text}"));
-        var visuals = item.Draft.Images.Count == 0
-            ? "(none)"
-            : string.Join(Environment.NewLine, item.Draft.Images.Select(image =>
-                $"- {image.Target}; option={image.OptionKey ?? "n/a"}; page={image.SourcePage?.ToString() ?? "n/a"}; region={image.SourceRegion ?? "n/a"}"));
-        var text = $"""
-            Question {item.DisplayNumber}
-            Status: {item.Status}
-            Source: {item.Record.SourceLocation ?? "Not supplied"}
-
-            QUESTION
-            {item.Draft.Text}
-
-            TOPIC
-            {item.Draft.Topic}
-
-            OPTIONS
-            {options}
-
-            ANSWER
-            {item.Draft.Answer}
-
-            EXPLANATION
-            {item.Draft.Explanation}
-
-            VISUALS
-            {visuals}
-
-            Requires review: {item.Draft.RequiresHumanReview}
-            Selected for import: {item.IsSelected}
-            """;
-
         try
         {
-            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-            if (clipboard is null)
+            // Capture the complete right-hand review surface, not a text
+            // reconstruction. EditorHost is the ScrollViewer's content, so its
+            // bounds include the full vertically-scrolling question and visuals.
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
             {
-                AddActivity("Clipboard is unavailable on this desktop.");
+                EditorHost.InvalidateMeasure();
+                EditorHost.InvalidateArrange();
+                EditorHost.UpdateLayout();
+            });
+
+            var width = Math.Max(1, (int)Math.Ceiling(EditorHost.Bounds.Width));
+            var height = Math.Max(1, (int)Math.Ceiling(EditorHost.Bounds.Height));
+            const int maxDimension = 16000;
+            if (width > maxDimension || height > maxDimension)
+            {
+                AddActivity($"Question {item.DisplayNumber} is too large to copy as one image ({width} × {height}px). Use Export activity log for diagnostics.");
                 return;
             }
 
-            await clipboard.SetTextAsync(text);
-            AddActivity($"Copied question {item.DisplayNumber} review content to clipboard.");
+            var screenshot = new RenderTargetBitmap(new PixelSize(width, height), new Vector(96, 96));
+            try
+            {
+                screenshot.Render(EditorHost);
+                var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+                if (clipboard is null)
+                {
+                    AddActivity("Clipboard is unavailable on this desktop.");
+                    return;
+                }
+
+                await clipboard.SetBitmapAsync(screenshot);
+                await clipboard.FlushAsync();
+                AddActivity($"Copied the complete right-side question view, including images ({width} × {height}px). Paste it directly into the chat.");
+            }
+            finally
+            {
+                screenshot.Dispose();
+            }
         }
         catch (Exception exception)
         {
-            AddActivity($"Clipboard copy failed: {exception.Message}");
+            AddActivity($"Copying the question view failed: {exception.GetType().Name}: {exception.Message}");
         }
     }
 
