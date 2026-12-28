@@ -232,6 +232,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
         IsImportPreflightVisible = false;
         var mode = _pendingImportMode;
+        var completedRecordsBeforeThisRun = ImportCompletedQuestions.Count;
         var oneQuestionPerEmbeddedPdfImage = _pendingPdfImageQuestions;
         _pendingPdfImageQuestions = false;
         _activeImportPath = path;
@@ -301,11 +302,12 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
                 return;
             }
 
-            if (mode == BulkQuestionImportMode.TemplateMatch && ImportCompletedQuestions.Count > 0)
+            var newRecordsThisRun = ImportCompletedQuestions.Count - completedRecordsBeforeThisRun;
+            if (mode == BulkQuestionImportMode.TemplateMatch && newRecordsThisRun > 0)
             {
                 ImportStatus = "Extraction complete. Review the questions and import reviewed items.";
                 RefreshTaskCenter();
-                _shell.Toasts.Show($"Extraction completed. {ImportCompletedQuestions.Count} question(s) are ready for review.");
+                _shell.Toasts.Show($"Extraction completed. {newRecordsThisRun} new question(s) are ready for review.");
             }
             else
             {
