@@ -18,7 +18,6 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 {
     private readonly ShellServices _shell;
     private readonly PythonDocumentImportService? _pythonImport;
-    private readonly Func<bool> _isNewExamSession;
     private readonly TaskCenterReviewStore _reviewStore = new();
     private readonly DispatcherTimer _reviewSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private CancellationTokenSource? _importCancellation;
@@ -50,7 +49,6 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     {
         _shell = shell;
         _pythonImport = pythonImport;
-        _isNewExamSession = isNewExamSession ?? (() => false);
         _reviewSaveTimer.Tick += (_, _) =>
         {
             _reviewSaveTimer.Stop();
@@ -149,9 +147,6 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private bool _pendingImportForceFreshExtraction = true;
     private BulkQuestionImportMode _pendingImportMode;
     private bool _pendingPdfImageQuestions;
-    private bool _hasPdfBeenImported;
-
-    public void ResetPdfImportState() => _hasPdfBeenImported = false;
 
     [ObservableProperty]
     private bool isImportPreflightVisible;
@@ -164,40 +159,35 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     private async Task ImportQuestionsAsync(BulkQuestionImportMode mode, params Avalonia.Platform.Storage.FilePickerFileType[] fileTypes)
     {
-        var canImportPdf = _isNewExamSession() && !_hasPdfBeenImported;
-        var allowedFileTypes = fileTypes;
-        if (mode == BulkQuestionImportMode.TemplateMatch && !canImportPdf)
-        {
-            // Keep every supported non-PDF format available, but do not offer PDF
-            // in an existing OEF or after a PDF has already been imported.
-            allowedFileTypes =
-            [
-                new Avalonia.Platform.Storage.FilePickerFileType("Supported question sources")
-                {
-                    Patterns = ["*.doc", "*.docx", "*.pptx", "*.xls", "*.xlsx", "*.xlsm", "*.csv", "*.txt", "*.md", "*.markdown", "*.rtf", "*.jpg", "*.jpeg", "*.png", "*.bmp", "*.tif", "*.tiff", "*.gif", "*.webp"]
-                }
-            ];
-        }
-
         var path = await _shell.Dialogs.PickOpenFileAsync(
             mode == BulkQuestionImportMode.ManualEntryAndStandardTemplate
                 ? "Import completed question template"
-                : canImportPdf
-                    ? "Import questions and images from source file"
-                    : "Import questions and images (PDF unavailable for this exam)",
-            allowedFileTypes);
+                : "Import questions and images from source file",
+            fileTypes);
         if (string.IsNullOrWhiteSpace(path))
             return;
 
         var info = new FileInfo(path);
         var extension = info.Extension.ToLowerInvariant();
-        if (extension == ".pdf" && !(_isNewExamSession() && !_hasPdfBeenImported))
+        if (extension == ".pdf")
         {
-            _shell.Toasts.ShowWarning(
-                _hasPdfBeenImported
-                    ? "A PDF has already been imported into this exam. PDF import is limited to one source PDF per new exam."
-                    : "PDF import is available only in a new exam created with New. PDF import into an existing OEF is disabled; other import formats remain available.");
-            return;
+            var existingQuestionIds = _shell.Document.Nodes.Values
+                .Where(node => node.Type == NodeType.Question)
+                .Select(node => node.Id)
+                .ToArray();
+            if (existingQuestionIds.Length > 0)
+            {
+                var confirmed = await _shell.Dialogs.ConfirmPdfImportReplacementAsync();
+                if (!confirmed)
+                    return;
+
+                _shell.Document.DeleteNodes(existingQuestionIds);
+                ImportCompletedQuestions.Clear();
+                RefreshOutline();
+                RefreshEditor();
+                RefreshPreview();
+                RefreshTaskCenter();
+            }
         }
 
         _pendingImportPath = Path.GetFullPath(path);
@@ -432,9 +422,6 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             throw new InvalidOperationException("The destination section could not be located.");
 
         var imported = _shell.Document.ImportQuestions(sectionNode.Id, reviewedDrafts);
-        if (imported.Count > 0 && Path.GetExtension(_activeImportPath ?? _pendingImportPath ?? string.Empty)
-                .Equals(".pdf", StringComparison.OrdinalIgnoreCase))
-            _hasPdfBeenImported = true;
         if (imported.Count == 0)
         {
             _shell.Toasts.ShowWarning(
@@ -603,9 +590,6 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
             var imported = _shell.Document.ImportQuestions(
                 sectionNode.Id, selected.Select(item => item.Draft).ToList());
-            if (imported.Count > 0 && Path.GetExtension(_reviewSourcePath ?? _activeImportPath ?? _pendingImportPath ?? string.Empty)
-                    .Equals(".pdf", StringComparison.OrdinalIgnoreCase))
-                _hasPdfBeenImported = true;
             AddTaskActivity($"Import result: selected={selected.Count}; inserted={imported.Count}; alreadyPresentOrDuplicate={selected.Count - imported.Count}; examQuestionsAfter={_shell.Document.Exam.Sections.Sum(examSection => examSection.Questions.Count)}.");
 
             // Reconcile against identities actually present in the exam. This avoids
