@@ -62,7 +62,7 @@ public sealed class PdfImportProcessor
         // on a worker thread; the caller remains responsive and can stop at stage boundaries.
         var text = await Task.Run(
             () => _textExtractor.ExtractTextAsync(filePath, cancellationToken),
-            cancellationToken).Unwrap();
+            cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
 
         var embeddedImages = await Task.Run(
