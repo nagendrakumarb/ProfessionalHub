@@ -96,7 +96,7 @@ public sealed class DialogService
         await dialog.ShowDialog(owner);
     }
 
-    public async Task<bool> ConfirmPdfImportReplacementAsync()
+    public async Task<bool> ConfirmImportReplacementAsync()
     {
         var owner = Owner;
         if (owner == null)
@@ -107,7 +107,7 @@ public sealed class DialogService
             DataContext = new
             {
                 Title = "Replace existing questions?",
-                Message = "This will clear existing questions list. Continue with PDF upload?"
+                Message = "This will clear existing questions list. Continue with import?"
             }
         };
         return await dialog.ShowDialog(owner);
