@@ -333,7 +333,10 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     private async Task ReviewAndImportPreviewAsync(BulkImportPreview preview)
     {
-        if (!await _shell.Dialogs.ShowBulkImportReviewAsync(preview))
+        // The review dialog owns a filtered copy of the preview drafts. Always import
+        // that accepted selection, not the original unfiltered preview collection.
+        var reviewedDrafts = await _shell.Dialogs.ShowBulkImportReviewAsync(preview);
+        if (reviewedDrafts == null || reviewedDrafts.Count == 0)
             return;
 
         var section = _shell.Document.Exam.Sections.FirstOrDefault();
@@ -344,8 +347,17 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         if (sectionNode == null)
             throw new InvalidOperationException("The destination section could not be located.");
 
-        var imported = _shell.Document.ImportQuestions(sectionNode.Id, preview.Drafts);
+        var imported = _shell.Document.ImportQuestions(sectionNode.Id, reviewedDrafts);
+        if (imported.Count == 0)
+        {
+            _shell.Toasts.ShowWarning(
+                "No new questions were added. The selected questions may already exist in this exam.");
+            return;
+        }
+
         RefreshOutline();
+        RefreshEditor();
+        RefreshPreview();
         _shell.Toasts.Show($"Successfully imported {imported.Count} question(s). Review them in the exam outline.");
     }
 
