@@ -548,9 +548,17 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
                 : "No questions were added. The selected questions may already exist in the exam.";
             AddTaskActivity(importMessage);
             if (imported.Count > 0)
+            {
                 _shell.Toasts.Show(importMessage);
+                // Task Center is a modeless processing window over the workspace. Once
+                // selected drafts are actually inserted, close it so the user returns
+                // directly to the main window and can see the refreshed exam outline.
+                _taskCenter?.Close();
+            }
             else
+            {
                 _shell.Toasts.ShowWarning(importMessage);
+            }
         }
         catch (Exception ex)
         {
