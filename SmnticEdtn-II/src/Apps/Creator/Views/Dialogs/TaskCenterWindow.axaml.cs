@@ -28,6 +28,8 @@ public partial class TaskCenterWindow : Window
     private string _lastTaskDetail = string.Empty;
     private string _lastElapsed = string.Empty;
     private bool _lastTaskRunning;
+    private bool _editorExpanded;
+    private WindowState _previousWindowState = WindowState.Normal;
 
     public TaskCenterWindow()
         : this(new ObservableCollection<TaskCenterQuestionItem>(), static () => { }, static () => { }, static () => { }, static () => { })
@@ -433,6 +435,81 @@ public partial class TaskCenterWindow : Window
         catch (Exception exception)
         {
             AddActivity($"DIAGNOSTICS EXPORT FAILED: {exception.GetType().Name}: {exception.Message}");
+        }
+    }
+
+    private void ExpandEditor_Click(object? sender, RoutedEventArgs e)
+    {
+        _editorExpanded = !_editorExpanded;
+        QuestionSidebar.IsVisible = !_editorExpanded;
+        if (_editorExpanded)
+        {
+            _previousWindowState = WindowState;
+            WindowState = WindowState.Maximized;
+        }
+        else
+        {
+            WindowState = _previousWindowState;
+        }
+
+        if (sender is Button button)
+            button.Content = _editorExpanded ? "Restore split view" : "Expand editor";
+    }
+
+    private async void CopyQuestion_Click(object? sender, RoutedEventArgs e)
+    {
+        if (QuestionList.SelectedItem is not TaskCenterQuestionItem item)
+            return;
+
+        var options = item.Draft.Options.Count == 0
+            ? "(none)"
+            : string.Join(Environment.NewLine, item.Draft.Options.Select(option => $"{option.Key}. {option.Text}"));
+        var visuals = item.Draft.Images.Count == 0
+            ? "(none)"
+            : string.Join(Environment.NewLine, item.Draft.Images.Select(image =>
+                $"- {image.Target}; option={image.OptionKey ?? "n/a"}; page={image.SourcePage?.ToString() ?? "n/a"}; region={image.SourceRegion ?? "n/a"}"));
+        var text = $"""
+            Question {item.DisplayNumber}
+            Status: {item.Status}
+            Source: {item.Record.SourceLocation ?? "Not supplied"}
+
+            QUESTION
+            {item.Draft.Text}
+
+            TOPIC
+            {item.Draft.Topic}
+
+            OPTIONS
+            {options}
+
+            ANSWER
+            {item.Draft.Answer}
+
+            EXPLANATION
+            {item.Draft.Explanation}
+
+            VISUALS
+            {visuals}
+
+            Requires review: {item.Draft.RequiresHumanReview}
+            Selected for import: {item.IsSelected}
+            """;
+
+        try
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is null)
+            {
+                AddActivity("Clipboard is unavailable on this desktop.");
+                return;
+            }
+
+            await clipboard.SetTextAsync(text);
+            AddActivity($"Copied question {item.DisplayNumber} review content to clipboard.");
+        }
+        catch (Exception exception)
+        {
+            AddActivity($"Clipboard copy failed: {exception.Message}");
         }
     }
 
