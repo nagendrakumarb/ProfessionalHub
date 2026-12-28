@@ -131,7 +131,11 @@
           </TreeView.Styles>
           <TreeView.ItemTemplate>
             <TreeDataTemplate ItemsSource="{Binding Children}">
-              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">\n                <CheckBox IsVisible="{Binding IsQuestion}" IsChecked="{Binding IsBulkSelected, Mode=TwoWay}"\n                          IsHitTestVisible="True" Focusable="True"\n                          Checked="OnOutlineQuestionChecked" Unchecked="OnOutlineQuestionUnchecked"\n                          ToolTip.Tip="Select question for bulk deletion"/>
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <CheckBox IsVisible="{Binding IsQuestion}" IsChecked="{Binding IsBulkSelected, Mode=TwoWay}"
+                          IsHitTestVisible="True" Focusable="True"
+                          Checked="OnOutlineQuestionChecked" Unchecked="OnOutlineQuestionUnchecked"
+                          ToolTip.Tip="Select question for bulk deletion"/>
                 <StackPanel.ContextMenu>
                   <ContextMenu>
                     <MenuItem Header="{loc:Loc Outline_Duplicate}" Command="{Binding DuplicateCommand}"/>
