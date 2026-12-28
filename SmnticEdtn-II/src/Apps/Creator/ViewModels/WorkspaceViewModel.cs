@@ -18,6 +18,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 {
     private readonly ShellServices _shell;
     private readonly PythonDocumentImportService? _pythonImport;
+    private readonly Func<bool> _isNewExamSession;
     private readonly TaskCenterReviewStore _reviewStore = new();
     private readonly DispatcherTimer _reviewSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private CancellationTokenSource? _importCancellation;
@@ -42,10 +43,14 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     [ObservableProperty]
     private string importElapsed = string.Empty;
 
-    public WorkspaceViewModel(ShellServices shell, PythonDocumentImportService? pythonImport = null)
+    public WorkspaceViewModel(
+        ShellServices shell,
+        PythonDocumentImportService? pythonImport = null,
+        Func<bool>? isNewExamSession = null)
     {
         _shell = shell;
         _pythonImport = pythonImport;
+        _isNewExamSession = isNewExamSession ?? (() => false);
         _reviewSaveTimer.Tick += (_, _) =>
         {
             _reviewSaveTimer.Stop();
@@ -144,23 +149,6 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private bool _pendingImportForceFreshExtraction = true;
     private BulkQuestionImportMode _pendingImportMode;
     private bool _pendingPdfImageQuestions;
-    private bool _pendingImportOverwriteConfirmed;
-    private bool _reviewImportOverwrite;
-
-    [ObservableProperty] private bool isPdfImportModeChoiceVisible;
-    [ObservableProperty] private bool isOverwriteConfirmationVisible;
-    [ObservableProperty] private bool isAppendImportMode = true;
-    [ObservableProperty] private bool isOverwriteImportMode;
-
-    partial void OnIsAppendImportModeChanged(bool value)
-    {
-        if (value) IsOverwriteImportMode = false;
-    }
-
-    partial void OnIsOverwriteImportModeChanged(bool value)
-    {
-        if (value) IsAppendImportMode = false;
-    }
 
     [ObservableProperty]
     private bool isImportPreflightVisible;
@@ -182,17 +170,19 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             return;
 
         var info = new FileInfo(path);
+        var extension = info.Extension.ToLowerInvariant();
+        if (extension == ".pdf" && !_isNewExamSession())
+        {
+            _shell.Toasts.ShowWarning(
+                "PDF import is available only in a new exam created with New. Create a new exam before importing a PDF. PDF import into an existing OEF is disabled; other import formats remain available.");
+            return;
+        }
+
         _pendingImportPath = Path.GetFullPath(path);
         _pendingImportMode = mode;
         _pendingImportForceFreshExtraction = true;
         StartPendingImportCommand.NotifyCanExecuteChanged();
         ImportPreflightTitle = Path.GetFileName(path);
-        var extension = info.Extension.ToLowerInvariant();
-        var isPdfSource = extension == ".pdf";
-        _pendingImportOverwriteConfirmed = false;
-        IsAppendImportMode = true;
-        IsOverwriteImportMode = false;
-        IsPdfImportModeChoiceVisible = isPdfSource;
         var size = info.Length < 1024 * 1024
             ? $"{Math.Max(1, info.Length / 1024)} KB"
             : $"{info.Length / 1024d / 1024d:0.0} MB";
@@ -257,15 +247,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             return;
         }
 
-        if (IsPdfImportModeChoiceVisible && IsOverwriteImportMode && !_pendingImportOverwriteConfirmed)
-        {
-            IsOverwriteConfirmationVisible = true;
-            return;
-        }
-
         IsImportPreflightVisible = false;
-        IsOverwriteConfirmationVisible = false;
-        _reviewImportOverwrite = IsPdfImportModeChoiceVisible && IsOverwriteImportMode;
         var mode = _pendingImportMode;
         var oneQuestionPerEmbeddedPdfImage = _pendingPdfImageQuestions;
         var forceFreshExtraction = _pendingImportForceFreshExtraction;
@@ -340,6 +322,8 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             if (preview.Drafts.Count == 0 && ImportCompletedQuestions.Count == 0)
             {
                 _shell.Toasts.ShowWarning("No questions could be identified in the selected file.");
+                await CloseTaskCenterAsync();
+                UploadFocusRequested?.Invoke();
                 return;
             }
 
@@ -354,6 +338,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
                 SyncReviewImportStatuses();
                 ImportStatus = "Extraction complete. Review the questions and import reviewed items.";
                 RefreshTaskCenter();
+                _taskCenter?.ShowReviewQuestions();
                 var readyCount = ImportCompletedQuestions.Count(item =>
                     item.Status is TaskCenterQuestionStatus.NeedsReview or TaskCenterQuestionStatus.Reviewed);
                 _shell.Toasts.Show(
@@ -397,6 +382,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
         ImportStatus = statusMessage;
         RefreshTaskCenter();
+        _taskCenter?.ShowReviewQuestions();
         _shell.Toasts.Show($"{statusMessage} {records.Count} completed question(s) remain available in Task Center for review.");
         return Task.CompletedTask;
     }
@@ -432,28 +418,10 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task ConfirmOverwriteImportAsync()
-    {
-        IsOverwriteConfirmationVisible = false;
-        _pendingImportOverwriteConfirmed = true;
-        await StartPendingImportAsync();
-    }
-
-    [RelayCommand]
-    private void CancelOverwriteImport()
-    {
-        IsOverwriteConfirmationVisible = false;
-        IsImportPreflightVisible = true;
-    }
-
-    [RelayCommand]
     private void CancelImportPreflight()
     {
         _pendingImportPath = null;
         _pendingPdfImageQuestions = false;
-        _pendingImportOverwriteConfirmed = false;
-        IsPdfImportModeChoiceVisible = false;
-        IsOverwriteConfirmationVisible = false;
         StartPendingImportCommand.NotifyCanExecuteChanged();
         IsImportPreflightVisible = false;
     }
@@ -550,33 +518,19 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         return items.Where(item => item.IsSelected).ToList();
     }
 
-    private async void ImportSelectedReviewedQuestions()
+    private async Task ImportSelectedReviewedQuestions()
     {
         if (_isImportingReviewedQuestions)
             return;
 
         SyncReviewImportStatuses();
-        if (_reviewImportOverwrite && (IsImporting || _canResumeImport))
-        {
-            const string incompleteMessage = "Overwrite is available only after the PDF extraction completes successfully. Resume or finish extraction before replacing the current exam.";
-            AddTaskActivity(incompleteMessage);
-            _shell.Toasts.ShowWarning(incompleteMessage);
-            return;
-        }
         // Clicking Import is the user's explicit approval. Do not require a second,
         // easy-to-miss "Mark as reviewed" action after they have checked/corrected a draft.
         // Selection is the user's import intent. Status is a cached UI summary and
         // can be stale after an exam question was deleted. Let CreatorDocument compare
         // ImportIdentity against the questions currently in the exam and decide which
         // selected drafts are truly missing.
-        if (_reviewImportOverwrite)
-        {
-            foreach (var item in ImportCompletedQuestions)
-                item.IsSelected = true;
-        }
-        var selected = _reviewImportOverwrite
-            ? ImportCompletedQuestions.ToList()
-            : GetSelectedImportCandidates(ImportCompletedQuestions);
+        var selected = GetSelectedImportCandidates(ImportCompletedQuestions);
         AddTaskActivity($"Import request received: selected={selected.Count}; markedImported={ImportCompletedQuestions.Count(item => item.Status == TaskCenterQuestionStatus.Imported)}; examQuestionsBefore={_shell.Document.Exam.Sections.Sum(section => section.Questions.Count)}.");
         if (selected.Count == 0)
         {
@@ -600,20 +554,6 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             // the document mutation starts. The document itself is UI-owned and must
             // be mutated on this thread.
             await Task.Delay(50);
-
-            if (_reviewImportOverwrite)
-            {
-                // Overwrite means replace all current exam questions, including manually
-                // authored ones. Keep section/exam metadata intact and repopulate the first
-                // section from the complete reviewed PDF record set.
-                var existingQuestionIds = _shell.Document.Nodes.Values
-                    .Where(node => node.Type == NodeType.Question)
-                    .Select(node => node.Id)
-                    .ToArray();
-                if (existingQuestionIds.Length > 0)
-                    _shell.Document.DeleteNodes(existingQuestionIds);
-                AddTaskActivity($"Overwrite confirmed: removed {existingQuestionIds.Length} existing exam question(s) before importing the PDF question set.");
-            }
 
             var section = _shell.Document.Exam.Sections.FirstOrDefault()
                 ?? _shell.Document.AddSection("Imported questions").Section!;
@@ -653,17 +593,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             // Import is a completed user action. Return directly to the workspace's
             // upload control whether this batch inserted restored questions or found
             // that every selected question was already present.
-            _reviewImportOverwrite = false;
-
-            // Window.Close must run on Avalonia's UI dispatcher. Keep the reference
-            // until the Closed event fires so the existing lifecycle handler persists
-            // drafts and clears the cached window before another Task Center is opened.
-            await Dispatcher.UIThread.InvokeAsync(() =>
-            {
-                if (_taskCenter is { IsVisible: true } taskCenter)
-                    taskCenter.Close();
-            });
-
+            await CloseTaskCenterAsync();
             UploadFocusRequested?.Invoke();
         }
         catch (Exception ex)
@@ -679,6 +609,15 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         {
             _isImportingReviewedQuestions = false;
         }
+    }
+
+    private async Task CloseTaskCenterAsync()
+    {
+        var taskCenter = _taskCenter;
+        if (taskCenter is null)
+            return;
+
+        await Dispatcher.UIThread.InvokeAsync(taskCenter.Close);
     }
 
     private void AddTaskActivity(string message)

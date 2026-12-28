@@ -19,7 +19,7 @@
       <Button x:Name="StopButton" Grid.Column="3" Content="Stop task" Classes="quiet" Click="Stop_Click"/>
       <Button Grid.Column="4" Content="Export activity log" Classes="quiet" Click="ExportDiagnostics_Click"/>
     </Grid>
-    <TabControl Grid.Row="2">
+    <TabControl x:Name="TaskTabs" Grid.Row="2">
       <TabItem Header="Live activity">
         <Border Classes="card" Padding="10">
           <Grid RowDefinitions="Auto,*">

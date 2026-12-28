@@ -19,7 +19,7 @@ public partial class TaskCenterWindow : Window
     private readonly ObservableCollection<TaskCenterQuestionItem> _records;
     private readonly ObservableCollection<string> _activity = [];
     private readonly Action _stop;
-    private readonly Action _importReviewed;
+    private readonly Func<Task> _importReviewed;
     private readonly Action _resume;
     private readonly Action _persist;
     private bool _buildingEditor;
@@ -34,19 +34,19 @@ public partial class TaskCenterWindow : Window
     private WindowState _previousWindowState = WindowState.Normal;
 
     public TaskCenterWindow()
-        : this(new ObservableCollection<TaskCenterQuestionItem>(), static () => { }, static () => { }, static () => { }, static () => { })
+        : this(new ObservableCollection<TaskCenterQuestionItem>(), static () => { }, static () => Task.CompletedTask, static () => { }, static () => { })
     {
     }
 
     public TaskCenterWindow(
         ObservableCollection<TaskCenterQuestionItem> records,
-        Action stop, Action importReviewed, Action resume, Action persist)
+        Action stop, Func<Task> importReviewed, Action resume, Action persist)
         : this(records, stop, importReviewed, resume, persist, null) { }
 
     internal TaskCenterWindow(
         ObservableCollection<TaskCenterQuestionItem> records,
         Action stop,
-        Action importReviewed,
+        Func<Task> importReviewed,
         Action resume,
         Action persist,
         DiagnosticEventLog? diagnosticLog)
@@ -126,6 +126,12 @@ public partial class TaskCenterWindow : Window
     {
         if (e.PropertyName is nameof(TaskCenterQuestionItem.Status) or nameof(TaskCenterQuestionItem.IsSelected))
             RefreshQuestionList();
+    }
+
+    public void ShowReviewQuestions()
+    {
+        if (_records.Count > 0)
+            TaskTabs.SelectedIndex = 1;
     }
 
     private void RefreshQuestionList()
@@ -512,5 +518,18 @@ public partial class TaskCenterWindow : Window
 
     private void Stop_Click(object? sender, RoutedEventArgs e) => _stop();
     private void Resume_Click(object? sender, RoutedEventArgs e) => _resume();
-    private void Import_Click(object? sender, RoutedEventArgs e) => _importReviewed();
+    private async void Import_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button button)
+            button.IsEnabled = false;
+        try
+        {
+            await _importReviewed();
+        }
+        finally
+        {
+            if (sender is Button button && IsVisible)
+                button.IsEnabled = true;
+        }
+    }
 }
