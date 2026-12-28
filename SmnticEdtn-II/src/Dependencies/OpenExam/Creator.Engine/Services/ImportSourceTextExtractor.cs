@@ -118,11 +118,10 @@ public sealed class ImportSourceTextExtractor
             for (var row = 0; row < 10; row++)
             {
                 var y = Math.Clamp((int)(image.Height * (0.1 + row * 0.08)), 0, image.Height - 1);
-                var pixels = image.GetPixelRowSpan(y);
                 for (var column = 0; column < 10; column++)
                 {
                     var x = Math.Clamp((int)(image.Width * (0.1 + column * 0.08)), 0, image.Width - 1);
-                    var pixel = pixels[x];
+                    var pixel = image[x, y];
                     colors.Add(((uint)(pixel.R >> 4) << 12)
                         | ((uint)(pixel.G >> 4) << 8)
                         | ((uint)(pixel.B >> 4) << 4)
