@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using OpenExamSuite.Creator.Localization;
+using OpenExamSuite.Creator.Engine.Services;
 using OpenExamSuite.Creator.Views;
 using OpenExamSuite.Creator.Views.Dialogs;
 
@@ -44,14 +45,15 @@ public sealed class DialogService
         await dialog.ShowDialog(owner);
     }
 
-    public async Task<bool> ShowBulkImportReviewAsync(OpenExamSuite.Creator.Engine.Services.BulkImportPreview preview)
+    public async Task<IReadOnlyList<BulkQuestionDraft>?> ShowBulkImportReviewAsync(BulkImportPreview preview)
     {
         var owner = Owner;
         if (owner == null)
-            return false;
+            return null;
 
         var dialog = new BulkImportReviewDialog(preview);
-        return await dialog.ShowDialog<bool>(owner);
+        var accepted = await dialog.ShowDialog<bool>(owner);
+        return accepted ? dialog.Drafts.ToArray() : null;
     }
 
     public void ShowTaskCenter(TaskCenterWindow dialog)
