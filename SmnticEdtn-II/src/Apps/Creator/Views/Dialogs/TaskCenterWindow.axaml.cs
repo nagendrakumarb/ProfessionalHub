@@ -520,16 +520,16 @@ public partial class TaskCenterWindow : Window
     private void Resume_Click(object? sender, RoutedEventArgs e) => _resume();
     private async void Import_Click(object? sender, RoutedEventArgs e)
     {
-        if (sender is Button button)
-            button.IsEnabled = false;
+        if (sender is Button importButton)
+            importButton.IsEnabled = false;
         try
         {
             await _importReviewed();
         }
         finally
         {
-            if (sender is Button button && IsVisible)
-                button.IsEnabled = true;
+            if (sender is Button completedButton && IsVisible)
+                completedButton.IsEnabled = true;
         }
     }
 }
