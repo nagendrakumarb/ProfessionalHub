@@ -14,7 +14,7 @@
 
     <!-- Outline -->
     <Border Grid.Column="0" Grid.Row="1" Background="{DynamicResource PanelBrush}">
-      <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
+      <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto">
         <TextBlock Grid.Row="0" Text="{loc:Loc Outline_Exam}" Classes="label" Margin="14,14,14,0"/>
         <TextBox Grid.Row="1" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" Watermark="{loc:Loc Outline_Search}" Margin="12,10,12,8"
                  AutomationProperties.Name="{loc:Loc Outline_Search}">
@@ -85,7 +85,13 @@
             </Grid>
           </StackPanel>
         </Border>
-        <TreeView x:Name="OutlineTree" Grid.Row="4" ItemsSource="{Binding OutlineNodes}" SelectedItem="{Binding SelectedNode}" DragDrop.AllowDrop="True" Margin="8,0">
+        <Border Grid.Row="4" Margin="12,0,12,8" Padding="8" Background="{DynamicResource SurfaceBrush}" CornerRadius="8" IsVisible="{Binding HasBulkSelection}">
+          <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+            <TextBlock Text="{Binding SelectedQuestionCount, StringFormat='{}Selected: {0}'}" VerticalAlignment="Center" FontSize="12"/>
+            <Button Grid.Column="1" Command="{Binding DeleteSelectedQuestionsCommand}" Classes="danger" Content="Delete selected"/>
+          </Grid>
+        </Border>
+        <TreeView x:Name="OutlineTree" Grid.Row="5" ItemsSource="{Binding OutlineNodes}" SelectedItem="{Binding SelectedNode}" DragDrop.AllowDrop="True" Margin="8,0">
           <TreeView.Styles>
             <Style Selector="TreeViewItem">
               <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
@@ -125,7 +131,7 @@
           </TreeView.Styles>
           <TreeView.ItemTemplate>
             <TreeDataTemplate ItemsSource="{Binding Children}">
-              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">\n                <CheckBox IsVisible="{Binding IsQuestion}" IsChecked="{Binding IsBulkSelected, Mode=TwoWay}"\n                          IsHitTestVisible="True" Focusable="True"\n                          Checked="OnOutlineQuestionChecked" Unchecked="OnOutlineQuestionUnchecked"\n                          ToolTip.Tip="Select question for bulk deletion"/>
                 <StackPanel.ContextMenu>
                   <ContextMenu>
                     <MenuItem Header="{loc:Loc Outline_Duplicate}" Command="{Binding DuplicateCommand}"/>
