@@ -486,38 +486,57 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private void ImportSelectedReviewedQuestions()
     {
         SyncReviewImportStatuses();
+        // Clicking Import is the user's explicit approval. Do not require a second,
+        // easy-to-miss "Mark as reviewed" action after they have checked/corrected a draft.
+        // A deleted imported question is reconciled back to Reviewed by SyncReviewImportStatuses.
         var selected = ImportCompletedQuestions
-            .Where(item => item.IsSelected && item.Status == TaskCenterQuestionStatus.Reviewed)
+            .Where(item => item.IsSelected && item.Status != TaskCenterQuestionStatus.Imported)
             .ToList();
         if (selected.Count == 0)
         {
-            _shell.Toasts.Show("Select at least one reviewed question to import.");
-            return;
-        }
-
-        var section = _shell.Document.Exam.Sections.FirstOrDefault()
-            ?? _shell.Document.AddSection("Imported questions").Section!;
-        var sectionNode = _shell.Document.Nodes.Values.FirstOrDefault(node => node.Section == section);
-        if (sectionNode is null)
-        {
-            _shell.Toasts.ShowWarning("The destination section could not be located.");
+            const string message = "Select at least one question that is not already in the exam.";
+            AddTaskActivity(message);
+            _shell.Toasts.Show(message);
             return;
         }
 
         try
         {
+            var section = _shell.Document.Exam.Sections.FirstOrDefault()
+                ?? _shell.Document.AddSection("Imported questions").Section!;
+            var sectionNode = _shell.Document.Nodes.Values.FirstOrDefault(node => node.Section == section);
+            if (sectionNode is null)
+            {
+                const string message = "The destination section could not be located.";
+                AddTaskActivity(message);
+                _shell.Toasts.ShowWarning(message);
+                return;
+            }
+
             var imported = _shell.Document.ImportQuestions(
                 sectionNode.Id, selected.Select(item => item.Draft).ToList());
-            foreach (var item in selected)
-                item.Status = TaskCenterQuestionStatus.Imported;
+
+            // Reconcile against identities actually present in the exam. This avoids
+            // marking skipped/duplicate drafts as imported and makes deletion reversible.
+            SyncReviewImportStatuses();
             PersistReviewDrafts();
             RefreshOutline();
             RefreshTaskCenter();
-            _shell.Toasts.Show($"Successfully imported {imported.Count} reviewed question(s).");
+
+            var message = imported.Count > 0
+                ? $"Imported {imported.Count} question(s) into the exam. They are now visible in the outline."
+                : "No questions were added. The selected questions may already exist in the exam.";
+            AddTaskActivity(message);
+            if (imported.Count > 0)
+                _shell.Toasts.Show(message);
+            else
+                _shell.Toasts.ShowWarning(message);
         }
         catch (Exception ex)
         {
-            _shell.Toasts.ShowWarning($"The reviewed questions could not be imported: {ex.Message}");
+            var message = $"The selected questions could not be imported: {ex.Message}";
+            AddTaskActivity(message);
+            _shell.Toasts.ShowWarning(message);
         }
     }
 
