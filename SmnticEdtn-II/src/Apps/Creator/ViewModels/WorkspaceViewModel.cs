@@ -370,14 +370,16 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         }
     }
 
-    private Task TryReviewCompletedImportRecordsAsync(string sourcePath, string statusMessage)
+    private async Task TryReviewCompletedImportRecordsAsync(string sourcePath, string statusMessage)
     {
         _canResumeImport = true;
         var records = ImportCompletedQuestions.ToList();
         if (records.Count == 0)
         {
             _shell.Toasts.Show(statusMessage);
-            return Task.CompletedTask;
+            await CloseTaskCenterAsync();
+            UploadFocusRequested?.Invoke();
+            return;
         }
 
         ImportStatus = statusMessage;
@@ -393,7 +395,11 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         // that accepted selection, not the original unfiltered preview collection.
         var reviewedDrafts = await _shell.Dialogs.ShowBulkImportReviewAsync(preview);
         if (reviewedDrafts == null || reviewedDrafts.Count == 0)
+        {
+            await CloseTaskCenterAsync();
+            UploadFocusRequested?.Invoke();
             return;
+        }
 
         var section = _shell.Document.Exam.Sections.FirstOrDefault();
         if (section == null)
@@ -408,13 +414,17 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         {
             _shell.Toasts.ShowWarning(
                 "No new questions were added. The selected questions may already exist in this exam.");
-            return;
+        }
+        else
+        {
+            RefreshOutline();
+            RefreshEditor();
+            RefreshPreview();
+            _shell.Toasts.Show($"Successfully imported {imported.Count} question(s). Review them in the exam outline.");
         }
 
-        RefreshOutline();
-        RefreshEditor();
-        RefreshPreview();
-        _shell.Toasts.Show($"Successfully imported {imported.Count} question(s). Review them in the exam outline.");
+        await CloseTaskCenterAsync();
+        UploadFocusRequested?.Invoke();
     }
 
     [RelayCommand]
