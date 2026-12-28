@@ -574,7 +574,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
-        _isNewExamSession = false;
         if (extension.Equals(".oef", StringComparison.OrdinalIgnoreCase))
             _shell.Library.AddExam(ExamCatalog.Creator, path, _shell.Document.Exam.Properties.Title);
 
