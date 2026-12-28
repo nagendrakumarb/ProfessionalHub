@@ -1,12 +1,75 @@
 using OpenExamSuite.Creator.Engine.Services;
 using OpenExamSuite.Creator.Services;
 using OpenExamSuite.Creator.ViewModels;
+using OpenExamSuite.Shared.Utilities;
 using Xunit;
 
 namespace OpenExamSuite.App.Headless.Tests;
 
 public sealed class TaskCenterReviewStoreTests
 {
+    [Fact]
+    public void SelectedImportCandidates_IncludeStaleImportedDraftAndDocumentRestoresOnlyMissingQuestion()
+    {
+        var document = new CreatorDocument(new Reader(), new Writer());
+        document.NewDocument();
+        var section = document.AddSection("Imported");
+
+        const string deletedIdentity = "docintel:source:record-deleted";
+        const string remainingIdentity = "docintel:source:record-remaining";
+        var deletedDraft = new BulkQuestionDraft
+        {
+            SourceName = "source.pdf",
+            SourceIndex = 1,
+            Text = "Question to restore",
+            ImportIdentity = deletedIdentity
+        };
+        var remainingDraft = new BulkQuestionDraft
+        {
+            SourceName = "source.pdf",
+            SourceIndex = 2,
+            Text = "Question that remains",
+            ImportIdentity = remainingIdentity
+        };
+        Assert.Equal(2, document.ImportQuestions(section.Id, [deletedDraft, remainingDraft]).Count);
+
+        var deletedNode = document.Nodes.Values.Single(node =>
+            node.Question?.ImportIdentity == deletedIdentity);
+        document.DeleteNode(deletedNode.Id);
+
+        // Both review statuses may be stale at click time. The document's persisted
+        // identities are authoritative: restore the deleted question and skip the one
+        // that is still present, without duplicating it.
+        var deletedItem = CreateImportedReviewItem(deletedDraft, "record-deleted");
+        var remainingItem = CreateImportedReviewItem(remainingDraft, "record-remaining");
+        var selected = WorkspaceViewModel.GetSelectedImportCandidates([deletedItem, remainingItem]);
+
+        Assert.Equal(2, selected.Count);
+        var imported = document.ImportQuestions(section.Id, selected.Select(item => item.Draft));
+
+        Assert.Single(imported);
+        var questions = document.Exam.Sections.Single().Questions;
+        Assert.Equal(2, questions.Count);
+        Assert.Single(questions, question => question.ImportIdentity == deletedIdentity);
+        Assert.Single(questions, question => question.ImportIdentity == remainingIdentity);
+    }
+
+    private static TaskCenterQuestionItem CreateImportedReviewItem(
+        BulkQuestionDraft draft,
+        string recordId)
+    {
+        var record = new DocumentImportRecord(
+            draft.SourceIndex, draft.Text, false, [], [], [], $"Question {draft.SourceIndex}")
+        {
+            RecordId = recordId
+        };
+        return new TaskCenterQuestionItem(recordId, record, draft)
+        {
+            Status = TaskCenterQuestionStatus.Imported,
+            IsSelected = true
+        };
+    }
+
     [Fact]
     public void ReviewItem_UsesSequentialDisplayNumberAndRefreshesEditableSummary()
     {
