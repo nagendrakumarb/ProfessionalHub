@@ -36,6 +36,10 @@ public sealed partial class OutlineNodeViewModel : ViewModelBase
 
     [ObservableProperty] private bool _isExpanded = true;
 
+    [ObservableProperty] private bool _isBulkSelected;
+
+    public bool IsQuestion => Type == NodeType.Question;
+
     private bool CanChangeStructure() => Type != NodeType.Exam;
 
     [RelayCommand(CanExecute = nameof(CanChangeStructure))]
