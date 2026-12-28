@@ -192,8 +192,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         _pendingImportOverwriteConfirmed = false;
         IsAppendImportMode = true;
         IsOverwriteImportMode = false;
-        IsPdfImportModeChoiceVisible = isPdfSource
-            && _shell.Document.Exam.Sections.Sum(section => section.Questions.Count) > 0;
+        IsPdfImportModeChoiceVisible = isPdfSource;
         var size = info.Length < 1024 * 1024
             ? $"{Math.Max(1, info.Length / 1024)} KB"
             : $"{info.Length / 1024d / 1024d:0.0} MB";
