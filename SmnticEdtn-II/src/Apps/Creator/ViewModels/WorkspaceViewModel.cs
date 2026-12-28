@@ -232,7 +232,6 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
         IsImportPreflightVisible = false;
         var mode = _pendingImportMode;
-        var completedRecordsBeforeThisRun = ImportCompletedQuestions.Count;
         var oneQuestionPerEmbeddedPdfImage = _pendingPdfImageQuestions;
         _pendingPdfImageQuestions = false;
         _activeImportPath = path;
@@ -303,12 +302,21 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
                 return;
             }
 
-            var newRecordsThisRun = ImportCompletedQuestions.Count - completedRecordsBeforeThisRun;
-            if (mode == BulkQuestionImportMode.TemplateMatch && newRecordsThisRun > 0)
+            // Python extraction is progressive and checkpointed. A repeat upload can
+            // legitimately emit zero new records because its completed records are already
+            // restored in Task Center. Route using the accumulated review collection, not
+            // only the delta produced by this run.
+            if (mode == BulkQuestionImportMode.TemplateMatch
+                && _pythonImport is not null
+                && ImportCompletedQuestions.Count > 0)
             {
+                SyncReviewImportStatuses();
                 ImportStatus = "Extraction complete. Review the questions and import reviewed items.";
                 RefreshTaskCenter();
-                _shell.Toasts.Show($"Extraction completed. {newRecordsThisRun} new question(s) are ready for review.");
+                var readyCount = ImportCompletedQuestions.Count(item =>
+                    item.Status is TaskCenterQuestionStatus.NeedsReview or TaskCenterQuestionStatus.Reviewed);
+                _shell.Toasts.Show(
+                    $"Extraction completed. {readyCount} question(s) are available in Task Center for review or import.");
             }
             else
             {
