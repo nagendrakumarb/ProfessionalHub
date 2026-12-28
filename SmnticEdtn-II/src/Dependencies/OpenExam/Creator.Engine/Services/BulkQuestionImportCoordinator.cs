@@ -50,6 +50,42 @@ public sealed class BulkQuestionImportCoordinator
         _template = template ?? new StandardQuestionTemplateService();
     }
 
+    /// <summary>Creates one review question for each embedded image in an image-collection PDF.</summary>
+    public bool IsImageCollectionPdf(string filePath) => _pdf.IsImageCollectionPdf(filePath);
+
+    public async Task<BulkImportPreview> PreviewPdfImagesAsQuestionsAsync(
+        string filePath,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        var pdf = await _pdf.ProcessAsync(filePath, cancellationToken: cancellationToken);
+        var imageQuestions = pdf.ImageAssets
+            .Select((image, index) => new PuzzleImageAsset(
+                image.SourceName,
+                index + 1,
+                image.ImageBytes,
+                image.SourcePage,
+                image.SourceRegion,
+                image.NearbyText))
+            .ToArray();
+        var drafts = _rules.CreatePuzzleImageDrafts(imageQuestions);
+        for (var index = 0; index < drafts.Count; index++)
+        {
+            drafts[index].RequiresHumanReview = true;
+            var image = imageQuestions[index];
+            drafts[index].SourceLocation = image.SourcePage is int page
+                ? $"Page {page}" + (string.IsNullOrWhiteSpace(image.SourceRegion) ? string.Empty : $" · {image.SourceRegion}")
+                : image.SourceRegion ?? string.Empty;
+        }
+
+        var warning = drafts.Count == 0
+            ? "No embedded images were found in the selected PDF."
+            : $"Created {drafts.Count} visual question drafts, one per embedded PDF image. Original image bytes are preserved; add question wording and options during review.";
+        return new BulkImportPreview(
+            Path.GetFileName(filePath), BulkQuestionImportMode.TemplateMatch,
+            drafts, pdf.ExtractedText, [], []) { Warnings = [warning] };
+    }
+
     public async Task<BulkImportPreview> PreviewAsync(
         string filePath,
         BulkQuestionImportMode mode,

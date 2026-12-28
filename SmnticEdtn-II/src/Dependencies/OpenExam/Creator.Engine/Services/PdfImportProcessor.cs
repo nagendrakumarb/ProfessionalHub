@@ -25,6 +25,29 @@ public sealed class PdfImportProcessor
         _pageRenderer = pageRenderer ?? new PdfPageRenderer();
     }
 
+    public static bool IsDenseImageCollection(IReadOnlyList<int> pageImageCounts) =>
+        pageImageCounts.Count is >= 2 and <= 50
+        && pageImageCounts.All(count => count >= 30);
+
+    /// <summary>
+    /// Recognizes a short, consistently image-dense PDF as an image collection. Such a
+    /// document is imported one embedded image at a time instead of flattening all page
+    /// text and images into guessed question boundaries.
+    /// </summary>
+    public bool IsImageCollectionPdf(string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        if (!string.Equals(Path.GetExtension(filePath), ".pdf", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        using var document = PdfDocument.Open(filePath);
+        if (document.NumberOfPages is < 2 or > 50)
+            return false;
+        return IsDenseImageCollection(document.GetPages()
+            .Select(page => page.GetImages().Count())
+            .ToArray());
+    }
+
     public async Task<PdfImportSourceResult> ProcessAsync(
         string filePath,
         int maximumPages = 500,

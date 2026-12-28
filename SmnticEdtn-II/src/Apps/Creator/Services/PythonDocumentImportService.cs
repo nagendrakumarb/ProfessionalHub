@@ -25,13 +25,16 @@ public sealed class PythonDocumentImportService
         BulkQuestionImportMode mode,
         CancellationToken cancellationToken = default,
         IProgress<DocumentImportProgress>? progress = null,
-        IProgress<DocumentImportRecord>? recordProgress = null)
+        IProgress<DocumentImportRecord>? recordProgress = null,
+        bool oneQuestionPerEmbeddedPdfImage = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         if (mode == BulkQuestionImportMode.ManualEntryAndStandardTemplate)
             return await _coordinator.PreviewAsync(sourcePath, mode, cancellationToken);
 
         var extension = Path.GetExtension(sourcePath).ToLowerInvariant();
+        if (extension == ".pdf" && oneQuestionPerEmbeddedPdfImage)
+            return await _coordinator.PreviewPdfImagesAsQuestionsAsync(sourcePath, cancellationToken);
         if (extension is ".doc" or ".xls")
             return await _coordinator.PreviewAsync(sourcePath, mode, cancellationToken);
 

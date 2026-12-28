@@ -12,7 +12,7 @@
       <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="8"
               IsVisible="{Binding Image, Converter={x:Static conv:ObjectConverters.IsNotNull}}"
               HorizontalAlignment="Stretch">
-        <Image Source="{Binding Image}" MaxWidth="560" MaxHeight="420" Stretch="Uniform"
+        <Image Source="{Binding Image}" MaxWidth="900" MaxHeight="900" Stretch="Uniform"
                HorizontalAlignment="Center"/>
       </Border>
       <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"

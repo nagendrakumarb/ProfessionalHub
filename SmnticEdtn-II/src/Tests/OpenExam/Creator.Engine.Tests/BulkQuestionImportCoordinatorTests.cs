@@ -6,6 +6,15 @@ namespace OpenExamSuite.Creator.Engine.Tests;
 public sealed class BulkQuestionImportCoordinatorTests
 {
     [Fact]
+    public void DenseImageCollectionClassifier_RecognizesTargetShapeButRejectsSparseAndLargeDocuments()
+    {
+        Assert.True(PdfImportProcessor.IsDenseImageCollection(new[]
+            { 118, 81, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 39, 58 }));
+        Assert.False(PdfImportProcessor.IsDenseImageCollection(new[] { 118, 81, 10, 39 }));
+        Assert.False(PdfImportProcessor.IsDenseImageCollection(Enumerable.Repeat(39, 277).ToArray()));
+    }
+
+    [Fact]
     public async Task PreviewAsync_StandaloneImageCreatesBlankQuestionWithOriginalImage()
     {
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".png");

@@ -129,6 +129,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private string? _reviewSourceFingerprint;
     private bool _canResumeImport;
     private BulkQuestionImportMode _pendingImportMode;
+    private bool _pendingPdfImageQuestions;
 
     [ObservableProperty]
     private bool isImportPreflightVisible;
@@ -159,16 +160,23 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             ? $"{Math.Max(1, info.Length / 1024)} KB"
             : $"{info.Length / 1024d / 1024d:0.0} MB";
         var pdfPageCount = 0;
+        _pendingPdfImageQuestions = false;
         if (extension == ".pdf")
         {
-            try { pdfPageCount = new OpenExamSuite.Creator.Engine.Services.PdfPageRenderer().GetPageCount(path); }
+            try
+            {
+                pdfPageCount = new OpenExamSuite.Creator.Engine.Services.PdfPageRenderer().GetPageCount(path);
+                _pendingPdfImageQuestions = new PdfImportProcessor().IsImageCollectionPdf(path);
+            }
             catch (Exception) { /* The extraction stage will report any invalid or unreadable PDF. */ }
         }
         var units = extension switch
         {
-            ".pdf" => pdfPageCount > 0
-                ? $"PDF pages: {pdfPageCount} identified. Text and structure extraction runs first; OCR items are counted after extraction."
-                : "PDF pages: unable to pre-count; the document engine will determine readable content during extraction.",
+            ".pdf" => _pendingPdfImageQuestions
+                ? $"PDF pages: {pdfPageCount} identified. This is a dense image collection; each embedded image will be a separate visual question. Original image bytes and aspect ratios are preserved."
+                : pdfPageCount > 0
+                    ? $"PDF pages: {pdfPageCount} identified. Text and structure extraction runs first; OCR items are counted after extraction."
+                    : "PDF pages: unable to pre-count; the document engine will determine readable content during extraction.",
             ".png" or ".jpg" or ".jpeg" or ".bmp" or ".tif" or ".tiff" or ".webp" => "Visual items: 1 source image. OCR progress will be reported after extraction.",
             ".docx" => "Document pages and embedded images: discovered during extraction; Word pagination is layout-dependent.",
             ".pptx" => "Slides, tables and embedded visual assets: discovered during extraction.",
@@ -206,6 +214,8 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
         IsImportPreflightVisible = false;
         var mode = _pendingImportMode;
+        var oneQuestionPerEmbeddedPdfImage = _pendingPdfImageQuestions;
+        _pendingPdfImageQuestions = false;
         _activeImportPath = path;
         _pendingImportPath = null;
         try
@@ -253,9 +263,14 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
                 UpdateCompletedImportRecord(value);
                 RefreshTaskCenter();
             });
+            var coordinator = _pythonImport is null ? new BulkQuestionImportCoordinator() : null;
             var preview = _pythonImport is null
-                ? await new BulkQuestionImportCoordinator().PreviewAsync(path, mode, _importCancellation.Token)
-                : await _pythonImport.PreviewAsync(path, mode, _importCancellation.Token, progress, recordProgress);
+                ? oneQuestionPerEmbeddedPdfImage
+                    ? await coordinator!.PreviewPdfImagesAsQuestionsAsync(path, _importCancellation.Token)
+                    : await coordinator!.PreviewAsync(path, mode, _importCancellation.Token)
+                : await _pythonImport.PreviewAsync(
+                    path, mode, _importCancellation.Token, progress, recordProgress,
+                    oneQuestionPerEmbeddedPdfImage);
             MergeProgressivePreviewImages(preview);
             _canResumeImport = preview.Warnings.Any(warning =>
                 warning.Contains("Processing stopped", StringComparison.OrdinalIgnoreCase)
@@ -338,6 +353,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private void CancelImportPreflight()
     {
         _pendingImportPath = null;
+        _pendingPdfImageQuestions = false;
         StartPendingImportCommand.NotifyCanExecuteChanged();
         IsImportPreflightVisible = false;
     }
