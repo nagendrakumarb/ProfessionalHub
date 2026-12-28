@@ -138,6 +138,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private string? _reviewSourcePath;
     private string? _reviewSourceFingerprint;
     private bool _canResumeImport;
+    private bool _isImportingReviewedQuestions;
     private bool _pendingImportForceFreshExtraction = true;
     private BulkQuestionImportMode _pendingImportMode;
     private bool _pendingPdfImageQuestions;
@@ -499,12 +500,14 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         return items.Where(item => item.IsSelected).ToList();
     }
 
-    private void ImportSelectedReviewedQuestions()
+    private async void ImportSelectedReviewedQuestions()
     {
+        if (_isImportingReviewedQuestions)
+            return;
+
         SyncReviewImportStatuses();
         // Clicking Import is the user's explicit approval. Do not require a second,
         // easy-to-miss "Mark as reviewed" action after they have checked/corrected a draft.
-        // A deleted imported question is reconciled back to Reviewed by SyncReviewImportStatuses.
         // Selection is the user's import intent. Status is a cached UI summary and
         // can be stale after an exam question was deleted. Let CreatorDocument compare
         // ImportIdentity against the questions currently in the exam and decide which
@@ -519,8 +522,21 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             return;
         }
 
+        _isImportingReviewedQuestions = true;
+        _taskCenter?.UpdateTask(
+            true,
+            "Importing selected questions into the exam...",
+            $"Adding {selected.Count} selected question(s) to the exam.",
+            "Elapsed: 00:00",
+            percent: null,
+            indeterminate: true);
         try
         {
+            // Give Avalonia a dispatcher turn to paint the active import state before
+            // the document mutation starts. The document itself is UI-owned and must
+            // be mutated on this thread.
+            await Task.Delay(50);
+
             var section = _shell.Document.Exam.Sections.FirstOrDefault()
                 ?? _shell.Document.AddSection("Imported questions").Section!;
             var sectionNode = _shell.Document.Nodes.Values.FirstOrDefault(node => node.Section == section);
@@ -545,18 +561,19 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
             var importMessage = imported.Count > 0
                 ? $"Imported {imported.Count} question(s) into the exam. They are now visible in the outline."
-                : "No questions were added. The selected questions may already exist in the exam.";
+                : "No questions were added. The selected questions may already exist in this exam.";
             AddTaskActivity(importMessage);
             if (imported.Count > 0)
             {
                 _shell.Toasts.Show(importMessage);
-                // Task Center is a modeless processing window over the workspace. Once
-                // selected drafts are actually inserted, close it so the user returns
-                // directly to the main window and can see the refreshed exam outline.
+                // Return to the workspace only after the document confirms insertion.
                 _taskCenter?.Close();
             }
             else
             {
+                _taskCenter?.UpdateTask(
+                    false, importMessage, string.Empty, "Elapsed: 00:00",
+                    percent: 100, indeterminate: false);
                 _shell.Toasts.ShowWarning(importMessage);
             }
         }
@@ -564,7 +581,14 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         {
             var failureMessage = $"The selected questions could not be imported: {ex.Message}";
             AddTaskActivity(failureMessage);
+            _taskCenter?.UpdateTask(
+                false, failureMessage, string.Empty, "Elapsed: 00:00",
+                percent: null, indeterminate: false);
             _shell.Toasts.ShowWarning(failureMessage);
+        }
+        finally
+        {
+            _isImportingReviewedQuestions = false;
         }
     }
 
