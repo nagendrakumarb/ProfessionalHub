@@ -2,6 +2,8 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
 using UglyToad.PdfPig;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 using NPOI.HSSF.UserModel;
 using NPOI.SS.UserModel;
@@ -83,7 +85,7 @@ public sealed class ImportSourceTextExtractor
                 else if (!image.RawMemory.IsEmpty)
                     bytes = image.RawMemory.ToArray();
 
-                if (bytes is not { Length: > 0 })
+                if (bytes is not { Length: > 0 } || IsVisuallyBlankImage(bytes))
                     continue;
 
                 var bounds = image.BoundingBox;
@@ -99,6 +101,47 @@ public sealed class ImportSourceTextExtractor
         }
 
         return images;
+    }
+
+    private static bool IsVisuallyBlankImage(byte[] bytes)
+    {
+        try
+        {
+            using var image = Image.Load<Rgba32>(bytes);
+            if (image.Width < 2 || image.Height < 2)
+                return true;
+
+            // Sample the inner image area so thin PDF frames do not turn an otherwise
+            // empty white/transparent object into a question. Keep images with visible
+            // variation, including small icons and diagrams.
+            var colors = new HashSet<uint>();
+            for (var row = 0; row < 10; row++)
+            {
+                var y = Math.Clamp((int)(image.Height * (0.1 + row * 0.08)), 0, image.Height - 1);
+                var pixels = image.GetPixelRowSpan(y);
+                for (var column = 0; column < 10; column++)
+                {
+                    var x = Math.Clamp((int)(image.Width * (0.1 + column * 0.08)), 0, image.Width - 1);
+                    var pixel = pixels[x];
+                    colors.Add(((uint)(pixel.R >> 4) << 12)
+                        | ((uint)(pixel.G >> 4) << 8)
+                        | ((uint)(pixel.B >> 4) << 4)
+                        | (uint)(pixel.A >> 4));
+                    if (colors.Count > 2)
+                        return false;
+                }
+            }
+
+            return true;
+        }
+        catch (UnknownImageFormatException)
+        {
+            return false;
+        }
+        catch (InvalidImageContentException)
+        {
+            return false;
+        }
     }
 
     private static string ExtractPdfText(string path)
