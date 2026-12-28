@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using OpenExamSuite.Creator.Engine.Models;
 using OpenExamSuite.Creator.ViewModels;
@@ -25,6 +26,28 @@ public partial class WorkspaceView : UserControl
         AddHandler(PointerReleasedEvent, OnPointerReleased, RoutingStrategies.Tunnel);
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
+        DataContextChanged += (_, _) => AttachWorkspaceViewModel();
+        AttachedToVisualTree += (_, _) => AttachWorkspaceViewModel();
+    }
+
+    private WorkspaceViewModel? _observedWorkspace;
+
+    private void AttachWorkspaceViewModel()
+    {
+        if (ReferenceEquals(_observedWorkspace, DataContext as WorkspaceViewModel))
+            return;
+
+        if (_observedWorkspace is not null)
+            _observedWorkspace.UploadFocusRequested -= OnUploadFocusRequested;
+
+        _observedWorkspace = DataContext as WorkspaceViewModel;
+        if (_observedWorkspace is not null)
+            _observedWorkspace.UploadFocusRequested += OnUploadFocusRequested;
+    }
+
+    private void OnUploadFocusRequested()
+    {
+        Dispatcher.UIThread.Post(() => UploadSourceButton.Focus());
     }
 
     private void OnOutlineQuestionChecked(object? sender, RoutedEventArgs e)

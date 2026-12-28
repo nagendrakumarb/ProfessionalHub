@@ -53,7 +53,7 @@
               <TextBlock Text="Bring questions into your exam" FontSize="12"
                          Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap"/>
             </StackPanel>
-            <Button Command="{Binding ImportSourceFileCommand}" Classes="accent"
+            <Button x:Name="UploadSourceButton" Command="{Binding ImportSourceFileCommand}" Classes="accent"
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                     Padding="10,11" MinHeight="44">
               <StackPanel Orientation="Horizontal" Spacing="9">

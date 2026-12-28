@@ -62,6 +62,8 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         RefreshProblems();
     }
 
+    public event Action? UploadFocusRequested;
+
     public ObservableCollection<OutlineNodeViewModel> OutlineNodes { get; } = [];
 
     public ObservableCollection<TaskCenterQuestionItem> ImportCompletedQuestions { get; } = [];
@@ -566,16 +568,17 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             if (imported.Count > 0)
             {
                 _shell.Toasts.Show(importMessage);
-                // Return to the workspace only after the document confirms insertion.
-                _taskCenter?.Close();
             }
             else
             {
-                _taskCenter?.UpdateTask(
-                    false, importMessage, string.Empty, "Elapsed: 00:00",
-                    percent: 100, indeterminate: false);
                 _shell.Toasts.ShowWarning(importMessage);
             }
+
+            // Import is a completed user action. Return directly to the workspace's
+            // upload control whether this batch inserted restored questions or found
+            // that every selected question was already present.
+            _taskCenter?.Close();
+            UploadFocusRequested?.Invoke();
         }
         catch (Exception ex)
         {
@@ -786,7 +789,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         item.PropertyChanged += (_, _) => ScheduleReviewDraftSave();
     }
 
-    private void SyncReviewImportStatuses()
+    private int SyncReviewImportStatuses()
     {
         var importedIdentities = _shell.Document.Exam.Sections
             .SelectMany(section => section.Questions)
@@ -794,15 +797,30 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             .Where(identity => !string.IsNullOrWhiteSpace(identity))
             .ToHashSet(StringComparer.Ordinal);
 
+        var restoredForReimport = 0;
         foreach (var item in ImportCompletedQuestions)
         {
             var isInExam = !string.IsNullOrWhiteSpace(item.Draft.ImportIdentity)
                 && importedIdentities.Contains(item.Draft.ImportIdentity);
             if (isInExam && item.Status != TaskCenterQuestionStatus.Imported)
+            {
                 item.Status = TaskCenterQuestionStatus.Imported;
+            }
             else if (!isInExam && item.Status == TaskCenterQuestionStatus.Imported)
+            {
+                // A previously imported question was deleted from the exam. Make it
+                // eligible and selected again so re-uploading the complete source can
+                // restore it without relying on a stale selection saved in the review cache.
                 item.Status = TaskCenterQuestionStatus.Reviewed;
+                if (!item.IsSelected)
+                {
+                    item.IsSelected = true;
+                    restoredForReimport++;
+                }
+            }
         }
+
+        return restoredForReimport;
     }
 
     private void ScheduleReviewDraftSave()
@@ -978,7 +996,9 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     private void OnDocumentChanged()
     {
-        SyncReviewImportStatuses();
+        var restoredForReimport = SyncReviewImportStatuses();
+        if (restoredForReimport > 0)
+            AddTaskActivity($"Detected {restoredForReimport} previously imported question(s) deleted from the exam; selected them for restoration.");
         // Keep the open Task Center and its durable review snapshot synchronized
         // when questions are deleted or otherwise changed in the main exam.
         RefreshTaskCenter();

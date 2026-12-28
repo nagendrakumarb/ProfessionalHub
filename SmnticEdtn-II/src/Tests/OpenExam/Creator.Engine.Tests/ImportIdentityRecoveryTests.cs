@@ -69,6 +69,30 @@ public sealed class ImportIdentityRecoveryTests
     }
 
     [Fact]
+    public void ImportQuestions_RestoresPreviouslyImportedQuestionAfterItWasDeleted()
+    {
+        var document = CreateDocument();
+        document.NewDocument();
+        var section = document.AddSection("Imported");
+        var originalDraft = CreateDraft("docintel:source:record-deleted");
+
+        var firstImport = document.ImportQuestions(section.Id, [originalDraft]);
+        var importedQuestionId = Assert.Single(firstImport).Id;
+        Assert.Single(section.Section!.Questions);
+
+        document.DeleteNode(importedQuestionId);
+        Assert.Empty(section.Section.Questions);
+
+        var restored = document.ImportQuestions(
+            section.Id,
+            [CreateDraft(originalDraft.ImportIdentity)]);
+
+        Assert.Single(restored);
+        Assert.Single(section.Section.Questions);
+        Assert.Equal(originalDraft.ImportIdentity, section.Section.Questions[0].ImportIdentity);
+    }
+
+    [Fact]
     public void ImportQuestions_DeduplicatesIdentitiesWithinSameBatchButKeepsManualQuestions()
     {
         var document = CreateDocument();
