@@ -44,8 +44,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     public WorkspaceViewModel(
         ShellServices shell,
-        PythonDocumentImportService? pythonImport = null,
-        Func<bool>? isNewExamSession = null)
+        PythonDocumentImportService? pythonImport = null)
     {
         _shell = shell;
         _pythonImport = pythonImport;
