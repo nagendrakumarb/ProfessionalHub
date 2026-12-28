@@ -1152,6 +1152,21 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         return true;
     }
 
+    /// <summary>
+    /// Opens the exam-level properties editor so the user can assign or repair
+    /// the required provider without losing the current exam.
+    /// </summary>
+    public void ShowExamProperties()
+    {
+        var examNode = _shell.Document.Nodes.Values.FirstOrDefault(node => node.Type == NodeType.Exam);
+        if (examNode is null)
+            return;
+
+        ApplySelection(examNode.Id, revealIfHidden: true);
+        RefreshEditor();
+        RefreshPreview();
+    }
+
     private void RefreshEditor()
     {
         var nodeId = _shell.Document.SelectedNodeId;
