@@ -26,7 +26,8 @@ public sealed class PythonDocumentImportService
         CancellationToken cancellationToken = default,
         IProgress<DocumentImportProgress>? progress = null,
         IProgress<DocumentImportRecord>? recordProgress = null,
-        bool oneQuestionPerEmbeddedPdfImage = false)
+        bool oneQuestionPerEmbeddedPdfImage = false,
+        bool forceFreshExtraction = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         if (mode == BulkQuestionImportMode.ManualEntryAndStandardTemplate)
@@ -47,6 +48,13 @@ public sealed class PythonDocumentImportService
         var sourceIdentity = Convert.ToHexString(SHA256.HashData(
             Encoding.UTF8.GetBytes(Path.GetFullPath(sourcePath).ToUpperInvariant())));
         var checkpointPath = Path.Combine(checkpointRoot, $"{sourceIdentity}.checkpoint.json");
+        if (forceFreshExtraction && File.Exists(checkpointPath))
+        {
+            // An explicit Upload is a fresh extraction request, not a resume.
+            // Keep Creator's corrected review drafts, but discard the engine checkpoint
+            // so the selected source is actually processed again.
+            File.Delete(checkpointPath);
+        }
         var stopwatch = Stopwatch.StartNew();
         if (extension is ".pdf" or ".docx" or ".pptx" or ".xlsx" or ".xlsm"
             or ".csv" or ".txt" or ".md" or ".markdown")
