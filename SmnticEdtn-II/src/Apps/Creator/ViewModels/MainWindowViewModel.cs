@@ -677,7 +677,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         var providerId = _shell.Document.Exam.Properties.ProviderId;
         if (string.IsNullOrWhiteSpace(providerId))
         {
-            _toasts.ShowWarning("Every exam must have a provider. Select an enabled provider in Exam properties before continuing.");
+            NavigateToProviderAssignment();
+            _toasts.ShowWarning("Every exam must have a provider. Select an enabled provider in Exam properties.");
             return false;
         }
 
@@ -685,11 +686,18 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             .FirstOrDefault(p => p.Id.Equals(providerId, StringComparison.OrdinalIgnoreCase));
         if (provider is null || !provider.Enabled)
         {
-            _toasts.ShowWarning("The selected provider is unavailable or disabled. Choose an enabled provider in Exam properties before continuing.");
+            NavigateToProviderAssignment();
+            _toasts.ShowWarning("The selected provider is unavailable or disabled. Choose an enabled provider in Exam properties.");
             return false;
         }
 
         return true;
+    }
+
+    private void NavigateToProviderAssignment()
+    {
+        ShowWorkspace();
+        _workspace.ShowExamProperties();
     }
 
     private void UpdateTitle()
