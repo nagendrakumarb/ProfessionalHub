@@ -239,10 +239,14 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         IsImportPreflightVisible = true;
     }
 
+    // Preflight eligibility is based on a selected path, not a synchronous
+    // filesystem probe. Some Avalonia storage providers return paths that are
+    // valid for the import service but are not recognized by File.Exists here.
+    // The command handler performs the definitive availability check and reports
+    // a useful error if the selected file has disappeared.
     private bool CanStartPendingImport() =>
         !IsImporting &&
-        !string.IsNullOrWhiteSpace(_pendingImportPath) &&
-        File.Exists(_pendingImportPath);
+        !string.IsNullOrWhiteSpace(_pendingImportPath);
 
     [RelayCommand(CanExecute = nameof(CanStartPendingImport))]
     private async Task StartPendingImportAsync()
