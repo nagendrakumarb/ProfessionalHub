@@ -164,8 +164,18 @@ public partial class TaskCenterWindow : Window
 
     private void ClearSelection_Click(object? sender, RoutedEventArgs e)
     {
+        // Clear selection only in the active tab. Live activity uses the
+        // ListBox's row selection; Review questions uses each question's
+        // Include in import checkbox. Do not erase activity or review data.
+        if (TaskTabs.SelectedIndex == 0)
+        {
+            ActivityList.SelectedItem = null;
+            return;
+        }
+
         foreach (var item in _records)
             item.IsSelected = false;
+
         _persist();
         RefreshQuestionList();
     }
