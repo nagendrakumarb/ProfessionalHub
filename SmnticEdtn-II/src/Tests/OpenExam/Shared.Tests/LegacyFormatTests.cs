@@ -62,7 +62,7 @@ public class LegacyFormatTests
             for (var questionIndex = 0; questionIndex < firstQuestions.Count; questionIndex++)
             {
                 firstQuestions[questionIndex].Id.Must().Be(secondQuestions[questionIndex].Id);
-                firstQuestions[questionIndex].Pool.Must().Be("Unassigned");
+                firstQuestions[questionIndex].Pool.Must().Be("Practice");
             }
         }
     }
