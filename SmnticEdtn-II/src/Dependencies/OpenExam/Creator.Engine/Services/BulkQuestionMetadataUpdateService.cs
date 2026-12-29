@@ -69,7 +69,7 @@ public static class BulkQuestionMetadataUpdateService
         var fill = patch.Mode == BulkMetadataAssignmentMode.FillUnassigned;
         bool Missing(string? value) => string.IsNullOrWhiteSpace(value);
         return new BulkQuestionMetadataSnapshot(
-            patch.Pool is not null && (!fill || string.Equals(q.Pool, QuestionBankService.UnassignedPool, StringComparison.OrdinalIgnoreCase)) ? patch.Pool.Trim() : q.Pool,
+            patch.Pool is not null && (!fill || string.Equals(q.Pool?.Trim(), QuestionBankService.UnassignedPool, StringComparison.OrdinalIgnoreCase)) ? patch.Pool.Trim() : q.Pool,
             patch.Difficulty is not null && (!fill || Missing(q.Difficulty)) ? patch.Difficulty.Trim() : q.Difficulty,
             patch.QuestionType is not null && (!fill || Missing(q.QuestionType)) ? patch.QuestionType.Trim() : q.QuestionType,
             patch.Objective is not null && (!fill || Missing(q.Objective)) ? patch.Objective.Trim() : q.Objective,
