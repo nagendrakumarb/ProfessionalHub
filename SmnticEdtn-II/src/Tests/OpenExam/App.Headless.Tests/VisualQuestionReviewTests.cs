@@ -30,7 +30,7 @@ public sealed class VisualQuestionReviewTests
                 .PreviewFromProgressiveRecords("sample.pdf", [progressive], []).Drafts.Single();
             Assert.Equal(bytes, draft.Images.Single().Data);
             var item = new TaskCenterQuestionItem(record.RecordId, record, draft);
-            var window = new TaskCenterWindow([item], () => { }, () => { }, () => { }, () => { });
+            var window = new TaskCenterWindow([item], () => { }, () => Task.CompletedTask, () => { }, () => { });
             try
             {
                 window.Show();
