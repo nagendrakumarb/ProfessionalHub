@@ -18,6 +18,27 @@ internal sealed class DiagnosticEventLog
             "OpenExamSuite", "Creator", "Diagnostics", $"raw-extraction-{Guid.NewGuid():N}.jsonl");
     }
 
+    public void Clear()
+    {
+        Task pending;
+        lock (_gate) pending = _tail;
+        pending.GetAwaiter().GetResult();
+        lock (_gate)
+        {
+            try
+            {
+                if (File.Exists(LogPath))
+                    File.Delete(LogPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _errors.Add($"Diagnostic reset failed: {ex.GetType().Name}: {ex.Message}");
+            }
+            _errors.Clear();
+            _tail = Task.CompletedTask;
+        }
+    }
+
     public void Append(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return;
