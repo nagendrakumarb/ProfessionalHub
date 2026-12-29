@@ -655,6 +655,40 @@ public sealed class CreatorDocument
         CoalesceEdit("Update question text", () => node.Question!.Text = text);
     }
 
+    /// <summary>Applies one validated metadata patch to a set of questions as a single undoable operation.</summary>
+    public BulkQuestionMetadataUpdateResult UpdateQuestionsBankMetadata(
+        IEnumerable<string> questionIds,
+        BulkQuestionMetadataUpdate update)
+    {
+        ArgumentNullException.ThrowIfNull(questionIds);
+        ArgumentNullException.ThrowIfNull(update);
+        var ids = questionIds.Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.Ordinal).ToArray();
+        if (ids.Length == 0)
+            return new BulkQuestionMetadataUpdateResult(0, 0, ["Select at least one question."]);
+        var targets = ids.Select(id => _nodes.TryGetValue(id, out var node) ? node.Question : null).ToArray();
+        if (targets.Any(question => question is null))
+            return new BulkQuestionMetadataUpdateResult(0, 0, ["One or more selected questions no longer exist. Refresh the selection and try again."]);
+        var validation = BulkQuestionMetadataUpdateService.Validate(update);
+        if (validation.Count > 0)
+            return new BulkQuestionMetadataUpdateResult(0, 0, validation);
+
+        var changes = targets.Zip(ids).Select(pair =>
+        {
+            var q = pair.First!;
+            var before = BulkQuestionMetadataUpdateService.Snapshot(q);
+            var after = BulkQuestionMetadataUpdateService.Apply(q, update);
+            return (Question: q, Before: before, After: after);
+        }).Where(item => item.Before != item.After).ToArray();
+        if (changes.Length == 0)
+            return new BulkQuestionMetadataUpdateResult(ids.Length, 0, []);
+        PushUndo($"Bulk update question metadata ({changes.Length})");
+        foreach (var item in changes)
+            BulkQuestionMetadataUpdateService.Restore(item.Question, item.After);
+        Revalidate();
+        return new BulkQuestionMetadataUpdateResult(ids.Length, changes.Length, []);
+    }
+
     public void UpdateQuestionBankMetadata(
         string questionId,
         string pool,
