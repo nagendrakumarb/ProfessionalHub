@@ -229,6 +229,30 @@ public partial class TaskCenterWindow : Window
         AddActivity("Fresh extraction requested. Previous activity and review panels cleared.");
     }
 
+    private void DeleteReviewQuestion_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem menuItem
+            || menuItem.DataContext is not TaskCenterQuestionItem item)
+            return;
+
+        var wasSelected = ReferenceEquals(QuestionList.SelectedItem, item);
+        var index = _records.IndexOf(item);
+        if (index < 0) return;
+
+        _records.Remove(item);
+        if (wasSelected)
+        {
+            EditorHost.Children.Clear();
+            QuestionList.SelectedItem = _records.Count == 0
+                ? null
+                : _records[Math.Min(index, _records.Count - 1)];
+        }
+
+        _persist();
+        RefreshQuestionList();
+        AddActivity($"Removed Question {item.DisplayNumber} from review. Other questions were not changed.");
+    }
+
     private void QuestionList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (QuestionList.SelectedItem is TaskCenterQuestionItem item)
