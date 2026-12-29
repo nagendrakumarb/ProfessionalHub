@@ -70,7 +70,7 @@ public partial class BulkImportReviewDialog : Window
 
     public List<BulkQuestionDraft> SelectedDrafts => Drafts.Where(draft => draft.IsSelected).ToList();
 
-    private static Control CreateDraftCard(BulkQuestionDraft draft, int index)
+    private Control CreateDraftCard(BulkQuestionDraft draft, int index)
     {
         var panel = new StackPanel { Spacing = 12 };
 
