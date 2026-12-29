@@ -156,6 +156,12 @@ public partial class TaskCenterWindow : Window
 
     private void SelectAll_Click(object? sender, RoutedEventArgs e)
     {
+        if (TaskTabs.SelectedIndex == 0)
+        {
+            ActivityList.SelectAll();
+            return;
+        }
+
         foreach (var item in _records)
             item.IsSelected = true;
         _persist();
