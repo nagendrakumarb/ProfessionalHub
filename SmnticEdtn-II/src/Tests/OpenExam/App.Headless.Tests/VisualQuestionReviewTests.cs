@@ -14,7 +14,7 @@ public sealed class VisualQuestionReviewTests
     public void VisualOnlyQuestionDisplaysOriginalImageInReview()
     {
         using var session = HeadlessUnitTestSession.StartNew(typeof(CreatorHeadlessEntry));
-        session.Dispatch(async () =>
+        session.Dispatch(() =>
         {
             var bytes = Convert.FromBase64String(
                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
@@ -40,7 +40,7 @@ public sealed class VisualQuestionReviewTests
                     border => border.Child is Image { Source: not null });
             }
             finally { window.Close(); }
-            await Task.CompletedTask;
+            return Task.CompletedTask;
         }, CancellationToken.None);
     }
 }
