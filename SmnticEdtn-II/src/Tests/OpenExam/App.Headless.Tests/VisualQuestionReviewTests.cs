@@ -36,8 +36,9 @@ public sealed class VisualQuestionReviewTests
                 window.Show();
                 window.FindControl<ListBox>("QuestionList")!.SelectedIndex = 0;
                 var host = window.FindControl<StackPanel>("EditorHost")!;
-                Assert.Contains(host.Children.OfType<Border>(),
-                    border => border.Child is Image { Source: not null });
+                Predicate<Border> containsOriginalImage =
+                    border => border.Child is Image { Source: not null };
+                Assert.Contains(host.Children.OfType<Border>(), containsOriginalImage);
             }
             finally { window.Close(); }
             return Task.CompletedTask;
