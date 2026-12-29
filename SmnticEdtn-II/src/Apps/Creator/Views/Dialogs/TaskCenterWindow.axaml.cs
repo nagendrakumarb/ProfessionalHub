@@ -152,7 +152,7 @@ public partial class TaskCenterWindow : Window
     private void RefreshQuestionList()
     {
         var selected = QuestionList.SelectedItem as TaskCenterQuestionItem;
-        QuestionList.Items.Clear();
+        try { QuestionList.Items.Clear(); } catch(Exception ex) { }
         for (var index = 0; index < _records.Count; index++)
         {
             var item = _records[index];
