@@ -34,8 +34,10 @@ public sealed class PythonDocumentImportService
             return await _coordinator.PreviewAsync(sourcePath, mode, cancellationToken);
 
         var extension = Path.GetExtension(sourcePath).ToLowerInvariant();
-        if (extension == ".pdf" && oneQuestionPerEmbeddedPdfImage)
-            return await _coordinator.PreviewPdfImagesAsQuestionsAsync(sourcePath, cancellationToken);
+        // Image-only PDFs must use the same progressive Python pipeline as every other
+        // supported document. Its question policy recognizes a single visual-only
+        // question, and the CSnakes adapter invokes local Qwen before publishing the
+        // completed record. The legacy C# image shortcut bypassed that entire path.
         if (extension is ".doc" or ".xls")
             return await _coordinator.PreviewAsync(sourcePath, mode, cancellationToken);
 
