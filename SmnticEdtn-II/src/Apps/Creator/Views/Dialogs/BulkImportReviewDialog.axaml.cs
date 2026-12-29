@@ -36,6 +36,40 @@ public partial class BulkImportReviewDialog : Window
             DraftHost.Children.Add(CreateDraftCard(draft, index));
     }
 
+    private void UpdateSelectionSummary()
+    {
+        var selected = Drafts.Count(draft => draft.IsSelected);
+        SummaryLabel.Text = $"{selected} of {Drafts.Count} questions selected.";
+    }
+
+    private void SelectAll_Click(object? sender, RoutedEventArgs e)
+    {
+        foreach (var draft in Drafts) draft.IsSelected = true;
+        RefreshSelectionControls();
+    }
+
+    private void DeselectAll_Click(object? sender, RoutedEventArgs e)
+    {
+        foreach (var draft in Drafts) draft.IsSelected = false;
+        RefreshSelectionControls();
+    }
+
+    private void InvertSelection_Click(object? sender, RoutedEventArgs e)
+    {
+        foreach (var draft in Drafts) draft.IsSelected = !draft.IsSelected;
+        RefreshSelectionControls();
+    }
+
+    private void RefreshSelectionControls()
+    {
+        DraftHost.Children.Clear();
+        foreach (var (draft, index) in Drafts.Select((draft, index) => (draft, index)))
+            DraftHost.Children.Add(CreateDraftCard(draft, index));
+        UpdateSelectionSummary();
+    }
+
+    public List<BulkQuestionDraft> SelectedDrafts => Drafts.Where(draft => draft.IsSelected).ToList();
+
     private static Control CreateDraftCard(BulkQuestionDraft draft, int index)
     {
         var panel = new StackPanel { Spacing = 12 };
@@ -68,7 +102,7 @@ public partial class BulkImportReviewDialog : Window
             IsChecked = draft.IsSelected,
             VerticalAlignment = VerticalAlignment.Center
         };
-        include.IsCheckedChanged += (_, _) => draft.IsSelected = include.IsChecked == true;
+        include.IsCheckedChanged += (_, _) => { draft.IsSelected = include.IsChecked == true; UpdateSelectionSummary(); };
         panel.Children.Add(include);
 
         if (isImageOnly)
@@ -281,20 +315,22 @@ public partial class BulkImportReviewDialog : Window
 
     private void Import_Click(object? sender, RoutedEventArgs e)
     {
-        Drafts.RemoveAll(draft => !draft.IsSelected);
-        if (Drafts.Count == 0)
+        var selectedDrafts = SelectedDrafts;
+        if (selectedDrafts.Count == 0)
         {
-            SummaryLabel.Text = "Select at least one question image to import.";
+            SummaryLabel.Text = "Select at least one question to import.";
             return;
         }
 
-        if (Drafts.Any(draft => string.IsNullOrWhiteSpace(draft.Text)
+        if (selectedDrafts.Any(draft => string.IsNullOrWhiteSpace(draft.Text)
             && !draft.Images.Any(image => image.Target == ImportImageTarget.Question)))
         {
             SummaryLabel.Text = "A selected question needs either question text or an attached question image.";
             return;
         }
 
+        Drafts.Clear();
+        Drafts.AddRange(selectedDrafts);
         Close(true);
     }
 
