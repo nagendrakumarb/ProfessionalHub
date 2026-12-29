@@ -175,7 +175,9 @@ public partial class TaskCenterWindow : Window
         // Include in import checkbox. Do not erase activity or review data.
         if (TaskTabs.SelectedIndex == 0)
         {
-            ActivityList.SelectedItem = null;
+            // In Multiple mode, SelectedItem = null clears only the current
+            // item; clear the complete selected-items collection instead.
+            ActivityList.SelectedItems.Clear();
             return;
         }
 
