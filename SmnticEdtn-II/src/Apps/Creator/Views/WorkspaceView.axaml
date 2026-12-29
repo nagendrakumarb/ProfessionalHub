@@ -174,6 +174,15 @@
       </ScrollViewer>
     </Border>
 
+    <!-- Preview -->
+    <Border Grid.Column="3" Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" Background="{DynamicResource Surface2Brush}" IsVisible="{Binding !IsBulkManagementVisible}">
+      <Grid RowDefinitions="Auto,*">
+        <TextBlock Grid.Row="0" Text="{loc:Loc Preview_Title}" Classes="label" Margin="18,14,18,0"/>
+        <ContentControl Grid.Row="1" Content="{Binding Preview}" Margin="18,10,18,18"/>
+      </Grid>
+    </Border>
+
+
     <!-- Global Question Bank workspace: selection and metadata apply across every section. -->
     <Border Grid.Column="2" Grid.ColumnSpan="2" Grid.Row="1"
             Margin="18" Padding="22" CornerRadius="14"
@@ -249,14 +258,6 @@
             </Border>
           </StackPanel>
         </ScrollViewer>
-      </Grid>
-    </Border>
-
-    <!-- Preview -->
-    <Border Grid.Column="3" Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" Background="{DynamicResource Surface2Brush}" IsVisible="{Binding !IsBulkManagementVisible}">
-      <Grid RowDefinitions="Auto,*">
-        <TextBlock Grid.Row="0" Text="{loc:Loc Preview_Title}" Classes="label" Margin="18,14,18,0"/>
-        <ContentControl Grid.Row="1" Content="{Binding Preview}" Margin="18,10,18,18"/>
       </Grid>
     </Border>
 
