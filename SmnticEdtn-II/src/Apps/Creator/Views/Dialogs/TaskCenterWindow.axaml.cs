@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia;
@@ -17,7 +18,7 @@ namespace OpenExamSuite.Creator.Views.Dialogs;
 public partial class TaskCenterWindow : Window
 {
     private readonly ObservableCollection<TaskCenterQuestionItem> _records;
-    private readonly ObservableCollection<string> _activity = [];
+    private readonly ObservableCollection<ActivityLogItem> _activity = [];
     private readonly Action _stop;
     private readonly Func<Task> _importReviewed;
     private readonly Action _resume;
@@ -72,6 +73,7 @@ public partial class TaskCenterWindow : Window
             item.PropertyChanged += ReviewItem_PropertyChanged;
         Closing += (_, _) => _persist();
         ActivityList.ItemsSource = _activity;
+        TaskTabs.SelectionChanged += (_, _) => { if (TaskTabs.SelectedIndex == 0) UpdateActivitySelectionCount(); else RefreshQuestionList(); };
         RefreshQuestionList();
     }
 
@@ -81,9 +83,10 @@ public partial class TaskCenterWindow : Window
         var activityScroll = ActivityList.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
         var followLatest = activityScroll is null
             || activityScroll.Offset.Y >= activityScroll.Extent.Height - activityScroll.Viewport.Height - 24;
-        _activity.Add($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}  {message}");
+        var entry = new ActivityLogItem($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}  {message}");
+        _activity.Add(entry);
         if (followLatest)
-            ActivityList.ScrollIntoView(_activity[^1]);
+            ActivityList.ScrollIntoView(entry);
     }
 
     /// <summary>Queue the exact extractor event for ordered background persistence.</summary>
@@ -95,7 +98,7 @@ public partial class TaskCenterWindow : Window
         foreach (var entry in entries)
         {
             if (!string.IsNullOrWhiteSpace(entry))
-                _activity.Add(entry);
+                _activity.Add(new ActivityLogItem(entry));
         }
         if (_activity.Count > 0)
         {
@@ -158,7 +161,8 @@ public partial class TaskCenterWindow : Window
     {
         if (TaskTabs.SelectedIndex == 0)
         {
-            ActivityList.SelectAll();
+            foreach (var entry in _activity) entry.IsSelected = true;
+            UpdateActivitySelectionCount();
             return;
         }
 
@@ -170,27 +174,33 @@ public partial class TaskCenterWindow : Window
 
     private void ClearSelection_Click(object? sender, RoutedEventArgs e)
     {
-        // Clear selection only in the active tab. Live activity uses the
-        // ListBox's row selection; Review questions uses each question's
-        // Include in import checkbox. Do not erase activity or review data.
         if (TaskTabs.SelectedIndex == 0)
         {
-            // Clear every selected row explicitly, then reset the current
-            // selection anchor as well. This handles Avalonia's multi-select
-            // ListBox state, where clearing only SelectedItem leaves other rows
-            // selected and a collection clear may not reset the anchor.
-            foreach (var selectedItem in ActivityList.SelectedItems.Cast<object>().ToArray())
-                ActivityList.SelectedItems.Remove(selectedItem);
-            ActivityList.SelectedIndex = -1;
-            ActivityList.SelectedItem = null;
+            foreach (var entry in _activity) entry.IsSelected = false;
+            UpdateActivitySelectionCount();
             return;
         }
-
-        foreach (var item in _records)
-            item.IsSelected = false;
-
+        foreach (var item in _records) item.IsSelected = false;
         _persist();
         RefreshQuestionList();
+    }
+
+    private void UpdateActivitySelectionCount()
+    {
+        var selected = _activity.Count(entry => entry.IsSelected);
+        QuestionCount.Text = $"{_activity.Count} activity entries · {selected} selected";
+    }
+
+    private sealed class ActivityLogItem(string text) : INotifyPropertyChanged
+    {
+        private bool _isSelected;
+        public string Text { get; } = text;
+        public bool IsSelected
+        {
+            get => _isSelected;
+            set { if (_isSelected == value) return; _isSelected = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected))); }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged;
     }
 
     public void ResetForFreshRun()
@@ -504,7 +514,7 @@ public partial class TaskCenterWindow : Window
                 exportedAtUtc = DateTimeOffset.UtcNow,
                 application = "OpenExamSuite Creator",
                 task = new { running = _lastTaskRunning, status = _lastTaskStatus, detail = _lastTaskDetail, elapsed = _lastElapsed },
-                activity = _activity.ToArray(),
+                activity = _activity.Select(entry => new { text = entry.Text, selected = entry.IsSelected }).ToArray(),
                 rawExtractionEventLog = _diagnosticLog.LogPath,
                 rawExtractionEventCount = diagnostic.Events.Length,
                 rawExtractionEvents = diagnostic.Events,
