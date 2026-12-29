@@ -481,6 +481,35 @@ public sealed class PythonDocumentImportService
                 {
                     progress?.Report(CreateProgress(item, stopwatch.Elapsed));
                 }
+                else if (eventName is "visual_understanding_started" or "visual_understanding_completed")
+                {
+                    var recordId = item.TryGetProperty("record_id", out var visualRecordId)
+                        ? visualRecordId.GetString()
+                        : null;
+                    var ordinal = item.TryGetProperty("ordinal", out var visualOrdinal)
+                        && visualOrdinal.TryGetInt32(out var visualOrdinalValue)
+                            ? visualOrdinalValue
+                            : (int?)null;
+                    var status = item.TryGetProperty("status", out var visualStatus)
+                        ? visualStatus.GetString()
+                        : null;
+                    var assetCount = item.TryGetProperty("visual_asset_count", out var assetCountValue)
+                        && assetCountValue.TryGetInt32(out var parsedAssetCount)
+                            ? parsedAssetCount
+                            : (int?)null;
+                    var observations = item.TryGetProperty("observation_count", out var observationValue)
+                        && observationValue.TryGetInt32(out var parsedObservationCount)
+                            ? parsedObservationCount
+                            : (int?)null;
+                    var detail = eventName == "visual_understanding_started"
+                        ? $"Question {ordinal?.ToString() ?? recordId}: analysing {assetCount ?? 0} source visual(s) with local Qwen2.5-VL."
+                        : $"Question {ordinal?.ToString() ?? recordId}: visual analysis {status ?? "finished"}; {observations ?? 0} observation(s).";
+                    progress?.Report(new DocumentImportProgress(
+                        eventName, null, null, detail, stopwatch.Elapsed)
+                    {
+                        RawEventJson = item.GetRawText()
+                    });
+                }
                 else if (eventName == "record_completed"
                     && item.TryGetProperty("record", out var record)
                     && record.ValueKind == JsonValueKind.Object)
