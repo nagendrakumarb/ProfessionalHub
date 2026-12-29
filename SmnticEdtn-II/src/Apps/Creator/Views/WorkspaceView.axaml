@@ -133,7 +133,7 @@
                 <CheckBox IsVisible="{Binding IsQuestion}" IsChecked="{Binding IsBulkSelected, Mode=TwoWay}"
                           IsHitTestVisible="True" Focusable="True"
                           Checked="OnOutlineQuestionChecked" Unchecked="OnOutlineQuestionUnchecked"
-                          ToolTip.Tip="Select question for bulk deletion"/>
+                          ToolTip.Tip="Select this question for global bulk management"/>
                 <StackPanel.ContextMenu>
                   <ContextMenu>
                     <MenuItem Header="{loc:Loc Outline_Duplicate}" Command="{Binding DuplicateCommand}"/>
