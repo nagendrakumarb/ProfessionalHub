@@ -374,7 +374,7 @@ public sealed class Reader
                 question.Answers ??= [];
                 question.Objective ??= string.Empty;
                 question.Tags ??= string.Empty;
-                question.Pool = string.IsNullOrWhiteSpace(question.Pool) ? "Unassigned" : question.Pool;
+                question.Pool = string.IsNullOrWhiteSpace(question.Pool) ? "Practice" : question.Pool;
                 question.Difficulty = string.IsNullOrWhiteSpace(question.Difficulty) ? "Intermediate" : question.Difficulty;
                 question.QuestionType = string.IsNullOrWhiteSpace(question.QuestionType)
                     ? question.IsMultipleChoice ? "MultipleChoice" : "SingleChoice"
