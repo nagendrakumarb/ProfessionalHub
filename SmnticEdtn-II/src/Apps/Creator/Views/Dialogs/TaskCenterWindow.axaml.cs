@@ -73,7 +73,19 @@ public partial class TaskCenterWindow : Window
             item.PropertyChanged += ReviewItem_PropertyChanged;
         Closing += (_, _) => _persist();
         ActivityList.ItemsSource = _activity;
-        TaskTabs.SelectionChanged += (_, _) => { if (TaskTabs.SelectedIndex == 0) UpdateActivitySelectionCount(); else RefreshQuestionList(); };
+        TaskTabs.SelectionChanged += (_, _) =>
+        {
+            if (TaskTabs.SelectedIndex == 0)
+            {
+                ClearSelectionButton.Content = "Clear selected activity";
+                UpdateActivitySelectionCount();
+            }
+            else
+            {
+                ClearSelectionButton.Content = "Clear selection";
+                RefreshQuestionList();
+            }
+        };
         RefreshQuestionList();
     }
 
@@ -176,7 +188,11 @@ public partial class TaskCenterWindow : Window
     {
         if (TaskTabs.SelectedIndex == 0)
         {
-            foreach (var entry in _activity) entry.IsSelected = false;
+            // In Live Activity, "Clear selection" means remove the checked
+            // activity rows from the visible log, not merely uncheck them.
+            var selectedEntries = _activity.Where(entry => entry.IsSelected).ToArray();
+            foreach (var entry in selectedEntries)
+                _activity.Remove(entry);
             UpdateActivitySelectionCount();
             return;
         }
