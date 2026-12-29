@@ -78,7 +78,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     [ObservableProperty] private bool _isBulkManagementVisible;
 
-    [ObservableProperty] private string _bulkPool = string.Empty;
+    [ObservableProperty] private string _bulkPool = QuestionBankService.PracticePool;
     [ObservableProperty] private string _bulkDifficulty = string.Empty;
     [ObservableProperty] private string _bulkQuestionType = string.Empty;
     [ObservableProperty] private string _bulkObjective = string.Empty;
