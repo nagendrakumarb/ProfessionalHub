@@ -1451,7 +1451,7 @@
                 var originalLetters = question.Options.Select(option => option.Alphabet).ToList();
                 var shuffled = question.Options.OrderBy(_ => random.Next()).ToList();
                 var map = new Dictionary<char, char>();
-                for (var i = 0; i < shuffled.Count; i++) { map[shuffled[i].Alphabet] = originalLetters[i]; shuffled[i] = new Option { Alphabet = originalLetters[i], Text = shuffled[i].Text }; }
+                for (var i = 0; i < shuffled.Count; i++) { map[shuffled[i].Alphabet] = originalLetters[i]; shuffled[i] = new Option { Alphabet = originalLetters[i], Text = shuffled[i].Text, ImageData = shuffled[i].ImageData?.ToArray() }; }
                 question.Options = shuffled;
                 if (question.IsMultipleChoice) question.Answers = question.Answers.Select(answer => map.GetValueOrDefault(answer, answer)).ToArray();
                 else question.Answer = map.GetValueOrDefault(question.Answer, question.Answer);
