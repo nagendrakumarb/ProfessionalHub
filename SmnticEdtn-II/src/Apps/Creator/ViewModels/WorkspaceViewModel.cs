@@ -76,6 +76,24 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     [ObservableProperty] private int _selectedQuestionCount;
 
+    [ObservableProperty] private string _bulkPool = string.Empty;
+    [ObservableProperty] private string _bulkDifficulty = string.Empty;
+    [ObservableProperty] private string _bulkQuestionType = string.Empty;
+    [ObservableProperty] private string _bulkObjective = string.Empty;
+    [ObservableProperty] private string _bulkTags = string.Empty;
+    [ObservableProperty] private string _bulkMarks = string.Empty;
+    [ObservableProperty] private string _bulkNegativeMarks = string.Empty;
+    [ObservableProperty] private string _bulkActive = string.Empty;
+    [ObservableProperty] private bool _bulkFillUnassigned = true;
+    [ObservableProperty] private string _unassignedFilter = "Any property";
+
+    public IReadOnlyList<string> BulkPoolOptions { get; } = ["", "Practice", "Real Exam", "Unassigned"];
+    public IReadOnlyList<string> BulkDifficultyOptions { get; } = ["", "Foundational", "Intermediate", "Advanced"];
+    public IReadOnlyList<string> BulkQuestionTypeOptions { get; } = ["", "SingleChoice", "MultipleChoice"];
+    public IReadOnlyList<string> BulkActiveOptions { get; } = ["", "Active", "Retired"];
+    public IReadOnlyList<string> UnassignedFilterOptions { get; } =
+        ["Any property", "Pool", "Difficulty", "Question Type", "Objective", "Tags"];
+
     public bool HasBulkSelection => SelectedQuestionCount > 0;
 
     [ObservableProperty] private object? _editorContent;
@@ -959,6 +977,72 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         SelectedQuestionCount = 0;
         ReconcileReviewStateAfterExamMutation();
         RefreshOutline();
+    }
+
+    [RelayCommand]
+    private void ApplyBulkQuestionMetadata()
+    {
+        var ids = FlattenOutline(OutlineNodes)
+            .Where(node => node.Type == NodeType.Question && node.IsBulkSelected)
+            .Select(node => node.Id).ToArray();
+        if (ids.Length == 0) return;
+        double? ParseNumber(string value) => string.IsNullOrWhiteSpace(value)
+            ? null
+            : double.TryParse(value, System.Globalization.NumberStyles.Number,
+                System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : double.NaN;
+        var marks = ParseNumber(BulkMarks);
+        var negative = ParseNumber(BulkNegativeMarks);
+        if (double.IsNaN(marks ?? 0) || double.IsNaN(negative ?? 0))
+        {
+            _shell.Toasts.ShowWarning("Marks and negative marks must be valid numbers.");
+            return;
+        }
+        var update = new BulkQuestionMetadataUpdate
+        {
+            Mode = BulkFillUnassigned ? BulkMetadataAssignmentMode.FillUnassigned : BulkMetadataAssignmentMode.Replace,
+            Pool = string.IsNullOrWhiteSpace(BulkPool) ? null : BulkPool,
+            Difficulty = string.IsNullOrWhiteSpace(BulkDifficulty) ? null : BulkDifficulty,
+            QuestionType = string.IsNullOrWhiteSpace(BulkQuestionType) ? null : BulkQuestionType,
+            Objective = string.IsNullOrWhiteSpace(BulkObjective) ? null : BulkObjective,
+            Tags = string.IsNullOrWhiteSpace(BulkTags) ? null : BulkTags,
+            Marks = marks,
+            NegativeMarks = negative,
+            IsActive = BulkActive switch { "Active" => true, "Retired" => false, _ => null }
+        };
+        var result = _shell.Document.UpdateQuestionsBankMetadata(ids, update);
+        if (!result.Success)
+        {
+            _shell.Toasts.ShowWarning(string.Join(Environment.NewLine, result.Errors));
+            return;
+        }
+        RefreshOutline();
+        RefreshEditor();
+        RefreshPreview();
+        _shell.Toasts.Show($"Updated {result.UpdatedCount} of {result.SelectedCount} selected question(s).");
+    }
+
+    [RelayCommand]
+    private void SelectQuestionsWithUnassignedMetadata()
+    {
+        var questions = FlattenOutline(OutlineNodes).Where(node => node.Type == NodeType.Question).ToArray();
+        foreach (var node in questions)
+        {
+            if (!_shell.Document.Nodes.TryGetValue(node.Id, out var documentNode) || documentNode.Question is not { } q)
+                continue;
+            var missing = UnassignedFilter switch
+            {
+                "Pool" => string.IsNullOrWhiteSpace(q.Pool) || q.Pool == QuestionBankService.UnassignedPool,
+                "Difficulty" => string.IsNullOrWhiteSpace(q.Difficulty),
+                "Question Type" => string.IsNullOrWhiteSpace(q.QuestionType),
+                "Objective" => string.IsNullOrWhiteSpace(q.Objective),
+                "Tags" => string.IsNullOrWhiteSpace(q.Tags),
+                _ => string.IsNullOrWhiteSpace(q.Pool) || q.Pool == QuestionBankService.UnassignedPool
+                    || string.IsNullOrWhiteSpace(q.Difficulty) || string.IsNullOrWhiteSpace(q.QuestionType)
+                    || string.IsNullOrWhiteSpace(q.Objective) || string.IsNullOrWhiteSpace(q.Tags)
+            };
+            node.IsBulkSelected = missing;
+        }
+        SelectedQuestionCount = questions.Count(node => node.IsBulkSelected);
     }
 
     public void SetQuestionBulkSelection(string nodeId, bool selected)

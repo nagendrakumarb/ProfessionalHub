@@ -85,11 +85,30 @@
             </Grid>
           </StackPanel>
         </Border>
-        <Border Grid.Row="4" Margin="12,0,12,8" Padding="8" Background="{DynamicResource SurfaceBrush}" CornerRadius="8" IsVisible="{Binding HasBulkSelection}">
-          <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
-            <TextBlock Text="{Binding SelectedQuestionCount, StringFormat='{}Selected: {0}'}" VerticalAlignment="Center" FontSize="12"/>
-            <Button Grid.Column="1" Command="{Binding DeleteSelectedQuestionsCommand}" Classes="danger" Content="Delete selected"/>
-          </Grid>
+        <Border Grid.Row="4" Margin="12,0,12,8" Padding="10" Background="{DynamicResource SurfaceBrush}" CornerRadius="8" IsVisible="{Binding HasBulkSelection}">
+          <StackPanel Spacing="7">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="{Binding SelectedQuestionCount, StringFormat='{}Selected: {0}'}" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"/>
+              <Button Grid.Column="1" Command="{Binding DeleteSelectedQuestionsCommand}" Classes="danger" Content="Delete"/>
+            </Grid>
+            <TextBlock Text="BULK QUESTION BANK UPDATE" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}"/>
+            <ComboBox ItemsSource="{Binding BulkPoolOptions}" SelectedItem="{Binding BulkPool}" PlaceholderText="Pool — unchanged"/>
+            <ComboBox ItemsSource="{Binding BulkDifficultyOptions}" SelectedItem="{Binding BulkDifficulty}" PlaceholderText="Difficulty — unchanged"/>
+            <ComboBox ItemsSource="{Binding BulkQuestionTypeOptions}" SelectedItem="{Binding BulkQuestionType}" PlaceholderText="Question type — unchanged"/>
+            <TextBox Text="{Binding BulkObjective}" Watermark="Objective — unchanged"/>
+            <TextBox Text="{Binding BulkTags}" Watermark="Tags — unchanged"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+              <TextBox Text="{Binding BulkMarks}" Watermark="Marks"/>
+              <TextBox Grid.Column="1" Text="{Binding BulkNegativeMarks}" Watermark="Negative marks"/>
+            </Grid>
+            <ComboBox ItemsSource="{Binding BulkActiveOptions}" SelectedItem="{Binding BulkActive}" PlaceholderText="Status — unchanged"/>
+            <CheckBox IsChecked="{Binding BulkFillUnassigned}" Content="Fill unassigned only (do not replace existing values)"/>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <ComboBox ItemsSource="{Binding UnassignedFilterOptions}" SelectedItem="{Binding UnassignedFilter}"/>
+              <Button Grid.Column="1" Command="{Binding SelectQuestionsWithUnassignedMetadataCommand}" Content="Select missing"/>
+            </Grid>
+            <Button Command="{Binding ApplyBulkQuestionMetadataCommand}" Classes="accent" Content="Apply to selected questions"/>
+          </StackPanel>
         </Border>
         <TreeView x:Name="OutlineTree" Grid.Row="5" ItemsSource="{Binding OutlineNodes}" SelectedItem="{Binding SelectedNode}" DragDrop.AllowDrop="True" Margin="8,0">
           <TreeView.Styles>
