@@ -12,12 +12,14 @@
       <ProgressBar x:Name="TaskProgress" Height="7" IsIndeterminate="True" Margin="0,6,0,0"/>
       <TextBlock x:Name="TaskElapsed" Classes="caption"/>
     </StackPanel>
-    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="0,0,0,10">
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,10">
       <TextBlock x:Name="QuestionCount" Text="0 questions" Classes="strong" VerticalAlignment="Center"/>
-      <Button x:Name="ResumeButton" Grid.Column="1" Content="Resume task" Classes="quiet" Margin="0,0,8,0" IsVisible="False" Click="Resume_Click"/>
-      <Button Grid.Column="2" Content="Import selected questions" Classes="primary" Margin="0,0,8,0" Click="Import_Click"/>
-      <Button x:Name="StopButton" Grid.Column="3" Content="Stop task" Classes="quiet" Click="Stop_Click"/>
-      <Button Grid.Column="4" Content="Export activity log" Classes="quiet" Click="ExportDiagnostics_Click"/>
+      <Button x:Name="ResumeButton" Grid.Column="1" Content="Force reprocess" Classes="quiet" Margin="0,0,8,0" IsVisible="False" Click="Resume_Click"/>
+      <Button Grid.Column="2" Content="Select all" Classes="quiet" Margin="0,0,8,0" Click="SelectAll_Click"/>
+      <Button Grid.Column="3" Content="Clear selection" Classes="quiet" Margin="0,0,8,0" Click="ClearSelection_Click"/>
+      <Button Grid.Column="4" Content="Import selected questions" Classes="primary" Margin="0,0,8,0" Click="Import_Click"/>
+      <Button x:Name="StopButton" Grid.Column="5" Content="Stop task" Classes="quiet" Click="Stop_Click"/>
+      <Button Grid.Column="6" Content="Export activity log" Classes="quiet" Click="ExportDiagnostics_Click"/>
     </Grid>
     <TabControl x:Name="TaskTabs" Grid.Row="2">
       <TabItem Header="Live activity">
@@ -48,13 +50,17 @@
                   <Border Padding="10,9" Margin="0,0,0,6"
                           BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
                           CornerRadius="7">
-                    <StackPanel Spacing="4">
-                      <TextBlock Text="{Binding ListTitle}" Classes="strong"/>
-                      <TextBlock Text="{Binding ListSummary}" TextWrapping="Wrap"
-                                 MaxHeight="48" TextTrimming="CharacterEllipsis"/>
-                      <TextBlock Text="{Binding ListSource}" Classes="muted"
-                                 IsVisible="{Binding HasSource}"/>
-                    </StackPanel>
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                      <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                VerticalAlignment="Top" Margin="0,2,0,0"/>
+                      <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock Text="{Binding ListTitle}" Classes="strong"/>
+                        <TextBlock Text="{Binding ListSummary}" TextWrapping="Wrap"
+                                   MaxHeight="48" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding ListSource}" Classes="muted"
+                                   IsVisible="{Binding HasSource}"/>
+                      </StackPanel>
+                    </Grid>
                   </Border>
                 </DataTemplate>
               </ListBox.ItemTemplate>

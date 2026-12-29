@@ -147,11 +147,37 @@ public partial class TaskCenterWindow : Window
             QuestionList.Items.Add(item);
         }
 
-        QuestionCount.Text = $"{_records.Count} questions · {_records.Count(x => x.Status == TaskCenterQuestionStatus.Reviewed)} reviewed · {_records.Count(x => x.Status == TaskCenterQuestionStatus.Imported)} imported";
+        QuestionCount.Text = $"{_records.Count} questions · {_records.Count(x => x.IsSelected)} selected · {_records.Count(x => x.Status == TaskCenterQuestionStatus.Reviewed)} reviewed · {_records.Count(x => x.Status == TaskCenterQuestionStatus.Imported)} imported";
         if (selected is not null)
             QuestionList.SelectedItem = selected;
         else if (_records.Count > 0 && QuestionList.SelectedItem is null)
             QuestionList.SelectedIndex = 0;
+    }
+
+    private void SelectAll_Click(object? sender, RoutedEventArgs e)
+    {
+        foreach (var item in _records)
+            item.IsSelected = true;
+        _persist();
+        RefreshQuestionList();
+    }
+
+    private void ClearSelection_Click(object? sender, RoutedEventArgs e)
+    {
+        foreach (var item in _records)
+            item.IsSelected = false;
+        _persist();
+        RefreshQuestionList();
+    }
+
+    public void ResetForFreshRun()
+    {
+        _activity.Clear();
+        EditorHost.Children.Clear();
+        QuestionList.SelectedItem = null;
+        TaskTabs.SelectedIndex = 0;
+        _diagnosticLog.Clear();
+        AddActivity("Fresh extraction requested. Previous activity and review panels cleared.");
     }
 
     private void QuestionList_SelectionChanged(object? sender, SelectionChangedEventArgs e)

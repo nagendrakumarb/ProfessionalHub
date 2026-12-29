@@ -284,12 +284,15 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
                 _reviewSourcePath = normalizedSourcePath;
                 _reviewSourceFingerprint = sourceFingerprint;
                 _canResumeImport = false;
-                foreach (var restored in _reviewStore.Load(normalizedSourcePath))
+                if (!forceFreshExtraction)
                 {
-                    AttachReviewItem(restored);
-                    ImportCompletedQuestions.Add(restored);
+                    foreach (var restored in _reviewStore.Load(normalizedSourcePath))
+                    {
+                        AttachReviewItem(restored);
+                        ImportCompletedQuestions.Add(restored);
+                    }
+                    SyncReviewImportStatuses();
                 }
-                SyncReviewImportStatuses();
             }
             ImportStatus = mode == BulkQuestionImportMode.ManualEntryAndStandardTemplate
                 ? "Reading the completed question template..."
@@ -453,13 +456,15 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         if (IsImporting || string.IsNullOrWhiteSpace(_reviewSourcePath) || !File.Exists(_reviewSourcePath))
             return;
 
-        // The Python extractor uses a source-identity checkpoint in LocalAppData.
-        // Selecting the same source re-enters the pipeline, restores that checkpoint,
-        // and replays completed records; Creator's identity merge preserves edits.
+        // Explicit force-reprocess: clear both Task Center panes and the in-memory
+        // review collection, then bypass cached review restoration and request a fresh
+        // extraction from the local Python engine.
         _canResumeImport = false;
+        ImportCompletedQuestions.Clear();
+        _taskCenter?.ResetForFreshRun();
         _pendingImportPath = _reviewSourcePath;
         _pendingImportMode = BulkQuestionImportMode.TemplateMatch;
-        _pendingImportForceFreshExtraction = false;
+        _pendingImportForceFreshExtraction = true;
         await StartPendingImportAsync();
     }
 
