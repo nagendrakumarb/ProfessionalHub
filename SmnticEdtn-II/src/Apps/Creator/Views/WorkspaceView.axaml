@@ -15,7 +15,11 @@
     <!-- Outline -->
     <Border Grid.Column="0" Grid.Row="1" Background="{DynamicResource PanelBrush}">
       <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto">
-        <TextBlock Grid.Row="0" Text="{loc:Loc Outline_Exam}" Classes="label" Margin="14,14,14,0"/>
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="14,14,12,0">
+          <TextBlock Text="{loc:Loc Outline_Exam}" Classes="label" VerticalAlignment="Center"/>
+          <Button Grid.Column="1" Command="{Binding OpenBulkManagementCommand}" Padding="9,5"
+                  Content="Bulk management" ToolTip.Tip="Manage questions across the entire exam"/>
+        </Grid>
         <TextBox Grid.Row="1" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" Watermark="{loc:Loc Outline_Search}" Margin="12,10,12,8"
                  AutomationProperties.Name="{loc:Loc Outline_Search}">
           <TextBox.InnerLeftContent>
@@ -83,31 +87,6 @@
               <Button Grid.Column="1" Command="{Binding ImportStandardTemplateCommand}"
                       Content="Import template"/>
             </Grid>
-          </StackPanel>
-        </Border>
-        <Border Grid.Row="4" Margin="12,0,12,8" Padding="10" Background="{DynamicResource SurfaceBrush}" CornerRadius="8" IsVisible="{Binding HasBulkSelection}">
-          <StackPanel Spacing="7">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="{Binding SelectedQuestionCount, StringFormat='{}Selected: {0}'}" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"/>
-              <Button Grid.Column="1" Command="{Binding DeleteSelectedQuestionsCommand}" Classes="danger" Content="Delete"/>
-            </Grid>
-            <TextBlock Text="BULK QUESTION BANK UPDATE" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}"/>
-            <ComboBox ItemsSource="{Binding BulkPoolOptions}" SelectedItem="{Binding BulkPool}" PlaceholderText="Pool — unchanged"/>
-            <ComboBox ItemsSource="{Binding BulkDifficultyOptions}" SelectedItem="{Binding BulkDifficulty}" PlaceholderText="Difficulty — unchanged"/>
-            <ComboBox ItemsSource="{Binding BulkQuestionTypeOptions}" SelectedItem="{Binding BulkQuestionType}" PlaceholderText="Question type — unchanged"/>
-            <TextBox Text="{Binding BulkObjective}" Watermark="Objective — unchanged"/>
-            <TextBox Text="{Binding BulkTags}" Watermark="Tags — unchanged"/>
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
-              <TextBox Text="{Binding BulkMarks}" Watermark="Marks"/>
-              <TextBox Grid.Column="1" Text="{Binding BulkNegativeMarks}" Watermark="Negative marks"/>
-            </Grid>
-            <ComboBox ItemsSource="{Binding BulkActiveOptions}" SelectedItem="{Binding BulkActive}" PlaceholderText="Status — unchanged"/>
-            <CheckBox IsChecked="{Binding BulkFillUnassigned}" Content="Fill unassigned only (do not replace existing values)"/>
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-              <ComboBox ItemsSource="{Binding UnassignedFilterOptions}" SelectedItem="{Binding UnassignedFilter}"/>
-              <Button Grid.Column="1" Command="{Binding SelectQuestionsWithUnassignedMetadataCommand}" Content="Select missing"/>
-            </Grid>
-            <Button Command="{Binding ApplyBulkQuestionMetadataCommand}" Classes="accent" Content="Apply to selected questions"/>
           </StackPanel>
         </Border>
         <TreeView x:Name="OutlineTree" Grid.Row="5" ItemsSource="{Binding OutlineNodes}" SelectedItem="{Binding SelectedNode}" DragDrop.AllowDrop="True" Margin="8,0">
@@ -189,14 +168,92 @@
                   AutomationProperties.Name="{loc:Loc Outline_Resize}"/>
 
     <!-- Editor -->
-    <Border Grid.Column="2" Grid.Row="1" Background="{DynamicResource SurfaceBrush}">
+    <Border Grid.Column="2" Grid.Row="1" Background="{DynamicResource SurfaceBrush}" IsVisible="{Binding !IsBulkManagementVisible}">
       <ScrollViewer>
         <ContentControl Content="{Binding EditorContent}" Margin="28,22" HorizontalContentAlignment="Stretch"/>
       </ScrollViewer>
     </Border>
 
+    <!-- Global Question Bank workspace: selection and metadata apply across every section. -->
+    <Border Grid.Column="2" Grid.ColumnSpan="2" Grid.Row="1"
+            Margin="18" Padding="22" CornerRadius="14"
+            Background="{DynamicResource SurfaceBrush}"
+            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+            IsVisible="{Binding IsBulkManagementVisible}">
+      <Grid RowDefinitions="Auto,Auto,*" RowSpacing="16">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="3">
+            <TextBlock Text="Question Bank · Bulk management" FontSize="21" FontWeight="Bold"/>
+            <TextBlock Text="Select and update questions across every section in this exam."
+                       FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+          </StackPanel>
+          <Button Grid.Column="1" Command="{Binding CloseBulkManagementCommand}" Content="Back to editor"/>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
+          <Border Padding="12,8" CornerRadius="8" Background="{DynamicResource Surface2Brush}">
+            <TextBlock Text="{Binding SelectedQuestionCount, StringFormat='{} {0} selected'}" FontWeight="SemiBold"/>
+          </Border>
+          <Button Grid.Column="1" Command="{Binding SelectAllQuestionsCommand}" Content="Select all questions"/>
+          <Button Grid.Column="2" Command="{Binding ClearQuestionSelectionCommand}" Content="Clear selection"/>
+          <TextBlock Grid.Column="3" Text="Selection includes all exam sections" VerticalAlignment="Center"
+                     FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+          <Button Grid.Column="4" Command="{Binding DeleteSelectedQuestionsCommand}" Classes="danger" Content="Delete selected"/>
+        </Grid>
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="14">
+            <Border Padding="16" CornerRadius="10" Background="{DynamicResource Surface2Brush}">
+              <StackPanel Spacing="10">
+                <TextBlock Text="ASSIGN QUESTION BANK PROPERTIES" FontSize="11" FontWeight="SemiBold"
+                           Foreground="{DynamicResource SecondaryTextBrush}"/>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="9">
+                  <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+                    <TextBlock Text="Pool" FontSize="12"/><ComboBox ItemsSource="{Binding BulkPoolOptions}" SelectedItem="{Binding BulkPool}" PlaceholderText="Leave unchanged"/>
+                  </StackPanel>
+                  <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4">
+                    <TextBlock Text="Difficulty" FontSize="12"/><ComboBox ItemsSource="{Binding BulkDifficultyOptions}" SelectedItem="{Binding BulkDifficulty}" PlaceholderText="Leave unchanged"/>
+                  </StackPanel>
+                  <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
+                    <TextBlock Text="Question type" FontSize="12"/><ComboBox ItemsSource="{Binding BulkQuestionTypeOptions}" SelectedItem="{Binding BulkQuestionType}" PlaceholderText="Leave unchanged"/>
+                  </StackPanel>
+                  <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+                    <TextBlock Text="Objective" FontSize="12"/><TextBox Text="{Binding BulkObjective}" Watermark="Leave unchanged"/>
+                  </StackPanel>
+                  <StackPanel Grid.Row="2" Grid.Column="0" Spacing="4">
+                    <TextBlock Text="Tags" FontSize="12"/><TextBox Text="{Binding BulkTags}" Watermark="Leave unchanged"/>
+                  </StackPanel>
+                  <StackPanel Grid.Row="2" Grid.Column="1" Spacing="4">
+                    <TextBlock Text="Status" FontSize="12"/><ComboBox ItemsSource="{Binding BulkActiveOptions}" SelectedItem="{Binding BulkActive}" PlaceholderText="Leave unchanged"/>
+                  </StackPanel>
+                  <StackPanel Grid.Row="3" Grid.Column="0" Spacing="4">
+                    <TextBlock Text="Marks" FontSize="12"/><TextBox Text="{Binding BulkMarks}" Watermark="Leave unchanged"/>
+                  </StackPanel>
+                  <StackPanel Grid.Row="3" Grid.Column="1" Spacing="4">
+                    <TextBlock Text="Negative marks" FontSize="12"/><TextBox Text="{Binding BulkNegativeMarks}" Watermark="Leave unchanged"/>
+                  </StackPanel>
+                </Grid>
+                <CheckBox IsChecked="{Binding BulkFillUnassigned}" Content="Fill unassigned properties only; preserve existing values"/>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <ComboBox ItemsSource="{Binding UnassignedFilterOptions}" SelectedItem="{Binding UnassignedFilter}"/>
+                  <Button Grid.Column="1" Command="{Binding SelectQuestionsWithUnassignedMetadataCommand}" Content="Select questions with missing values"/>
+                </Grid>
+                <Button Command="{Binding ApplyBulkQuestionMetadataCommand}" Classes="accent"
+                        HorizontalAlignment="Left" MinWidth="230" Content="Apply to selected questions"/>
+              </StackPanel>
+            </Border>
+            <Border Padding="16" CornerRadius="10" Background="{DynamicResource Surface2Brush}">
+              <StackPanel Spacing="6">
+                <TextBlock Text="HOW SELECTION WORKS" FontWeight="SemiBold"/>
+                <TextBlock Text="Use the checkboxes beside questions in the outline to select individual questions from any section. Select all questions selects the entire exam, not just the visible section."
+                           TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
     <!-- Preview -->
-    <Border Grid.Column="3" Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" Background="{DynamicResource Surface2Brush}">
+    <Border Grid.Column="3" Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" Background="{DynamicResource Surface2Brush}" IsVisible="{Binding !IsBulkManagementVisible}">
       <Grid RowDefinitions="Auto,*">
         <TextBlock Grid.Row="0" Text="{loc:Loc Preview_Title}" Classes="label" Margin="18,14,18,0"/>
         <ContentControl Grid.Row="1" Content="{Binding Preview}" Margin="18,10,18,18"/>

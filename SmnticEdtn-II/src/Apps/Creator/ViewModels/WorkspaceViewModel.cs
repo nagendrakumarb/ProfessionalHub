@@ -76,6 +76,8 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     [ObservableProperty] private int _selectedQuestionCount;
 
+    [ObservableProperty] private bool _isBulkManagementVisible;
+
     [ObservableProperty] private string _bulkPool = string.Empty;
     [ObservableProperty] private string _bulkDifficulty = string.Empty;
     [ObservableProperty] private string _bulkQuestionType = string.Empty;
@@ -977,6 +979,35 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         SelectedQuestionCount = 0;
         ReconcileReviewStateAfterExamMutation();
         RefreshOutline();
+    }
+
+    [RelayCommand]
+    private void OpenBulkManagement()
+    {
+        SearchQuery = string.Empty;
+        IsBulkManagementVisible = true;
+        RefreshOutline();
+    }
+
+    [RelayCommand]
+    private void CloseBulkManagement() => IsBulkManagementVisible = false;
+
+    [RelayCommand]
+    private void SelectAllQuestions()
+    {
+        var questions = FlattenOutline(OutlineNodes)
+            .Where(node => node.Type == NodeType.Question).ToArray();
+        foreach (var question in questions)
+            question.IsBulkSelected = true;
+        SelectedQuestionCount = questions.Length;
+    }
+
+    [RelayCommand]
+    private void ClearQuestionSelection()
+    {
+        foreach (var question in FlattenOutline(OutlineNodes).Where(node => node.Type == NodeType.Question))
+            question.IsBulkSelected = false;
+        SelectedQuestionCount = 0;
     }
 
     [RelayCommand]
