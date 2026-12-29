@@ -481,7 +481,10 @@ public sealed class PythonDocumentImportService
                 {
                     progress?.Report(CreateProgress(item, stopwatch.Elapsed));
                 }
-                else if (eventName is "visual_understanding_started" or "visual_understanding_completed")
+                else if (eventName is "visual_understanding_started"
+                    or "visual_understanding_completed"
+                    or "visual_understanding_skipped"
+                    or "visual_understanding_failed")
                 {
                     var recordId = item.TryGetProperty("record_id", out var visualRecordId)
                         ? visualRecordId.GetString()
@@ -493,6 +496,12 @@ public sealed class PythonDocumentImportService
                     var status = item.TryGetProperty("status", out var visualStatus)
                         ? visualStatus.GetString()
                         : null;
+                    var reason = item.TryGetProperty("reason", out var reasonValue)
+                        ? reasonValue.GetString()
+                        : null;
+                    var error = item.TryGetProperty("error", out var errorValue)
+                        ? errorValue.GetString()
+                        : null;
                     var assetCount = item.TryGetProperty("visual_asset_count", out var assetCountValue)
                         && assetCountValue.TryGetInt32(out var parsedAssetCount)
                             ? parsedAssetCount
@@ -501,9 +510,18 @@ public sealed class PythonDocumentImportService
                         && observationValue.TryGetInt32(out var parsedObservationCount)
                             ? parsedObservationCount
                             : (int?)null;
-                    var detail = eventName == "visual_understanding_started"
-                        ? $"Question {ordinal?.ToString() ?? recordId}: analysing {assetCount ?? 0} source visual(s) with local Qwen2.5-VL."
-                        : $"Question {ordinal?.ToString() ?? recordId}: visual analysis {status ?? "finished"}; {observations ?? 0} observation(s).";
+                    var questionLabel = $"Question {ordinal?.ToString() ?? recordId}";
+                    var detail = eventName switch
+                    {
+                        "visual_understanding_started" =>
+                            $"{questionLabel}: analysing {assetCount ?? 0} source visual(s) with local Qwen2.5-VL.",
+                        "visual_understanding_completed" =>
+                            $"{questionLabel}: visual analysis {status ?? "finished"}; {observations ?? 0} observation(s).",
+                        "visual_understanding_skipped" =>
+                            $"{questionLabel}: local Qwen analysis skipped ({reason ?? "not configured"}). Check DOCINTEL_VISION_MODEL_PATH and DOCINTEL_VISION_MMPROJ_PATH.",
+                        _ =>
+                            $"{questionLabel}: local Qwen analysis failed: {error ?? "unknown runtime error"}"
+                    };
                     progress?.Report(new DocumentImportProgress(
                         eventName, null, null, detail, stopwatch.Elapsed)
                     {
