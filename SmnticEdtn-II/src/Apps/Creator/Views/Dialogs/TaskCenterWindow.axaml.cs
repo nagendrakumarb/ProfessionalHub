@@ -256,6 +256,8 @@ public partial class TaskCenterWindow : Window
             AddValue("No source visual was associated with this question.");
         }
 
+        AddVisualUnderstanding(item);
+
         AddLabel("Topic");
         AddEditor(item.Draft.Topic, value => item.Draft.Topic = value, 38);
         AddLabel("Options (one per line; optional A./B. prefixes)");
@@ -324,6 +326,84 @@ public partial class TaskCenterWindow : Window
         buttons.Children.Add(mark);
         EditorHost.Children.Add(buttons);
         _buildingEditor = false;
+    }
+
+
+    private void AddVisualUnderstanding(TaskCenterQuestionItem item)
+    {
+        if (string.IsNullOrWhiteSpace(item.Record.RawJson))
+            return;
+
+        try
+        {
+            using var document = JsonDocument.Parse(item.Record.RawJson);
+            var root = document.RootElement;
+            var status = root.TryGetProperty("visual_analysis_status", out var statusValue)
+                ? statusValue.GetString() ?? string.Empty
+                : string.Empty;
+
+            if (status == "failed")
+            {
+                AddLabel("Local visual understanding");
+                var error = root.TryGetProperty("visual_analysis_error", out var errorValue)
+                    ? errorValue.GetString()
+                    : null;
+                AddValue(string.IsNullOrWhiteSpace(error)
+                    ? "Local visual analysis failed. Inspect the preserved source image manually."
+                    : $"Local visual analysis failed: {error}");
+                return;
+            }
+
+            if (status != "completed"
+                || !root.TryGetProperty("visual_observations", out var observations)
+                || observations.ValueKind != JsonValueKind.Array
+                || observations.GetArrayLength() == 0)
+                return;
+
+            AddLabel("Local AI visual understanding · verify against the source");
+            if (root.TryGetProperty("visual_representation", out var representation)
+                && representation.ValueKind == JsonValueKind.String)
+                AddValue($"Record representation: {representation.GetString()}");
+
+            foreach (var observation in observations.EnumerateArray())
+            {
+                if (observation.TryGetProperty("source_page", out var page)
+                    && page.ValueKind == JsonValueKind.Number
+                    && page.TryGetInt32(out var pageNumber))
+                    AddValue($"Visual from page {pageNumber}");
+
+                if (observation.TryGetProperty("visual_description", out var description)
+                    && description.ValueKind == JsonValueKind.String
+                    && !string.IsNullOrWhiteSpace(description.GetString()))
+                    AddValue(description.GetString()!);
+
+                AddObservationLines(observation, "visible_text", "Visible text");
+                AddObservationLines(observation, "relationships", "Visible relationship");
+                AddObservationLines(observation, "ambiguity_notes", "Ambiguity");
+
+                if (observation.TryGetProperty("requires_human_review", out var review)
+                    && review.ValueKind == JsonValueKind.True)
+                    AddValue("This visual requires human verification.");
+            }
+        }
+        catch (JsonException)
+        {
+            // Older review records may predate the visual observation fields.
+        }
+    }
+
+    private void AddObservationLines(JsonElement observation, string propertyName, string label)
+    {
+        if (!observation.TryGetProperty(propertyName, out var values)
+            || values.ValueKind != JsonValueKind.Array)
+            return;
+
+        foreach (var value in values.EnumerateArray())
+        {
+            if (value.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(value.GetString()))
+                AddValue($"{label}: {value.GetString()}");
+        }
     }
 
     private static void SanitizeBinaryPayloads(JsonNode? node)

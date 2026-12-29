@@ -32,7 +32,7 @@ JSONL progress + record_completed events
 The Python core remains domain-neutral. The Creator bridge applies question interpretation as a downstream policy. Other applications can supply their own record-boundary detector and handler through the generic pipeline.
 
 The Python repository is pinned as a Git submodule at
-`SmnticEdtn-II/src/Dependencies/PythonDocumentIntelligence`. The integration branch currently pins the validated core commit `40802e991928286a5d595879b44ed7f46ac9ded8`.
+`SmnticEdtn-II/src/Dependencies/PythonDocumentIntelligence`. The integration branch pins the current Python `main` revision. Update the submodule pointer whenever a new Python core revision is validated.
 
 Initialize it after cloning:
 
@@ -103,3 +103,21 @@ dotnet build SmnticEdtn-II/src/Apps/Creator/Creator.csproj -c Release
 Then launch Creator and import representative PDF, DOCX, PPTX, XLSX, CSV and Markdown documents. Confirm first-use CPython provisioning, progressive records appearing in Task Center while Creator remains usable, correct table/image context, stop/resume behavior, review-draft persistence, final review and explicit import approval. Test standalone images separately to verify the established OCR-first path. Repeat after restarting Creator to confirm the local environment is reused.
 
 Production readiness remains open until this Windows desktop and real-document acceptance test passes.
+
+## Local Qwen2.5-VL visual understanding
+
+Creator's progressive record handler can run Qwen2.5-VL locally for images associated with each completed logical record. It adds observation-only metadata to the record before the checkpoint is committed and the JSONL record is published. It does not generate answers or options in this integration shot.
+
+The model and projector are not bundled or downloaded by Creator. Configure the model files on the Windows machine using user-scoped environment variables:
+
+```cmd
+setx DOCINTEL_VISION_MODEL_PATH "D:\Models\Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf"
+setx DOCINTEL_VISION_MMPROJ_PATH "D:\Models\mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf"
+setx DOCINTEL_VISION_GPU_LAYERS "8"
+```
+
+Replace the example model paths with the actual local files, then restart Creator so it receives the updated environment. Both model-path variables are required. If they are absent, extraction and review continue without local vision. The default GPU offload setting is 8 layers; reduce it if the GPU runs out of memory.
+
+For Windows x64, first-use pip provisioning installs the tested `llama-cpp-python` 0.3.36 CUDA 12.4 wheel together with its CUDA runtime and cuBLAS wheels. The runtime registers those package DLL directories before importing llama.cpp. The process caches one model instance for the configured paths and serializes inference calls so repeated image records do not reload the 3B model.
+
+The Task Center keeps the original image and shows the model's visual description, readable text, visible relationships, and ambiguity notes. These are observations, not verified answers. Visual records remain flagged for human review. Confidence is deliberately marked uncalibrated.

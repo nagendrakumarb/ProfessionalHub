@@ -4,3 +4,9 @@ pymupdf>=1.24
 docling[easyocr]>=2.0
 easyocr>=1.7
 opencv-python-headless>=4.10
+# Windows local Qwen2.5-VL runtime used by Creator's in-process CSnakes venv.
+# Keep the tested 0.3.36 wheel: the 0.3.37 Windows build raised illegal-instruction
+# (0xc000001d) on the Intel i7-12700H development target.
+nvidia-cuda-runtime-cu12==12.4.127; sys_platform == "win32" and platform_machine == "AMD64"
+nvidia-cublas-cu12==12.4.5.8; sys_platform == "win32" and platform_machine == "AMD64"
+llama-cpp-python @ https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.36-cu124/llama_cpp_python-0.3.36-py3-none-win_amd64.whl ; sys_platform == "win32" and platform_machine == "AMD64"
