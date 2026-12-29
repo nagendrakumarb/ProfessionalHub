@@ -199,32 +199,55 @@
       </Button>
     </Border>
 
-    <!-- Validation strip -->
-    <Border Grid.Column="0" Grid.ColumnSpan="4" Grid.Row="3" Background="{DynamicResource ErrorBgBrush}"
+    <!-- Compact validation panel: actionable, neutral, and visually distinct from destructive errors. -->
+    <Border Grid.Column="0" Grid.ColumnSpan="4" Grid.Row="3"
+            Background="{DynamicResource PanelBrush}"
             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
             IsVisible="{Binding HasProblems}">
-      <Grid RowDefinitions="Auto,*">
-        <TextBlock Text="{loc:Loc Validation_Title}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ValidationDotBrush}" Margin="16,10,16,0"/>
-        <ScrollViewer Grid.Row="1" MaxHeight="132" VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled" Margin="10,4,10,6">
+      <Grid RowDefinitions="Auto,*" Margin="16,10,16,10">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,0,0,7">
+          <Border Width="28" Height="28" CornerRadius="8"
+                  Background="{DynamicResource WarnBgBrush}" VerticalAlignment="Center">
+            <PathIcon Data="{StaticResource IconWarning}" Width="15" Height="15"
+                      Foreground="{DynamicResource WarnBrush}"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+            <TextBlock Text="Needs attention" FontSize="13" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextBrush}"/>
+            <TextBlock Text="Select an item to jump to the question and fix it."
+                       FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"/>
+          </StackPanel>
+          <Border Grid.Column="2" Classes="chip" VerticalAlignment="Center">
+            <TextBlock Text="{loc:Loc Validation_Title}" FontSize="11"/>
+          </Border>
+        </Grid>
+        <ScrollViewer Grid.Row="1" MaxHeight="116" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
           <ItemsControl ItemsSource="{Binding Problems}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate>
-                <StackPanel/>
+                <WrapPanel Orientation="Horizontal"/>
               </ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="vm:ValidationProblemViewModel">
                 <Button Classes="quiet" Command="{Binding GoToCommand}"
-                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                        Margin="0,0,0,2" Padding="6,4" FontWeight="Normal">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <PathIcon Data="{StaticResource IconWarning}" Width="14" Height="14"
-                              Foreground="{DynamicResource ValidationDotBrush}"/>
-                    <TextBlock Text="{Binding Message}" FontSize="13"
-                               Foreground="{DynamicResource ValidationDotBrush}"
-                               TextWrapping="Wrap"/>
-                  </StackPanel>
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                        Margin="0,0,8,6" Padding="10,7" MinHeight="34"
+                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                        Background="{DynamicResource SurfaceBrush}">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <PathIcon Data="{StaticResource IconWarning}" Width="13" Height="13"
+                              Foreground="{DynamicResource WarnBrush}"
+                              VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Message}" FontSize="12"
+                               Foreground="{DynamicResource BodyTextBrush}"
+                               TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="2" Text="Open ›" FontSize="11"
+                               FontWeight="SemiBold" Foreground="{DynamicResource LinkBrush}"
+                               VerticalAlignment="Center"/>
+                  </Grid>
                 </Button>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
