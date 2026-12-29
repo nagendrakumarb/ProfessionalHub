@@ -175,9 +175,14 @@ public partial class TaskCenterWindow : Window
         // Include in import checkbox. Do not erase activity or review data.
         if (TaskTabs.SelectedIndex == 0)
         {
-            // In Multiple mode, SelectedItem = null clears only the current
-            // item; clear the complete selected-items collection instead.
-            ActivityList.SelectedItems.Clear();
+            // Clear every selected row explicitly, then reset the current
+            // selection anchor as well. This handles Avalonia's multi-select
+            // ListBox state, where clearing only SelectedItem leaves other rows
+            // selected and a collection clear may not reset the anchor.
+            foreach (var selectedItem in ActivityList.SelectedItems.Cast<object>().ToArray())
+                ActivityList.SelectedItems.Remove(selectedItem);
+            ActivityList.SelectedIndex = -1;
+            ActivityList.SelectedItem = null;
             return;
         }
 
