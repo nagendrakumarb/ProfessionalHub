@@ -186,7 +186,7 @@ public class Question
 {
     // IDs are independent of display number and position.
     [ProtoMember(9)] public string Id { get; set; } = string.Empty;
-    [ProtoMember(10)] public string Pool { get; set; } = "Unassigned";
+    [ProtoMember(10)] public string Pool { get; set; } = "Practice";
     [ProtoMember(11)] public string Difficulty { get; set; } = "Intermediate";
     [ProtoMember(12)] public string QuestionType { get; set; } = "SingleChoice";
     [ProtoMember(13)] public string Objective { get; set; } = string.Empty;
