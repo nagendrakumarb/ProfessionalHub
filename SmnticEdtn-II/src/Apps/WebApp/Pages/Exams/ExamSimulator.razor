@@ -249,7 +249,7 @@
                             var isCorrectOption = IsCorrectOption(CurrentQuestion, option.Alphabet);
                             <label class="oes-option @(selected ? "selected" : "") @(showMark && isCorrectOption ? "correct" : "") @(showMark && selected && !isCorrectOption ? "incorrect" : "") @(IsCurrentLocked ? "locked" : "")">
                                 <input type="@(CurrentQuestion.IsMultipleChoice ? "checkbox" : "radio")" name="answer-@_currentIndex" checked="@selected" disabled="@IsCurrentLocked" @onchange="e => ToggleAnswer(option.Alphabet, e)" />
-                                <span class="oes-option-letter">@option.Alphabet</span><span class="oes-option-text">@option.Text</span>
+                                <span class="oes-option-letter">@option.Alphabet</span><span class="oes-option-text">@option.Text@if (option.ImageData is { Length: > 0 }) { <img class="oes-option-image" src="@QuestionImage(option.ImageData)" alt="Answer option illustration" /> }</span>
                                 @if (showMark && isCorrectOption) { <span class="oes-option-mark">✓ Correct</span> }
                                 else if (showMark && selected) { <span class="oes-option-mark">× Your answer</span> }
                             </label>
@@ -287,7 +287,7 @@
     {
         <main class="oes-main oes-review-page"><button class="oes-back" @onclick="BackToResults">← Back to results</button><div class="oes-page-heading compact"><div><div class="oes-eyebrow">ANSWER REVIEW</div><h1>Review your answers</h1><p>@result.ExamTitle · @result.CandidateName</p></div></div><div class="oes-review-filter"><button class="@(reviewFilter == "All" ? "active" : "")" @onclick="FilterAllAnswers">All (@_questions.Count)</button><button class="@(reviewFilter == "Missed" ? "active" : "")" @onclick="FilterMissedAnswers">Missed (@MissedIndices.Count)</button><button class="@(reviewFilter == "Correct" ? "active" : "")" @onclick="FilterCorrectAnswers">Correct</button><button class="@(reviewFilter == "Unanswered" ? "active" : "")" @onclick="FilterUnansweredAnswers">Unanswered</button></div>
             <div class="oes-review-layout"><aside class="oes-review-list">@foreach (var index in FilteredReviewIndices) { <button class="@(index == reviewIndex ? "active" : "")" @onclick="() => reviewIndex = index"><span class="@(IsQuestionCorrect(index) ? "text-success" : IsAnswered(index) ? "text-danger" : "")">@(IsQuestionCorrect(index) ? "✓" : IsAnswered(index) ? "×" : "–")</span><span>Question @(index + 1)<small>@(IsAnswered(index) ? "Answered" : "Unanswered")</small></span>@if (_flagged.Contains(index)) { <b>⚑</b> }</button> }</aside>
-                @if (FilteredReviewIndices.Contains(reviewIndex)) { <section class="oes-panel oes-review-detail"><div class="oes-question-meta"><span>QUESTION @(reviewIndex + 1) OF @_questions.Count</span><span class="@(IsQuestionCorrect(reviewIndex) ? "text-success" : "text-danger")">@(IsQuestionCorrect(reviewIndex) ? "Correct" : IsAnswered(reviewIndex) ? "Incorrect" : "Unanswered")</span></div><div class="oes-question-text">@((MarkupString)SafeQuestionText(_questions[reviewIndex].Text))</div>@foreach (var option in _questions[reviewIndex].Options) { var picked = _answers[reviewIndex].Contains(option.Alphabet); var correct = IsCorrectOption(_questions[reviewIndex], option.Alphabet); <div class="oes-review-option @(correct ? "correct" : picked ? "incorrect" : "")"><strong>@option.Alphabet</strong><span>@option.Text</span><small>@(correct ? "Correct answer" : picked ? "Your answer" : "")</small></div> }@if (!string.IsNullOrWhiteSpace(_questions[reviewIndex].Explanation)) { <div class="oes-feedback info"><strong>Explanation</strong><p>@_questions[reviewIndex].Explanation</p></div> }</section> }
+                @if (FilteredReviewIndices.Contains(reviewIndex)) { <section class="oes-panel oes-review-detail"><div class="oes-question-meta"><span>QUESTION @(reviewIndex + 1) OF @_questions.Count</span><span class="@(IsQuestionCorrect(reviewIndex) ? "text-success" : "text-danger")">@(IsQuestionCorrect(reviewIndex) ? "Correct" : IsAnswered(reviewIndex) ? "Incorrect" : "Unanswered")</span></div><div class="oes-question-text">@((MarkupString)SafeQuestionText(_questions[reviewIndex].Text))</div>@if (_questions[reviewIndex].ImageData is { Length: > 0 }) { <img class="oes-question-image" src="@QuestionImage(_questions[reviewIndex].ImageData)" alt="Question illustration" /> }@foreach (var option in _questions[reviewIndex].Options) { var picked = _answers[reviewIndex].Contains(option.Alphabet); var correct = IsCorrectOption(_questions[reviewIndex], option.Alphabet); <div class="oes-review-option @(correct ? "correct" : picked ? "incorrect" : "")"><strong>@option.Alphabet</strong><span>@option.Text@if (option.ImageData is { Length: > 0 }) { <img class="oes-option-image" src="@QuestionImage(option.ImageData)" alt="Answer option illustration" /> }</span><small>@(correct ? "Correct answer" : picked ? "Your answer" : "")</small></div> }@if (!string.IsNullOrWhiteSpace(_questions[reviewIndex].Explanation)) { <div class="oes-feedback info"><strong>Explanation</strong><p>@_questions[reviewIndex].Explanation</p></div> }</section> }
             </div><div class="oes-review-bottom"><button class="oes-button oes-secondary" @onclick="PreviousReview" disabled="@(FilteredReviewIndices.IndexOf(reviewIndex) <= 0)">← Previous</button><span>@(FilteredReviewIndices.IndexOf(reviewIndex) + 1) of @FilteredReviewIndices.Count</span><button class="oes-button oes-secondary" @onclick="NextReview" disabled="@(FilteredReviewIndices.IndexOf(reviewIndex) >= FilteredReviewIndices.Count - 1)">Next →</button></div>
         </main>
     }
@@ -425,18 +425,14 @@
     private CandidateAttemptSnapshot? pendingAttemptDraft;
     private CancellationTokenSource? _timerCts;
     private string SetupSummary => $"{SetupQuestionCount} questions · Pass mark {PassMark(currentCard!.Exam)}%";
-    private static bool HasExplicitPools(Exam exam) => exam.Sections.SelectMany(section => section.Questions)
-        .Any(question => string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(question.Pool, "Real Exam", StringComparison.OrdinalIgnoreCase));
     private int PracticeQuestionCount
     {
         get
         {
             if (currentCard is null) return 0;
-            var questions = currentCard.Exam.Sections.SelectMany(section => section.Questions)
-                .Where(question => question.IsActive && !exposedQuestionIds.Contains(question.Id)).ToArray();
-            var practiceCount = questions.Count(question => string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase));
-            return practiceCount > 0 ? practiceCount : HasExplicitPools(currentCard.Exam) ? 0 : questions.Length;
+            return currentCard.Exam.Sections.SelectMany(section => section.Questions)
+                .Count(question => question.IsActive && !exposedQuestionIds.Contains(question.Id)
+                    && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase));
         }
     }
     private int RealExamQuestionCount
@@ -445,10 +441,10 @@
         {
             if (currentCard is null) return 0;
             var exam = currentCard.Exam;
-            var questions = exam.Sections.SelectMany(section => section.Questions)
-                .Where(question => question.IsActive && !exposedQuestionIds.Contains(question.Id)).ToArray();
-            var realCount = questions.Count(question => string.Equals(question.Pool, "Real Exam", StringComparison.OrdinalIgnoreCase));
-            if (realCount == 0) return HasExplicitPools(exam) ? 0 : questions.Length;
+            var realCount = exam.Sections.SelectMany(section => section.Questions)
+                .Count(question => question.IsActive && !exposedQuestionIds.Contains(question.Id)
+                    && string.Equals(question.Pool, "Real Exam", StringComparison.OrdinalIgnoreCase));
+            if (realCount == 0) return 0;
             if (string.Equals(exam.Properties.BlueprintAllocationMode, "Weight", StringComparison.OrdinalIgnoreCase))
                 return Math.Max(0, exam.Properties.BlueprintQuestionCount);
             var configuredTargets = exam.Sections.Sum(section => Math.Max(0, section.BlueprintQuestionCount));
@@ -460,8 +456,7 @@
         "Sections" => currentCard!.Exam.Sections.Where(section => selectedSections.Contains(section.Title))
             .Sum(section => section.Questions.Count(question => question.IsActive
                 && !exposedQuestionIds.Contains(question.Id)
-                && (string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)
-                    || (!HasExplicitPools(currentCard.Exam) && string.Equals(question.Pool, "Unassigned", StringComparison.OrdinalIgnoreCase))))),
+                && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase))),
         "Random" => Math.Clamp(randomCount, 0, PracticeQuestionCount),
         _ => PracticeQuestionCount
     };
@@ -1183,9 +1178,6 @@
         randomCount = Math.Min(10, card.Exam.Sections.SelectMany(section => section.Questions)
             .Count(question => question.IsActive && !exposedQuestionIds.Contains(question.Id)
                 && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)));
-        if (randomCount == 0 && !HasExplicitPools(card.Exam))
-            randomCount = Math.Min(10, card.Exam.Sections.SelectMany(section => section.Questions)
-                .Count(question => question.IsActive && !exposedQuestionIds.Contains(question.Id)));
         timerOverride = 0;
         shuffleQuestions = false;
         shuffleOptions = false;
@@ -1309,7 +1301,6 @@
     {
         var exam = currentCard!.Exam;
         var random = new Random();
-        var hasPools = HasExplicitPools(exam);
         var selectedQuestionSections = new List<Section>();
 
         if (!practiceMode)
@@ -1324,15 +1315,7 @@
             }).ToArray();
 
             if (!available.Any(section => section.Questions.Count > 0))
-            {
-                if (hasPools) throw new InvalidOperationException("No active Real Exam questions are available.");
-                available = exam.Sections.Select(section => new
-                {
-                    Source = section,
-                    Questions = section.Questions.Where(question => question.IsActive
-                        && !exposedQuestionIds.Contains(question.Id)).ToList()
-                }).ToArray();
-            }
+                throw new InvalidOperationException("No active Real Exam questions are available. Assign questions to the Real Exam pool in Creator and republish the OEF.");
 
             int[] targets;
             if (string.Equals(exam.Properties.BlueprintAllocationMode, "Weight", StringComparison.OrdinalIgnoreCase))
@@ -1424,15 +1407,7 @@
                     && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)).ToList()
             }).ToArray();
             if (!available.Any(section => section.Questions.Count > 0))
-            {
-                if (hasPools) throw new InvalidOperationException("No active Practice questions are available.");
-                available = exam.Sections.Select(section => new
-                {
-                    Source = section,
-                    Questions = section.Questions.Where(question => question.IsActive
-                        && !exposedQuestionIds.Contains(question.Id)).ToList()
-                }).ToArray();
-            }
+                throw new InvalidOperationException("No active Practice questions are available. Assign questions to the Practice pool in Creator and republish the OEF.");
 
             if (questionSet == "Sections")
                 available = available.Where(section => selectedSections.Contains(section.Source.Title)).ToArray();
@@ -1501,7 +1476,7 @@
         Answer = q.Answer,
         IsMultipleChoice = q.IsMultipleChoice,
         Answers = q.Answers?.ToArray() ?? [],
-        Options = q.Options.Select(option => new Option { Alphabet = option.Alphabet, Text = option.Text }).ToList(),
+        Options = q.Options.Select(option => new Option { Alphabet = option.Alphabet, Text = option.Text, ImageData = option.ImageData?.ToArray() }).ToList(),
         Explanation = q.Explanation
     };
 
