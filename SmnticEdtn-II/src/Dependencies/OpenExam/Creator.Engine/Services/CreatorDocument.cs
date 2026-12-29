@@ -1102,7 +1102,7 @@ public sealed class CreatorDocument
                     usedNodeIds.Add(resolvedQuestionId);
                 }
                 if (string.IsNullOrWhiteSpace(question.Pool))
-                    question.Pool = QuestionBankService.UnassignedPool;
+                    question.Pool = QuestionBankService.PracticePool;
                 if (string.IsNullOrWhiteSpace(question.QuestionType))
                     question.QuestionType = question.IsMultipleChoice ? "MultipleChoice" : "SingleChoice";
                 if (question.Marks < 0)
