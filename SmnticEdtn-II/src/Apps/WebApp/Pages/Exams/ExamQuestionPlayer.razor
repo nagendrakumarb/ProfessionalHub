@@ -2,7 +2,6 @@
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.AspNetCore.Components.Web.Virtualization
 @using OpenExamSuite.Shared
-@using Question = OpenExamSuite.Shared.Question
 
 <main class="oes-attempt-shell">
     @if (!string.IsNullOrWhiteSpace(AttemptNotice))
@@ -66,8 +65,8 @@
     [Parameter] public int AnsweredCount { get; set; }
     [Parameter] public int QuestionCount { get; set; }
     [Parameter] public int CurrentIndex { get; set; }
-    [Parameter] public List<Question> Questions { get; set; } = [];
-    [Parameter] public Dictionary<Question, string> SectionTitleByQuestion { get; set; } = new();
+    [Parameter] public List<global::OpenExamSuite.Shared.Question> Questions { get; set; } = [];
+    [Parameter] public Dictionary<global::OpenExamSuite.Shared.Question, string> SectionTitleByQuestion { get; set; } = new();
     [Parameter] public HashSet<int> LockedQuestions { get; set; } = [];
     [Parameter] public HashSet<int> Flagged { get; set; } = [];
     [Parameter] public HashSet<int> CheckedQuestions { get; set; } = [];
@@ -84,7 +83,7 @@
 
     private int _displayIndex;
     private int _displayAnsweredCount;
-    private Question DisplayQuestion => Questions[_displayIndex];
+    private global::OpenExamSuite.Shared.Question DisplayQuestion => Questions[_displayIndex];
     private HashSet<char> DisplayAnswers => Answers[_displayIndex];
     private bool DisplayLocked => LockedQuestions.Contains(_displayIndex);
     private string DisplaySectionTitle => SectionTitleByQuestion.GetValueOrDefault(DisplayQuestion, "");
@@ -115,7 +114,7 @@
     }
     private void ToggleFlag() => OnToggleFlag();
     private void CheckAnswer() => OnCheckAnswer();
-    private static bool IsCorrectOption(Question question, char letter) =>
+    private static bool IsCorrectOption(global::OpenExamSuite.Shared.Question question, char letter) =>
         question.IsMultipleChoice ? question.Answers.Contains(letter) : question.Answer == letter;
     private static string SafeQuestionText(string value) =>
         System.Net.WebUtility.HtmlEncode(value).Replace("\n", "<br>");
