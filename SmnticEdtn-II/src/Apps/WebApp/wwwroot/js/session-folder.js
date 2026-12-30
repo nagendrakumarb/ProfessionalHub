@@ -470,14 +470,32 @@ window.professionalHub.sessionFolder = {
         if(!fileName||!config)return;
         const [module,entity]=config;
         const parseRecord=yaml=>yaml?this.parseCanonicalEntity(yaml,module,entity,config[2],path).record:null;
-        const prior=parseRecord(previousYaml),next=parseRecord(nextYaml);
-        const id=String(next?.[config[2]]??prior?.[config[2]]??"");
+        const next=parseRecord(nextYaml);
+        let prior=null;
+        if(previousYaml){
+            try { prior=parseRecord(previousYaml); }
+            catch(error) {
+                // A damaged pre-existing record must not prevent its replacement
+                // (or a new valid write) from completing. Its identity is still
+                // recoverable from the canonical filename, so purge stale index
+                // references from every month before indexing the valid record.
+                console.warn("[ProfessionalHub] Replacing an unreadable canonical record:",path,error);
+            }
+        }
+        let id=String(next?.[config[2]]??prior?.[config[2]]??"");
+        if(!id){
+            const fileNameSegment=path.slice(path.lastIndexOf("/")+1).replace(/\\.yaml$/i,"");
+            try { id=decodeURIComponent(fileNameSegment); } catch { id=fileNameSegment; }
+        }
         if(!id)return;
         const previousMonth=prior?this.getRecordMonth(fileName,prior):null;
         const nextMonth=next?this.getRecordMonth(fileName,next):null;
         const months=await this.readCanonicalMonthIndex(fileName);
-        if(previousMonth&&previousMonth!==nextMonth&&Array.isArray(months[previousMonth]))
-            months[previousMonth]=months[previousMonth].filter(value=>String(value)!==id);
+        // Remove the identity from all buckets first. This also repairs stale
+        // entries left behind by a malformed record whose original month is unknown.
+        for(const key of Object.keys(months)){
+            if(Array.isArray(months[key]))months[key]=months[key].filter(value=>String(value)!==id);
+        }
         if(nextMonth){
             const ids=Array.isArray(months[nextMonth])?months[nextMonth].map(String):[];
             if(!ids.includes(id))ids.push(id);
