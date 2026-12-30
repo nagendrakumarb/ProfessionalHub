@@ -1062,11 +1062,14 @@
             pendingByFileName.TryGetValue(name, out var pendingItem);
             if (pendingItem is not null)
             {
-                pendingItem.Status = "Connecting";
-                pendingItem.Progress = 2;
-                pendingItem.IsFailed = false;
+                await InvokeAsync(() =>
+                {
+                    pendingItem.Status = "Connecting";
+                    pendingItem.Progress = 2;
+                    pendingItem.IsFailed = false;
+                    StateHasChanged();
+                });
             }
-            await InvokeAsync(StateHasChanged);
             await Task.Yield();
             var id = PublishedIdPrefix + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name.ToLowerInvariant())))[..16].ToLowerInvariant();
             try
@@ -1085,11 +1088,15 @@
                     received += read;
                     if (pendingItem is not null)
                     {
-                        pendingItem.Status = "Downloading OEF";
-                        pendingItem.Progress = expectedLength is > 0
+                        var itemProgress = expectedLength is > 0
                             ? Math.Clamp(5 + (int)(received * 65 / expectedLength.Value), 5, 70)
                             : 35;
-                        await InvokeAsync(StateHasChanged);
+                        await InvokeAsync(() =>
+                        {
+                            pendingItem.Status = "Downloading OEF";
+                            pendingItem.Progress = itemProgress;
+                            StateHasChanged();
+                        });
                     }
                     if (DateTimeOffset.UtcNow - lastTaskProgressUtc >= TimeSpan.FromMilliseconds(500))
                     {
@@ -1103,9 +1110,12 @@
                 var bytes = downloaded.ToArray();
                 if (pendingItem is not null)
                 {
-                    pendingItem.Status = "Reading exam structure";
-                    pendingItem.Progress = 78;
-                    await InvokeAsync(StateHasChanged);
+                    await InvokeAsync(() =>
+                    {
+                        pendingItem.Status = "Reading exam structure";
+                        pendingItem.Progress = 78;
+                        StateHasChanged();
+                    });
                 }
                 await ReportExamSyncTaskAsync(78, $"Parsing {name} in background · {syncCompleted + 1} of {syncTotal}");
                 var parsedExam = await ParseOefAsync(bytes);
@@ -1126,9 +1136,12 @@
                 }
                 if (pendingItem is not null)
                 {
-                    pendingItem.Status = "Saving exam details";
-                    pendingItem.Progress = 90;
-                    await InvokeAsync(StateHasChanged);
+                    await InvokeAsync(() =>
+                    {
+                        pendingItem.Status = "Saving exam details";
+                        pendingItem.Progress = 90;
+                        StateHasChanged();
+                    });
                 }
                 await ReportExamSyncTaskAsync(90, $"Saving {name} to your exam library · {syncCompleted + 1} of {syncTotal}");
                 var base64 = Convert.ToBase64String(bytes);
@@ -1179,7 +1192,7 @@
                     });
                 }
 
-                if (contentUnchanged && historicalVersions.Count == originalHistoryCount) continue;
+                if (contentUnchanged && historicalVersions.Count == originalHistoryCount) return;
                 var storedExam = new StoredExam
                 {
                     Id = id,
@@ -1189,7 +1202,6 @@
                     AddedUtc = existing?.AddedUtc ?? DateTimeOffset.UtcNow.ToString("O")
                 };
                 await Store.SaveExamAsync(storedExam);
-                Interlocked.Exchange(ref changed, 1);
 
                 // Publish each completed record to the visible Exam Library immediately.
                 // Do not wait for the remaining OEF files in the catalogue.
