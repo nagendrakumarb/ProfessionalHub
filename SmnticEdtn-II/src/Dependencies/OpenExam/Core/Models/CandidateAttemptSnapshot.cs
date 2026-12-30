@@ -21,6 +21,8 @@ public sealed class CandidateAttemptSnapshot
     public List<CandidateQuestionPosition> QuestionOrder { get; set; } = [];
     /// <summary>Compact ordered references into the exact published exam version, used by new recovery drafts.</summary>
     public List<CandidateQuestionSourcePosition> SourceQuestionOrder { get; set; } = [];
+    /// <summary>Displayed option-letter order for each compact published question reference.</summary>
+    public List<string> OptionOrders { get; set; } = [];
     public List<string> Answers { get; set; } = [];
     public List<int> Flagged { get; set; } = [];
     public List<int> Checked { get; set; } = [];
@@ -46,6 +48,7 @@ public sealed class CandidateAttemptSnapshot
     {
         var sourceOrder = SourceQuestionOrder ?? [];
         var legacyOrder = QuestionOrder;
+        var optionOrders = OptionOrders ?? [];
         var usesCompactOrder = sourceOrder.Count > 0;
         var questionCount = usesCompactOrder ? sourceOrder.Count : legacyOrder?.Count ?? 0;
         if (string.IsNullOrWhiteSpace(ownerId) || OwnerId != ownerId
@@ -72,6 +75,10 @@ public sealed class CandidateAttemptSnapshot
 
         if (usesCompactOrder)
         {
+            if (optionOrders.Count != 0 && optionOrders.Count != questionCount)
+                return false;
+            if (optionOrders.Any(order => order is null || order.Distinct().Count() != order.Length))
+                return false;
             var seenSourcePositions = new HashSet<(int Section, int Question)>();
             foreach (var position in sourceOrder)
             {
