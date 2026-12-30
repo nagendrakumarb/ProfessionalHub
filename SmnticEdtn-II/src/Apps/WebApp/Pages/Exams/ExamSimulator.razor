@@ -188,7 +188,7 @@
                             <div class="oes-exam-code">@pending.FileName</div>
                             <div class="oes-exam-facts"><span>Exam details are being read from the published OEF file.</span></div>
                             <div class="oes-exam-availability" role="status" aria-live="polite">
-                                <div class="oes-exam-availability-track"><span class="@(pending.IsFailed ? "failed" : "")" style="width:@pending.Progress%"></span></div>
+                                <div class="oes-exam-availability-track" style="height:7px;background:var(--oes-border, #e5e7eb);border-radius:99px;overflow:hidden"><span class="@(pending.IsFailed ? "failed" : "")" style="display:block;height:100%;width:@pending.Progress%;background:@(pending.IsFailed ? "#dc2626" : "#16a34a");transition:width .2s ease"></span></div>
                                 <div class="oes-exam-availability-meta"><strong>@(pending.IsFailed ? "Unavailable" : $"{pending.Progress}%")</strong><small>@(pending.IsFailed ? "Could not load this OEF" : pending.Status)</small></div>
                             </div>
                             <div class="oes-card-actions"><button class="oes-button oes-primary" disabled>@(pending.IsFailed ? "Not available" : "Loading exam…")</button></div>
