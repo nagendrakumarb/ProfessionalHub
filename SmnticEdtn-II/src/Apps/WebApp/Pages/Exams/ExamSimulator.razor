@@ -119,6 +119,15 @@
             else
             {
             <div class="oes-page-heading"><div><div class="oes-eyebrow">EXAMINATION WORKSPACE</div><h1>Your exam library</h1><p>Choose a published examination, configure an attempt, and review your results.</p></div></div>
+            @if (syncingPublishedExams)
+            {
+                <section class="oes-panel" role="status" aria-live="polite" style="margin:0 0 1rem">
+                    <div class="oes-section-title"><h2>Updating exam library</h2><strong>@syncCompleted / @syncTotal</strong></div>
+                    <p class="oes-muted">@syncMessage</p>
+                    <div class="oes-mini-track" aria-label="Exam library synchronization progress"><span style="width:@(syncTotal == 0 ? 0 : syncCompleted * 100d / syncTotal)%"></span></div>
+                    <small>@(syncTotal == 0 ? "Preparing…" : $"{Math.Round(syncCompleted * 100d / syncTotal)}% complete") · You can continue using the exam library.</small>
+                </section>
+            }
             <section class="oes-library-tools">
                 <div class="oes-search"><span>⌕</span><input placeholder="Search exams by title or code" @bind="searchText" @bind:event="oninput" /></div>
                 <select class="oes-select" @bind="filter"><option value="All">All exams</option><option value="NotAttempted">Not attempted</option><option value="Passed">Passed</option><option value="NotPassed">Not passed</option></select>
@@ -385,6 +394,12 @@
     private ExamCardModel? propertiesCard;
     private AttemptResult? result;
     private bool isLoading = true;
+    private bool syncingPublishedExams;
+    private int syncCompleted;
+    private int syncTotal;
+    private int syncFailed;
+    private string? syncTaskId;
+    private string syncMessage = "Checking published examinations…";
     private bool gridView = true;
     private bool darkMode;
     private bool practiceMode;
@@ -568,8 +583,11 @@
             return;
         }
         if (isLoading || disposed) return;
-        // Exam Library is intentionally not auto-synchronized on page visits.
-        // Published OEF files are managed explicitly by the site owner.
+        if (libraryReady && !publishedSyncStarted)
+        {
+            publishedSyncStarted = true;
+            _ = SyncPublishedExamsInBackgroundAsync();
+        }
         if (screen != Screen.Library || examCueClaimed) return;
         try
         {
@@ -940,6 +958,176 @@
     }
 
     private const string PublishedIdPrefix = "pub-";
+
+    /// <summary>
+    /// Keeps the browser library identical to the exams the site administrator published
+    /// (wwwroot/exams/index.json, maintained from Windows Creator). Runs on every visit, so new exams
+    /// appear, replaced files update, and exams the administrator removed disappear. Ids are derived
+    /// from the file name, so syncing can never create duplicates. Candidates cannot add, copy or delete.
+    /// </summary>
+    private async Task SyncPublishedExamsInBackgroundAsync()
+    {
+        try
+        {
+            await SyncPublishedExamsAsync();
+            if (!disposed) await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Published exam synchronization could not finish in the background.");
+            await FinishExamSyncTaskAsync("Failed", "Exam library synchronization failed. " + ex.Message);
+        }
+    }
+
+    private async Task SyncPublishedExamsAsync()
+    {
+        List<string>? published = null;
+        try
+        {
+            var manifest = await Http.GetFromJsonAsync<System.Text.Json.Nodes.JsonObject>($"exams/index.json?v={DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 60}");
+            if (manifest?["exams"] is System.Text.Json.Nodes.JsonArray listed)
+                published = listed.Select(x => x?.GetValue<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        catch { /* Offline or manifest unavailable: keep whatever is already in the library. */ }
+        if (published is null) return;
+
+        var changed = false;
+        syncTotal = published.Count;
+        syncCompleted = 0;
+        syncFailed = 0;
+        syncMessage = "Preparing to download published examinations…";
+        syncingPublishedExams = syncTotal > 0;
+        if (syncTotal > 0)
+        {
+            try
+            {
+                syncTaskId = await JS.InvokeAsync<string>("professionalHub.tasks.start",
+                    "Exam Library Synchronization", "Published exam catalogue",
+                    new { kind = "Exam Library", module = "Open Exam Suite", destination = "exams", sourceType = "Published OEF catalogue" });
+            }
+            catch (Exception ex) { Logger.LogWarning(ex, "Could not register exam synchronization in Task Center."); }
+        }
+        await InvokeAsync(StateHasChanged);
+        await Task.Yield();
+
+        foreach (var name in published)
+        {
+            syncMessage = $"Downloading and checking {name}…";
+            await InvokeAsync(StateHasChanged);
+            await Task.Yield();
+            var id = PublishedIdPrefix + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name.ToLowerInvariant())))[..16].ToLowerInvariant();
+            try
+            {
+                var bytes = await Http.GetByteArrayAsync($"exams/{Uri.EscapeDataString(name)}");
+                using var stream = new MemoryStream(bytes);
+                var parsed = reader.FromOef(stream);
+                if (!parsed.Success || parsed.Exam is null) { syncFailed++; continue; }
+                var base64 = Convert.ToBase64String(bytes);
+                var existing = await Store.GetExamAsync(id);
+                var contentUnchanged = existing is not null && existing.DataBase64 == base64;
+
+                // Preserve the exact previously published OEF bytes before replacing the
+                // active library copy. Snapshots are append-only and include bank identity/version.
+                var historicalVersions = existing?.HistoricalVersions ?? [];
+                var originalHistoryCount = historicalVersions.Count;
+                if (!contentUnchanged && existing is not null && !string.IsNullOrWhiteSpace(existing.DataBase64))
+                {
+                    var previousBytes = Convert.FromBase64String(existing.DataBase64);
+                    var previousHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(previousBytes));
+                    if (!historicalVersions.Any(version => string.Equals(version.ContentSha256, previousHash, StringComparison.Ordinal)))
+                    {
+                        using var previousStream = new MemoryStream(previousBytes);
+                        var previousRead = reader.FromOef(previousStream);
+                        if (previousRead.Success && previousRead.Exam is not null)
+                        {
+                            historicalVersions.Add(new StoredExamVersionSnapshot
+                            {
+                                FileName = existing.FileName,
+                                ExamVersion = previousRead.Exam.Properties.Version,
+                                QuestionBankId = previousRead.Exam.Properties.QuestionBankId,
+                                QuestionBankVersion = previousRead.Exam.Properties.QuestionBankVersion,
+                                DataBase64 = existing.DataBase64,
+                                CapturedUtc = DateTimeOffset.UtcNow.ToString("O"),
+                                ContentSha256 = previousHash
+                            });
+                        }
+                    }
+                }
+
+                // Record the currently published version as well. Hash identity prevents
+                // duplicate snapshots on every subsequent library refresh.
+                var currentHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+                if (!historicalVersions.Any(version => string.Equals(version.ContentSha256, currentHash, StringComparison.Ordinal)))
+                {
+                    historicalVersions.Add(new StoredExamVersionSnapshot
+                    {
+                        FileName = name,
+                        ExamVersion = parsed.Exam.Properties.Version,
+                        QuestionBankId = parsed.Exam.Properties.QuestionBankId,
+                        QuestionBankVersion = parsed.Exam.Properties.QuestionBankVersion,
+                        DataBase64 = base64,
+                        CapturedUtc = DateTimeOffset.UtcNow.ToString("O"),
+                        ContentSha256 = currentHash
+                    });
+                }
+
+                if (contentUnchanged && historicalVersions.Count == originalHistoryCount) continue;
+                await Store.SaveExamAsync(new StoredExam
+                {
+                    Id = id,
+                    FileName = name,
+                    DataBase64 = base64,
+                    HistoricalVersions = historicalVersions,
+                    AddedUtc = existing?.AddedUtc ?? DateTimeOffset.UtcNow.ToString("O")
+                });
+                changed = true;
+            }
+            catch (Exception ex)
+            {
+                syncFailed++;
+                Logger.LogWarning(ex, "Could not synchronize published exam {ExamFileName}.", name);
+            }
+            finally
+            {
+                syncCompleted++;
+                syncMessage = $"Checked {name} · {syncCompleted} of {syncTotal} · {syncFailed} failed.";
+                await ReportExamSyncTaskAsync();
+                await InvokeAsync(StateHasChanged);
+                await Task.Yield();
+            }
+        }
+        syncingPublishedExams = false;
+        var finalStatus = syncFailed == syncTotal && syncTotal > 0 ? "Failed" : "Completed";
+        var finalMessage = $"Exam library synchronization finished: {syncCompleted - syncFailed} succeeded, {syncFailed} failed, {syncTotal} total.";
+        await FinishExamSyncTaskAsync(finalStatus, finalMessage);
+
+        // Each published exam is located by its deterministic ID. No shelf-wide read or
+        // rewriting of existing attempts/certificates is needed during synchronization.
+        if (changed)
+        {
+            await LoadLibraryAsync();
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task ReportExamSyncTaskAsync()
+    {
+        if (string.IsNullOrWhiteSpace(syncTaskId)) return;
+        try
+        {
+            var percent = syncTotal == 0 ? 100 : (int)Math.Round(syncCompleted * 100d / syncTotal);
+            await JS.InvokeVoidAsync("professionalHub.tasks.update", syncTaskId, syncMessage, percent);
+        }
+        catch (Exception ex) { Logger.LogDebug(ex, "Could not update Exam Library task progress."); }
+    }
+
+    private async Task FinishExamSyncTaskAsync(string status, string message)
+    {
+        if (string.IsNullOrWhiteSpace(syncTaskId)) return;
+        try { await JS.InvokeVoidAsync("professionalHub.tasks.finish", syncTaskId, status, message); }
+        catch (Exception ex) { Logger.LogDebug(ex, "Could not finalize Exam Library task history."); }
+        finally { syncTaskId = null; }
+    }
 
     private bool HasActiveSchedule(ExamCardModel card) => activeSchedules.Any(x => x.OwnerId == CurrentOwnerId && x.ExamId == card.Stored.Id && (x.Status is "Scheduled" or "Started"));
     private StoredScheduledExam? ActiveSchedule(ExamCardModel card) => activeSchedules.FirstOrDefault(x => x.OwnerId == CurrentOwnerId && x.ExamId == card.Stored.Id && x.Status == "Scheduled");
