@@ -120,6 +120,18 @@
             else
             {
             <div class="oes-page-heading"><div><div class="oes-eyebrow">EXAMINATION WORKSPACE</div><h1>Your exam library</h1><p>Choose a published examination, configure an attempt, and review your results.</p></div></div>
+            @if (!publishedCatalogueLoaded || loadingUserExamLibrary)
+            {
+                <section class="oes-panel" role="status" aria-live="polite" style="margin:0 0 1rem">
+                    <div class="oes-section-title"><h2><span class="oes-load-state loading">Loading</span> Loading examinations</h2>
+                        @if (userExamLoadTotal > 0) { <strong>@userExamLoadCompleted / @userExamLoadTotal</strong> }
+                    </div>
+                    <p class="oes-muted">@(publishedCatalogueLoaded ? "Preparing your saved examinations…" : "Retrieving the published exam catalogue…")</p>
+                    <div class="oes-mini-track" aria-label="Exam loading progress"><span style="width:@(userExamLoadTotal > 0 ? Math.Clamp(userExamLoadCompleted * 100d / userExamLoadTotal, 8d, 100d) : 28d)%"></span></div>
+                    @if (userExamLoadTotal > 0) { <small>@Math.Round(userExamLoadCompleted * 100d / userExamLoadTotal)% of saved examinations parsed</small> }
+                    else { <small>The exam list will appear as soon as the catalogue and saved exams are ready.</small> }
+                </section>
+            }
             @if (syncingPublishedExams)
             {
                 <section class="oes-panel" role="status" aria-live="polite" style="margin:0 0 1rem">
@@ -431,6 +443,10 @@
     private AttemptResult? result;
     private bool isLoading = true;
     private bool syncingPublishedExams;
+    private bool loadingUserExamLibrary = true;
+    private bool publishedCatalogueLoaded;
+    private int userExamLoadCompleted;
+    private int userExamLoadTotal;
     private int syncCompleted;
     private int syncTotal;
     private int syncFailed;
@@ -813,6 +829,9 @@
 
     private async Task LoadLibraryAsync()
     {
+        loadingUserExamLibrary = true;
+        userExamLoadCompleted = 0;
+        userExamLoadTotal = 0;
         exams.Clear();
 
         // Only enumerate the exam shelf on the critical path. Attempts and certificates
@@ -835,6 +854,8 @@
             }
             userExams.Add(stored);
         }
+        userExamLoadTotal = userExams.Count;
+        if (!disposed) await InvokeAsync(StateHasChanged);
 
         // OEF parsing already runs in a Web Worker. Keep a small concurrency bound so
         // large libraries do not flood the worker or monopolise the browser's message
@@ -862,9 +883,13 @@
                 var card = new ExamCardModel(entry.Stored, entry.Exam);
                 exams.Add(card);
             }
+            userExamLoadCompleted = Math.Min(userExams.Count, offset + batch.Length);
+            if (!disposed) await InvokeAsync(StateHasChanged);
             // Let Blazor paint and process input between bounded batches.
             await Task.Yield();
         }
+        loadingUserExamLibrary = false;
+        if (!disposed) await InvokeAsync(StateHasChanged);
     }
 
     private async Task LoadUserExamLibraryInBackgroundAsync()
@@ -879,6 +904,7 @@
             Logger.LogWarning(ex, "Local exam library background loading failed.");
             if (!disposed)
             {
+                loadingUserExamLibrary = false;
                 ShowMessage("Some locally saved examinations could not be loaded. Published examinations remain available.", true);
                 await InvokeAsync(StateHasChanged);
             }
@@ -893,7 +919,12 @@
 
     private async Task HydrateExamLibraryInBackgroundStagesAsync()
     {
-        static Task IdleGap() => Task.Delay(450);
+        static Task IdleGap() => Task.Delay(250);
+
+        // The exam list is the primary content of this page. Load it first, immediately
+        // after the shell is painted, instead of waiting behind history and schedule scans.
+        if (disposed) return;
+        await LoadUserExamLibraryInBackgroundAsync();
 
         // Provider metadata is small and needed for real-exam actions.
         await IdleGap();
@@ -914,11 +945,8 @@
         if (disposed) return;
         await ReconcileSchedulesInBackgroundAsync();
 
-        // The local OEF shelf is the potentially largest operation. It runs last,
-        // after the page and published catalogue have had time to become interactive.
-        await IdleGap();
-        if (disposed) return;
-        await LoadUserExamLibraryInBackgroundAsync();
+        // The local OEF shelf was loaded first so the primary exam list is not delayed
+        // by non-critical history, recovery, or schedule hydration.
     }
 
     private async Task LoadAttemptRecoveryInBackgroundAsync()
@@ -1476,6 +1504,7 @@
             // Keep the last catalogue if a transient/offline request fails.
         }
 
+        publishedCatalogueLoaded = true;
         syncingPublishedExams = false;
         syncTaskId = string.Empty;
         if (!disposed) await InvokeAsync(StateHasChanged);
