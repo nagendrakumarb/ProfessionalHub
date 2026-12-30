@@ -54,18 +54,26 @@ public static class Grader
             }
         }
 
-        var resultSpread = new List<SectionResult>();
+        var resultSpread = new List<SectionResult>(sections.Count);
         foreach (var section in sections)
         {
-            var sectionQuestions = questions
-                .Select((question, index) => (question, index))
-                .Where(item => section.Questions.Contains(item.question))
-                .ToList();
+            // Build membership once per section, then walk the presented questions in their
+            // existing order. This avoids repeatedly scanning each section for every question.
+            var sectionQuestionSet = new HashSet<Question>(section.Questions);
+            var sectionTotal = 0;
+            var sectionCorrect = 0;
+            for (var index = 0; index < questions.Count; index++)
+            {
+                var question = questions[index];
+                if (!sectionQuestionSet.Contains(question))
+                    continue;
 
-            var sectionCorrect = sectionQuestions.Count(item =>
-                item.index < userAnswers.Length && IsCorrect(userAnswers[item.index], item.question));
+                sectionTotal++;
+                if (index < userAnswers.Length && IsCorrect(userAnswers[index], question))
+                    sectionCorrect++;
+            }
 
-            resultSpread.Add(new SectionResult(section.Title, sectionQuestions.Count, sectionCorrect));
+            resultSpread.Add(new SectionResult(section.Title, sectionTotal, sectionCorrect));
         }
 
         // A candidate cannot finish with a negative score, even when penalties exceed awards.
