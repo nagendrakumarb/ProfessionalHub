@@ -468,6 +468,23 @@ window.professionalHub.sessionFolder = {
             if(path.startsWith(prefix)&&path.endsWith(".yaml")){fileName=candidate;config=entry;break;}
         }
         if(!fileName||!config)return;
+        const recordId=decodeURIComponent(path.slice(path.lastIndexOf("/")+1).replace(/\\.yaml$/i,""));
+        // Exposure ledgers are operational reservation state, not candidate attempt
+        // history. They are addressed directly by deterministic ID and must never
+        // participate in monthly history indexing. Older versions indexed them,
+        // which made a damaged legacy ledger capable of blocking Practice startup.
+        if(fileName==="exam-attempts.yaml" && recordId.startsWith("exposure-")){
+            const months=await this.readCanonicalMonthIndex(fileName);
+            let changed=false;
+            for(const key of Object.keys(months)){
+                if(!Array.isArray(months[key]))continue;
+                const filtered=months[key].filter(value=>String(value)!==recordId);
+                if(filtered.length!==months[key].length){months[key]=filtered;changed=true;}
+                if(filtered.length===0)delete months[key];
+            }
+            if(changed)await this.writeCanonicalMonthIndex(fileName,months);
+            return;
+        }
         const [module,entity]=config;
         const parseRecord=yaml=>yaml?this.parseCanonicalEntity(yaml,module,entity,config[2],path).record:null;
         const next=parseRecord(nextYaml);
