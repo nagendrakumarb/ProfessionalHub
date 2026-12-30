@@ -369,6 +369,9 @@ window.professionalHub.sessionFolder = {
             throw new Error(`Canonical record ${path} has inconsistent shelf or identity metadata.`);
         return { record, id: String(id) };
     },
+    isOperationalExposureLedgerPath(path) {
+        return /^Exams\\/Attempts\\/exposure-[^/]+\\.yaml$/i.test(String(path || ""));
+    },
     tryParseCanonicalEntity(yaml, module, entity, idField, path) {
         try { return this.parseCanonicalEntity(yaml, module, entity, idField, path); }
         catch (error) {
@@ -702,7 +705,7 @@ window.professionalHub.sessionFolder = {
     async readCanonicalCollection(fileName) {
         if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
         const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
-        const [module,entity]=config,prefix=`${module}/${entity}`,paths=await this.listCanonicalYaml(prefix),records=[];
+        const [module,entity]=config,prefix=`${module}/${entity}`,paths=(await this.listCanonicalYaml(prefix)).filter(path=>!this.isOperationalExposureLedgerPath(path)),records=[];
         // Read in bounded batches: avoid both serial file round-trips and an
         // unbounded Promise.all when a collection contains many records.
         const savedEntries=[];
@@ -747,8 +750,9 @@ window.professionalHub.sessionFolder = {
             }
             const page = await directory.entriesPage(pageToken, size, minimumModifiedUtc);
             const items = [], versions = {};
-            for(let offset=0;offset<page.items.length;offset+=8){
-                const batch=await Promise.all(page.items.slice(offset,offset+8).map(async ([name])=>{
+            const collectionItems=page.items.filter(([name])=>!this.isOperationalExposureLedgerPath(`${prefix}/${name}`));
+            for(let offset=0;offset<collectionItems.length;offset+=8){
+                const batch=await Promise.all(collectionItems.slice(offset,offset+8).map(async ([name])=>{
                     const path=`${prefix}/${name}`;
                     const saved=await this.readCanonicalYaml(path);
                     if(!saved)return null;
@@ -774,7 +778,9 @@ window.professionalHub.sessionFolder = {
             const entries = [];
             for await (const [name, entry] of directory.entries()) {
                 if (entry.kind === "directory" || !name.toLowerCase().endsWith(".yaml")) continue;
-                entries.push({ path: `${prefix}/${name}`, modified: 0, handle: entry });
+                const path = `${prefix}/${name}`;
+                if (this.isOperationalExposureLedgerPath(path)) continue;
+                entries.push({ path, modified: 0, handle: entry });
             }
             // Local Folder has no directory page token. Read file metadata only
             // (never YAML contents) so pages are consistently newest-first.
