@@ -439,6 +439,8 @@
     // rerenders so clicking answers/navigation does not repeatedly encode large images.
     private readonly Dictionary<byte[], string> questionImageUrlCache =
         new(ReferenceEqualityComparer.Instance);
+    private IJSObjectReference? questionImageModule;
+    private bool questionImagesPrepared;
     private readonly List<HashSet<char>> _answers = [];
     private readonly List<int> _questionNavigatorItems = [];
     private readonly Dictionary<Question, string> _sectionTitleByQuestion = new(ReferenceEqualityComparer.Instance);
@@ -1134,7 +1136,7 @@
             RebuildQuestionIndexes();
 
             currentCard = card;
-            questionImageUrlCache.Clear();
+            await PrepareQuestionImagesAsync();
             currentAttemptId = draft.AttemptId;
             var savedAttempt = (await Store.GetAttemptsAsync()).FirstOrDefault(attempt =>
                 attempt.Id == draft.AttemptId && attempt.OwnerId == CurrentOwnerId);
@@ -1760,6 +1762,9 @@
                 throw new InvalidOperationException("The published exam does not contain any eligible questions.");
 
             if (shuffleQuestions) Shuffle(_questions, new Random());
+            // Create browser Blob URLs before showing the player. Rendering a question
+            // must never Base64-encode a potentially multi-megabyte image on the UI thread.
+            await PrepareQuestionImagesAsync();
             for (var i = 0; i < _questions.Count; i++) _questions[i].No = i + 1;
             _answers.Clear(); foreach (var _ in _questions) _answers.Add([]);
             _answeredCount = 0;
@@ -1995,6 +2000,7 @@
         _questions = _sections.SelectMany(section => section.Questions).ToList();
         RebuildQuestionIndexes();
         questionImageUrlCache.Clear();
+        questionImagesPrepared = false;
         if (_questions.Count == 0) throw new InvalidOperationException("No eligible questions are available for this attempt.");
 
         if (shuffleOptions)
@@ -2492,18 +2498,45 @@
     private static DateTimeOffset ParseDate(string value) => DateTimeOffset.TryParse(value, out var date) ? date : DateTimeOffset.MinValue;
     private static string FormatDate(string value) => ParseDate(value) == DateTimeOffset.MinValue ? "—" : ParseDate(value).ToLocalTime().ToString("dd MMM yyyy, HH:mm");
     private static string SafeQuestionText(string value) => System.Net.WebUtility.HtmlEncode(value).Replace("\n", "<br>");
-    private string QuestionImage(byte[] bytes)
+    private async Task PrepareQuestionImagesAsync()
     {
-        if (questionImageUrlCache.TryGetValue(bytes, out var cached)) return cached;
-        var mime = bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 ? "image/jpeg" : "image/png";
-        var dataUrl = $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
-        questionImageUrlCache[bytes] = dataUrl;
-        return dataUrl;
+        if (questionImagesPrepared || _questions.Count == 0) return;
+        questionImageModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/question-images.js");
+        var images = new HashSet<byte[]>(ReferenceEqualityComparer.Instance);
+        foreach (var question in _questions)
+        {
+            if (question.ImageData is { Length: > 0 } image) images.Add(image);
+            foreach (var option in question.Options)
+                if (option.ImageData is { Length: > 0 } optionImage) images.Add(optionImage);
+        }
+
+        var processed = 0;
+        foreach (var bytes in images)
+        {
+            if (!questionImageUrlCache.ContainsKey(bytes))
+            {
+                var mime = bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8
+                    ? "image/jpeg" : "image/png";
+                var url = await questionImageModule.InvokeAsync<string>("createObjectUrl", bytes, mime);
+                questionImageUrlCache[bytes] = url;
+            }
+            if (++processed % 8 == 0)
+                await Task.Yield();
+        }
+        questionImagesPrepared = true;
     }
+
+    private string QuestionImage(byte[] bytes) =>
+        questionImageUrlCache.TryGetValue(bytes, out var url) ? url : string.Empty;
     public void Dispose()
     {
         disposed = true;
         attemptDraftDebounce?.Cancel();
         StopTimer();
+        if (questionImageModule is not null)
+        {
+            _ = questionImageModule.InvokeVoidAsync("revokeAllObjectUrls");
+            _ = questionImageModule.DisposeAsync();
+        }
     }
 }
