@@ -177,7 +177,7 @@
                             }
                             else { <div class="oes-never-attempted">Not attempted yet</div> }
                             @if (!IsProviderAvailable(card)) { <div class="oes-inline-warning" role="alert">@ProviderValidationMessage(card.Exam.Properties.ProviderId)</div> }
-                            <div class="oes-card-actions"><button class="oes-button oes-primary" @onclick="() => OpenSetup(card, false)" disabled="@(!IsProviderAvailable(card) || !HasCertificateProfile || !HasScheduledStartWindow(card))" title="@(!IsProviderAvailable(card) ? ProviderValidationMessage(card.Exam.Properties.ProviderId) : HasScheduledStartWindow(card) ? "" : "Schedule first and return at the scheduled time")">Start scheduled exam</button><button class="oes-button oes-outline" @onclick="() => OpenScheduleEditor(card)" disabled="@(!IsProviderAvailable(card))" title="@(!IsProviderAvailable(card) ? ProviderValidationMessage(card.Exam.Properties.ProviderId) : HasActiveSchedule(card) ? "An active appointment already exists; use the schedule controls below to manage it." : "Schedule a real exam")">Schedule real exam</button><button class="oes-button oes-secondary" @onclick="() => OpenSetup(card, true)" disabled="@(!IsProviderAvailable(card) || card.Exam.Properties.HideAnswers || !HasCertificateProfile)" title="@(!IsProviderAvailable(card) ? ProviderValidationMessage(card.Exam.Properties.ProviderId) : HasCertificateProfile ? "" : "Complete your candidate profile first")">Practice</button><button class="oes-button oes-more" title="Properties" @onclick="() => ShowProperties(card)">ⓘ</button></div>
+                            <div class="oes-card-actions"><button class="oes-button oes-primary" @onclick="() => OpenSetup(card, false)" title="Start a scheduled exam">Start scheduled exam</button><button class="oes-button oes-outline" @onclick="() => OpenScheduleEditor(card)" title="Schedule a real exam">Schedule real exam</button><button class="oes-button oes-secondary" @onclick="() => OpenSetup(card, true)" title="Start practice">Practice</button><button class="oes-button oes-more" title="Properties" @onclick="() => ShowProperties(card)">ⓘ</button></div>
                         </article>
                     }
                     @foreach (var pending in VisiblePendingPublishedExams)
@@ -190,9 +190,9 @@
                             @if (!IsProviderAvailable(pending)) { <div class="oes-inline-warning" role="alert">@ProviderValidationMessage(pending.ProviderId)</div> }
                             @if (!string.IsNullOrWhiteSpace(pending.Error)) { <div class="oes-inline-warning" role="alert">@pending.Error</div> }
                             <div class="oes-card-actions">
-                                <button class="oes-button oes-primary" @onclick="() => OpenPublishedSetupAsync(pending, false)" disabled="@(pending.IsLoading || !IsProviderAvailable(pending))" title="@(!IsProviderAvailable(pending) ? ProviderValidationMessage(pending.ProviderId) : "")">@(pending.IsLoading ? pending.LoadStage + "…" : "Start scheduled exam")</button>
-                                <button class="oes-button oes-outline" @onclick="() => SchedulePublishedExamAsync(pending)" disabled="@(!IsProviderAvailable(pending))" title="@(!IsProviderAvailable(pending) ? ProviderValidationMessage(pending.ProviderId) : activeSchedules.Any(x => x.OwnerId == CurrentOwnerId && x.ExamId == pending.ExamId && (x.Status is "Scheduled" or "Started")) ? "An active appointment already exists; use the schedule controls below to manage it." : "Schedule a real exam")">Schedule real exam</button>
-                                <button class="oes-button oes-secondary" @onclick="() => OpenPublishedSetupAsync(pending, true)" disabled="@(pending.IsLoading || !IsProviderAvailable(pending) || pending.HideAnswers)" title="@(!IsProviderAvailable(pending) ? ProviderValidationMessage(pending.ProviderId) : pending.HideAnswers ? "Practice is disabled for this examination." : "")">Practice</button>
+                                <button class="oes-button oes-primary" @onclick="() => OpenPublishedSetupAsync(pending, false)" disabled="@pending.IsLoading">@(pending.IsLoading ? pending.LoadStage + "…" : "Start scheduled exam")</button>
+                                <button class="oes-button oes-outline" @onclick="() => SchedulePublishedExamAsync(pending)">Schedule real exam</button>
+                                <button class="oes-button oes-secondary" @onclick="() => OpenPublishedSetupAsync(pending, true)" disabled="@pending.IsLoading">Practice</button>
                             </div>
                         </article>
                     }
@@ -242,7 +242,7 @@
                 </section>
                 <section class="oes-panel"><h2>Exam conditions</h2><p class="oes-muted">The @DefaultTimeLimit-minute timer starts as soon as you begin and cannot be paused. You can end the exam at any time, and answers and explanations are shown after you submit.</p></section>
             }
-            <div class="oes-setup-footer"><div><strong>@SetupSummary</strong><small>@(practiceMode ? (EffectiveTimeLimit > 0 ? $"Practice mode · {EffectiveTimeLimit} minute timer" : "Practice mode · no timer") : $"Exam mode · {EffectiveTimeLimit} minute timer")</small></div><button class="oes-button oes-primary oes-large" @onclick="StartAttemptAsync" disabled="@(!CanStart)">Start @(practiceMode ? "practice" : "exam") →</button></div>
+            <div class="oes-setup-footer"><div><strong>@SetupSummary</strong><small>@(practiceMode ? (EffectiveTimeLimit > 0 ? $"Practice mode · {EffectiveTimeLimit} minute timer" : "Practice mode · no timer") : $"Exam mode · {EffectiveTimeLimit} minute timer")</small></div><button class="oes-button oes-primary oes-large" @onclick="StartAttemptAsync">Start @(practiceMode ? "practice" : "exam") →</button></div>
         </main>
     }
     else if (screen == Screen.Attempt)
@@ -1475,8 +1475,45 @@
 
     private async Task StartAttemptAsync()
     {
-        if (!CanStart || currentCard is null) return;
-        if (!IsProviderAvailable(currentCard)) { ShowMessage("This exam cannot be started because its provider is missing, disabled, or not published.", true); return; }
+        if (currentCard is null) { ShowMessage("Select an examination before starting.", true); return; }
+        if (!IsProviderAvailable(currentCard)) { ShowMessage(ProviderValidationMessage(currentCard.Exam.Properties.ProviderId), true); return; }
+        if (!HasCertificateProfile)
+        {
+            ShowMessage($"Complete your candidate profile before starting. Missing: {string.Join(", ", MissingProfileFields)}.", true);
+            libraryTab = "profile";
+            return;
+        }
+        if (SetupQuestionCount <= 0)
+        {
+            ShowMessage(practiceMode
+                ? "No eligible practice questions are available in the selected question set."
+                : "No eligible real-exam questions are available for this examination.", true);
+            return;
+        }
+        if (practiceMode && (currentCard.Exam.Properties.HideAnswers || (questionSet == "Sections" && selectedSections.Count == 0)))
+        {
+            ShowMessage(currentCard.Exam.Properties.HideAnswers
+                ? "Practice mode is unavailable because the author has hidden the answers."
+                : "Select at least one section before starting practice.", true);
+            return;
+        }
+        if (!practiceMode && !CurrentExamEligibility.IsEligible)
+        {
+            ShowMessage(CurrentExamEligibility.Message, true);
+            return;
+        }
+        if (!practiceMode && !HasScheduledStartWindow(currentCard))
+        {
+            var appointment = ActiveSchedule(currentCard);
+            var now = DateTimeOffset.UtcNow;
+            if (appointment is null)
+                ShowMessage("No appointment is scheduled for this exam. Choose “Schedule real exam” and confirm an appointment before starting.", true);
+            else if (ParseDate(appointment.ScheduledUtc) > now)
+                ShowMessage($"Your appointment is scheduled for {FormatDate(appointment.ScheduledUtc)}. You can start when the appointment window opens.", true);
+            else
+                ShowMessage("The appointment start window has closed. Reschedule this exam before starting another real attempt.", true);
+            return;
+        }
 
         StoredScheduledExam? scheduled = null;
         try
