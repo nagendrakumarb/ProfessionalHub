@@ -1,4 +1,13 @@
 {
-  "note": "Exam files (.oef) published with the site. Add a file name here after copying it into this folder, or push it from Windows Creator.",
-  "exams": [ "C#.oef", "Dp-420.oef" ]
+  "note": "Published OEF files. Each exam entry declares its provider and scheduling metadata; OEF content remains in this folder and is loaded only when opened.",
+  "exams": [
+    {
+      "fileName": "C#.oef",
+      "providerId": "76ea5ff522c447b29a60773661d87fb0"
+    },
+    {
+      "fileName": "Dp-420.oef",
+      "providerId": "76ea5ff522c447b29a60773661d87fb0"
+    }
+  ]
 }
