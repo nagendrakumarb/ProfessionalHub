@@ -1035,7 +1035,7 @@
         try { previousDebounce?.Cancel(); } catch (ObjectDisposedException) { }
         try
         {
-            await Task.Delay(350, debounce.Token);
+            await Task.Delay(1200, debounce.Token);
         }
         catch (OperationCanceledException)
         {
@@ -1123,6 +1123,7 @@
         }
         try
         {
+            await ReleaseQuestionImagesAsync();
             _sections = draft.Sections.Select(CloneSectionForDraft).ToList();
             RehydrateDraftImages(_sections, card.Exam);
             _questions = draft.QuestionOrder.Select(position =>
@@ -1756,6 +1757,8 @@
                 exposedQuestionIds = await Store.GetExposedQuestionIdsAsync(CurrentOwnerId, bankId);
             currentPublishedExamSnapshotJson = System.Text.Json.JsonSerializer.Serialize(currentCard.Exam);
 
+            // Release any previous attempt's browser image resources before rebuilding.
+            await ReleaseQuestionImagesAsync();
             // Build and validate the complete question set before consuming the appointment.
             BuildQuestionSet();
             if (_questions.Count == 0)
@@ -2141,8 +2144,6 @@
                     else
                     {
                         TimeRemaining -= elapsedSinceTick;
-                        if (practiceMode && (int)TimeRemaining.TotalSeconds % 15 == 0)
-                            await SaveAttemptDraftAsync();
                     }
                     // The exam screen contains a potentially large question navigator and
                     // image-heavy question body. Re-rendering the entire page every second
@@ -2498,6 +2499,17 @@
     private static DateTimeOffset ParseDate(string value) => DateTimeOffset.TryParse(value, out var date) ? date : DateTimeOffset.MinValue;
     private static string FormatDate(string value) => ParseDate(value) == DateTimeOffset.MinValue ? "—" : ParseDate(value).ToLocalTime().ToString("dd MMM yyyy, HH:mm");
     private static string SafeQuestionText(string value) => System.Net.WebUtility.HtmlEncode(value).Replace("\n", "<br>");
+    private async Task ReleaseQuestionImagesAsync()
+    {
+        if (questionImageModule is not null)
+        {
+            try { await questionImageModule.InvokeVoidAsync("revokeAllObjectUrls"); }
+            catch (JSDisconnectedException) { }
+        }
+        questionImageUrlCache.Clear();
+        questionImagesPrepared = false;
+    }
+
     private async Task PrepareQuestionImagesAsync()
     {
         if (questionImagesPrepared || _questions.Count == 0) return;
