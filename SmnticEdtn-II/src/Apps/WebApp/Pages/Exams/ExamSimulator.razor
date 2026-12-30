@@ -636,11 +636,11 @@
             isLoading = false;
             await InvokeAsync(StateHasChanged);
 
-            _ = LoadUserExamLibraryInBackgroundAsync();
-            _ = LoadProviderCatalogueInBackgroundAsync();
-            _ = LoadAttemptRecoveryInBackgroundAsync();
-            _ = RefreshHistoryInBackgroundAsync();
-            _ = ReconcileSchedulesInBackgroundAsync();
+            // Do not launch several canonical shelf scans at once. Each scan reads and
+            // parses many browser-backed YAML records; concurrent scans contend for the
+            // same browser storage/JS thread and make the otherwise-rendered page appear
+            // frozen. Run non-critical hydration in small, idle-separated stages.
+            _ = HydrateExamLibraryInBackgroundStagesAsync();
             await OpenPracticeFromQueryAsync();
         }
         catch (Exception ex) { Logger.LogError(ex, "Could not initialize the exam library."); ShowMessage("Could not load the exam library. Check Data Source access in Data Source Settings and try again.", true); }
@@ -889,6 +889,36 @@
     {
         try { await LoadProviderCatalogueAsync(); }
         catch (Exception ex) { Logger.LogWarning(ex, "Provider catalogue background loading failed."); }
+    }
+
+    private async Task HydrateExamLibraryInBackgroundStagesAsync()
+    {
+        static Task IdleGap() => Task.Delay(450);
+
+        // Provider metadata is small and needed for real-exam actions.
+        await IdleGap();
+        if (disposed) return;
+        await LoadProviderCatalogueInBackgroundAsync();
+
+        // Recovery/history/schedules each enumerate separate canonical shelves.
+        // Serialize those reads instead of starting them concurrently at page startup.
+        await IdleGap();
+        if (disposed) return;
+        await LoadAttemptRecoveryInBackgroundAsync();
+
+        await IdleGap();
+        if (disposed) return;
+        await RefreshHistoryInBackgroundAsync();
+
+        await IdleGap();
+        if (disposed) return;
+        await ReconcileSchedulesInBackgroundAsync();
+
+        // The local OEF shelf is the potentially largest operation. It runs last,
+        // after the page and published catalogue have had time to become interactive.
+        await IdleGap();
+        if (disposed) return;
+        await LoadUserExamLibraryInBackgroundAsync();
     }
 
     private async Task LoadAttemptRecoveryInBackgroundAsync()
