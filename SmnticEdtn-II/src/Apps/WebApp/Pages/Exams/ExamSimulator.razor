@@ -177,7 +177,7 @@
                             }
                             else { <div class="oes-never-attempted">Not attempted yet</div> }
                             @if (!IsProviderAvailable(card)) { <div class="oes-inline-warning">Not available: this exam has no currently published provider. Contact the site owner.</div> }
-                            <div class="oes-card-actions"><button class="oes-button oes-primary" @onclick="() => OpenSetup(card, false)" disabled="@(!IsProviderAvailable(card) || !HasCertificateProfile || !HasScheduledStartWindow(card))" title="@(!IsProviderAvailable(card) ? "Provider is missing or unavailable" : HasScheduledStartWindow(card) ? "" : "Schedule first and return at the scheduled time")">Start scheduled exam</button><button class="oes-button oes-outline" @onclick="() => OpenScheduleEditor(card)" disabled="@(!IsProviderAvailable(card) || !HasCertificateProfile || HasActiveSchedule(card))">Schedule real exam</button><button class="oes-button oes-secondary" @onclick="() => OpenSetup(card, true)" disabled="@(!IsProviderAvailable(card) || card.Exam.Properties.HideAnswers || !HasCertificateProfile)" title="@(!IsProviderAvailable(card) ? "Provider is missing or unavailable" : HasCertificateProfile ? "" : "Complete your candidate profile first")">Practice</button><button class="oes-button oes-more" title="Properties" @onclick="() => ShowProperties(card)">ⓘ</button></div>
+                            <div class="oes-card-actions"><button class="oes-button oes-primary" @onclick="() => OpenSetup(card, false)" disabled="@(!IsProviderAvailable(card) || !HasCertificateProfile || !HasScheduledStartWindow(card))" title="@(!IsProviderAvailable(card) ? "Provider is missing or unavailable" : HasScheduledStartWindow(card) ? "" : "Schedule first and return at the scheduled time")">Start scheduled exam</button><button class="oes-button oes-outline" @onclick="() => OpenScheduleEditor(card)" disabled="@(!IsProviderAvailable(card))" title="@(!IsProviderAvailable(card) ? (providerCatalogueLoaded ? "This exam is not linked to an enabled, published provider." : "Provider catalogue is unavailable.") : HasActiveSchedule(card) ? "An active appointment already exists; use the schedule controls below to manage it." : "Schedule a real exam")">Schedule real exam</button><button class="oes-button oes-secondary" @onclick="() => OpenSetup(card, true)" disabled="@(!IsProviderAvailable(card) || card.Exam.Properties.HideAnswers || !HasCertificateProfile)" title="@(!IsProviderAvailable(card) ? "Provider is missing or unavailable" : HasCertificateProfile ? "" : "Complete your candidate profile first")">Practice</button><button class="oes-button oes-more" title="Properties" @onclick="() => ShowProperties(card)">ⓘ</button></div>
                         </article>
                     }
                     @foreach (var pending in VisiblePendingPublishedExams)
@@ -190,7 +190,7 @@
                             @if (!string.IsNullOrWhiteSpace(pending.Error)) { <div class="oes-inline-warning">@pending.Error</div> }
                             <div class="oes-card-actions">
                                 <button class="oes-button oes-primary" @onclick="() => OpenPublishedSetupAsync(pending, false)" disabled="@pending.IsLoading">@(pending.IsLoading ? pending.LoadStage + "…" : "Start scheduled exam")</button>
-                                <button class="oes-button oes-outline" @onclick="() => SchedulePublishedExamAsync(pending)" disabled="@(!IsProviderAvailable(pending) || !HasCertificateProfile || activeSchedules.Any(x => x.OwnerId == CurrentOwnerId && x.ExamId == pending.ExamId && (x.Status is "Scheduled" or "Started")))">Schedule real exam</button>
+                                <button class="oes-button oes-outline" @onclick="() => SchedulePublishedExamAsync(pending)" disabled="@(!IsProviderAvailable(pending))" title="@(!IsProviderAvailable(pending) ? (providerCatalogueLoaded ? "This exam is not linked to an enabled, published provider." : "Provider catalogue is unavailable.") : activeSchedules.Any(x => x.OwnerId == CurrentOwnerId && x.ExamId == pending.ExamId && (x.Status is "Scheduled" or "Started")) ? "An active appointment already exists; use the schedule controls below to manage it." : "Schedule a real exam")">Schedule real exam</button>
                                 <button class="oes-button oes-secondary" @onclick="() => OpenPublishedSetupAsync(pending, true)" disabled="@pending.IsLoading">Practice</button>
                             </div>
                         </article>
@@ -1173,6 +1173,11 @@
             await InvokeAsync(StateHasChanged);
             var parsedExam = await ParseOefAsync(bytes);
             if (parsedExam is null) throw new InvalidDataException("The published file is not a valid OEF examination.");
+            // The static catalogue is authoritative for publication metadata. Older OEF
+            // payloads may not contain ProviderId, so carry the verified catalogue link
+            // into the in-memory exam model used by the loaded-card actions.
+            if (!string.IsNullOrWhiteSpace(item.ProviderId))
+                parsedExam.Properties.ProviderId = item.ProviderId;
 
             stage = "prepare";
             item.LoadStage = "Preparing";
@@ -1235,12 +1240,6 @@
             ShowMessage("This exam is unavailable because its provider is missing, disabled, or not published. Please contact the site owner.", true);
             return Task.CompletedTask;
         }
-        if (!HasCertificateProfile)
-        {
-            libraryTab = "profile";
-            ShowMessage("Complete your candidate profile before scheduling a real exam.", true);
-            return Task.CompletedTask;
-        }
         var id = item.ExamId;
         if (activeSchedules.Any(x => x.OwnerId == CurrentOwnerId && x.ExamId == id && (x.Status is "Scheduled" or "Started")))
         {
@@ -1298,7 +1297,6 @@
     private void OpenScheduleEditor(ExamCardModel card)
     {
         if (!IsProviderAvailable(card)) { ShowMessage("This exam is unavailable because its provider is missing, disabled, or not published. Please contact the site owner.", true); return; }
-        if (!HasCertificateProfile) { libraryTab = "profile"; ShowMessage("Complete your candidate profile before scheduling a real exam.", true); return; }
         if (HasActiveSchedule(card)) { ShowMessage("An active schedule already exists for this exam. Reschedule or cancel it first.", true); return; }
         scheduleEditingId = null;
         scheduleCard = card;
