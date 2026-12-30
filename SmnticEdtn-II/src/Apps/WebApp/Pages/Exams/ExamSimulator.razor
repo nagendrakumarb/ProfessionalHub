@@ -1174,30 +1174,21 @@
             var parsedExam = await ParseOefAsync(bytes);
             if (parsedExam is null) throw new InvalidDataException("The published file is not a valid OEF examination.");
 
-            stage = "verify";
-            item.LoadStage = "Verifying";
+            stage = "prepare";
+            item.LoadStage = "Preparing";
             await InvokeAsync(StateHasChanged);
-            var currentHash = await _oefParserModule!.InvokeAsync<string>("sha256Hex", bytes);
-            var existing = await Store.GetExamAsync(id);
-            var storedExam = existing ?? new StoredExam
+
+            // Published OEF bytes remain in wwwroot. Opening an exam must not hash the
+            // payload or read/write a canonical StoredExam record: those operations
+            // serialize browser-backed YAML synchronously on the Blazor UI thread.
+            // The lightweight identity is needed only for this in-memory attempt session.
+            var storedExam = new StoredExam
             {
                 Id = id,
                 FileName = item.FileName,
                 DataBase64 = string.Empty,
                 AddedUtc = DateTimeOffset.UtcNow.ToString("O")
             };
-            var metadataChanged = existing is null
-                || !string.Equals(existing.ContentSha256, currentHash, StringComparison.OrdinalIgnoreCase)
-                || !string.IsNullOrEmpty(existing.DataBase64)
-                || !string.Equals(existing.FileName, item.FileName, StringComparison.Ordinal);
-            if (metadataChanged)
-            {
-                storedExam.FileName = item.FileName;
-                storedExam.DataBase64 = string.Empty;
-                storedExam.ContentSha256 = currentHash;
-                // Preserve any historical snapshots; only the active static OEF payload is removed.
-                await Store.SaveExamAsync(storedExam);
-            }
             var card = new ExamCardModel(storedExam, parsedExam)
             {
                 LastAttempt = recentAttempts.Where(attempt => attempt.ExamId == id)
