@@ -57,12 +57,6 @@ try {
     const source = await fetch("/exams/Dp-420.oef");
     if (!source.ok) throw new Error(`Could not fetch OEF fixture: HTTP ${source.status}`);
     const bytes = new Uint8Array(await source.arrayBuffer());
-    let binary = "";
-    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-    }
-    const base64 = btoa(binary);
-
     let heartbeat = 0;
     const heartbeatTimer = setInterval(() => heartbeat++, 10);
     const worker = new Worker("/js/oef-parser.worker.js", { type: "module" });
@@ -79,7 +73,7 @@ try {
           clearTimeout(timeout);
           reject(new Error(event.message || "OEF worker failed to start."));
         }, { once: true });
-        worker.postMessage({ requestId: 1, base64 });
+        worker.postMessage({ requestId: 1, bytes }, [bytes.buffer]);
       });
 
       return { json: parsed, heartbeat, bytes: bytes.length };
