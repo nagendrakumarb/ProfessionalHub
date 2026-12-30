@@ -28,11 +28,15 @@ function toBase64(sourceBytes) {
 }
 
 self.addEventListener("message", async event => {
-    const { requestId, bytes } = event.data ?? {};
+    const { requestId, bytes, warmup } = event.data ?? {};
     try {
+        const parseOef = await getParser();
+        if (warmup) {
+            self.postMessage({ requestId, ready: true });
+            return;
+        }
         if (!(bytes instanceof Uint8Array) || bytes.length === 0)
             throw new Error("The downloaded OEF file is empty or invalid.");
-        const parseOef = await getParser();
         const json = parseOef(toBase64(bytes));
         self.postMessage({ requestId, json });
     } catch (error) {
