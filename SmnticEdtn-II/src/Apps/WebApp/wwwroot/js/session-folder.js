@@ -370,7 +370,7 @@ window.professionalHub.sessionFolder = {
         return { record, id: String(id) };
     },
     isOperationalExposureLedgerPath(path) {
-        return /^Exams\\/Attempts\\/exposure-[^/]+\\.yaml$/i.test(String(path || ""));
+        return /^Exams\/Attempts\/exposure-[^/]+\.yaml$/i.test(String(path || ""));
     },
     tryParseCanonicalEntity(yaml, module, entity, idField, path) {
         try { return this.parseCanonicalEntity(yaml, module, entity, idField, path); }
