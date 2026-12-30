@@ -199,6 +199,10 @@ public sealed class BrowserExamStore(
     public ValueTask SaveAttemptDraftAsync(string ownerId, string json) =>
         js.InvokeVoidAsync("professionalHub.sessionFolder.saveAttemptDraft", ownerId, json);
 
+    /// <summary>Saves only changing interaction state; immutable question content is not reserialized.</summary>
+    public ValueTask SaveAttemptDraftStateAsync(string ownerId, string json) =>
+        js.InvokeVoidAsync("professionalHub.sessionFolder.saveAttemptDraftState", ownerId, json);
+
     /// <summary>Deletes only the transient recovery draft for this candidate.</summary>
     public ValueTask DeleteAttemptDraftAsync(string ownerId) =>
         js.InvokeVoidAsync("professionalHub.sessionFolder.deleteAttemptDraft", ownerId);
