@@ -991,9 +991,12 @@
         try
         {
             var draft = System.Text.Json.JsonSerializer.Deserialize<CandidateAttemptSnapshot>(json);
+            var compactSourceOrder = draft?.SourceQuestionOrder ?? [];
+            var legacyQuestionOrder = draft?.QuestionOrder ?? [];
+            var questionCount = compactSourceOrder.Count > 0 ? compactSourceOrder.Count : legacyQuestionOrder.Count;
             if (draft is null || draft.OwnerId != CurrentOwnerId
-                || draft.Sections is null || draft.QuestionOrder is null || draft.Answers is null
-                || draft.QuestionOrder.Count == 0 || draft.Answers.Count != draft.QuestionOrder.Count)
+                || draft.Answers is null || questionCount == 0 || draft.Answers.Count != questionCount
+                || (compactSourceOrder.Count == 0 && (draft.Sections is null || draft.Sections.Count == 0)))
             {
                 await ClearAttemptDraftAsync();
                 if (migratingLegacyDraft)
@@ -1026,7 +1029,8 @@
             var realExamTimeLimit = card.Exam.Properties.TimeLimit > 0
                 ? card.Exam.Properties.TimeLimit
                 : StandardExamMinutes;
-            if (!draft.IsValidFor(CurrentOwnerId, card.Stored.Id, card.Exam.Properties.Version, realExamTimeLimit))
+            if (!draft.IsValidFor(CurrentOwnerId, card.Stored.Id, card.Exam.Properties.Version, realExamTimeLimit)
+                || (draft.SourceQuestionOrder.Count > 0 && !HasValidPublishedQuestionReferences(draft, card.Exam)))
             {
                 pendingAttemptDraft = null;
                 await ClearAttemptDraftAsync();
@@ -1095,54 +1099,79 @@
             var draft = pendingAttemptDraft;
             if (draft is null || draft.AttemptId != currentAttemptId)
             {
-                var selectedQuestions = new HashSet<Question>(_questions, ReferenceEqualityComparer.Instance);
-                var positionByQuestion = new Dictionary<Question, CandidateQuestionPosition>(ReferenceEqualityComparer.Instance);
-                var draftSections = new List<Section>();
-                for (var sourceSectionIndex = 0; sourceSectionIndex < _sections.Count; sourceSectionIndex++)
+                var sourceQuestionOrder = TryBuildPublishedQuestionOrder();
+                if (sourceQuestionOrder is not null)
                 {
-                    var sourceSection = _sections[sourceSectionIndex];
-                    var selectedInSection = sourceSection.Questions.Where(selectedQuestions.Contains).ToList();
-                    if (selectedInSection.Count == 0) continue;
-                    var draftSectionIndex = draftSections.Count;
-                    draftSections.Add(new Section
+                    // The published exam version is already checked on recovery. Persist only
+                    // source positions so image-heavy question content is never cloned or serialized.
+                    draft = new CandidateAttemptSnapshot
                     {
-                        Id = sourceSection.Id,
-                        Title = sourceSection.Title,
-                        BlueprintQuestionCount = sourceSection.BlueprintQuestionCount,
-                        BlueprintWeightPercent = sourceSection.BlueprintWeightPercent,
-                        FoundationalDifficultyPercent = sourceSection.FoundationalDifficultyPercent,
-                        IntermediateDifficultyPercent = sourceSection.IntermediateDifficultyPercent,
-                        AdvancedDifficultyPercent = sourceSection.AdvancedDifficultyPercent,
-                        Questions = selectedInSection.Select(CloneQuestionForDraft).ToList()
-                    });
-                    for (var questionIndex = 0; questionIndex < selectedInSection.Count; questionIndex++)
-                        positionByQuestion[selectedInSection[questionIndex]] =
-                            new CandidateQuestionPosition { SectionIndex = draftSectionIndex, QuestionIndex = questionIndex };
-                    if ((sourceSectionIndex + 1) % 4 == 0) await Task.Yield();
+                        OwnerId = CurrentOwnerId,
+                        AttemptId = currentAttemptId,
+                        ExamId = currentCard.Stored.Id,
+                        ExamTitle = currentCard.Exam.Properties.Title,
+                        ExamVersion = currentCard.Exam.Properties.Version,
+                        PracticeMode = practiceMode,
+                        PracticeTimed = practiceTimed,
+                        TimerOverride = timerOverride,
+                        CandidateName = candidateName,
+                        SourceQuestionOrder = sourceQuestionOrder
+                    };
                 }
-                var positions = new List<CandidateQuestionPosition>(_questions.Count);
-                foreach (var question in _questions)
+                else
                 {
-                    if (!positionByQuestion.TryGetValue(question, out var position))
-                        throw new InvalidOperationException("The selected question is not part of the saved section set.");
-                    positions.Add(position);
+                    // Keep the previous self-contained shape for older exams without unique,
+                    // stable question identities; LoadPendingAttemptDraftAsync still supports it.
+                    var selectedQuestions = new HashSet<Question>(_questions, ReferenceEqualityComparer.Instance);
+                    var positionByQuestion = new Dictionary<Question, CandidateQuestionPosition>(ReferenceEqualityComparer.Instance);
+                    var draftSections = new List<Section>();
+                    for (var sourceSectionIndex = 0; sourceSectionIndex < _sections.Count; sourceSectionIndex++)
+                    {
+                        var sourceSection = _sections[sourceSectionIndex];
+                        var selectedInSection = sourceSection.Questions.Where(selectedQuestions.Contains).ToList();
+                        if (selectedInSection.Count == 0) continue;
+                        var draftSectionIndex = draftSections.Count;
+                        draftSections.Add(new Section
+                        {
+                            Id = sourceSection.Id,
+                            Title = sourceSection.Title,
+                            BlueprintQuestionCount = sourceSection.BlueprintQuestionCount,
+                            BlueprintWeightPercent = sourceSection.BlueprintWeightPercent,
+                            FoundationalDifficultyPercent = sourceSection.FoundationalDifficultyPercent,
+                            IntermediateDifficultyPercent = sourceSection.IntermediateDifficultyPercent,
+                            AdvancedDifficultyPercent = sourceSection.AdvancedDifficultyPercent,
+                            Questions = selectedInSection.Select(CloneQuestionForDraft).ToList()
+                        });
+                        for (var questionIndex = 0; questionIndex < selectedInSection.Count; questionIndex++)
+                            positionByQuestion[selectedInSection[questionIndex]] =
+                                new CandidateQuestionPosition { SectionIndex = draftSectionIndex, QuestionIndex = questionIndex };
+                        if ((sourceSectionIndex + 1) % 4 == 0) await Task.Yield();
+                    }
+                    var positions = new List<CandidateQuestionPosition>(_questions.Count);
+                    foreach (var question in _questions)
+                    {
+                        if (!positionByQuestion.TryGetValue(question, out var position))
+                            throw new InvalidOperationException("The selected question is not part of the saved section set.");
+                        positions.Add(position);
+                    }
+                    draft = new CandidateAttemptSnapshot
+                    {
+                        OwnerId = CurrentOwnerId,
+                        AttemptId = currentAttemptId,
+                        ExamId = currentCard.Stored.Id,
+                        ExamTitle = currentCard.Exam.Properties.Title,
+                        ExamVersion = currentCard.Exam.Properties.Version,
+                        PracticeMode = practiceMode,
+                        PracticeTimed = practiceTimed,
+                        TimerOverride = timerOverride,
+                        CandidateName = candidateName,
+                        Sections = draftSections,
+                        QuestionOrder = positions
+                    };
                 }
-                draft = new CandidateAttemptSnapshot
-                {
-                    OwnerId = CurrentOwnerId,
-                    AttemptId = currentAttemptId,
-                    ExamId = currentCard.Stored.Id,
-                    ExamTitle = currentCard.Exam.Properties.Title,
-                    ExamVersion = currentCard.Exam.Properties.Version,
-                    PracticeMode = practiceMode,
-                    PracticeTimed = practiceTimed,
-                    TimerOverride = timerOverride,
-                    CandidateName = candidateName,
-                    Sections = draftSections,
-                    QuestionOrder = positions
-                };
-                pendingAttemptDraft = draft;
+
                 await Store.SaveAttemptDraftAsync(CurrentOwnerId, System.Text.Json.JsonSerializer.Serialize(draft));
+                pendingAttemptDraft = draft;
             }
 
             draft.Answers = _answers.Select(answer => new string(answer.Order().ToArray())).ToList();
@@ -1187,7 +1216,7 @@
         var draft = pendingAttemptDraft;
         if (draft is null) return;
         var card = exams.FirstOrDefault(item => item.Stored.Id == draft.ExamId);
-        if (card is null || !IsProviderAvailable(card))
+        if (card is null || (!draft.PracticeMode && !IsProviderAvailable(card)))
         {
             ShowMessage("This saved attempt cannot be resumed because the exam or its published provider is unavailable.", true);
             return;
@@ -1195,26 +1224,37 @@
         try
         {
             await ReleaseQuestionImagesAsync();
-            _sections = draft.Sections.Select(CloneSectionForDraft).ToList();
-            RehydrateDraftImages(_sections, card.Exam);
-            _questions = draft.QuestionOrder.Select(position =>
+            currentCard = card;
+            if (draft.SourceQuestionOrder is { Count: > 0 })
             {
-                if (position.SectionIndex < 0 || position.SectionIndex >= _sections.Count
-                    || position.QuestionIndex < 0 || position.QuestionIndex >= _sections[position.SectionIndex].Questions.Count)
-                    throw new InvalidOperationException("The saved question order is invalid.");
-                return _sections[position.SectionIndex].Questions[position.QuestionIndex];
-            }).ToList();
+                RestoreQuestionSetFromPublishedReferences(draft, card.Exam);
+            }
+            else
+            {
+                _sections = draft.Sections.Select(CloneSectionForDraft).ToList();
+                RehydrateDraftImages(_sections, card.Exam);
+                _questions = draft.QuestionOrder.Select(position =>
+                {
+                    if (position.SectionIndex < 0 || position.SectionIndex >= _sections.Count
+                        || position.QuestionIndex < 0 || position.QuestionIndex >= _sections[position.SectionIndex].Questions.Count)
+                        throw new InvalidOperationException("The saved question order is invalid.");
+                    return _sections[position.SectionIndex].Questions[position.QuestionIndex];
+                }).ToList();
+            }
             if (_questions.Count == 0) throw new InvalidOperationException("The saved attempt contains no questions.");
             RebuildQuestionIndexes();
 
-            currentCard = card;
             await PrepareQuestionImagesAsync();
             currentAttemptId = draft.AttemptId;
-            var savedAttempt = (await Store.GetAttemptsAsync()).FirstOrDefault(attempt =>
-                attempt.Id == draft.AttemptId && attempt.OwnerId == CurrentOwnerId);
-            currentPublishedExamSnapshotJson = !string.IsNullOrWhiteSpace(savedAttempt?.PublishedExamSnapshotJson)
-                ? savedAttempt.PublishedExamSnapshotJson
-                : System.Text.Json.JsonSerializer.Serialize(card.Exam);
+            var savedAttempt = draft.PracticeMode
+                ? null
+                : (await Store.GetAttemptsAsync()).FirstOrDefault(attempt =>
+                    attempt.Id == draft.AttemptId && attempt.OwnerId == CurrentOwnerId);
+            currentPublishedExamSnapshotJson = draft.PracticeMode
+                ? string.Empty
+                : !string.IsNullOrWhiteSpace(savedAttempt?.PublishedExamSnapshotJson)
+                    ? savedAttempt.PublishedExamSnapshotJson
+                    : System.Text.Json.JsonSerializer.Serialize(card.Exam);
             practiceMode = draft.PracticeMode;
             practiceTimed = draft.PracticeTimed;
             timerOverride = draft.TimerOverride;
@@ -1826,7 +1866,12 @@
             // cross-device exposure ledger; that canonical checkout is reserved for real exams.
             if (!practiceMode)
                 exposedQuestionIds = await Store.GetExposedQuestionIdsAsync(CurrentOwnerId, bankId);
-            currentPublishedExamSnapshotJson = System.Text.Json.JsonSerializer.Serialize(currentCard.Exam);
+            // Practice recovery references the exact published version and does not need a
+            // duplicate JSON copy of the complete image-heavy OEF. Real attempts retain their
+            // immutable exam snapshot for historical evidence.
+            currentPublishedExamSnapshotJson = practiceMode
+                ? string.Empty
+                : System.Text.Json.JsonSerializer.Serialize(currentCard.Exam);
 
             // Release any previous attempt's browser image resources before rebuilding.
             await ReleaseQuestionImagesAsync();
@@ -2084,7 +2129,7 @@
                 var originalLetters = question.Options.Select(option => option.Alphabet).ToList();
                 var shuffled = question.Options.OrderBy(_ => random.Next()).ToList();
                 var map = new Dictionary<char, char>();
-                for (var i = 0; i < shuffled.Count; i++) { map[shuffled[i].Alphabet] = originalLetters[i]; shuffled[i] = new Option { Alphabet = originalLetters[i], Text = shuffled[i].Text, ImageData = shuffled[i].ImageData?.ToArray() }; }
+                for (var i = 0; i < shuffled.Count; i++) { map[shuffled[i].Alphabet] = originalLetters[i]; shuffled[i] = new Option { Alphabet = originalLetters[i], Text = shuffled[i].Text, ImageData = shuffled[i].ImageData }; }
                 question.Options = shuffled;
                 if (question.IsMultipleChoice) question.Answers = question.Answers.Select(answer => map.GetValueOrDefault(answer, answer)).ToArray();
                 else question.Answer = map.GetValueOrDefault(question.Answer, question.Answer);
@@ -2103,6 +2148,91 @@
                 _sectionTitleByQuestion[question] = section.Title;
         }
         _questionNavigatorItems.AddRange(Enumerable.Range(0, _questions.Count));
+    }
+
+    private List<CandidateQuestionSourcePosition>? TryBuildPublishedQuestionOrder()
+    {
+        if (currentCard is null) return null;
+
+        var locations = new Dictionary<Question, CandidateQuestionSourcePosition>(ReferenceEqualityComparer.Instance);
+        foreach (var selectedSection in _sections)
+        {
+            var sourceSectionMatches = currentCard.Exam.Sections
+                .Select((section, sectionIndex) => (section, sectionIndex))
+                .Where(candidate => !string.IsNullOrWhiteSpace(selectedSection.Id)
+                    ? string.Equals(candidate.section.Id, selectedSection.Id, StringComparison.Ordinal)
+                    : string.Equals(candidate.section.Title, selectedSection.Title, StringComparison.Ordinal))
+                .ToArray();
+            if (sourceSectionMatches.Length != 1) return null;
+
+            var sourceSection = sourceSectionMatches[0].section;
+            var sourceSectionIndex = sourceSectionMatches[0].sectionIndex;
+            foreach (var selectedQuestion in selectedSection.Questions)
+            {
+                var sourceQuestionMatches = sourceSection.Questions
+                    .Select((question, questionIndex) => (question, questionIndex))
+                    .Where(candidate => !string.IsNullOrWhiteSpace(selectedQuestion.Id)
+                        ? string.Equals(candidate.question.Id, selectedQuestion.Id, StringComparison.Ordinal)
+                        : candidate.question.No == selectedQuestion.No
+                            && string.Equals(candidate.question.Text, selectedQuestion.Text, StringComparison.Ordinal))
+                    .ToArray();
+                if (sourceQuestionMatches.Length != 1) return null;
+                locations[selectedQuestion] = new CandidateQuestionSourcePosition
+                {
+                    SectionIndex = sourceSectionIndex,
+                    QuestionIndex = sourceQuestionMatches[0].questionIndex
+                };
+            }
+        }
+
+        var ordered = new List<CandidateQuestionSourcePosition>(_questions.Count);
+        foreach (var question in _questions)
+        {
+            if (!locations.TryGetValue(question, out var position)) return null;
+            ordered.Add(position);
+        }
+        return ordered;
+    }
+
+    private static bool HasValidPublishedQuestionReferences(CandidateAttemptSnapshot draft, Exam exam) =>
+        draft.SourceQuestionOrder is { Count: > 0 }
+        && draft.SourceQuestionOrder.All(position => position is not null
+            && position.SectionIndex >= 0 && position.SectionIndex < exam.Sections.Count
+            && position.QuestionIndex >= 0
+            && position.QuestionIndex < exam.Sections[position.SectionIndex].Questions.Count);
+
+    private void RestoreQuestionSetFromPublishedReferences(CandidateAttemptSnapshot draft, Exam exam)
+    {
+        if (!HasValidPublishedQuestionReferences(draft, exam))
+            throw new InvalidOperationException("The saved practice question references no longer match the published exam.");
+
+        var restoredBySourcePosition = new Dictionary<(int SectionIndex, int QuestionIndex), Question>();
+        foreach (var position in draft.SourceQuestionOrder)
+        {
+            var key = (position.SectionIndex, position.QuestionIndex);
+            if (!restoredBySourcePosition.ContainsKey(key))
+                restoredBySourcePosition[key] = CloneQuestion(exam.Sections[key.SectionIndex].Questions[key.QuestionIndex]);
+        }
+
+        _sections = restoredBySourcePosition.Keys.Select(key => key.SectionIndex).Distinct().Order()
+            .Select(sectionIndex =>
+            {
+                var sourceSection = exam.Sections[sectionIndex];
+                return new Section
+                {
+                    Id = sourceSection.Id,
+                    Title = sourceSection.Title,
+                    BlueprintQuestionCount = sourceSection.BlueprintQuestionCount,
+                    BlueprintWeightPercent = sourceSection.BlueprintWeightPercent,
+                    FoundationalDifficultyPercent = sourceSection.FoundationalDifficultyPercent,
+                    IntermediateDifficultyPercent = sourceSection.IntermediateDifficultyPercent,
+                    AdvancedDifficultyPercent = sourceSection.AdvancedDifficultyPercent,
+                    Questions = restoredBySourcePosition.Where(pair => pair.Key.SectionIndex == sectionIndex)
+                        .OrderBy(pair => pair.Key.QuestionIndex).Select(pair => pair.Value).ToList()
+                };
+            }).ToList();
+        _questions = draft.SourceQuestionOrder.Select(position =>
+            restoredBySourcePosition[(position.SectionIndex, position.QuestionIndex)]).ToList();
     }
 
     private static List<Section> CloneSectionsForDraft(IEnumerable<Section> sections) =>
@@ -2154,13 +2284,13 @@
                     ?? publishedExam.Sections.SelectMany(candidate => candidate.Questions)
                         .FirstOrDefault(candidate => candidate.Id == question.Id && candidate.Text == question.Text);
                 if (sourceQuestion is null) continue;
-                question.ImageData ??= sourceQuestion.ImageData?.ToArray();
+                question.ImageData ??= sourceQuestion.ImageData;
                 foreach (var option in question.Options)
                 {
                     if (option.ImageData is { Length: > 0 }) continue;
                     var sourceOption = sourceQuestion.Options.FirstOrDefault(candidate =>
                         string.Equals(candidate.Text, option.Text, StringComparison.Ordinal));
-                    option.ImageData = sourceOption?.ImageData?.ToArray();
+                    option.ImageData = sourceOption?.ImageData;
                 }
             }
         }
@@ -2179,11 +2309,11 @@
         NegativeMarks = q.NegativeMarks,
         No = q.No,
         Text = q.Text,
-        ImageData = q.ImageData?.ToArray(),
+        ImageData = q.ImageData,
         Answer = q.Answer,
         IsMultipleChoice = q.IsMultipleChoice,
         Answers = q.Answers?.ToArray() ?? [],
-        Options = q.Options.Select(option => new Option { Alphabet = option.Alphabet, Text = option.Text, ImageData = option.ImageData?.ToArray() }).ToList(),
+        Options = q.Options.Select(option => new Option { Alphabet = option.Alphabet, Text = option.Text, ImageData = option.ImageData }).ToList(),
         Explanation = q.Explanation
     };
 
