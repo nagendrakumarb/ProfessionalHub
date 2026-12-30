@@ -1784,11 +1784,11 @@
         }
 
         BeginExamInteraction();
-        await ShowProgressDialogAsync(
-            practice ? "Opening practice" : "Opening examination",
-            "Loading the published examination…", 8);
         try
         {
+            await ShowProgressDialogAsync(
+                practice ? "Opening practice" : "Opening examination",
+                "Loading the published examination…", 8);
             var card = await LoadPublishedExamAsync(item);
             if (card is not null)
             {
@@ -1941,6 +1941,7 @@
         var cutoff = Math.Max(0, card.Exam.Properties.CancellationCutoffHours);
         if (DateTimeOffset.UtcNow >= ParseDate(scheduled.ScheduledUtc).AddHours(-cutoff)) { ShowMessage("The rescheduling window has closed for this exam.", true); return; }
         if (scheduled.RescheduleCount >= Math.Max(0, card.Exam.Properties.MaximumReschedules)) { ShowMessage("The maximum number of reschedules has been reached.", true); return; }
+        HoldScheduleEditorInteraction();
         scheduleCard = card; scheduleEditingId = scheduled.Id;
         var earliest = DateTime.Now.AddHours(Math.Max(24, card.Exam.Properties.MinimumAdvanceSchedulingHours)).AddMinutes(1);
         // Rescheduling can move either direction; the guard is based on now and the configured advance window.
@@ -1987,10 +1988,10 @@
         }
 
         BeginExamInteraction();
-        if (showProgress)
-            await ShowProgressDialogAsync(practice ? "Opening practice" : "Opening examination", "Preparing the exam settings…", 12);
         try
         {
+            if (showProgress)
+                await ShowProgressDialogAsync(practice ? "Opening practice" : "Opening examination", "Preparing the exam settings…", 12);
             currentCard = card;
             var bankId = string.IsNullOrWhiteSpace(card.Exam.Properties.QuestionBankId)
                 ? card.Exam.Properties.ExamId
