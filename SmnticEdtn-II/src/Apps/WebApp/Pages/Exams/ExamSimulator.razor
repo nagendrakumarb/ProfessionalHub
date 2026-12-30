@@ -156,18 +156,18 @@
                     { <div class="oes-scheduled-row closed"><div><strong>@closed.ExamTitle</strong><small>@closed.Status · @FormatDate(closed.ScheduledUtc) @closed.CancellationReason</small></div><CanonicalVersionHistory Module="Exams" EntityFolder="Scheduled" EntityId="@closed.Id" OnRestored="RefreshScheduledExamsAsync" /></div> }
                 </section>
             }
-            @if (!isLoading && VisibleExams.Count == 0)
+            @if (!isLoading && VisibleExams.Count == 0 && pendingPublishedExams.Count == 0)
             {
                 <section class="oes-empty"><div class="oes-empty-icon">▤</div><h2>@(exams.Count == 0 ? "Your library is ready" : "No matching exams")</h2><p>@(exams.Count == 0 ? "No examinations have been published yet. Please check back later." : "Try changing your search or filter.")</p></section>
             }
             else if (!isLoading)
             {
-                <div class="oes-section-title"><h2>Examinations <span>@VisibleExams.Count</span></h2><small>Choose an exam to configure or start an attempt</small></div>
+                <div class="oes-section-title"><h2>Examinations <span>@(VisibleExams.Count + pendingPublishedExams.Count)</span></h2><small>Exams become ready as their details finish loading</small></div>
                 <div class="@(gridView ? "oes-exam-grid" : "oes-exam-list")">
                     @foreach (var card in VisibleExams)
                     {
                         <article class="oes-exam-card" @key="card.Stored.Id">
-                            <div class="oes-card-top"><div class="oes-file-icon" aria-hidden="true">▤</div><button class="oes-icon-button" title="Exam properties" @onclick="() => ShowProperties(card)">•••</button></div>
+                            <div class="oes-card-top"><div class="oes-file-icon" aria-hidden="true">▤</div><span class="oes-load-state ready">✓ Ready</span><button class="oes-icon-button" title="Exam properties" @onclick="() => ShowProperties(card)">•••</button></div>
                             <h3>@card.Exam.Properties.Title</h3>
                             @if (!string.IsNullOrWhiteSpace(card.Exam.Properties.Code)) { <div class="oes-exam-code">@card.Exam.Properties.Code</div> }
                             <div class="oes-exam-facts"><span>▤ @card.Exam.NumberOfQuestions questions</span><span>▦ @card.Exam.Sections.Count sections</span><span>◷ @(card.Exam.Properties.TimeLimit > 0 ? $"{card.Exam.Properties.TimeLimit} min" : "Untimed")</span><span>Pass mark @PassMark(card.Exam)%</span></div>
@@ -178,6 +178,17 @@
                             else { <div class="oes-never-attempted">Not attempted yet</div> }
                             @if (!IsProviderAvailable(card)) { <div class="oes-inline-warning">Not available: this exam has no currently published provider. Contact the site owner.</div> }
                             <div class="oes-card-actions"><button class="oes-button oes-primary" @onclick="() => OpenSetup(card, false)" disabled="@(!IsProviderAvailable(card) || !HasCertificateProfile || !HasScheduledStartWindow(card))" title="@(!IsProviderAvailable(card) ? "Provider is missing or unavailable" : HasScheduledStartWindow(card) ? "" : "Schedule first and return at the scheduled time")">Start scheduled exam</button><button class="oes-button oes-outline" @onclick="() => OpenScheduleEditor(card)" disabled="@(!IsProviderAvailable(card) || !HasCertificateProfile || HasActiveSchedule(card))">Schedule real exam</button><button class="oes-button oes-secondary" @onclick="() => OpenSetup(card, true)" disabled="@(!IsProviderAvailable(card) || card.Exam.Properties.HideAnswers || !HasCertificateProfile)" title="@(!IsProviderAvailable(card) ? "Provider is missing or unavailable" : HasCertificateProfile ? "" : "Complete your candidate profile first")">Practice</button><button class="oes-button oes-more" title="Properties" @onclick="() => ShowProperties(card)">ⓘ</button></div>
+                        </article>
+                    }
+                    @foreach (var pending in VisiblePendingPublishedExams)
+                    {
+                        <article class="oes-exam-card oes-exam-card-loading" @key="pending.FileName">
+                            <div class="oes-card-top"><div class="oes-file-icon" aria-hidden="true">▤</div><span class="oes-load-state loading">◌ @pending.Status</span></div>
+                            <h3>@System.IO.Path.GetFileNameWithoutExtension(pending.FileName)</h3>
+                            <div class="oes-exam-code">@pending.FileName</div>
+                            <div class="oes-exam-facts"><span>Exam details are being read from the published OEF file.</span></div>
+                            <div class="oes-never-attempted">Not ready yet</div>
+                            <div class="oes-card-actions"><button class="oes-button oes-primary" disabled>Loading exam…</button></div>
                         </article>
                     }
                 </div>
@@ -366,6 +377,12 @@
 
     private readonly Reader reader = new();
     private readonly List<ExamCardModel> exams = [];
+    private sealed class PendingPublishedExam
+    {
+        public string FileName { get; set; } = "";
+        public string Status { get; set; } = "Waiting to load";
+    }
+    private readonly List<PendingPublishedExam> pendingPublishedExams = [];
     private readonly HashSet<string> availableProviderIds = new(StringComparer.OrdinalIgnoreCase);
     private bool providerCatalogueLoaded;
     private List<StoredAttempt> recentAttempts = [];
@@ -514,6 +531,11 @@
     private int AnsweredCount => _answers.Count(a => a.Count > 0);
     private double ProgressPercent => _questions.Count == 0 ? 0 : AnsweredCount * 100d / _questions.Count;
     private string CurrentSectionTitle => _sections.FirstOrDefault(s => s.Questions.Contains(CurrentQuestion))?.Title ?? "";
+    private IEnumerable<PendingPublishedExam> VisiblePendingPublishedExams =>
+        pendingPublishedExams.Where(item => string.IsNullOrWhiteSpace(searchText)
+            || item.FileName.Contains(searchText, StringComparison.OrdinalIgnoreCase)
+            || System.IO.Path.GetFileNameWithoutExtension(item.FileName).Contains(searchText, StringComparison.OrdinalIgnoreCase));
+
     private List<ExamCardModel> VisibleExams
     {
         get
@@ -991,6 +1013,17 @@
         catch { /* Offline or manifest unavailable: keep whatever is already in the library. */ }
         if (published is null) return;
 
+        // Show every published file in the library immediately. A placeholder is
+        // replaced by a fully populated, Ready exam card as soon as its OEF parses.
+        pendingPublishedExams.Clear();
+        foreach (var fileName in published)
+        {
+            var publishedId = PublishedIdPrefix + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(fileName.ToLowerInvariant())))[..16].ToLowerInvariant();
+            if (exams.Any(item => item.Stored.Id == publishedId)) continue;
+            pendingPublishedExams.Add(new PendingPublishedExam { FileName = fileName });
+        }
+        await InvokeAsync(StateHasChanged);
+
         var changed = false;
         syncTotal = published.Count;
         syncCompleted = 0;
@@ -1013,6 +1046,8 @@
         foreach (var name in published)
         {
             syncMessage = $"Downloading and checking {name}…";
+            var pendingItem = pendingPublishedExams.FirstOrDefault(item => string.Equals(item.FileName, name, StringComparison.OrdinalIgnoreCase));
+            if (pendingItem is not null) pendingItem.Status = "Loading details";
             await InvokeAsync(StateHasChanged);
             await Task.Yield();
             var id = PublishedIdPrefix + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name.ToLowerInvariant())))[..16].ToLowerInvariant();
@@ -1021,7 +1056,12 @@
                 var bytes = await Http.GetByteArrayAsync($"exams/{Uri.EscapeDataString(name)}");
                 using var stream = new MemoryStream(bytes);
                 var parsed = reader.FromOef(stream);
-                if (!parsed.Success || parsed.Exam is null) { syncFailed++; continue; }
+                if (!parsed.Success || parsed.Exam is null)
+                {
+                    syncFailed++;
+                    if (pendingItem is not null) pendingItem.Status = "Not ready · Invalid OEF";
+                    continue;
+                }
                 var base64 = Convert.ToBase64String(bytes);
                 var existing = await Store.GetExamAsync(id);
                 var contentUnchanged = existing is not null && existing.DataBase64 == base64;
@@ -1085,6 +1125,7 @@
 
                 // Publish each completed record to the visible Exam Library immediately.
                 // Do not wait for the remaining OEF files in the catalogue.
+                if (pendingItem is not null) pendingPublishedExams.Remove(pendingItem);
                 var visibleCard = new ExamCardModel(storedExam, parsed.Exam);
                 visibleCard.LastAttempt = recentAttempts
                     .Where(attempt => attempt.ExamId == id)
@@ -1099,6 +1140,7 @@
             catch (Exception ex)
             {
                 syncFailed++;
+                if (pendingItem is not null) pendingItem.Status = "Not ready · Load failed";
                 Logger.LogWarning(ex, "Could not synchronize published exam {ExamFileName}.", name);
             }
             finally
