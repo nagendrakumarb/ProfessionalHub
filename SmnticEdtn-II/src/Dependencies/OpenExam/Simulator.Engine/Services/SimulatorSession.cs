@@ -1387,7 +1387,12 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
                 Title = section.Title,
                 Questions = section.Questions
                     .Where(missedQuestions.Contains)
-                    .Select(CloneQuestion)
+                    .Select(question =>
+                    {
+                        var practiceQuestion = CloneQuestion(question);
+                        practiceQuestion.Pool = "Practice";
+                        return practiceQuestion;
+                    })
                     .ToList()
             })
             .Where(section => section.Questions.Count > 0)
