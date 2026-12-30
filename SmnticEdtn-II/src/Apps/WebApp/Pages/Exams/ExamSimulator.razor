@@ -447,6 +447,8 @@
     private int reminderIntervalMinutes = 60;
     private string? activeExamCueId;
     private bool examCueClaimed, disposed, publishedSyncStarted, initializationStarted, libraryReady;
+    private int examInteractionDepth;
+    private bool scheduleEditorInteractionHeld;
     private string? scheduleEditingId;
     private StoredCertificate? currentCertificate;
     private List<Question> _questions = [];
@@ -904,6 +906,34 @@
         }
     }
 
+    private void BeginExamInteraction() => Interlocked.Increment(ref examInteractionDepth);
+
+    private void EndExamInteraction()
+    {
+        if (Interlocked.Decrement(ref examInteractionDepth) < 0)
+            Interlocked.Exchange(ref examInteractionDepth, 0);
+    }
+
+    private async Task WaitForExamInteractionAsync()
+    {
+        while (!disposed && Volatile.Read(ref examInteractionDepth) > 0)
+            await Task.Delay(180);
+    }
+
+    private void HoldScheduleEditorInteraction()
+    {
+        if (scheduleEditorInteractionHeld) return;
+        scheduleEditorInteractionHeld = true;
+        BeginExamInteraction();
+    }
+
+    private void ReleaseScheduleEditorInteraction()
+    {
+        if (!scheduleEditorInteractionHeld) return;
+        scheduleEditorInteractionHeld = false;
+        EndExamInteraction();
+    }
+
     private async Task LoadLibraryAsync()
     {
         loadingUserExamLibrary = true;
@@ -922,6 +952,8 @@
         var offset = 0;
         while (!disposed)
         {
+            await WaitForExamInteractionAsync();
+            if (disposed) break;
             userExamLoadStage = userExamLoadTotal == 0
                 ? "Reading the next saved exam page…"
                 : $"Reading saved exam cards ({userExamLoadCompleted:N0} of {userExamLoadTotal:N0})…";
@@ -950,6 +982,8 @@
 
             for (var offsetInPage = 0; offsetInPage < userExams.Count; offsetInPage += parseBatchSize)
             {
+                await WaitForExamInteractionAsync();
+                if (disposed) break;
                 var batch = userExams.Skip(offsetInPage).Take(parseBatchSize).ToArray();
                 userExamLoadStage = $"Parsing saved exam cards ({Math.Min(offset + offsetInPage, userExamLoadTotal):N0} of {userExamLoadTotal:N0})…";
                 if (!disposed) await InvokeAsync(StateHasChanged);
@@ -1016,7 +1050,7 @@
 
     private async Task HydrateExamLibraryInBackgroundStagesAsync()
     {
-        static Task IdleGap() => Task.Delay(150);
+        static Task IdleGap() => Task.Delay(300);
 
         // The published catalogue contains only lightweight metadata and is the source
         // of the visible exam cards. Fetch it first; never make those cards wait for a
@@ -1024,26 +1058,33 @@
         if (disposed) return;
         await SyncPublishedExamsInBackgroundAsync();
 
-        // Load any locally imported exams after published cards are already visible.
-        await IdleGap();
+        // Give the candidate a clear interaction window after the published cards
+        // appear. Local canonical shelf reads/parsing must not compete with opening
+        // Practice or the schedule editor.
+        await Task.Delay(1200);
+        await WaitForExamInteractionAsync();
         if (disposed) return;
         await LoadUserExamLibraryInBackgroundAsync();
 
         // Provider metadata is small and needed for real-exam actions.
+        await WaitForExamInteractionAsync();
         await IdleGap();
         if (disposed) return;
         await LoadProviderCatalogueInBackgroundAsync();
 
         // Recovery/history/schedules each enumerate separate canonical shelves.
-        // Serialize those reads instead of starting them concurrently at page startup.
+        // Yield while the candidate is interacting with an exam.
+        await WaitForExamInteractionAsync();
         await IdleGap();
         if (disposed) return;
         await LoadAttemptRecoveryInBackgroundAsync();
 
+        await WaitForExamInteractionAsync();
         await IdleGap();
         if (disposed) return;
         await RefreshHistoryInBackgroundAsync();
 
+        await WaitForExamInteractionAsync();
         await IdleGap();
         if (disposed) return;
         await ReconcileSchedulesInBackgroundAsync();
@@ -1742,6 +1783,7 @@
             }
         }
 
+        BeginExamInteraction();
         await ShowProgressDialogAsync(
             practice ? "Opening practice" : "Opening examination",
             "Loading the published examination…", 8);
@@ -1763,6 +1805,7 @@
         finally
         {
             HideProgressDialog();
+            EndExamInteraction();
         }
     }
 
@@ -1792,6 +1835,7 @@
                 TimeLimit = Math.Max(0, item.TimeLimit), HideAnswers = item.HideAnswers
             }
         };
+        HoldScheduleEditorInteraction();
         scheduleEditingId = null;
         scheduleCard = new ExamCardModel(new StoredExam { Id = id, FileName = item.FileName, DataBase64 = string.Empty }, exam);
         scheduleLocalValue = DateTime.Now.AddHours(exam.Properties.MinimumAdvanceSchedulingHours).AddMinutes(1).ToString("yyyy-MM-ddTHH:mm");
@@ -1832,6 +1876,7 @@
     {
         if (!IsProviderAvailable(card)) { ShowMessage(ProviderValidationMessage(card.Exam.Properties.ProviderId), true); return; }
         if (HasActiveSchedule(card)) { ShowMessage("An active schedule already exists for this exam. Reschedule or cancel it first.", true); return; }
+        HoldScheduleEditorInteraction();
         scheduleEditingId = null;
         scheduleCard = card;
         var earliest = DateTime.Now.AddHours(Math.Max(24, card.Exam.Properties.MinimumAdvanceSchedulingHours)).AddMinutes(1);
@@ -1842,7 +1887,12 @@
         scheduleLocalValue = args.Value?.ToString() ?? string.Empty;
     }
 
-    private void CloseScheduleEditor() { scheduleCard = null; scheduleEditingId = null; }
+    private void CloseScheduleEditor()
+    {
+        scheduleCard = null;
+        scheduleEditingId = null;
+        ReleaseScheduleEditorInteraction();
+    }
     private async Task RefreshScheduledExamsAsync()
     {
         try
@@ -1881,7 +1931,9 @@
             var scheduled = new StoredScheduledExam { OwnerId = CurrentOwnerId, ExamId = scheduleCard.Stored.Id, ExamTitle = scheduleCard.Exam.Properties.Title, ExamCode = scheduleCard.Exam.Properties.Code, ScheduledUtc = start.ToString("O"), LastReminderUtc = DateTimeOffset.UtcNow.ToString("O"), CancellationCutoffHours = Math.Max(0, scheduleCard.Exam.Properties.CancellationCutoffHours), NoShowGraceMinutes = Math.Clamp(scheduleCard.Exam.Properties.NoShowGraceMinutes, 0, 1440), ExamDurationMinutes = DefaultExamDuration(scheduleCard) };
             activeSchedules.Add(scheduled); await Store.SaveScheduledExamAsync(scheduled);
         }
-        scheduleCard = null; ShowMessage($"Exam scheduled for {start.ToLocalTime():f}. Reminders are enabled.");
+        scheduleCard = null;
+        ReleaseScheduleEditorInteraction();
+        ShowMessage($"Exam scheduled for {start.ToLocalTime():f}. Reminders are enabled.");
     }
     private void BeginReschedule(StoredScheduledExam scheduled)
     {
@@ -1934,6 +1986,7 @@
             return;
         }
 
+        BeginExamInteraction();
         if (showProgress)
             await ShowProgressDialogAsync(practice ? "Opening practice" : "Opening examination", "Preparing the exam settings…", 12);
         try
@@ -1962,6 +2015,7 @@
         finally
         {
             if (showProgress) HideProgressDialog();
+            EndExamInteraction();
         }
     }
     private void SetAllQuestions() => questionSet = "All";
