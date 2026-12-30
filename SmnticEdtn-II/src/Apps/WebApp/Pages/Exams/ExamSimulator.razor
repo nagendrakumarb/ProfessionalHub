@@ -1379,7 +1379,18 @@
             return;
         }
         if (!IsProviderAvailable(card)) { ShowMessage("This exam is unavailable because its provider is missing, disabled, or not published. Please contact the site owner.", true); return; }
-        if (!practice && !HasScheduledStartWindow(card)) { ShowMessage("A real exam must be scheduled at least 24 hours in advance and started during its appointment window.", true); return; }
+        if (!practice && !HasScheduledStartWindow(card))
+        {
+            var appointment = ActiveSchedule(card);
+            var now = DateTimeOffset.UtcNow;
+            if (appointment is null)
+                ShowMessage("No appointment is scheduled for this exam. Choose “Schedule real exam” and confirm an appointment before starting.", true);
+            else if (ParseDate(appointment.ScheduledUtc) > now)
+                ShowMessage($"Your appointment is scheduled for {FormatDate(appointment.ScheduledUtc)}. You can start when the appointment window opens.", true);
+            else
+                ShowMessage("The appointment start window has closed. Reschedule this exam before starting another real attempt.", true);
+            return;
+        }
         if (!HasCertificateProfile)
         {
             libraryTab = "profile";
