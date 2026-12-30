@@ -4,6 +4,7 @@
 @inject SessionYamlStore YamlStore
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
+@inject BrowserExamStore ExamStore
 
 <PageTitle>Settings | Professional Hub</PageTitle>
 
@@ -64,6 +65,17 @@
                 </label>
                 <small>The mode preference and transition policy are saved in this browser profile, so they work without a connected data source.</small>
             </section>
+            <section class="ph-config-section" aria-labelledby="exam-schedule-testing-heading">
+                <div class="ph-config-section-title"><span class="ph-config-icon">⏱</span><div><h2 id="exam-schedule-testing-heading">Exam scheduling test mode</h2><p>Temporarily allow real exams to be scheduled immediately and allow rescheduling or cancellation at any time. This is a local testing override; switch it off before production use.</p></div></div>
+                <label class="ph-connectivity-policy">
+                    <span><strong>Allow immediate scheduling and cancellation</strong><small>Overrides the 24-hour advance and cancellation cutoffs for this browser profile only.</small></span>
+                    <input type="checkbox" @bind="examSchedulingTestMode" @bind:after="SaveExamSchedulingTestModeAsync" disabled="@examSchedulingTestModeSaving" />
+                </label>
+                @if (examSchedulingTestMode)
+                {
+                    <p class="ph-settings-warning" role="status">Testing mode is ON. Real-exam appointments can be scheduled for the next minute and cancelled/rescheduled at any time. Provider, candidate, appointment-window and exam security checks remain active.</p>
+                }
+            </section>
             <section class="ph-config-section" aria-labelledby="viewer-load-heading">
                 <div class="ph-config-section-title"><span class="ph-config-icon">↕</span><div><h2 id="viewer-load-heading">Viewer loading</h2><p>Set how many newest records load initially in list viewers. Scroll to append older records.</p></div></div>
                 <label class="ph-connectivity-policy">Initial records per viewer
@@ -95,6 +107,7 @@
     private string? message;
     private string offlinePolicy = "manual";
     private int viewerPageSize = 30;
+    private bool examSchedulingTestMode, examSchedulingTestModeSaving;
     private int year = DateTime.Today.Year;
     private int month = DateTime.Today.Month;
     private int FinancialYearStartYear => month >= options.StartMonth ? year : year - 1;
@@ -108,6 +121,7 @@
 
         try { offlinePolicy = await JS.InvokeAsync<string>("professionalHub.connectivity.getPolicy"); } catch { }
         try { viewerPageSize = await JS.InvokeAsync<int>("professionalHub.viewerPaging.pageSize"); } catch { }
+        try { examSchedulingTestMode = await ExamStore.GetSettingAsync("exam-scheduling-test-mode") == "true"; } catch { }
         // The Data tab loads its own storage status. Do not make its first render
         // wait for a second YAML/Drive status request that is only needed by General.
         if (activeTab == SettingsTab.General)
@@ -132,6 +146,22 @@
     }
 
     private string TabClass(SettingsTab tab) => $"ph-settings-tab{(activeTab == tab ? " active" : "")}";
+
+    private async Task SaveExamSchedulingTestModeAsync()
+    {
+        examSchedulingTestModeSaving = true;
+        try
+        {
+            await ExamStore.SaveSettingAsync("exam-scheduling-test-mode", examSchedulingTestMode ? "true" : "false");
+            _ = JS.InvokeVoidAsync("professionalHub.toast.show", examSchedulingTestMode ? "Exam scheduling test mode enabled." : "Exam scheduling test mode disabled.", "success");
+        }
+        catch
+        {
+            examSchedulingTestMode = !examSchedulingTestMode;
+            _ = JS.InvokeVoidAsync("professionalHub.toast.show", "Could not save the exam scheduling setting.", "error");
+        }
+        finally { examSchedulingTestModeSaving = false; }
+    }
 
     private async Task SaveConnectivityPolicyAsync()
     {
