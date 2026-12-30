@@ -541,7 +541,7 @@
         : EligibilityService.Evaluate(currentCard.Exam.Properties.Code, currentCard.Exam.Properties.Version, recentAttempts, DateTimeOffset.UtcNow,
             currentCard.Exam.Properties.RequiredPracticeAttempts, currentCard.Exam.Properties.MinimumPracticePassRatePercent,
             currentCard.Exam.Properties.FailureCooldownHours, currentCard.Exam.Properties.AllowPassedRetake, currentCard.Exam.Properties.MaximumFailedRetakes);
-    private bool CanStart => currentCard is not null && IsProviderAvailable(currentCard) && HasCertificateProfile && SetupQuestionCount > 0 &&
+    private bool CanStart => currentCard is not null && (practiceMode || IsProviderAvailable(currentCard)) && HasCertificateProfile && SetupQuestionCount > 0 &&
         (practiceMode
             ? ((questionSet != "Sections" || selectedSections.Count > 0) && !currentCard.Exam.Properties.HideAnswers)
             : CurrentExamEligibility.IsEligible && HasScheduledStartWindow(currentCard));
@@ -1494,7 +1494,13 @@
     private async Task StartAttemptAsync()
     {
         if (currentCard is null) { ShowMessage("Select an examination before starting.", true); return; }
-        if (!IsProviderAvailable(currentCard)) { ShowMessage(ProviderValidationMessage(currentCard.Exam.Properties.ProviderId), true); return; }
+        // Provider availability is a real-exam requirement only. Practice is self-directed
+        // and must work even when the published exam has no provider assignment.
+        if (!practiceMode && !IsProviderAvailable(currentCard))
+        {
+            ShowMessage(ProviderValidationMessage(currentCard.Exam.Properties.ProviderId), true);
+            return;
+        }
         if (!HasCertificateProfile)
         {
             ShowMessage($"Complete your candidate profile before starting. Missing: {string.Join(", ", MissingProfileFields)}.", true);
