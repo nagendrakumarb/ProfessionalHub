@@ -17,16 +17,6 @@ async function getParser() {
     return exportsPromise;
 }
 
-function toBase64(sourceBytes) {
-    const bytes = sourceBytes instanceof Uint8Array ? sourceBytes : new Uint8Array(sourceBytes);
-    let binary = "";
-    const chunkSize = 0x8000;
-    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-        binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
-    }
-    return btoa(binary);
-}
-
 self.addEventListener("message", async event => {
     const { requestId, bytes, warmup } = event.data ?? {};
     try {
@@ -37,7 +27,10 @@ self.addEventListener("message", async event => {
         }
         if (!(bytes instanceof Uint8Array) || bytes.length === 0)
             throw new Error("The downloaded OEF file is empty or invalid.");
-        const json = parseOef(toBase64(bytes));
+
+        // Pass the transferable bytes directly to .NET. The old base64 conversion
+        // created a large intermediate string and then decoded it back into a byte[].
+        const json = parseOef(bytes);
         self.postMessage({ requestId, json });
     } catch (error) {
         self.postMessage({ requestId, error: error?.message ?? String(error) });
