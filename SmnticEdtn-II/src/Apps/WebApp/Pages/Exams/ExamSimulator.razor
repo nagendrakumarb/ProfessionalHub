@@ -171,15 +171,21 @@
             }
             @if (activeSchedules.Count > 0)
             {
-                <section class="oes-recent oes-scheduled-list">
-                    <div class="oes-section-title"><h2>My scheduled examinations</h2><label class="oes-reminder-setting">Reminder interval <select class="oes-select" @bind="reminderIntervalMinutes" @bind:after="SaveReminderIntervalAsync"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="360">6 hours</option><option value="1440">24 hours</option></select></label></div>
-                    @foreach (var scheduled in activeSchedules.Where(x => x.Status == "Scheduled").OrderBy(x => ParseDate(x.ScheduledUtc)))
-                    {
-                        <div class="oes-scheduled-row"><div class="ph-exam-schedule-cue-anchor" id="exam-schedule-@scheduled.Id"><strong>@scheduled.ExamTitle</strong>@if (activeExamCueId == scheduled.Id) { <ReminderMemoryCue CssClass="ph-memory-cue-exam" Message="@ExamCueMessage(scheduled)" /> }<small>@FormatDate(scheduled.ScheduledUtc) · @scheduled.Status · Reschedules @scheduled.RescheduleCount</small></div><div class="oes-scheduled-actions"><button class="oes-button oes-outline" @onclick="() => BeginReschedule(scheduled)">Reschedule</button><button class="oes-button oes-danger" @onclick="() => CancelScheduleAsync(scheduled)">Cancel</button></div><CanonicalVersionHistory Module="Exams" EntityFolder="Scheduled" EntityId="@scheduled.Id" OnRestored="RefreshScheduledExamsAsync" /></div>
-                    }
-                    @foreach (var closed in activeSchedules.Where(x => x.Status is "NoShow" or "Cancelled" or "Completed"))
-                    { <div class="oes-scheduled-row closed"><div><strong>@closed.ExamTitle</strong><small>@closed.Status · @FormatDate(closed.ScheduledUtc) @closed.CancellationReason</small></div><CanonicalVersionHistory Module="Exams" EntityFolder="Scheduled" EntityId="@closed.Id" OnRestored="RefreshScheduledExamsAsync" /></div> }
-                </section>
+                <details class="oes-recent oes-scheduled-disclosure" style="margin-bottom:1rem">
+                    <summary style="display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.9rem 1.1rem;cursor:pointer">
+                        <span><strong>My scheduled examinations</strong><small style="display:block;opacity:.75">@activeSchedules.Count(x => x.Status == "Scheduled") upcoming · @activeSchedules.Count(x => x.Status is "NoShow" or "Cancelled" or "Completed") past</small></span>
+                        <span style="white-space:nowrap">Expand / collapse ▾</span>
+                    </summary>
+                    <section class="oes-scheduled-list" style="padding:0 1.1rem 1rem">
+                        <div class="oes-section-title"><h2>My scheduled examinations</h2><label class="oes-reminder-setting">Reminder interval <select class="oes-select" @bind="reminderIntervalMinutes" @bind:after="SaveReminderIntervalAsync"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="360">6 hours</option><option value="1440">24 hours</option></select></label></div>
+                        @foreach (var scheduled in activeSchedules.Where(x => x.Status == "Scheduled").OrderBy(x => ParseDate(x.ScheduledUtc)))
+                        {
+                            <div class="oes-scheduled-row"><div class="ph-exam-schedule-cue-anchor" id="exam-schedule-@scheduled.Id"><strong>@scheduled.ExamTitle</strong>@if (activeExamCueId == scheduled.Id) { <ReminderMemoryCue CssClass="ph-memory-cue-exam" Message="@ExamCueMessage(scheduled)" /> }<small>@FormatDate(scheduled.ScheduledUtc) · @scheduled.Status · Reschedules @scheduled.RescheduleCount</small></div><div class="oes-scheduled-actions"><button class="oes-button oes-outline" @onclick="() => BeginReschedule(scheduled)">Reschedule</button><button class="oes-button oes-danger" @onclick="() => CancelScheduleAsync(scheduled)">Cancel</button></div><CanonicalVersionHistory Module="Exams" EntityFolder="Scheduled" EntityId="@scheduled.Id" OnRestored="RefreshScheduledExamsAsync" /></div>
+                        }
+                        @foreach (var closed in activeSchedules.Where(x => x.Status is "NoShow" or "Cancelled" or "Completed"))
+                        { <div class="oes-scheduled-row closed"><div><strong>@closed.ExamTitle</strong><small>@closed.Status · @FormatDate(closed.ScheduledUtc) @closed.CancellationReason</small></div><CanonicalVersionHistory Module="Exams" EntityFolder="Scheduled" EntityId="@closed.Id" OnRestored="RefreshScheduledExamsAsync" /></div> }
+                    </section>
+                </details>
             }
             @if (!isLoading && VisibleExams.Count == 0 && pendingPublishedExams.Count == 0)
             {
