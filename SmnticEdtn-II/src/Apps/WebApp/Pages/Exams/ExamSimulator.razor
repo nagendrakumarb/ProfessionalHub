@@ -629,14 +629,14 @@
             await PrefillCandidateProfileFromSignInAsync();
             candidateName = profileName;
 
-            // The exam catalogue is the only storage collection required to paint the
-            // library. Do not hold the page behind provider, attempt-history, certificate,
-            // recovery-draft or schedule scans; those are independent background reads.
-            await LoadLibraryAsync();
+            // Paint the shell and start the static wwwroot catalogue immediately.
+            // Canonical local exam shelves can contain large OEF payloads, so they must
+            // never sit on the first-render critical path.
             libraryReady = true;
             isLoading = false;
             await InvokeAsync(StateHasChanged);
 
+            _ = LoadUserExamLibraryInBackgroundAsync();
             _ = LoadProviderCatalogueInBackgroundAsync();
             _ = LoadAttemptRecoveryInBackgroundAsync();
             _ = RefreshHistoryInBackgroundAsync();
@@ -864,6 +864,24 @@
             }
             // Let Blazor paint and process input between bounded batches.
             await Task.Yield();
+        }
+    }
+
+    private async Task LoadUserExamLibraryInBackgroundAsync()
+    {
+        try
+        {
+            await LoadLibraryAsync();
+            if (!disposed) await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Local exam library background loading failed.");
+            if (!disposed)
+            {
+                ShowMessage("Some locally saved examinations could not be loaded. Published examinations remain available.", true);
+                await InvokeAsync(StateHasChanged);
+            }
         }
     }
 
