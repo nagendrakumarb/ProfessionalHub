@@ -126,10 +126,26 @@
                     <div class="oes-section-title"><h2><span class="oes-load-state loading">Loading</span> Loading examinations</h2>
                         @if (userExamLoadTotal > 0) { <strong>@userExamLoadCompleted / @userExamLoadTotal</strong> }
                     </div>
-                    <p class="oes-muted">@(publishedCatalogueLoaded ? "Preparing your saved examinations…" : "Retrieving the published exam catalogue…")</p>
-                    <div class="oes-mini-track" aria-label="Exam loading progress"><span style="width:@(userExamLoadTotal > 0 ? Math.Clamp(userExamLoadCompleted * 100d / userExamLoadTotal, 8d, 100d) : 28d)%"></span></div>
-                    @if (userExamLoadTotal > 0) { <small>@Math.Round(userExamLoadCompleted * 100d / userExamLoadTotal)% of saved examinations parsed</small> }
-                    else { <small>The exam list will appear as soon as the catalogue and saved exams are ready.</small> }
+                    <p class="oes-muted">@(loadingUserExamLibrary
+                        ? userExamLoadStage
+                        : !publishedCatalogueLoaded
+                            ? "Retrieving published exam catalogue metadata…"
+                            : "Finishing exam library setup…")</p>
+                    <div class="oes-mini-track oes-exam-load-track @(!publishedCatalogueLoaded || userExamLoadTotal == 0 ? "is-indeterminate" : "")" aria-label="Exam loading progress">
+                        <span style="width:@(userExamLoadTotal > 0 ? Math.Clamp(userExamLoadCompleted * 100d / userExamLoadTotal, 4d, 100d) : 8d)%"></span>
+                    </div>
+                    @if (loadingUserExamLibrary && userExamLoadTotal > 0)
+                    {
+                        <small>@Math.Round(userExamLoadCompleted * 100d / userExamLoadTotal)% · @userExamLoadCompleted.ToString("N0") of @userExamLoadTotal.ToString("N0") saved records processed</small>
+                    }
+                    else if (loadingUserExamLibrary)
+                    {
+                        <small>Reading the first bounded page from your saved exam shelf…</small>
+                    }
+                    else if (!publishedCatalogueLoaded)
+                    {
+                        <small>Your saved exam cards are available while the published list finishes loading.</small>
+                    }
                 </section>
             }
             @if (syncingPublishedExams)
@@ -462,6 +478,7 @@
     private bool publishedCatalogueLoaded;
     private int userExamLoadCompleted;
     private int userExamLoadTotal;
+    private string userExamLoadStage = "Preparing the exam library…";
     private int syncCompleted;
     private int syncTotal;
     private int syncFailed;
@@ -884,63 +901,81 @@
         loadingUserExamLibrary = true;
         userExamLoadCompleted = 0;
         userExamLoadTotal = 0;
+        userExamLoadStage = "Opening your saved exam shelf…";
         exams.Clear();
-
-        // Only enumerate the exam shelf on the critical path. Attempts and certificates
-        // are loaded after the library is interactive, avoiding multiple full shelf scans
-        // before the first exam card can appear.
-        var storedExams = await Store.GetExamsAsync();
-        var userExams = new List<StoredExam>(storedExams.Count);
-        foreach (var stored in storedExams)
-        {
-            // One-time cleanup of legacy published payload duplicates. This write is
-            // asynchronous and never blocks parsing the user's own imported exams.
-            if (stored.Id.StartsWith(PublishedIdPrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                if (!string.IsNullOrEmpty(stored.DataBase64))
-                {
-                    stored.DataBase64 = string.Empty;
-                    _ = Store.SaveExamAsync(stored);
-                }
-                continue;
-            }
-            userExams.Add(stored);
-        }
-        userExamLoadTotal = userExams.Count;
         if (!disposed) await InvokeAsync(StateHasChanged);
+        await Task.Yield();
 
-        // OEF parsing already runs in a Web Worker. Keep a small concurrency bound so
-        // large libraries do not flood the worker or monopolise the browser's message
-        // queue, while avoiding the old one-file-at-a-time startup.
+        // Read one bounded shelf page at a time and publish parsed cards as each page
+        // completes. Waiting for the entire shelf before parsing made the loading bar
+        // appear frozen and delayed every card behind the slowest page.
+        const int pageSize = 100;
         const int parseBatchSize = 3;
-        for (var offset = 0; offset < userExams.Count; offset += parseBatchSize)
+        var offset = 0;
+        while (!disposed)
         {
-            var batch = userExams.Skip(offset).Take(parseBatchSize).ToArray();
-            var parsed = await Task.WhenAll(batch.Select(async stored =>
-            {
-                try
-                {
-                    var bytes = Convert.FromBase64String(stored.DataBase64);
-                    return (Stored: stored, Exam: await ParseOefAsync(bytes));
-                }
-                catch
-                {
-                    return (Stored: stored, Exam: (Exam?)null);
-                }
-            }));
-
-            foreach (var entry in parsed)
-            {
-                if (entry.Exam is null) continue;
-                var card = new ExamCardModel(entry.Stored, entry.Exam);
-                exams.Add(card);
-            }
-            userExamLoadCompleted = Math.Min(userExams.Count, offset + batch.Length);
+            userExamLoadStage = userExamLoadTotal == 0
+                ? "Reading the next saved exam page…"
+                : $"Reading saved exam cards ({userExamLoadCompleted:N0} of {userExamLoadTotal:N0})…";
             if (!disposed) await InvokeAsync(StateHasChanged);
-            // Let Blazor paint and process input between bounded batches.
-            await Task.Yield();
+            var page = await Store.GetExamsPageAsync(offset, pageSize);
+            userExamLoadTotal = page.Total ?? Math.Max(offset + page.Items.Count, offset + page.Items.Count + (page.HasMore ? pageSize : 0));
+            if (page.Items.Count == 0)
+                break;
+
+            var userExams = new List<StoredExam>(page.Items.Count);
+            foreach (var stored in page.Items)
+            {
+                // One-time cleanup of legacy published payload duplicates. This write is
+                // asynchronous and never blocks parsing the user's imported exams.
+                if (stored.Id.StartsWith(PublishedIdPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!string.IsNullOrEmpty(stored.DataBase64))
+                    {
+                        stored.DataBase64 = string.Empty;
+                        _ = Store.SaveExamAsync(stored);
+                    }
+                    continue;
+                }
+                userExams.Add(stored);
+            }
+
+            for (var offsetInPage = 0; offsetInPage < userExams.Count; offsetInPage += parseBatchSize)
+            {
+                var batch = userExams.Skip(offsetInPage).Take(parseBatchSize).ToArray();
+                userExamLoadStage = $"Parsing saved exam cards ({Math.Min(offset + offsetInPage, userExamLoadTotal):N0} of {userExamLoadTotal:N0})…";
+                if (!disposed) await InvokeAsync(StateHasChanged);
+                var parsed = await Task.WhenAll(batch.Select(async stored =>
+                {
+                    try
+                    {
+                        var bytes = Convert.FromBase64String(stored.DataBase64);
+                        return (Stored: stored, Exam: await ParseOefAsync(bytes));
+                    }
+                    catch
+                    {
+                        return (Stored: stored, Exam: (Exam?)null);
+                    }
+                }));
+
+                foreach (var entry in parsed)
+                {
+                    if (entry.Exam is null) continue;
+                    exams.Add(new ExamCardModel(entry.Stored, entry.Exam));
+                }
+                userExamLoadCompleted = Math.Min(userExamLoadTotal, offset + Math.Min(offsetInPage + batch.Length, page.Items.Count));
+                if (!disposed) await InvokeAsync(StateHasChanged);
+                await Task.Yield();
+            }
+
+            offset += page.Items.Count;
+            if (!page.HasMore || disposed)
+                break;
         }
+
         loadingUserExamLibrary = false;
+        userExamLoadCompleted = userExamLoadTotal;
+        userExamLoadStage = "Saved exam cards are ready.";
         if (!disposed) await InvokeAsync(StateHasChanged);
     }
 
