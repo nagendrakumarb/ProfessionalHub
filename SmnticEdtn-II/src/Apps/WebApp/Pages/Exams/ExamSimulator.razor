@@ -459,8 +459,9 @@
     private List<StoredScheduledExam> activeSchedules = [];
     private ExamCardModel? scheduleCard;
     private string scheduleLocalValue = DateTime.Now.AddDays(2).ToString("yyyy-MM-ddTHH:mm");
-    private string ScheduleMinimumLocal => DateTime.Now.AddHours(Math.Max(24, scheduleCard?.Exam.Properties.MinimumAdvanceSchedulingHours ?? 24)).AddMinutes(1).ToString("yyyy-MM-ddTHH:mm");
+    private string ScheduleMinimumLocal => DateTime.Now.AddHours(scheduleCard is null ? 24 : RequiredAdvanceHours(scheduleCard)).AddMinutes(1).ToString("yyyy-MM-ddTHH:mm");
     private int reminderIntervalMinutes = 60;
+    private bool examSchedulingTestMode;
     private string? activeExamCueId;
     private bool examCueClaimed, disposed, publishedSyncStarted, initializationStarted, libraryReady;
     private int examInteractionDepth;
@@ -747,8 +748,9 @@
             var addressTask = Store.GetSettingAsync(ProfileSetting("address"));
             var photoTask = Store.GetSettingAsync(ProfileSetting("photo"));
             var reminderTask = Store.GetSettingAsync(ProfileSetting("exam-reminder-minutes"));
+            var scheduleTestModeTask = Store.GetSettingAsync("exam-scheduling-test-mode");
 
-            await Task.WhenAll(themeTask, nameTask, emailTask, phoneTask, addressTask, photoTask, reminderTask);
+            await Task.WhenAll(themeTask, nameTask, emailTask, phoneTask, addressTask, photoTask, reminderTask, scheduleTestModeTask);
             if (disposed) return;
 
             darkMode = await themeTask == "dark";
@@ -781,6 +783,7 @@
 
             if (int.TryParse(await reminderTask, out var savedInterval))
                 reminderIntervalMinutes = Math.Clamp(savedInterval, 15, 1440);
+            examSchedulingTestMode = await scheduleTestModeTask == "true";
 
             await PrefillCandidateProfileFromSignInAsync();
             candidateName = profileName;
@@ -1896,7 +1899,7 @@
             Properties = new Properties
             {
                 Title = item.Title, Code = item.Code, ProviderId = item.ProviderId,
-                MinimumAdvanceSchedulingHours = Math.Max(24, item.MinimumAdvanceSchedulingHours),
+                MinimumAdvanceSchedulingHours = examSchedulingTestMode ? 0 : Math.Max(24, item.MinimumAdvanceSchedulingHours),
                 CancellationCutoffHours = Math.Max(0, item.CancellationCutoffHours),
                 NoShowGraceMinutes = Math.Clamp(item.NoShowGraceMinutes, 0, 1440),
                 MaximumReschedules = Math.Max(0, item.MaximumReschedules),
@@ -1906,7 +1909,7 @@
         HoldScheduleEditorInteraction();
         scheduleEditingId = null;
         scheduleCard = new ExamCardModel(new StoredExam { Id = id, FileName = item.FileName, DataBase64 = string.Empty }, exam);
-        scheduleLocalValue = DateTime.Now.AddHours(exam.Properties.MinimumAdvanceSchedulingHours).AddMinutes(1).ToString("yyyy-MM-ddTHH:mm");
+        scheduleLocalValue = DateTime.Now.AddHours(RequiredAdvanceHours(scheduleCard)).AddMinutes(1).ToString("yyyy-MM-ddTHH:mm");
         return Task.CompletedTask;
     }
 
@@ -1947,7 +1950,7 @@
         HoldScheduleEditorInteraction();
         scheduleEditingId = null;
         scheduleCard = card;
-        var earliest = DateTime.Now.AddHours(Math.Max(24, card.Exam.Properties.MinimumAdvanceSchedulingHours)).AddMinutes(1);
+        var earliest = DateTime.Now.AddHours(RequiredAdvanceHours(card)).AddMinutes(1);
         scheduleLocalValue = earliest.ToString("yyyy-MM-ddTHH:mm");
     }
     private void OnScheduleLocalValueChanged(ChangeEventArgs args)
@@ -1975,28 +1978,30 @@
         }
     }
 
+    private int RequiredAdvanceHours(ExamCardModel card) => examSchedulingTestMode ? 0 : Math.Max(24, card.Exam.Properties.MinimumAdvanceSchedulingHours);
+    private int EffectiveCancellationCutoffHours(ExamCardModel card) => examSchedulingTestMode ? 0 : Math.Max(0, card.Exam.Properties.CancellationCutoffHours);
     private async Task SaveScheduleAsync()
     {
         if (scheduleCard is null) return;
         if (!IsProviderAvailable(scheduleCard)) { ShowMessage(ProviderValidationMessage(scheduleCard.Exam.Properties.ProviderId), true); return; }
         if (!DateTime.TryParse(scheduleLocalValue, out var local)) { ShowMessage("Choose a valid date and time.", true); return; }
         var start = new DateTimeOffset(DateTime.SpecifyKind(local, DateTimeKind.Local)).ToUniversalTime();
-        var required = Math.Max(24, scheduleCard.Exam.Properties.MinimumAdvanceSchedulingHours);
+        var required = RequiredAdvanceHours(scheduleCard);
         if (start < DateTimeOffset.UtcNow.AddHours(required)) { ShowMessage($"Real exams must be scheduled at least {required} hours in advance.", true); return; }
         if (string.IsNullOrWhiteSpace(scheduleEditingId) && HasActiveSchedule(scheduleCard)) { ShowMessage("An active schedule already exists for this exam.", true); return; }
         if (!string.IsNullOrWhiteSpace(scheduleEditingId))
         {
             var existing = activeSchedules.FirstOrDefault(x => x.Id == scheduleEditingId && x.Status == "Scheduled");
             if (existing is null) { ShowMessage("The schedule could not be found.", true); return; }
-            var cutoff = Math.Max(0, scheduleCard.Exam.Properties.CancellationCutoffHours);
-            if (DateTimeOffset.UtcNow >= ParseDate(existing.ScheduledUtc).AddHours(-cutoff)) { ShowMessage("The rescheduling window has closed.", true); return; }
+            var cutoff = EffectiveCancellationCutoffHours(scheduleCard);
+            if (!examSchedulingTestMode && DateTimeOffset.UtcNow >= ParseDate(existing.ScheduledUtc).AddHours(-cutoff)) { ShowMessage("The rescheduling window has closed.", true); return; }
             if (existing.RescheduleCount >= Math.Max(0, scheduleCard.Exam.Properties.MaximumReschedules)) { ShowMessage("The maximum number of reschedules has been reached.", true); return; }
-            existing.ScheduledUtc = start.ToString("O"); existing.RescheduleCount++; existing.LastReminderUtc = DateTimeOffset.UtcNow.ToString("O"); existing.CancellationCutoffHours = Math.Max(0, scheduleCard.Exam.Properties.CancellationCutoffHours); existing.NoShowGraceMinutes = Math.Clamp(scheduleCard.Exam.Properties.NoShowGraceMinutes, 0, 1440); existing.ExamDurationMinutes = DefaultExamDuration(scheduleCard); await Store.SaveScheduledExamAsync(existing);
+            existing.ScheduledUtc = start.ToString("O"); existing.RescheduleCount++; existing.LastReminderUtc = DateTimeOffset.UtcNow.ToString("O"); existing.CancellationCutoffHours = EffectiveCancellationCutoffHours(scheduleCard); existing.NoShowGraceMinutes = Math.Clamp(scheduleCard.Exam.Properties.NoShowGraceMinutes, 0, 1440); existing.ExamDurationMinutes = DefaultExamDuration(scheduleCard); await Store.SaveScheduledExamAsync(existing);
             scheduleEditingId = null;
         }
         else
         {
-            var scheduled = new StoredScheduledExam { OwnerId = CurrentOwnerId, ExamId = scheduleCard.Stored.Id, ExamTitle = scheduleCard.Exam.Properties.Title, ExamCode = scheduleCard.Exam.Properties.Code, ScheduledUtc = start.ToString("O"), LastReminderUtc = DateTimeOffset.UtcNow.ToString("O"), CancellationCutoffHours = Math.Max(0, scheduleCard.Exam.Properties.CancellationCutoffHours), NoShowGraceMinutes = Math.Clamp(scheduleCard.Exam.Properties.NoShowGraceMinutes, 0, 1440), ExamDurationMinutes = DefaultExamDuration(scheduleCard) };
+            var scheduled = new StoredScheduledExam { OwnerId = CurrentOwnerId, ExamId = scheduleCard.Stored.Id, ExamTitle = scheduleCard.Exam.Properties.Title, ExamCode = scheduleCard.Exam.Properties.Code, ScheduledUtc = start.ToString("O"), LastReminderUtc = DateTimeOffset.UtcNow.ToString("O"), CancellationCutoffHours = EffectiveCancellationCutoffHours(scheduleCard), NoShowGraceMinutes = Math.Clamp(scheduleCard.Exam.Properties.NoShowGraceMinutes, 0, 1440), ExamDurationMinutes = DefaultExamDuration(scheduleCard) };
             activeSchedules.Add(scheduled); await Store.SaveScheduledExamAsync(scheduled);
         }
         scheduleCard = null;
@@ -2006,20 +2011,20 @@
     private void BeginReschedule(StoredScheduledExam scheduled)
     {
         var card = exams.FirstOrDefault(x => x.Stored.Id == scheduled.ExamId); if (card is null) return;
-        var cutoff = Math.Max(0, card.Exam.Properties.CancellationCutoffHours);
-        if (DateTimeOffset.UtcNow >= ParseDate(scheduled.ScheduledUtc).AddHours(-cutoff)) { ShowMessage("The rescheduling window has closed for this exam.", true); return; }
+        var cutoff = EffectiveCancellationCutoffHours(card);
+        if (!examSchedulingTestMode && DateTimeOffset.UtcNow >= ParseDate(scheduled.ScheduledUtc).AddHours(-cutoff)) { ShowMessage("The rescheduling window has closed for this exam.", true); return; }
         if (scheduled.RescheduleCount >= Math.Max(0, card.Exam.Properties.MaximumReschedules)) { ShowMessage("The maximum number of reschedules has been reached.", true); return; }
         HoldScheduleEditorInteraction();
         scheduleCard = card; scheduleEditingId = scheduled.Id;
-        var earliest = DateTime.Now.AddHours(Math.Max(24, card.Exam.Properties.MinimumAdvanceSchedulingHours)).AddMinutes(1);
+        var earliest = DateTime.Now.AddHours(RequiredAdvanceHours(card)).AddMinutes(1);
         // Rescheduling can move either direction; the guard is based on now and the configured advance window.
         scheduleLocalValue = earliest.ToString("yyyy-MM-ddTHH:mm");
     }
     private async Task CancelScheduleAsync(StoredScheduledExam scheduled)
     {
         var card = exams.FirstOrDefault(x => x.Stored.Id == scheduled.ExamId); if (card is null) return;
-        var cutoff = Math.Max(0, card.Exam.Properties.CancellationCutoffHours);
-        if (DateTimeOffset.UtcNow >= ParseDate(scheduled.ScheduledUtc).AddHours(-cutoff)) { ShowMessage("The cancellation cutoff has passed. This exam can no longer be cancelled.", true); return; }
+        var cutoff = EffectiveCancellationCutoffHours(card);
+        if (!examSchedulingTestMode && DateTimeOffset.UtcNow >= ParseDate(scheduled.ScheduledUtc).AddHours(-cutoff)) { ShowMessage("The cancellation cutoff has passed. This exam can no longer be cancelled.", true); return; }
         scheduled.Status = "Cancelled"; scheduled.CancellationReason = "Cancelled by candidate"; await Store.SaveScheduledExamAsync(scheduled); ShowMessage("Scheduled exam cancelled.");
     }
     private async Task SaveReminderIntervalAsync() => await Store.SaveSettingAsync(ProfileSetting("exam-reminder-minutes"), reminderIntervalMinutes.ToString());
