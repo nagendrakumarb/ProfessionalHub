@@ -375,10 +375,21 @@ window.professionalHub.sessionFolder = {
     tryParseCanonicalEntity(yaml, module, entity, idField, path) {
         try { return this.parseCanonicalEntity(yaml, module, entity, idField, path); }
         catch (error) {
-            // Keep one damaged record from taking down an entire collection view.
-            // The source YAML is deliberately left untouched for later repair.
-            console.warn("[ProfessionalHub] Skipping unreadable canonical record:", path, error);
+            // Corrupt published exam files are discarded by the collection reader below.
+            // Other malformed records remain untouched and are reported for diagnosis.
+            if (!/^Exams\/Library\/pub-[^/]+\.yaml$/i.test(String(path || "")))
+                console.warn("[ProfessionalHub] Skipping unreadable canonical record:", path, error);
             return null;
+        }
+    },
+    async discardUnreadablePublishedExam(path, saved) {
+        if (!/^Exams\/Library\/pub-[^/]+\.yaml$/i.test(String(path || "")) || !saved) return;
+        try {
+            // User explicitly authorized losing the contents of malformed published-exam records.
+            await this.deleteCanonicalYaml(path, saved.versionToken, false);
+            console.warn("[ProfessionalHub] Discarded unreadable published exam record:", path);
+        } catch (error) {
+            console.error("[ProfessionalHub] Could not discard unreadable published exam record:", path, error);
         }
     },
     parseCanonicalState(yaml, module, entity, id, fileName) {
@@ -661,7 +672,7 @@ window.professionalHub.sessionFolder = {
             ? await window.navigator.locks.request(`ph-canonical:${lockKey}`,{mode:"exclusive"},commit)
             : await commit();
     },
-    async deleteCanonicalYaml(relativePath, expectedVersion = null) {
+    async deleteCanonicalYaml(relativePath, expectedVersion = null, preserveVersion = true) {
         let deletedYaml=null;
         const commit=async()=>{
             const current=await this.readCanonicalYaml(relativePath);
@@ -673,7 +684,7 @@ window.professionalHub.sessionFolder = {
             // A delete is also a destructive record change. Preserve its final
             // contents in the same version history before removing the live file.
             // If archiving fails, stop the delete rather than lose the last copy.
-            if(this.isVersionedCanonicalPath(this.canonicalPath(relativePath)))
+            if(preserveVersion && this.isVersionedCanonicalPath(this.canonicalPath(relativePath)))
                 await this.archiveCanonicalCurrentVersion(relativePath, current);
             const parts=this.canonicalPath(relativePath);let directory=await this.userDataDirectory(false);for(const segment of parts.slice(0,-1))directory=await this.childDirectory(directory,segment,false);if(directory)await directory.removeEntry(parts.at(-1));
             this.invalidateCanonicalMetadata(relativePath);
@@ -714,7 +725,7 @@ window.professionalHub.sessionFolder = {
         for(let index=0;index<paths.length;index++){
             const path=paths[index],saved=savedEntries[index];if(!saved)continue;
             const parsed=this.tryParseCanonicalEntity(saved.yaml,module,entity,config[2],path);
-            if(!parsed)continue;
+            if(!parsed){await this.discardUnreadablePublishedExam(path,saved);continue;}
             const {record}=parsed;
             records.push(record);this.canonicalCollectionVersions.set(path,saved.versionToken);
         }
@@ -757,7 +768,7 @@ window.professionalHub.sessionFolder = {
                     const saved=await this.readCanonicalYaml(path);
                     if(!saved)return null;
                     const parsed=this.tryParseCanonicalEntity(saved.yaml,module,entity,config[2],path);
-                    if(!parsed)return null;
+                    if(!parsed){await this.discardUnreadablePublishedExam(path,saved);return null;}
                     const {record,id}=parsed;
                     this.canonicalCollectionVersions.set(path,saved.versionToken);
                     versions[id]=saved.versionToken;
@@ -805,7 +816,7 @@ window.professionalHub.sessionFolder = {
                 const saved = await this.readCanonicalYaml(entry.path);
                 if (!saved) return null;
                 const parsed=this.tryParseCanonicalEntity(saved.yaml,module,entity,config[2],entry.path);
-                if(!parsed)return null;
+                if(!parsed){await this.discardUnreadablePublishedExam(entry.path,saved);return null;}
                 const {record,id}=parsed;
                 this.canonicalCollectionVersions.set(entry.path,saved.versionToken);
                 versions[id]=saved.versionToken;
