@@ -378,7 +378,13 @@
         public List<SectionScore> Sections { get; set; } = [];
     }
 
-    private readonly Reader reader = new();
+    private IJSObjectReference? _oefParserModule;
+    private async Task<Exam?> ParseOefAsync(byte[] bytes)
+    {
+        _oefParserModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/oef-parser-client.js");
+        var json = await _oefParserModule.InvokeAsync<string>("parseOef", Convert.ToBase64String(bytes));
+        return System.Text.Json.JsonSerializer.Deserialize<Exam>(json);
+    }
     private readonly List<ExamCardModel> exams = [];
     private sealed class PendingPublishedExam
     {
@@ -735,11 +741,10 @@
             try
             {
                 var bytes = Convert.FromBase64String(stored.DataBase64);
-                using var stream = new MemoryStream(bytes);
-                var read = reader.FromOef(stream);
-                if (read.Success && read.Exam is not null)
+                var parsedExam = await ParseOefAsync(bytes);
+                if (parsedExam is not null)
                 {
-                    var card = new ExamCardModel(stored, read.Exam);
+                    var card = new ExamCardModel(stored, parsedExam);
                     card.LastAttempt = recentAttempts.Where(a => a.ExamId == stored.Id).OrderByDescending(a => ParseDate(a.CompletedUtc)).FirstOrDefault();
                     exams.Add(card);
                 }
@@ -1091,9 +1096,8 @@
                     pendingItem.Progress = 78;
                     await InvokeAsync(StateHasChanged);
                 }
-                using var stream = new MemoryStream(bytes);
-                var parsed = reader.FromOef(stream);
-                if (!parsed.Success || parsed.Exam is null)
+                var parsedExam = await ParseOefAsync(bytes);
+                if (parsedExam is null)
                 {
                     syncFailed++;
                     if (pendingItem is not null)
@@ -1124,16 +1128,15 @@
                     var previousHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(previousBytes));
                     if (!historicalVersions.Any(version => string.Equals(version.ContentSha256, previousHash, StringComparison.Ordinal)))
                     {
-                        using var previousStream = new MemoryStream(previousBytes);
-                        var previousRead = reader.FromOef(previousStream);
-                        if (previousRead.Success && previousRead.Exam is not null)
+                        var previousExam = await ParseOefAsync(previousBytes);
+                        if (previousExam is not null)
                         {
                             historicalVersions.Add(new StoredExamVersionSnapshot
                             {
                                 FileName = existing.FileName,
-                                ExamVersion = previousRead.Exam.Properties.Version,
-                                QuestionBankId = previousRead.Exam.Properties.QuestionBankId,
-                                QuestionBankVersion = previousRead.Exam.Properties.QuestionBankVersion,
+                                ExamVersion = previousExam.Properties.Version,
+                                QuestionBankId = previousExam.Properties.QuestionBankId,
+                                QuestionBankVersion = previousExam.Properties.QuestionBankVersion,
                                 DataBase64 = existing.DataBase64,
                                 CapturedUtc = DateTimeOffset.UtcNow.ToString("O"),
                                 ContentSha256 = previousHash
@@ -1150,9 +1153,9 @@
                     historicalVersions.Add(new StoredExamVersionSnapshot
                     {
                         FileName = name,
-                        ExamVersion = parsed.Exam.Properties.Version,
-                        QuestionBankId = parsed.Exam.Properties.QuestionBankId,
-                        QuestionBankVersion = parsed.Exam.Properties.QuestionBankVersion,
+                        ExamVersion = parsedExam.Properties.Version,
+                        QuestionBankId = parsedExam.Properties.QuestionBankId,
+                        QuestionBankVersion = parsedExam.Properties.QuestionBankVersion,
                         DataBase64 = base64,
                         CapturedUtc = DateTimeOffset.UtcNow.ToString("O"),
                         ContentSha256 = currentHash
@@ -1174,7 +1177,7 @@
                 // Publish each completed record to the visible Exam Library immediately.
                 // Do not wait for the remaining OEF files in the catalogue.
                 if (pendingItem is not null) pendingPublishedExams.Remove(pendingItem);
-                var visibleCard = new ExamCardModel(storedExam, parsed.Exam);
+                var visibleCard = new ExamCardModel(storedExam, parsedExam);
                 visibleCard.LastAttempt = recentAttempts
                     .Where(attempt => attempt.ExamId == id)
                     .OrderByDescending(attempt => ParseDate(attempt.CompletedUtc))
