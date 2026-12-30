@@ -1029,13 +1029,39 @@
         try
         {
             if (disposed || !ReferenceEquals(attemptDraftDebounce, debounce)) return;
-            var positionByQuestion = new Dictionary<Question, CandidateQuestionPosition>();
-            for (var sectionIndex = 0; sectionIndex < _sections.Count; sectionIndex++)
+            // Save only the questions actually selected for this attempt. In random/blueprint
+            // mode the source sections may contain thousands of unused questions; cloning
+            // that entire pool after every answer was monopolizing the browser UI thread.
+            var selectedQuestions = new HashSet<Question>(_questions, ReferenceEqualityComparer.Instance);
+            var positionByQuestion = new Dictionary<Question, CandidateQuestionPosition>(ReferenceEqualityComparer.Instance);
+            var draftSections = new List<Section>();
+            for (var sourceSectionIndex = 0; sourceSectionIndex < _sections.Count; sourceSectionIndex++)
             {
-                var sectionQuestions = _sections[sectionIndex].Questions;
-                for (var questionIndex = 0; questionIndex < sectionQuestions.Count; questionIndex++)
-                    positionByQuestion.TryAdd(sectionQuestions[questionIndex],
-                        new CandidateQuestionPosition { SectionIndex = sectionIndex, QuestionIndex = questionIndex });
+                var sourceSection = _sections[sourceSectionIndex];
+                var selectedInSection = sourceSection.Questions
+                    .Where(selectedQuestions.Contains)
+                    .ToList();
+                if (selectedInSection.Count == 0) continue;
+
+                var draftSectionIndex = draftSections.Count;
+                var draftSection = new Section
+                {
+                    Id = sourceSection.Id,
+                    Title = sourceSection.Title,
+                    BlueprintQuestionCount = sourceSection.BlueprintQuestionCount,
+                    BlueprintWeightPercent = sourceSection.BlueprintWeightPercent,
+                    FoundationalDifficultyPercent = sourceSection.FoundationalDifficultyPercent,
+                    IntermediateDifficultyPercent = sourceSection.IntermediateDifficultyPercent,
+                    AdvancedDifficultyPercent = sourceSection.AdvancedDifficultyPercent,
+                    Questions = selectedInSection.Select(CloneQuestionForDraft).ToList()
+                };
+                draftSections.Add(draftSection);
+                for (var questionIndex = 0; questionIndex < selectedInSection.Count; questionIndex++)
+                    positionByQuestion[selectedInSection[questionIndex]] =
+                        new CandidateQuestionPosition { SectionIndex = draftSectionIndex, QuestionIndex = questionIndex };
+
+                if ((sourceSectionIndex + 1) % 4 == 0)
+                    await Task.Yield();
             }
 
             var positions = new List<CandidateQuestionPosition>(_questions.Count);
@@ -1057,9 +1083,9 @@
                 PracticeTimed = practiceTimed,
                 TimerOverride = timerOverride,
                 CandidateName = candidateName,
-                // Recovery state contains question content and shuffled option order,
-                // but never duplicates published image byte arrays.
-                Sections = CloneSectionsForDraft(_sections),
+                // Recovery state contains only this attempt's selected questions and shuffled
+                // option order; image bytes are rehydrated from the immutable published exam.
+                Sections = draftSections,
                 QuestionOrder = positions,
                 Answers = _answers.Select(answer => new string(answer.Order().ToArray())).ToList(),
                 Flagged = _flagged.Order().ToList(),
