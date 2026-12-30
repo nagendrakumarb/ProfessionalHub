@@ -260,22 +260,18 @@
             QuestionCount="@_questions.Count"
             CurrentIndex="@_currentIndex"
             ProgressPercent="@ProgressPercent"
-            CurrentQuestion="@CurrentQuestion"
-            CurrentSectionTitle="@CurrentSectionTitle"
-            CurrentAnswers="@CurrentAnswers"
-            IsCurrentLocked="@IsCurrentLocked"
-            CurrentCorrect="@_currentCorrect"
+            Questions="@_questions"
+            SectionTitleByQuestion="@_sectionTitleByQuestion"
+            LockedQuestions="@_lockedQuestions"
             Flagged="@_flagged"
             CheckedQuestions="@_checkedQuestions"
             Answers="@_answers"
             NavigatorItems="@_questionNavigatorItems"
             QuestionImage="@QuestionImage"
-            OnAnswerChanged="@HandlePlayerAnswerChanged"
-            OnToggleFlag="@HandlePlayerToggleFlag"
-            OnCheckAnswer="@HandlePlayerCheckAnswer"
-            OnNavigate="@HandlePlayerNavigate"
-            OnPrevious="@HandlePlayerPrevious"
-            OnNext="@HandlePlayerNext"
+            OnAnswerChanged="HandlePlayerAnswerChanged"
+            OnToggleFlag="HandlePlayerToggleFlag"
+            OnCheckAnswer="HandlePlayerCheckAnswer"
+            OnNavigate="HandlePlayerNavigate"
             OnPause="@HandlePlayerPause"
             OnResume="@HandlePlayerResume"
             OnOpenReview="@HandlePlayerOpenReview" />
@@ -2140,16 +2136,10 @@
     private void StopTimer() { _timerCts?.Cancel(); _timerCts?.Dispose(); _timerCts = null; }
     private void PauseAttempt() { if (practiceMode) { paused = true; _ = SaveAttemptDraftAsync(); } }   // the exam timer can never be paused
     private void ResumeAttempt() { paused = false; _ = SaveAttemptDraftAsync(); }
-    private Task HandlePlayerAnswerChanged((char Letter, ChangeEventArgs Args) change)
-    {
-        ToggleAnswer(change.Letter, change.Args);
-        return Task.CompletedTask;
-    }
-    private Task HandlePlayerToggleFlag() { ToggleFlag(); return Task.CompletedTask; }
-    private Task HandlePlayerCheckAnswer() { CheckPracticeAnswer(); return Task.CompletedTask; }
-    private Task HandlePlayerNavigate(int index) { GoToQuestion(index); return Task.CompletedTask; }
-    private Task HandlePlayerPrevious() { PreviousQuestion(); return Task.CompletedTask; }
-    private Task HandlePlayerNext() { NextQuestion(); return Task.CompletedTask; }
+    private void HandlePlayerAnswerChanged((char Letter, ChangeEventArgs Args) change) => ToggleAnswer(change.Letter, change.Args);
+    private void HandlePlayerToggleFlag() => ToggleFlag();
+    private void HandlePlayerCheckAnswer() => CheckPracticeAnswer();
+    private void HandlePlayerNavigate(int index) => GoToQuestion(index);
     private Task HandlePlayerPause() { if (paused) ResumeAttempt(); else PauseAttempt(); return Task.CompletedTask; }
     private Task HandlePlayerResume() { ResumeAttempt(); return Task.CompletedTask; }
     private Task HandlePlayerOpenReview() { OpenReview(); return Task.CompletedTask; }
