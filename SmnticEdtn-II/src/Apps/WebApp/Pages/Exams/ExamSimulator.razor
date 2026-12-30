@@ -2572,8 +2572,8 @@
                     sectionEarnedMarks, sectionMaximumMarks, sectionNegativeMarks));
                 if ((sectionIndex + 1) % 4 == 0 || sectionIndex == _sections.Count - 1)
                 {
-                    var percent = 24 + (int)Math.Round((sectionIndex + 1) * 36d / Math.Max(1, _sections.Count));
-                    await UpdateProgressDialogAsync(percent,
+                    var sectionProgressPercent = 24 + (int)Math.Round((sectionIndex + 1) * 36d / Math.Max(1, _sections.Count));
+                    await UpdateProgressDialogAsync(sectionProgressPercent,
                         $"Calculating section results ({sectionIndex + 1} of {_sections.Count})…");
                 }
             }
