@@ -95,9 +95,23 @@ window.professionalHub.sessionFolder = {
         try {
             return await new Promise((resolve, reject) => {
                 const tx = db.transaction("drafts", "readonly");
-                const request = tx.objectStore("drafts").get(String(ownerId));
-                request.onsuccess = () => resolve(request.result?.json ?? null);
-                request.onerror = () => reject(request.error);
+                const store = tx.objectStore("drafts");
+                const baseRequest = store.get(String(ownerId));
+                const stateRequest = store.get(`state:${String(ownerId)}`);
+                let baseRecord = null, stateRecord = null;
+                baseRequest.onsuccess = () => { baseRecord = baseRequest.result ?? null; };
+                stateRequest.onsuccess = () => { stateRecord = stateRequest.result ?? null; };
+                tx.oncomplete = () => {
+                    if (!baseRecord?.json) { resolve(null); return; }
+                    try {
+                        const base = JSON.parse(baseRecord.json);
+                        if (stateRecord?.json) Object.assign(base, JSON.parse(stateRecord.json));
+                        resolve(JSON.stringify(base));
+                    } catch (error) { reject(error); }
+                    finally { db.close(); }
+                };
+                baseRequest.onerror = () => reject(baseRequest.error);
+                stateRequest.onerror = () => reject(stateRequest.error);
                 tx.oncomplete = () => db.close();
                 tx.onerror = () => reject(tx.error);
             });
@@ -148,6 +162,24 @@ window.professionalHub.sessionFolder = {
             });
         } finally { try { db.close(); } catch { } }
     },
+    async saveAttemptDraftState(ownerId, json) {
+        if (!ownerId || typeof json !== "string" || !json)
+            throw new Error("A candidate identity and non-empty attempt state are required.");
+        const db = await this.openAttemptDraftDb();
+        try {
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction("drafts", "readwrite");
+                tx.objectStore("drafts").put({
+                    ownerId: `state:${String(ownerId)}`,
+                    json,
+                    savedUtc: new Date().toISOString()
+                });
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+                tx.onabort = () => reject(tx.error || new Error("Attempt state save was aborted."));
+            });
+        } finally { try { db.close(); } catch { } }
+    },
     async deleteAttemptDraft(ownerId) {
         if (!ownerId) return;
         const db = await this.openAttemptDraftDb();
@@ -155,6 +187,7 @@ window.professionalHub.sessionFolder = {
             await new Promise((resolve, reject) => {
                 const tx = db.transaction("drafts", "readwrite");
                 tx.objectStore("drafts").delete(String(ownerId));
+                tx.objectStore("drafts").delete(`state:${String(ownerId)}`);
                 tx.oncomplete = resolve;
                 tx.onerror = () => reject(tx.error);
                 tx.onabort = () => reject(tx.error || new Error("Attempt draft deletion was aborted."));
