@@ -190,7 +190,7 @@
                             @if (!string.IsNullOrWhiteSpace(pending.Error)) { <div class="oes-inline-warning">@pending.Error</div> }
                             <div class="oes-card-actions">
                                 <button class="oes-button oes-primary" @onclick="() => OpenPublishedSetupAsync(pending, false)" disabled="@pending.IsLoading">@(pending.IsLoading ? "Loading…" : "Start scheduled exam")</button>
-                                <button class="oes-button oes-outline" @onclick="() => SchedulePublishedExamAsync(pending)" disabled="@pending.IsLoading">Schedule real exam</button>
+                                <button class="oes-button oes-outline" @onclick="() => SchedulePublishedExamAsync(pending)" disabled="@(!IsProviderAvailable(pending) || !HasCertificateProfile || activeSchedules.Any(x => x.OwnerId == CurrentOwnerId && x.ExamId == PublishedIdPrefix + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(pending.FileName.ToLowerInvariant())))[..16].ToLowerInvariant() && (x.Status is "Scheduled" or "Started")))">Schedule real exam</button>
                                 <button class="oes-button oes-secondary" @onclick="() => OpenPublishedSetupAsync(pending, true)" disabled="@pending.IsLoading">Practice</button>
                             </div>
                         </article>
@@ -392,6 +392,13 @@
         public string FileName { get; set; } = "";
         public string Title { get; set; } = "";
         public string Code { get; set; } = "";
+        public string ProviderId { get; set; } = "";
+        public int MinimumAdvanceSchedulingHours { get; set; } = 24;
+        public int CancellationCutoffHours { get; set; } = 24;
+        public int NoShowGraceMinutes { get; set; } = 15;
+        public int MaximumReschedules { get; set; } = 1;
+        public int TimeLimit { get; set; }
+        public bool HideAnswers { get; set; }
         public bool IsLoading { get; set; }
         public bool IsFailed { get; set; }
         public string Error { get; set; } = "";
@@ -539,6 +546,11 @@
         providerCatalogueLoaded
         && !string.IsNullOrWhiteSpace(card.Exam.Properties.ProviderId)
         && availableProviderIds.Contains(card.Exam.Properties.ProviderId);
+
+    private bool IsProviderAvailable(PendingPublishedExam item) =>
+        providerCatalogueLoaded
+        && !string.IsNullOrWhiteSpace(item.ProviderId)
+        && availableProviderIds.Contains(item.ProviderId);
     private Question CurrentQuestion => _questions[_currentIndex];
     private HashSet<char> CurrentAnswers => _answers[_currentIndex];
     private bool IsCurrentLocked => _lockedQuestions.Contains(_currentIndex);
@@ -593,8 +605,8 @@
             profilePhotoDataUrl = await Store.GetSettingAsync(ProfileSetting("photo")) ?? "";
             await PrefillCandidateProfileFromSignInAsync();
             candidateName = profileName;
-            await LoadProviderCatalogueAsync();
-            await LoadLibraryAsync();
+            // These independent reads should not block one another.
+            await Task.WhenAll(LoadProviderCatalogueAsync(), LoadLibraryAsync());
             await LoadPendingAttemptDraftAsync();
             libraryReady = true;
             await ScheduleReconciler.ReconcileAsync();
@@ -714,8 +726,7 @@
         providerCatalogueLoaded = false;
         try
         {
-            var catalogue = await Http.GetFromJsonAsync<ProviderCatalogueDocument>(
-                $"providers/index.json?v={DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 60}");
+            var catalogue = await Http.GetFromJsonAsync<ProviderCatalogueDocument>("providers/index.json");
             if (catalogue?.Providers is null) return;
             foreach (var provider in catalogue.Providers)
             {
@@ -1025,6 +1036,18 @@
         }
     }
 
+    private static string ReadString(System.Text.Json.JsonElement item, string name) =>
+        item.ValueKind == System.Text.Json.JsonValueKind.Object && item.TryGetProperty(name, out var value)
+            ? value.GetString() ?? string.Empty : string.Empty;
+
+    private static int ReadInt(System.Text.Json.JsonElement item, string name, int fallback) =>
+        item.ValueKind == System.Text.Json.JsonValueKind.Object && item.TryGetProperty(name, out var value)
+            && value.TryGetInt32(out var parsed) ? parsed : fallback;
+
+    private static bool ReadBool(System.Text.Json.JsonElement item, string name) =>
+        item.ValueKind == System.Text.Json.JsonValueKind.Object && item.TryGetProperty(name, out var value)
+            && value.ValueKind == System.Text.Json.JsonValueKind.True;
+
     private async Task SyncPublishedExamsAsync()
     {
         // The catalogue is metadata only. Never download or parse OEF payloads while
@@ -1064,7 +1087,14 @@
                     Title = string.IsNullOrWhiteSpace(title)
                         ? System.IO.Path.GetFileNameWithoutExtension(fileName).Replace('-', ' ').Replace('_', ' ')
                         : title.Trim(),
-                    Code = code?.Trim() ?? string.Empty
+                    Code = code?.Trim() ?? string.Empty,
+                    ProviderId = ReadString(item, "providerId"),
+                    MinimumAdvanceSchedulingHours = Math.Max(24, ReadInt(item, "minimumAdvanceSchedulingHours", 24)),
+                    CancellationCutoffHours = Math.Max(0, ReadInt(item, "cancellationCutoffHours", 24)),
+                    NoShowGraceMinutes = Math.Clamp(ReadInt(item, "noShowGraceMinutes", 15), 0, 1440),
+                    MaximumReschedules = Math.Max(0, ReadInt(item, "maximumReschedules", 1)),
+                    TimeLimit = Math.Max(0, ReadInt(item, "timeLimit", 0)),
+                    HideAnswers = ReadBool(item, "hideAnswers")
                 });
             }
 
@@ -1155,10 +1185,44 @@
         if (card is not null) await OpenSetup(card, practice);
     }
 
-    private async Task SchedulePublishedExamAsync(PendingPublishedExam item)
+    private Task SchedulePublishedExamAsync(PendingPublishedExam item)
     {
-        var card = await LoadPublishedExamAsync(item);
-        if (card is not null) OpenScheduleEditor(card);
+        // Scheduling consumes catalogue metadata only; the OEF is fetched solely to start/practise.
+        if (!IsProviderAvailable(item))
+        {
+            ShowMessage("This exam is unavailable because its provider is missing, disabled, or not published. Please contact the site owner.", true);
+            return Task.CompletedTask;
+        }
+        if (!HasCertificateProfile)
+        {
+            libraryTab = "profile";
+            ShowMessage("Complete your candidate profile before scheduling a real exam.", true);
+            return Task.CompletedTask;
+        }
+        var id = PublishedIdPrefix + Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(item.FileName.ToLowerInvariant())))[..16].ToLowerInvariant();
+        if (activeSchedules.Any(x => x.OwnerId == CurrentOwnerId && x.ExamId == id && (x.Status is "Scheduled" or "Started")))
+        {
+            ShowMessage("An active schedule already exists for this exam. Reschedule or cancel it first.", true);
+            return Task.CompletedTask;
+        }
+        var exam = new Exam
+        {
+            Properties = new Properties
+            {
+                Title = item.Title, Code = item.Code, ProviderId = item.ProviderId,
+                MinimumAdvanceSchedulingHours = Math.Max(24, item.MinimumAdvanceSchedulingHours),
+                CancellationCutoffHours = Math.Max(0, item.CancellationCutoffHours),
+                NoShowGraceMinutes = Math.Clamp(item.NoShowGraceMinutes, 0, 1440),
+                MaximumReschedules = Math.Max(0, item.MaximumReschedules),
+                TimeLimit = Math.Max(0, item.TimeLimit), HideAnswers = item.HideAnswers
+            }
+        };
+        scheduleEditingId = null;
+        scheduleCard = new ExamCardModel(new StoredExam { Id = id, FileName = item.FileName, DataBase64 = string.Empty }, exam);
+        scheduleLocalValue = DateTime.Now.AddHours(exam.Properties.MinimumAdvanceSchedulingHours).AddMinutes(1).ToString("yyyy-MM-ddTHH:mm");
+        return Task.CompletedTask;
     }
 
     private DateTimeOffset lastTaskProgressUtc;

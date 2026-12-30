@@ -387,7 +387,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
             if (!upload.Success) return upload;
 
             // Keep exams/index.json in sync so the web app lists the new exam.
-            var manifest = await UpdateManifestAsync(settings, folder, name, cancellationToken);
+            var manifest = await UpdateManifestAsync(settings, folder, name, read.Exam, cancellationToken);
             return manifest.Success
                 ? new(true, $"Published {name} and updated the exam list in GitHub. The site updates after its deployment workflow completes.", upload.Url)
                 : new GitHubPublishResult(true, $"PARTIAL PUBLISH: {name} is already in the repository, but {folder}/index.json was not updated. Do not retry blindly—the exam file may already be live in the repository. {manifest.Message}", upload.Url) { IsPartial = true };
@@ -492,7 +492,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
     }
 
     private async Task<GitHubPublishResult> UpdateManifestAsync(
-        DeploymentSettings settings, string folder, string name, CancellationToken cancellationToken)
+        DeploymentSettings settings, string folder, string name, OpenExamSuite.Shared.Exam exam, CancellationToken cancellationToken)
     {
         var path = $"{folder}/index.json";
         var (existing, _) = await GetFileAsync(settings, path, cancellationToken);
@@ -510,9 +510,32 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
             }
         }
         var list = root["exams"] as JsonArray ?? new JsonArray();
-        if (list.Any(x => string.Equals(x?.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase)))
-            return new(true, "Already listed.");
-        list.Add(name);
+        var existingEntry = list.FirstOrDefault(x =>
+            string.Equals(x is JsonValue value && value.TryGetValue<string>(out var legacyName) ? legacyName :
+                x is JsonObject obj ? (obj["fileName"]?.GetValue<string>() ?? obj["file"]?.GetValue<string>()) : null,
+                name, StringComparison.OrdinalIgnoreCase));
+        var properties = exam.Properties;
+        var metadata = new JsonObject
+        {
+            ["fileName"] = name,
+            ["title"] = properties.Title,
+            ["code"] = properties.Code,
+            ["providerId"] = properties.ProviderId,
+            ["minimumAdvanceSchedulingHours"] = Math.Max(24, properties.MinimumAdvanceSchedulingHours),
+            ["cancellationCutoffHours"] = Math.Max(0, properties.CancellationCutoffHours),
+            ["noShowGraceMinutes"] = Math.Clamp(properties.NoShowGraceMinutes, 0, 1440),
+            ["maximumReschedules"] = Math.Max(0, properties.MaximumReschedules),
+            ["timeLimit"] = Math.Max(0, properties.TimeLimit),
+            ["hideAnswers"] = properties.HideAnswers
+        };
+        if (existingEntry is not null)
+        {
+            var index = list.IndexOf(existingEntry);
+            if (JsonNode.DeepEquals(existingEntry, metadata))
+                return new(true, "Exam file and catalogue metadata are already up to date.");
+            list[index] = metadata;
+        }
+        else list.Add(metadata);
         root["exams"] = list;
         var json = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         return await PutFileAsync(settings, path, Encoding.UTF8.GetBytes(json), $"List exam {name}", cancellationToken);
@@ -564,7 +587,9 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
     private async Task<GitHubPublishResult> PutFileAsync(
         DeploymentSettings settings, string remotePath, byte[] content, string message, CancellationToken cancellationToken)
     {
-        var (_, sha) = await GetFileAsync(settings, remotePath, cancellationToken);
+        var (existingBytes, sha) = await GetFileAsync(settings, remotePath, cancellationToken);
+        if (existingBytes is not null && existingBytes.AsSpan().SequenceEqual(content))
+            return new(true, "Already up to date.");
         var body = new JsonObject
         {
             ["message"] = message,
