@@ -1072,15 +1072,29 @@
                 }
 
                 if (contentUnchanged && historicalVersions.Count == originalHistoryCount) continue;
-                await Store.SaveExamAsync(new StoredExam
+                var storedExam = new StoredExam
                 {
                     Id = id,
                     FileName = name,
                     DataBase64 = base64,
                     HistoricalVersions = historicalVersions,
                     AddedUtc = existing?.AddedUtc ?? DateTimeOffset.UtcNow.ToString("O")
-                });
+                };
+                await Store.SaveExamAsync(storedExam);
                 changed = true;
+
+                // Publish each completed record to the visible Exam Library immediately.
+                // Do not wait for the remaining OEF files in the catalogue.
+                var visibleCard = new ExamCardModel(storedExam, parsed.Exam);
+                visibleCard.LastAttempt = recentAttempts
+                    .Where(attempt => attempt.ExamId == id)
+                    .OrderByDescending(attempt => ParseDate(attempt.CompletedUtc))
+                    .FirstOrDefault();
+                var visibleIndex = exams.FindIndex(item => item.Stored.Id == id);
+                if (visibleIndex >= 0) exams[visibleIndex] = visibleCard;
+                else exams.Add(visibleCard);
+                await InvokeAsync(StateHasChanged);
+                await Task.Yield();
             }
             catch (Exception ex)
             {
