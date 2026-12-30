@@ -54,27 +54,39 @@ public static class Grader
             }
         }
 
-        var resultSpread = new List<SectionResult>(sections.Count);
-        foreach (var section in sections)
+        var sectionMembership = new Dictionary<Question, HashSet<int>>();
+        for (var sectionIndex = 0; sectionIndex < sections.Count; sectionIndex++)
         {
-            // Build membership once per section, then walk the presented questions in their
-            // existing order. This avoids repeatedly scanning each section for every question.
-            var sectionQuestionSet = new HashSet<Question>(section.Questions);
-            var sectionTotal = 0;
-            var sectionCorrect = 0;
-            for (var index = 0; index < questions.Count; index++)
+            foreach (var question in sections[sectionIndex].Questions)
             {
-                var question = questions[index];
-                if (!sectionQuestionSet.Contains(question))
-                    continue;
-
-                sectionTotal++;
-                if (index < userAnswers.Length && IsCorrect(userAnswers[index], question))
-                    sectionCorrect++;
+                if (!sectionMembership.TryGetValue(question, out var memberships))
+                {
+                    memberships = [];
+                    sectionMembership.Add(question, memberships);
+                }
+                memberships.Add(sectionIndex);
             }
-
-            resultSpread.Add(new SectionResult(section.Title, sectionTotal, sectionCorrect));
         }
+
+        var sectionTotals = new int[sections.Count];
+        var sectionCorrectCounts = new int[sections.Count];
+        for (var questionIndex = 0; questionIndex < questions.Count; questionIndex++)
+        {
+            var question = questions[questionIndex];
+            if (!sectionMembership.TryGetValue(question, out var memberships))
+                continue;
+
+            foreach (var sectionIndex in memberships)
+            {
+                sectionTotals[sectionIndex]++;
+                if (questionIndex < userAnswers.Length && IsCorrect(userAnswers[questionIndex], question))
+                    sectionCorrectCounts[sectionIndex]++;
+            }
+        }
+
+        var resultSpread = new List<SectionResult>(sections.Count);
+        for (var sectionIndex = 0; sectionIndex < sections.Count; sectionIndex++)
+            resultSpread.Add(new SectionResult(sections[sectionIndex].Title, sectionTotals[sectionIndex], sectionCorrectCounts[sectionIndex]));
 
         // A candidate cannot finish with a negative score, even when penalties exceed awards.
         var earnedMarks = Math.Max(0d, earnedBeforeFloor);
