@@ -1,0 +1,93 @@
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+@using OpenExamSuite.Shared.Models
+
+<main class="oes-attempt-shell">
+    @if (!string.IsNullOrWhiteSpace(AttemptNotice))
+    {
+        <div class="oes-inline-warning" role="status" aria-live="polite">@AttemptNotice</div>
+    }
+    <div class="oes-attempt-header"><div><div class="oes-eyebrow">@(PracticeMode ? "PRACTICE SESSION" : "EXAM IN PROGRESS")</div><h1>@ExamTitle</h1><small>@CandidateName</small></div><div class="oes-attempt-metrics"><div><small>PROGRESS</small><strong>@AnsweredCount / @QuestionCount</strong></div>@if (ShowTimer) { <div class="oes-timer @(TimeRemaining.TotalMinutes < 5 ? "warning" : "")"><small>TIME REMAINING</small><strong>@TimeRemaining.ToString(@"hh\:mm\:ss")</strong></div> }@if (PracticeMode) { <button class="oes-button oes-secondary" @onclick="OnPause">@(Paused ? "Resume" : "Pause")</button> }<button class="oes-button @(PracticeMode ? "oes-secondary" : "oes-danger")" @onclick="OnOpenReview">@(PracticeMode ? "Finish practice" : "End exam")</button></div></div>
+    @if (Paused)
+    {
+        <section class="oes-paused"><div class="oes-empty-icon">Ⅱ</div><h2>Examination paused</h2><p>Your answers are retained in this session. Resume when you are ready.</p><button class="oes-button oes-primary" @onclick="OnResume">Resume examination</button></section>
+    }
+    else if (QuestionCount > 0)
+    {
+        <div class="oes-progress-track"><span style="width:@ProgressPercent%"></span></div>
+        <div class="oes-player-layout"><section class="oes-question-panel">
+            <div class="oes-question-meta"><span>QUESTION @(CurrentIndex + 1) OF @QuestionCount</span><span>@CurrentSectionTitle</span></div>
+            <div class="oes-question-text">@((MarkupString)SafeQuestionText(CurrentQuestion.Text))</div>
+            @if (CurrentQuestion.ImageData is { Length: > 0 }) { <img class="oes-question-image" src="@QuestionImage(CurrentQuestion.ImageData)" alt="Question illustration" /> }
+            <p class="oes-answer-hint">
+                @(CurrentQuestion.IsMultipleChoice ? "Select all correct answers." : "Select one answer.")
+                · Correct: +@CurrentQuestion.Marks.ToString("0.##") marks
+                · Incorrect: −@CurrentQuestion.NegativeMarks.ToString("0.##") marks
+                · Unanswered: 0
+            </p>
+            <div class="oes-options">
+                @foreach (var option in CurrentQuestion.Options)
+                {
+                    var selected = CurrentAnswers.Contains(option.Alphabet);
+                    var showMark = PracticeMode && CheckedQuestions.Contains(CurrentIndex);
+                    var isCorrectOption = IsCorrectOption(CurrentQuestion, option.Alphabet);
+                    <label class="oes-option @(selected ? "selected" : "") @(showMark && isCorrectOption ? "correct" : "") @(showMark && selected && !isCorrectOption ? "incorrect" : "") @(IsCurrentLocked ? "locked" : "")">
+                        <input type="@(CurrentQuestion.IsMultipleChoice ? "checkbox" : "radio")" name="answer-@CurrentIndex" checked="@selected" disabled="@IsCurrentLocked" @onchange="e => OnAnswerChanged.InvokeAsync((option.Alphabet, e))" />
+                        <span class="oes-option-letter">@option.Alphabet</span><span class="oes-option-text">@option.Text@if (option.ImageData is { Length: > 0 }) { <img class="oes-option-image" src="@QuestionImage(option.ImageData)" alt="Answer option illustration" /> }</span>
+                        @if (showMark && isCorrectOption) { <span class="oes-option-mark">✓ Correct</span> }
+                        else if (showMark && selected) { <span class="oes-option-mark">× Your answer</span> }
+                    </label>
+                }
+            </div>
+            @if (PracticeMode && CheckedQuestions.Contains(CurrentIndex))
+            {
+                <div class="oes-feedback @(CurrentCorrect ? "good" : "bad")"><strong>@(CurrentCorrect ? "Correct answer" : "Not quite — review the correct answer")</strong>@if (!string.IsNullOrWhiteSpace(CurrentQuestion.Explanation)) { <p>@CurrentQuestion.Explanation</p> }</div>
+            }
+            <div class="oes-question-actions"><button class="oes-button oes-secondary" @onclick="OnToggleFlag">@(Flagged.Contains(CurrentIndex) ? "⚑ Flagged" : "⚐ Flag for review")</button>@if (PracticeMode && !CheckedQuestions.Contains(CurrentIndex)) { <button class="oes-button oes-outline" @onclick="OnCheckAnswer" disabled="@(CurrentAnswers.Count == 0)">Check answer</button> }</div>
+        </section><aside class="oes-navigator"><div class="oes-nav-heading"><strong>Question navigator</strong><small>@AnsweredCount answered · @Flagged.Count flagged</small></div><div class="oes-question-grid">
+            <Virtualize Items="@NavigatorItems" Context="index" ItemSize="41" OverscanCount="10">
+                <button @key="index" class="@(index == CurrentIndex ? "current" : "") @(IsAnswered(index) ? "answered" : "") @(Flagged.Contains(index) ? "flagged" : "")" @onclick="() => OnNavigate.InvokeAsync(index)">@(index + 1)</button>
+            </Virtualize>
+        </div><div class="oes-legend"><span><i class="current"></i>Current</span><span><i class="answered"></i>Answered</span><span><i class="flagged"></i>Flagged</span><span><i></i>Unanswered</span></div><button class="oes-button oes-primary oes-full" @onclick="OnOpenReview">Review &amp; submit →</button></aside></div>
+        <footer class="oes-player-footer"><button class="oes-button oes-secondary" @onclick="OnPrevious" disabled="@(CurrentIndex == 0)">← Previous</button><span>Question @(CurrentIndex + 1) of @QuestionCount</span><button class="oes-button oes-secondary" @onclick="OnNext" disabled="@(CurrentIndex == QuestionCount - 1)">Next →</button></footer>
+    }
+</main>
+
+@code {
+    [Parameter] public string? ExamTitle { get; set; }
+    [Parameter] public string CandidateName { get; set; } = "";
+    [Parameter] public string AttemptNotice { get; set; } = "";
+    [Parameter] public bool PracticeMode { get; set; }
+    [Parameter] public bool Paused { get; set; }
+    [Parameter] public bool ShowTimer { get; set; }
+    [Parameter] public TimeSpan TimeRemaining { get; set; }
+    [Parameter] public int AnsweredCount { get; set; }
+    [Parameter] public int QuestionCount { get; set; }
+    [Parameter] public int CurrentIndex { get; set; }
+    [Parameter] public double ProgressPercent { get; set; }
+    [Parameter, EditorRequired] public Question CurrentQuestion { get; set; } = new();
+    [Parameter] public string CurrentSectionTitle { get; set; } = "";
+    [Parameter] public HashSet<char> CurrentAnswers { get; set; } = [];
+    [Parameter] public bool IsCurrentLocked { get; set; }
+    [Parameter] public bool CurrentCorrect { get; set; }
+    [Parameter] public HashSet<int> Flagged { get; set; } = [];
+    [Parameter] public HashSet<int> CheckedQuestions { get; set; } = [];\n    [Parameter] public HashSet<int> AnsweredIndices { get; set; } = [];
+    [Parameter] public List<int> NavigatorItems { get; set; } = [];
+    [Parameter, EditorRequired] public Func<byte[], string> QuestionImage { get; set; } = _ => "";
+    [Parameter] public EventCallback<(char Letter, ChangeEventArgs Args)> OnAnswerChanged { get; set; }
+    [Parameter] public EventCallback OnToggleFlag { get; set; }
+    [Parameter] public EventCallback OnCheckAnswer { get; set; }
+    [Parameter] public EventCallback<int> OnNavigate { get; set; }
+    [Parameter] public EventCallback OnPrevious { get; set; }
+    [Parameter] public EventCallback OnNext { get; set; }
+    [Parameter] public EventCallback OnPause { get; set; }
+    [Parameter] public EventCallback OnResume { get; set; }
+    [Parameter] public EventCallback OnOpenReview { get; set; }
+
+    private bool IsAnswered(int index) => AnsweredIndices.Contains(index);
+    private static bool IsCorrectOption(Question question, char letter) =>
+        question.IsMultipleChoice ? question.Answers.Contains(letter) : question.Answer == letter;
+    private static string SafeQuestionText(string value) =>
+        System.Net.WebUtility.HtmlEncode(value).Replace("\n", "<br>");
+}
