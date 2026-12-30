@@ -23,17 +23,25 @@ function getWorker() {
     return worker;
 }
 
-export function parseOef(base64) {
+export function parseOef(sourceBytes) {
     const id = ++nextId;
     return new Promise((resolve, reject) => {
         pending.set(id, { resolve, reject });
         try {
-            getWorker().postMessage({ requestId: id, base64 });
+            const bytes = sourceBytes instanceof Uint8Array ? sourceBytes : new Uint8Array(sourceBytes);
+            const transferable = bytes.slice();
+            getWorker().postMessage({ requestId: id, bytes: transferable }, [transferable.buffer]);
         } catch (error) {
             pending.delete(id);
             reject(error);
         }
     });
+}
+
+export async function sha256Hex(sourceBytes) {
+    const bytes = sourceBytes instanceof Uint8Array ? sourceBytes : new Uint8Array(sourceBytes);
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("").toUpperCase();
 }
 
 export function terminate() {
