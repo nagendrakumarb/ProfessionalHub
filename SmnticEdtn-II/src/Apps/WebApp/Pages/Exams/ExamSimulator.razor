@@ -153,7 +153,7 @@
                 <section class="oes-panel" role="status" aria-live="polite" style="margin:0 0 1rem">
                     <div class="oes-section-title"><h2>Updating exam library</h2><strong>@syncCompleted / @syncTotal</strong></div>
                     <p class="oes-muted">@syncMessage</p>
-                    <div class="oes-mini-track" aria-label="Exam library synchronization progress"><span style="width:@(syncTotal == 0 ? 0 : syncCompleted * 100d / syncTotal)%"></span></div>
+                    <div class="oes-mini-track oes-exam-load-track @(syncTotal == 0 ? "is-indeterminate" : "")" aria-label="Exam library synchronization progress"><span style="width:@(syncTotal == 0 ? 0 : syncCompleted * 100d / syncTotal)%"></span></div>
                     <small>@(syncTotal == 0 ? "Preparing…" : $"{Math.Round(syncCompleted * 100d / syncTotal)}% complete") · You can continue using the exam library.</small>
                 </section>
             }
@@ -969,6 +969,8 @@
             }
 
             offset += page.Items.Count;
+            userExamLoadCompleted = Math.Min(userExamLoadTotal, offset);
+            if (!disposed) await InvokeAsync(StateHasChanged);
             if (!page.HasMore || disposed)
                 break;
         }
