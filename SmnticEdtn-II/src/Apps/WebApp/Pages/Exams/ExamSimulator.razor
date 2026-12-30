@@ -2928,6 +2928,18 @@
                 await Store.SaveCertificateAsync(currentCertificate);
             }
 
+            // Update the in-memory history from the record just saved. Re-reading every
+            // attempt and certificate page here made a completed practice submission wait
+            // on the entire candidate history, even though the result is already available.
+            recentAttempts.RemoveAll(item => string.Equals(item.Id, storedAttempt.Id, StringComparison.Ordinal));
+            recentAttempts.Insert(0, storedAttempt);
+            currentCard.LastAttempt = storedAttempt;
+            if (currentCertificate is not null)
+            {
+                certificates.RemoveAll(item => string.Equals(item.Id, currentCertificate.Id, StringComparison.Ordinal));
+                certificates.Insert(0, currentCertificate);
+            }
+
             screen = Screen.Results;
             attemptPersistenceNotice = string.Empty;
             await UpdateProgressDialogAsync(100, "Result saved. Opening your results…");
@@ -2938,13 +2950,6 @@
             catch (Exception cleanupException)
             {
                 Logger.LogWarning(cleanupException, "Attempt {AttemptId} was submitted, but its recovery draft could not be cleared.", currentAttemptId);
-                ShowMessage("Your result was saved, but the unfinished-attempt recovery entry could not be cleared. You can discard it from the exam library if it appears again.", true);
-            }
-            try { await RefreshResultHistoryAsync(); }
-            catch (Exception historyException)
-            {
-                Logger.LogWarning(historyException, "Attempt {AttemptId} was submitted, but result history could not be refreshed.", currentAttemptId);
-                ShowMessage("Your result was saved, but the result history could not be refreshed. Return to the library and refresh it later.", true);
             }
             if (timeExpired) ShowMessage("Time is up. Your examination was submitted automatically.");
         }
