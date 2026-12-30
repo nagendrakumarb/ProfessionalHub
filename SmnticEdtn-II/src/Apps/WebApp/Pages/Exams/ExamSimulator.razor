@@ -565,13 +565,19 @@
         }
 
         var exam = card.Exam;
-        cachedRealExamQuestionCount = realQuestionCount == 0
-            ? 0
-            : string.Equals(exam.Properties.BlueprintAllocationMode, "Weight", StringComparison.OrdinalIgnoreCase)
-                ? Math.Max(0, exam.Properties.BlueprintQuestionCount)
-                : exam.Sections.Sum(section => Math.Max(0, section.BlueprintQuestionCount)) is var configuredTargets && configuredTargets > 0
-                    ? configuredTargets
-                    : realQuestionCount;
+        if (realQuestionCount == 0)
+        {
+            cachedRealExamQuestionCount = 0;
+        }
+        else if (string.Equals(exam.Properties.BlueprintAllocationMode, "Weight", StringComparison.OrdinalIgnoreCase))
+        {
+            cachedRealExamQuestionCount = Math.Max(0, exam.Properties.BlueprintQuestionCount);
+        }
+        else
+        {
+            var configuredTargets = exam.Sections.Sum(section => Math.Max(0, section.BlueprintQuestionCount));
+            cachedRealExamQuestionCount = configuredTargets > 0 ? configuredTargets : realQuestionCount;
+        }
     }
 
     private const int StandardExamMinutes = 120;
