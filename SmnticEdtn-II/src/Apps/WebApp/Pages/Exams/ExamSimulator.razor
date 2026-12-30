@@ -183,12 +183,15 @@
                     @foreach (var pending in VisiblePendingPublishedExams)
                     {
                         <article class="oes-exam-card oes-exam-card-loading" @key="pending.FileName">
-                            <div class="oes-card-top"><div class="oes-file-icon" aria-hidden="true">▤</div><span class="oes-load-state loading">◌ @pending.Status</span></div>
+                            <div class="oes-card-top"><div class="oes-file-icon" aria-hidden="true">▤</div><span class="oes-load-state @(pending.IsFailed ? "failed" : "loading")">@(pending.IsFailed ? "!" : "◌") @pending.Status</span></div>
                             <h3>@System.IO.Path.GetFileNameWithoutExtension(pending.FileName)</h3>
                             <div class="oes-exam-code">@pending.FileName</div>
                             <div class="oes-exam-facts"><span>Exam details are being read from the published OEF file.</span></div>
-                            <div class="oes-never-attempted">Not ready yet</div>
-                            <div class="oes-card-actions"><button class="oes-button oes-primary" disabled>Loading exam…</button></div>
+                            <div class="oes-exam-availability" role="status" aria-live="polite">
+                                <div class="oes-exam-availability-track"><span class="@(pending.IsFailed ? "failed" : "")" style="width:@pending.Progress%"></span></div>
+                                <div class="oes-exam-availability-meta"><strong>@(pending.IsFailed ? "Unavailable" : $"{pending.Progress}%")</strong><small>@(pending.IsFailed ? "Could not load this OEF" : pending.Status)</small></div>
+                            </div>
+                            <div class="oes-card-actions"><button class="oes-button oes-primary" disabled>@(pending.IsFailed ? "Not available" : "Loading exam…")</button></div>
                         </article>
                     }
                 </div>
@@ -381,6 +384,8 @@
     {
         public string FileName { get; set; } = "";
         public string Status { get; set; } = "Waiting to load";
+        public int Progress { get; set; }
+        public bool IsFailed { get; set; }
     }
     private readonly List<PendingPublishedExam> pendingPublishedExams = [];
     private readonly HashSet<string> availableProviderIds = new(StringComparer.OrdinalIgnoreCase);
@@ -1047,20 +1052,63 @@
         {
             syncMessage = $"Downloading and checking {name}…";
             var pendingItem = pendingPublishedExams.FirstOrDefault(item => string.Equals(item.FileName, name, StringComparison.OrdinalIgnoreCase));
-            if (pendingItem is not null) pendingItem.Status = "Loading details";
+            if (pendingItem is not null)
+            {
+                pendingItem.Status = "Connecting";
+                pendingItem.Progress = 2;
+                pendingItem.IsFailed = false;
+            }
             await InvokeAsync(StateHasChanged);
             await Task.Yield();
             var id = PublishedIdPrefix + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name.ToLowerInvariant())))[..16].ToLowerInvariant();
             try
             {
-                var bytes = await Http.GetByteArrayAsync($"exams/{Uri.EscapeDataString(name)}");
+                using var response = await Http.GetAsync($"exams/{Uri.EscapeDataString(name)}", HttpCompletionOption.ResponseHeadersRead);
+                response.EnsureSuccessStatusCode();
+                var expectedLength = response.Content.Headers.ContentLength;
+                await using var responseStream = await response.Content.ReadAsStreamAsync();
+                using var downloaded = new MemoryStream(expectedLength is > 0 and <= int.MaxValue ? (int)expectedLength.Value : 0);
+                var buffer = new byte[64 * 1024];
+                long received = 0;
+                int read;
+                while ((read = await responseStream.ReadAsync(buffer)) > 0)
+                {
+                    await downloaded.WriteAsync(buffer.AsMemory(0, read));
+                    received += read;
+                    if (pendingItem is not null)
+                    {
+                        pendingItem.Status = "Downloading OEF";
+                        pendingItem.Progress = expectedLength is > 0
+                            ? Math.Clamp(5 + (int)(received * 65 / expectedLength.Value), 5, 70)
+                            : 35;
+                        await InvokeAsync(StateHasChanged);
+                    }
+                }
+                var bytes = downloaded.ToArray();
+                if (pendingItem is not null)
+                {
+                    pendingItem.Status = "Reading exam structure";
+                    pendingItem.Progress = 78;
+                    await InvokeAsync(StateHasChanged);
+                }
                 using var stream = new MemoryStream(bytes);
                 var parsed = reader.FromOef(stream);
                 if (!parsed.Success || parsed.Exam is null)
                 {
                     syncFailed++;
-                    if (pendingItem is not null) pendingItem.Status = "Not ready · Invalid OEF";
+                    if (pendingItem is not null)
+                    {
+                        pendingItem.Status = "Invalid OEF";
+                        pendingItem.Progress = 0;
+                        pendingItem.IsFailed = true;
+                    }
                     continue;
+                }
+                if (pendingItem is not null)
+                {
+                    pendingItem.Status = "Saving exam details";
+                    pendingItem.Progress = 90;
+                    await InvokeAsync(StateHasChanged);
                 }
                 var base64 = Convert.ToBase64String(bytes);
                 var existing = await Store.GetExamAsync(id);
@@ -1140,7 +1188,12 @@
             catch (Exception ex)
             {
                 syncFailed++;
-                if (pendingItem is not null) pendingItem.Status = "Not ready · Load failed";
+                if (pendingItem is not null)
+                {
+                    pendingItem.Status = "Load failed";
+                    pendingItem.Progress = 0;
+                    pendingItem.IsFailed = true;
+                }
                 Logger.LogWarning(ex, "Could not synchronize published exam {ExamFileName}.", name);
             }
             finally
