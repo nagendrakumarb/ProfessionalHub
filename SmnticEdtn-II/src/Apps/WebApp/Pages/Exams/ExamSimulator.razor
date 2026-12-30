@@ -406,10 +406,26 @@
     }
 
     private IJSObjectReference? _oefParserModule;
+    private Task<IJSObjectReference>? _oefParserModuleTask;
+    private Task? _oefParserWarmupTask;
+
+    private Task<IJSObjectReference> GetOefParserModuleAsync()
+    {
+        // Share one import task so background warm-up and a fast user click cannot
+        // race and create separate parser workers.
+        return _oefParserModuleTask ??= ImportOefParserModuleAsync();
+    }
+
+    private async Task<IJSObjectReference> ImportOefParserModuleAsync()
+    {
+        _oefParserModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/oef-parser-client.js");
+        return _oefParserModule;
+    }
+
     private async Task<Exam?> ParseOefAsync(byte[] bytes)
     {
-        _oefParserModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/oef-parser-client.js");
-        var json = await _oefParserModule.InvokeAsync<string>("parseOef", bytes);
+        var module = await GetOefParserModuleAsync();
+        var json = await module.InvokeAsync<string>("parseOef", bytes);
         return System.Text.Json.JsonSerializer.Deserialize<Exam>(json);
     }
     private readonly List<ExamCardModel> exams = [];
@@ -697,6 +713,11 @@
             libraryReady = true;
             isLoading = false;
             await InvokeAsync(StateHasChanged);
+
+            // Start the parser engine immediately after the first interactive paint.
+            // Do not wait for catalogue synchronization or local shelf hydration: either
+            // can take long enough that the first Practice click beats the old warm-up.
+            _ = StartOefParserWarmup();
 
             // Start catalogue retrieval immediately. Profile, local OEF shelf, provider,
             // recovery, history and schedules hydrate independently after first paint.
@@ -1058,12 +1079,6 @@
         if (disposed) return;
         await SyncPublishedExamsInBackgroundAsync();
 
-        // Start the isolated .NET/WASM OEF parser before the first Practice click.
-        // The parser's cold runtime initialization used to happen inside the click
-        // handler and kept the "Opening practice" dialog visible even before parsing
-        // the actual exam had begun. Warm it in its worker while the library is idle.
-        _ = WarmOefParserInBackgroundAsync();
-
         // Give the candidate a clear interaction window after the published cards
         // appear. Local canonical shelf reads/parsing must not compete with opening
         // Practice or the schedule editor.
@@ -1099,12 +1114,15 @@
         // by non-critical history, recovery, or schedule hydration.
     }
 
+    private Task StartOefParserWarmup() => _oefParserWarmupTask ??= WarmOefParserInBackgroundAsync();
+
     private async Task WarmOefParserInBackgroundAsync()
     {
         try
         {
-            _oefParserModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/oef-parser-client.js");
-            await _oefParserModule.InvokeVoidAsync("warmup");
+            var module = await GetOefParserModuleAsync();
+            await module.InvokeVoidAsync("warmup");
+            Logger.LogInformation("The background OEF parser engine is ready.");
         }
         catch (Exception ex)
         {
@@ -1809,7 +1827,11 @@
         {
             await ShowProgressDialogAsync(
                 practice ? "Opening practice" : "Opening examination",
-                "Loading the published examination…", 8);
+                "Preparing the examination engine…", 4);
+            // If the user opens an exam before background initialization has finished,
+            // join that same warm-up task rather than starting a second WASM runtime.
+            await StartOefParserWarmup();
+            await UpdateProgressDialogAsync(8, "Loading the published examination…");
             var card = await LoadPublishedExamAsync(item);
             if (card is not null)
             {
