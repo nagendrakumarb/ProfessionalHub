@@ -80,3 +80,36 @@
 .oes-question-grid button{display:inline-grid;place-items:center;width:calc(20% - 7px);margin:3px;vertical-align:top;}
 @media(max-width:720px){.oes-question-grid button{width:calc(12.5% - 7px);}}
 @media(max-width:430px){.oes-question-grid button{width:calc(16.666% - 7px);}}
+
+
+/* Exam actions report their current stage while the browser keeps the page responsive. */
+.oes-progress-backdrop{
+    position:fixed;inset:0;z-index:2500;display:grid;place-items:center;
+    padding:20px;background:rgba(12,22,39,.62);backdrop-filter:blur(3px);
+    animation:oes-progress-fade-in .18s ease-out;
+}
+.oes-progress-dialog{
+    width:min(460px,100%);padding:30px 32px 26px;border:1px solid rgba(255,255,255,.72);
+    border-radius:22px;background:var(--oes-panel,#fff);color:var(--oes-ink,#17243b);
+    box-shadow:0 24px 80px rgba(4,13,30,.28);text-align:center;
+}
+.oes-progress-spinner{
+    width:42px;height:42px;margin:0 auto 18px;border:4px solid rgba(20,151,137,.18);
+    border-top-color:#159b8c;border-right-color:#159b8c;border-radius:50%;
+    animation:oes-progress-spin .8s linear infinite;
+}
+.oes-progress-dialog h2{margin:0 0 8px;font-size:1.35rem;line-height:1.25}
+.oes-progress-dialog p{min-height:1.5em;margin:0 0 20px;color:var(--oes-muted,#63738a)}
+.oes-progress-track{height:10px;overflow:hidden;border-radius:999px;background:#e8edf3}
+.oes-progress-track span{
+    display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#087f78,#23b99d);
+    transition:width .25s ease;
+}
+.oes-progress-dialog small{display:block;margin-top:12px;color:var(--oes-muted,#63738a);font-size:.82rem}
+@keyframes oes-progress-spin{to{transform:rotate(360deg)}}
+@keyframes oes-progress-fade-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){
+    .oes-progress-backdrop,.oes-progress-spinner{animation-duration:2.4s}
+    .oes-progress-track span{transition:none}
+}
+@media(max-width:520px){.oes-progress-dialog{padding:24px 20px 22px;border-radius:18px}}
