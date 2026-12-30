@@ -100,6 +100,7 @@ public sealed class CandidateAttemptRecoveryContractTests
             new CandidateQuestionSourcePosition { SectionIndex = 1, QuestionIndex = 0 },
             new CandidateQuestionSourcePosition { SectionIndex = 0, QuestionIndex = 0 }
         ];
+        snapshot.OptionOrders = ["CBA", "BA"];
 
         var restored = JsonSerializer.Deserialize<CandidateAttemptSnapshot>(JsonSerializer.Serialize(snapshot));
 
@@ -108,7 +109,24 @@ public sealed class CandidateAttemptRecoveryContractTests
         Assert.Empty(restored.QuestionOrder);
         Assert.Equal(2, restored.SourceQuestionOrder.Count);
         Assert.Equal(new[] { 1, 0 }, restored.SourceQuestionOrder.Select(position => position.SectionIndex));
+        Assert.Equal(new[] { "CBA", "BA" }, restored.OptionOrders);
         Assert.True(restored.IsValidFor("candidate-17", "exam-42", 3, 45));
+    }
+
+    [Fact]
+    public void CompactSnapshot_RejectsOptionOrderCountThatDoesNotMatchQuestionOrder()
+    {
+        var snapshot = CreateSnapshot();
+        snapshot.Sections = [];
+        snapshot.QuestionOrder = [];
+        snapshot.SourceQuestionOrder =
+        [
+            new CandidateQuestionSourcePosition { SectionIndex = 1, QuestionIndex = 0 },
+            new CandidateQuestionSourcePosition { SectionIndex = 0, QuestionIndex = 0 }
+        ];
+        snapshot.OptionOrders = ["CBA"];
+
+        Assert.False(snapshot.IsValidFor("candidate-17", "exam-42", 3, 45));
     }
 
     [Fact]
