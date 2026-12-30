@@ -412,7 +412,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
             if (existing is null) return (true, "No exams are published yet.", []);
             var root = JsonNode.Parse(Encoding.UTF8.GetString(existing))?.AsObject();
             var names = (root?["exams"] as JsonArray)?
-                .Select(x => x?.GetValue<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!).ToList() ?? [];
+                .Select(ReadManifestFileName).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!).ToList() ?? [];
             return (true, $"{names.Count} published exam(s).", names);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
@@ -439,7 +439,9 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
 
             var upload = await PutFileAsync(settings, $"{folder}/{copyName}", bytes, $"Duplicate exam {name}", cancellationToken);
             if (!upload.Success) return upload;
-            var manifest = await UpdateManifestAsync(settings, folder, copyName, cancellationToken);
+            var manifest = await UpdateManifestAsync(settings, folder, copyName,
+                new OpenExamSuite.Shared.Exam { Properties = new OpenExamSuite.Shared.Properties { Title = stem } },
+                cancellationToken);
             return manifest.Success
                 ? new(true, $"Created {copyName}. The site updates after its deployment workflow completes.", upload.Url)
                 : new(true, $"Created {copyName}, but index.json was not updated: {manifest.Message}", upload.Url);
@@ -464,7 +466,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
                 var root = JsonNode.Parse(Encoding.UTF8.GetString(existing))?.AsObject() ?? new JsonObject();
                 var list = root["exams"] as JsonArray ?? new JsonArray();
                 for (var i = list.Count - 1; i >= 0; i--)
-                    if (string.Equals(list[i]?.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase)) list.RemoveAt(i);
+                    if (string.Equals(ReadManifestFileName(list[i]), name, StringComparison.OrdinalIgnoreCase)) list.RemoveAt(i);
                 root["exams"] = list;
                 var put = await PutFileAsync(settings, path,
                     Encoding.UTF8.GetBytes(root.ToJsonString(new JsonSerializerOptions { WriteIndented = true })),
@@ -490,6 +492,10 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) { return new(false, $"Remove failed: {ex.Message}"); }
     }
+
+    private static string? ReadManifestFileName(JsonNode? item) =>
+        item is JsonValue value && value.TryGetValue<string>(out var legacyName) ? legacyName :
+        item is JsonObject obj ? (obj["fileName"]?.GetValue<string>() ?? obj["file"]?.GetValue<string>()) : null;
 
     private async Task<GitHubPublishResult> UpdateManifestAsync(
         DeploymentSettings settings, string folder, string name, OpenExamSuite.Shared.Exam exam, CancellationToken cancellationToken)
