@@ -890,29 +890,54 @@
 
     private readonly SemaphoreSlim attemptDraftSaveGate = new(1, 1);
     private readonly SemaphoreSlim attemptSubmitGate = new(1, 1);
+    private CancellationTokenSource? attemptDraftDebounce;
 
     private async Task SaveAttemptDraftAsync()
     {
         if (currentCard is null || result is not null || _questions.Count == 0
             || screen is not (Screen.Attempt or Screen.ReviewSubmit)) return;
 
-        // Answer, navigation and timer callbacks can request autosave at nearly the same time.
-        // Serialize the writes so an older snapshot can never finish after and overwrite a newer one.
+        // Navigation and answer changes can fire repeatedly while the candidate moves
+        // through a large exam. Debounce before doing any CPU work or storage I/O so
+        // the Blazor click handler returns immediately and only the latest state is saved.
+        var debounce = new CancellationTokenSource();
+        var previousDebounce = attemptDraftDebounce;
+        attemptDraftDebounce = debounce;
+        previousDebounce?.Cancel();
+        try
+        {
+            await Task.Delay(350, debounce.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            debounce.Dispose();
+            return;
+        }
+        if (disposed || !ReferenceEquals(attemptDraftDebounce, debounce))
+        {
+            debounce.Dispose();
+            return;
+        }
+
+        // Serialize writes so an older snapshot cannot overwrite a newer one.
         await attemptDraftSaveGate.WaitAsync();
         try
         {
+            var positionByQuestion = new Dictionary<Question, CandidateQuestionPosition>();
+            for (var sectionIndex = 0; sectionIndex < _sections.Count; sectionIndex++)
+            {
+                var sectionQuestions = _sections[sectionIndex].Questions;
+                for (var questionIndex = 0; questionIndex < sectionQuestions.Count; questionIndex++)
+                    positionByQuestion.TryAdd(sectionQuestions[questionIndex],
+                        new CandidateQuestionPosition { SectionIndex = sectionIndex, QuestionIndex = questionIndex });
+            }
+
             var positions = new List<CandidateQuestionPosition>(_questions.Count);
             foreach (var question in _questions)
             {
-                var found = false;
-                for (var sectionIndex = 0; sectionIndex < _sections.Count && !found; sectionIndex++)
-                {
-                    var questionIndex = _sections[sectionIndex].Questions.FindIndex(item => ReferenceEquals(item, question));
-                    if (questionIndex < 0) continue;
-                    positions.Add(new CandidateQuestionPosition { SectionIndex = sectionIndex, QuestionIndex = questionIndex });
-                    found = true;
-                }
-                if (!found) throw new InvalidOperationException("The selected question is not part of the saved section set.");
+                if (!positionByQuestion.TryGetValue(question, out var position))
+                    throw new InvalidOperationException("The selected question is not part of the saved section set.");
+                positions.Add(position);
             }
 
             var draft = new CandidateAttemptSnapshot
@@ -2234,5 +2259,10 @@
     private static string FormatDate(string value) => ParseDate(value) == DateTimeOffset.MinValue ? "—" : ParseDate(value).ToLocalTime().ToString("dd MMM yyyy, HH:mm");
     private static string SafeQuestionText(string value) => System.Net.WebUtility.HtmlEncode(value).Replace("\n", "<br>");
     private static string QuestionImage(byte[] bytes) => $"data:{(bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 ? "image/jpeg" : "image/png")};base64,{Convert.ToBase64String(bytes)}";
-    public void Dispose() { disposed = true; StopTimer(); }
+    public void Dispose()
+    {
+        disposed = true;
+        attemptDraftDebounce?.Cancel();
+        StopTimer();
+    }
 }
