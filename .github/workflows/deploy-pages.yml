@@ -50,6 +50,8 @@ jobs:
           node --check src/Apps/WebApp/wwwroot/js/spreadsheet-import-drop.js
           node --check src/Apps/WebApp/wwwroot/js/user-settings-backup.js
           node --check src/Apps/WebApp/wwwroot/js/rusto/rusto-web.js
+          node --check src/Apps/WebApp/wwwroot/js/oef-parser-client.js
+          node --check src/Apps/WebApp/wwwroot/js/oef-parser.worker.js
       - name: Install browser acceptance-test runtime
         run: |
           npm install --no-save playwright@1.55.0
@@ -171,6 +173,9 @@ jobs:
           done < <(find "$RUSTO_DIR" -mindepth 1 -maxdepth 1 -printf '%f\n')
 
           echo "Professional Hub publish output verified."
+
+      - name: Verify OEF parsing runs off the UI thread in Chromium
+        run: node src/Tests/Browser/oef-parser-worker.mjs
 
       - name: Report static package size
         run: |
