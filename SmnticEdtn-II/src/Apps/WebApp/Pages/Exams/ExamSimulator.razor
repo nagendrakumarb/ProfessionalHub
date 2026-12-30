@@ -1535,7 +1535,11 @@
             }
 
             candidateName = profileName.Trim();
-            await SaveCandidateProfileSettingsAsync();
+            // Practice is a local learning flow and must not depend on writing the
+            // candidate-profile canonical settings file. A profile-storage conflict
+            // must never prevent a candidate from practising.
+            if (!practiceMode)
+                await SaveCandidateProfileSettingsAsync();
             if (!practiceMode)
             {
                 // Real exam conditions are applied internally and are not configurable by the candidate.
