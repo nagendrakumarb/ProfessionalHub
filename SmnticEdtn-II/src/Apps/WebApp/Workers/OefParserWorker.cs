@@ -10,12 +10,13 @@ using OpenExamSuite.Shared.Utilities;
 public static partial class OefParserWorker
 {
     [JSExport]
-    public static string ParseOef(string base64)
+    public static string ParseOef(byte[] bytes)
     {
-        if (string.IsNullOrWhiteSpace(base64))
-            throw new ArgumentException("The OEF payload is empty.", nameof(base64));
+        if (bytes is null || bytes.Length == 0)
+            throw new ArgumentException("The OEF payload is empty.", nameof(bytes));
 
-        var bytes = Convert.FromBase64String(base64);
+        // JS interop passes the worker's Uint8Array directly. Avoid the previous
+        // Uint8Array -> base64 string -> byte[] conversion and its extra allocations.
         using var stream = new MemoryStream(bytes, writable: false);
         var result = new Reader().FromOef(stream);
         if (!result.Success || result.Exam is null)
