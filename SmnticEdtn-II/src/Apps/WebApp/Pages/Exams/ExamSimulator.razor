@@ -1925,7 +1925,12 @@
                         if (practiceMode && (int)TimeRemaining.TotalSeconds % 15 == 0)
                             await SaveAttemptDraftAsync();
                     }
-                    StateHasChanged();
+                    // The exam screen contains a potentially large question navigator and
+                    // image-heavy question body. Re-rendering the entire page every second
+                    // makes the timer a continuous main-thread workload. Keep the clock
+                    // accurate internally, but refresh its visible value at a bounded rate.
+                    if ((int)TimeRemaining.TotalSeconds % 5 == 0 || TimeRemaining == TimeSpan.Zero)
+                        StateHasChanged();
                 });
             }
         }
@@ -1967,13 +1972,14 @@
         if (_questions.Count == 0) return;
         _currentIndex = Math.Clamp(index, 0, _questions.Count - 1);
         _currentCorrect = IsQuestionCorrect(_currentIndex);
-        _ = SaveAttemptDraftAsync();
+        // Navigation is transient UI state. Persisting it rewrote the complete
+        // image-heavy attempt snapshot on every question click.
     }
     private void GoToQuestionFromReview(int index) { screen = Screen.Attempt; paused = false; GoToQuestion(index); }
     private void PreviousQuestion() => GoToQuestion(_currentIndex - 1);
     private void NextQuestion() => GoToQuestion(_currentIndex + 1);
-    private void OpenReview() { paused = false; screen = Screen.ReviewSubmit; _ = SaveAttemptDraftAsync(); }
-    private void ReturnToAttempt() { screen = Screen.Attempt; _ = SaveAttemptDraftAsync(); }
+    private void OpenReview() { paused = false; screen = Screen.ReviewSubmit; }
+    private void ReturnToAttempt() { screen = Screen.Attempt; }
 
     private Task SubmitManuallyAsync() => SubmitAttemptAsync(false);
 
