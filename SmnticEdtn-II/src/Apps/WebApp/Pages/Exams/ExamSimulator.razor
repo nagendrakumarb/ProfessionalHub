@@ -622,30 +622,41 @@
                 Navigation.NavigateTo("/storage-settings?returnUrl=%2Fexams", replace: true);
                 return;
             }
-            darkMode = await Store.GetSettingAsync("theme") == "dark";
             var subject = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
             if (!string.IsNullOrWhiteSpace(subject))
             {
                 var scopeBytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(subject));
                 candidateProfileScope = Convert.ToHexString(scopeBytes);
             }
-            profileName = await Store.GetSettingAsync(ProfileSetting("name")) ?? "";
-            profileEmail = await Store.GetSettingAsync(ProfileSetting("email")) ?? "";
-            profilePhone = await Store.GetSettingAsync(ProfileSetting("phone")) ?? "";
-            profileAddress = await Store.GetSettingAsync(ProfileSetting("address")) ?? "";
-            profilePhotoDataUrl = await Store.GetSettingAsync(ProfileSetting("photo")) ?? "";
+
+            // Read independent profile settings concurrently. Sequential browser-file
+            // reads made the first interactive render wait for each setting in turn.
+            var themeTask = Store.GetSettingAsync("theme");
+            var nameTask = Store.GetSettingAsync(ProfileSetting("name"));
+            var emailTask = Store.GetSettingAsync(ProfileSetting("email"));
+            var phoneTask = Store.GetSettingAsync(ProfileSetting("phone"));
+            var addressTask = Store.GetSettingAsync(ProfileSetting("address"));
+            var photoTask = Store.GetSettingAsync(ProfileSetting("photo"));
+            var reminderTask = Store.GetSettingAsync(ProfileSetting("exam-reminder-minutes"));
+            await Task.WhenAll(themeTask, nameTask, emailTask, phoneTask, addressTask, photoTask, reminderTask);
+            darkMode = await themeTask == "dark";
+            profileName = await nameTask ?? "";
+            profileEmail = await emailTask ?? "";
+            profilePhone = await phoneTask ?? "";
+            profileAddress = await addressTask ?? "";
+            profilePhotoDataUrl = await photoTask ?? "";
+            if (int.TryParse(await reminderTask, out var savedInterval))
+                reminderIntervalMinutes = Math.Clamp(savedInterval, 15, 1440);
+
             await PrefillCandidateProfileFromSignInAsync();
             candidateName = profileName;
-            // These independent reads should not block one another.
             await Task.WhenAll(LoadProviderCatalogueAsync(), LoadLibraryAsync());
             await LoadPendingAttemptDraftAsync();
-            // Render the library and existing schedules before running reconciliation.
-            // Reconciliation may touch many canonical files and must never hold the
-            // interactive page behind a startup loading overlay.
-            activeSchedules = (await Store.GetScheduledExamsAsync()).Where(x => x.OwnerId == CurrentOwnerId).ToList();
+
+            // Do not wait for schedule enumeration/reconciliation before exposing the
+            // exam library. It is independent background work and refreshes its own UI.
             libraryReady = true;
             _ = ReconcileSchedulesInBackgroundAsync();
-            if (int.TryParse(await Store.GetSettingAsync(ProfileSetting("exam-reminder-minutes")), out var savedInterval)) reminderIntervalMinutes = Math.Clamp(savedInterval, 15, 1440);
             await OpenPracticeFromQueryAsync();
         }
         catch (Exception ex) { Logger.LogError(ex, "Could not initialize the exam library."); ShowMessage("Could not load the exam library. Check Data Source access in Data Source Settings and try again.", true); }
@@ -819,38 +830,96 @@
     private async Task LoadLibraryAsync()
     {
         exams.Clear();
-        var attempts = await Store.GetAttemptsAsync();
+
+        // These collections are independent. Fetch them together instead of making
+        // the page wait for three complete canonical shelf scans in sequence.
+        var attemptsTask = Store.GetAttemptsAsync();
+        var certificatesTask = Store.GetCertificatesAsync();
+        var examsTask = Store.GetExamsAsync();
+        await Task.WhenAll(attemptsTask, certificatesTask, examsTask);
+
+        var attempts = await attemptsTask;
         recentAttempts = attempts.Where(a => a.OwnerId == CurrentOwnerId
             && !string.Equals(a.Status, "ExposureLedger", StringComparison.OrdinalIgnoreCase)
             && !string.Equals(a.Status, "InProgress", StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(a => ParseDate(a.CompletedUtc)).ToList();
-        certificates = (await Store.GetCertificatesAsync()).Where(c => c.OwnerId == CurrentOwnerId).ToList();
-        foreach (var stored in await Store.GetExamsAsync())
+        certificates = (await certificatesTask).Where(c => c.OwnerId == CurrentOwnerId).ToList();
+
+        var latestAttemptByExam = recentAttempts
+            .GroupBy(attempt => attempt.ExamId, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key,
+                group => group.OrderByDescending(attempt => ParseDate(attempt.CompletedUtc)).First(),
+                StringComparer.Ordinal);
+
+        var storedExams = await examsTask;
+        var userExams = new List<StoredExam>(storedExams.Count);
+        foreach (var stored in storedExams)
         {
-            // One-time migration: older releases copied published OEF payloads into the
-            // candidate store. Keep their lightweight identity/history but discard that duplicate.
+            // One-time cleanup of legacy published payload duplicates. This write is
+            // asynchronous and never blocks parsing the user's own imported exams.
             if (stored.Id.StartsWith(PublishedIdPrefix, StringComparison.OrdinalIgnoreCase))
             {
                 if (!string.IsNullOrEmpty(stored.DataBase64))
                 {
                     stored.DataBase64 = string.Empty;
-                    await Store.SaveExamAsync(stored);
+                    _ = Store.SaveExamAsync(stored);
                 }
                 continue;
             }
-            try
-            {
-                var bytes = Convert.FromBase64String(stored.DataBase64);
-                var parsedExam = await ParseOefAsync(bytes);
-                if (parsedExam is not null)
-                {
-                    var card = new ExamCardModel(stored, parsedExam);
-                    card.LastAttempt = recentAttempts.Where(a => a.ExamId == stored.Id).OrderByDescending(a => ParseDate(a.CompletedUtc)).FirstOrDefault();
-                    exams.Add(card);
-                }
-            }
-            catch { /* A damaged user-imported entry is skipped; other exams remain available. */ }
+            userExams.Add(stored);
         }
+
+        // OEF parsing already runs in a Web Worker. Keep a small concurrency bound so
+        // large libraries do not flood the worker or monopolise the browser's message
+        // queue, while avoiding the old one-file-at-a-time startup.
+        const int parseBatchSize = 3;
+        for (var offset = 0; offset < userExams.Count; offset += parseBatchSize)
+        {
+            var batch = userExams.Skip(offset).Take(parseBatchSize).ToArray();
+            var parsed = await Task.WhenAll(batch.Select(async stored =>
+            {
+                try
+                {
+                    var bytes = Convert.FromBase64String(stored.DataBase64);
+                    return (Stored: stored, Exam: await ParseOefAsync(bytes));
+                }
+                catch
+                {
+                    return (Stored: stored, Exam: (Exam?)null);
+                }
+            }));
+
+            foreach (var entry in parsed)
+            {
+                if (entry.Exam is null) continue;
+                var card = new ExamCardModel(entry.Stored, entry.Exam);
+                if (latestAttemptByExam.TryGetValue(entry.Stored.Id, out var lastAttempt))
+                    card.LastAttempt = lastAttempt;
+                exams.Add(card);
+            }
+            // Let Blazor paint and process input between bounded batches.
+            await Task.Yield();
+        }
+    }
+
+    private async Task RefreshResultHistoryAsync()
+    {
+        var attemptsTask = Store.GetAttemptsAsync();
+        var certificatesTask = Store.GetCertificatesAsync();
+        await Task.WhenAll(attemptsTask, certificatesTask);
+        recentAttempts = (await attemptsTask)
+            .Where(a => a.OwnerId == CurrentOwnerId
+                && !string.Equals(a.Status, "ExposureLedger", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(a.Status, "InProgress", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(a => ParseDate(a.CompletedUtc)).ToList();
+        certificates = (await certificatesTask).Where(c => c.OwnerId == CurrentOwnerId).ToList();
+        var latestAttemptByExam = recentAttempts
+            .GroupBy(attempt => attempt.ExamId, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key,
+                group => group.OrderByDescending(attempt => ParseDate(attempt.CompletedUtc)).First(),
+                StringComparer.Ordinal);
+        foreach (var card in exams)
+            card.LastAttempt = latestAttemptByExam.GetValueOrDefault(card.Stored.Id);
     }
 
     private string CurrentOwnerId => candidateProfileScope;
@@ -2282,7 +2351,7 @@
         // Clear only after the attempt, schedule and (when earned) certificate are saved.
         // A refresh during submission can then safely retry with the same stable record ids.
         await ClearAttemptDraftAsync();
-        await LoadLibraryAsync();
+        await RefreshResultHistoryAsync();
         screen = Screen.Results;
             if (timeExpired) ShowMessage("Time is up. Your examination was submitted automatically.");
         }
@@ -2318,12 +2387,18 @@
         practiceMode = true; paused = false; result = null; currentAttemptId = Guid.NewGuid().ToString("N"); _currentIndex = 0; _attemptStarted = DateTimeOffset.UtcNow; TimeRemaining = TimeSpan.Zero;
         screen = Screen.Attempt;
     }
-    private async Task BackToLibrary()
+    private Task BackToLibrary()
     {
-        if (result is null && currentCard is not null) await SaveAttemptDraftAsync();
-        StopTimer(); screen = Screen.Library; currentCard = null; result = null; paused = false;
-        await LoadLibraryAsync();
-        await LoadPendingAttemptDraftAsync();
+        // Preserve the in-memory library and return immediately. Draft persistence is
+        // already debounced and runs independently; re-reading every canonical exam,
+        // attempt and certificate here caused a full-library stall on every Back click.
+        if (result is null && currentCard is not null) _ = SaveAttemptDraftAsync();
+        StopTimer();
+        screen = Screen.Library;
+        currentCard = null;
+        result = null;
+        paused = false;
+        return Task.CompletedTask;
     }
     private void ToggleAttemptHistory() => showAllAttempts = !showAllAttempts;
 
