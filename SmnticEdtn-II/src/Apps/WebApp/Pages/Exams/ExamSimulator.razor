@@ -397,6 +397,8 @@
     private bool syncingPublishedExams;
     private int syncCompleted;
     private int syncTotal;
+    private int syncFailed;
+    private string? syncTaskId;
     private string syncMessage = "Checking published examinations…";
     private bool gridView = true;
     private bool darkMode;
@@ -970,7 +972,11 @@
             await SyncPublishedExamsAsync();
             if (!disposed) await InvokeAsync(StateHasChanged);
         }
-        catch (Exception ex) { Logger.LogWarning(ex, "Published exam synchronization could not finish in the background."); }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Published exam synchronization could not finish in the background.");
+            await FinishExamSyncTaskAsync("Failed", "Exam library synchronization failed. " + ex.Message);
+        }
     }
 
     private async Task SyncPublishedExamsAsync()
@@ -988,8 +994,19 @@
         var changed = false;
         syncTotal = published.Count;
         syncCompleted = 0;
+        syncFailed = 0;
         syncMessage = "Preparing to download published examinations…";
         syncingPublishedExams = syncTotal > 0;
+        if (syncTotal > 0)
+        {
+            try
+            {
+                syncTaskId = await JS.InvokeAsync<string>("professionalHub.tasks.start",
+                    "Exam Library Synchronization", "Published exam catalogue",
+                    new { kind = "Exam Library", module = "Open Exam Suite", destination = "exams", sourceType = "Published OEF catalogue" });
+            }
+            catch (Exception ex) { Logger.LogWarning(ex, "Could not register exam synchronization in Task Center."); }
+        }
         await InvokeAsync(StateHasChanged);
         await Task.Yield();
 
@@ -1004,7 +1021,7 @@
                 var bytes = await Http.GetByteArrayAsync($"exams/{Uri.EscapeDataString(name)}");
                 using var stream = new MemoryStream(bytes);
                 var parsed = reader.FromOef(stream);
-                if (!parsed.Success || parsed.Exam is null) continue;
+                if (!parsed.Success || parsed.Exam is null) { syncFailed++; continue; }
                 var base64 = Convert.ToBase64String(bytes);
                 var existing = await Store.GetExamAsync(id);
                 var contentUnchanged = existing is not null && existing.DataBase64 == base64;
@@ -1067,17 +1084,22 @@
             }
             catch (Exception ex)
             {
+                syncFailed++;
                 Logger.LogWarning(ex, "Could not synchronize published exam {ExamFileName}.", name);
             }
             finally
             {
                 syncCompleted++;
-                syncMessage = $"Checked {name}.";
+                syncMessage = $"Checked {name} · {syncCompleted} of {syncTotal} · {syncFailed} failed.";
+                await ReportExamSyncTaskAsync();
                 await InvokeAsync(StateHasChanged);
                 await Task.Yield();
             }
         }
         syncingPublishedExams = false;
+        var finalStatus = syncFailed == syncTotal && syncTotal > 0 ? "Failed" : "Completed";
+        var finalMessage = $"Exam library synchronization finished: {syncCompleted - syncFailed} succeeded, {syncFailed} failed, {syncTotal} total.";
+        await FinishExamSyncTaskAsync(finalStatus, finalMessage);
 
         // Each published exam is located by its deterministic ID. No shelf-wide read or
         // rewriting of existing attempts/certificates is needed during synchronization.
@@ -1086,6 +1108,25 @@
             await LoadLibraryAsync();
             await InvokeAsync(StateHasChanged);
         }
+    }
+
+    private async Task ReportExamSyncTaskAsync()
+    {
+        if (string.IsNullOrWhiteSpace(syncTaskId)) return;
+        try
+        {
+            var percent = syncTotal == 0 ? 100 : (int)Math.Round(syncCompleted * 100d / syncTotal);
+            await JS.InvokeVoidAsync("professionalHub.tasks.update", syncTaskId, syncMessage, percent);
+        }
+        catch (Exception ex) { Logger.LogDebug(ex, "Could not update Exam Library task progress."); }
+    }
+
+    private async Task FinishExamSyncTaskAsync(string status, string message)
+    {
+        if (string.IsNullOrWhiteSpace(syncTaskId)) return;
+        try { await JS.InvokeVoidAsync("professionalHub.tasks.finish", syncTaskId, status, message); }
+        catch (Exception ex) { Logger.LogDebug(ex, "Could not finalize Exam Library task history."); }
+        finally { syncTaskId = null; }
     }
 
     private bool HasActiveSchedule(ExamCardModel card) => activeSchedules.Any(x => x.OwnerId == CurrentOwnerId && x.ExamId == card.Stored.Id && (x.Status is "Scheduled" or "Started"));
