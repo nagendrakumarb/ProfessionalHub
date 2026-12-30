@@ -90,6 +90,45 @@ public sealed class CandidateAttemptRecoveryContractTests
     }
 
     [Fact]
+    public void CompactSnapshot_RoundTripsPublishedQuestionReferencesWithoutQuestionGraph()
+    {
+        var snapshot = CreateSnapshot();
+        snapshot.Sections = [];
+        snapshot.QuestionOrder = [];
+        snapshot.SourceQuestionOrder =
+        [
+            new CandidateQuestionSourcePosition { SectionIndex = 1, QuestionIndex = 0 },
+            new CandidateQuestionSourcePosition { SectionIndex = 0, QuestionIndex = 0 }
+        ];
+
+        var restored = JsonSerializer.Deserialize<CandidateAttemptSnapshot>(JsonSerializer.Serialize(snapshot));
+
+        Assert.NotNull(restored);
+        Assert.Empty(restored.Sections);
+        Assert.Empty(restored.QuestionOrder);
+        Assert.Equal(2, restored.SourceQuestionOrder.Count);
+        Assert.Equal(new[] { 1, 0 }, restored.SourceQuestionOrder.Select(position => position.SectionIndex));
+        Assert.True(restored.IsValidFor("candidate-17", "exam-42", 3, 45));
+    }
+
+    [Fact]
+    public void CompactSnapshot_RejectsDuplicateOrNegativePublishedQuestionReferences()
+    {
+        var snapshot = CreateSnapshot();
+        snapshot.Sections = [];
+        snapshot.QuestionOrder = [];
+        snapshot.SourceQuestionOrder =
+        [
+            new CandidateQuestionSourcePosition { SectionIndex = 1, QuestionIndex = 0 },
+            new CandidateQuestionSourcePosition { SectionIndex = 1, QuestionIndex = 0 }
+        ];
+        Assert.False(snapshot.IsValidFor("candidate-17", "exam-42", 3, 45));
+
+        snapshot.SourceQuestionOrder[1] = new CandidateQuestionSourcePosition { SectionIndex = -1, QuestionIndex = 0 };
+        Assert.False(snapshot.IsValidFor("candidate-17", "exam-42", 3, 45));
+    }
+
+    [Fact]
     public void ValidSnapshot_IsAcceptedForItsOwnerExamAndVersion()
     {
         var snapshot = CreateSnapshot();
