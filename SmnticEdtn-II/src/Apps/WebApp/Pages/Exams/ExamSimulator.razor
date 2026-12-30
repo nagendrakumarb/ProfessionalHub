@@ -1610,10 +1610,13 @@
                     Logger.LogError(saveException, "Could not restore the scheduled exam after a failed start.");
                 }
             }
-            Logger.LogError(ex, "Could not start exam {ExamId}.", currentCard.Stored.Id);
+            Logger.LogError(ex, "Could not start {AttemptMode} for exam {ExamId}.", practiceMode ? "practice" : "real exam", currentCard.Stored.Id);
             StopTimer();
             screen = Screen.Setup;
-            ShowMessage("Could not start this examination. Your appointment remains available; refresh the exam list and try again.", true);
+            var cause = ex.GetBaseException().Message;
+            ShowMessage(practiceMode
+                ? $"Could not start practice: {cause}"
+                : $"Could not start this examination: {cause}. Your appointment remains available; refresh the exam list and try again.", true);
         }
     }
 
