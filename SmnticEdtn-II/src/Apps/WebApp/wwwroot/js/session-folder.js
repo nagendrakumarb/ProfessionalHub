@@ -1012,8 +1012,15 @@ window.professionalHub.sessionFolder = {
         if(current&&known&&known!==current.versionToken)throw new Error(`Record '${id}' changed in another window. Reload the latest data before saving.`);
         const stable=value=>Array.isArray(value)?`[${value.map(stable).join(",")}]`:value&&typeof value==="object"?`{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`:JSON.stringify(value);
         if(current){
-            const prior=this.parseCanonicalEntity(current.yaml,module,entity,idField,path).record;
-            if(stable(prior)===stable(record)){this.canonicalCollectionVersions.set(path,current.versionToken);return this.lastSavedUtc;}
+            try {
+                const prior=this.parseCanonicalEntity(current.yaml,module,entity,idField,path).record;
+                if(stable(prior)===stable(record)){this.canonicalCollectionVersions.set(path,current.versionToken);return this.lastSavedUtc;}
+            } catch (error) {
+                // Preserve the malformed source in canonical version history, then replace it
+                // with the validated record supplied by the caller. A damaged old attempt must
+                // not block future submissions for this same stable attempt ID.
+                console.warn("[ProfessionalHub] Replacing an unreadable canonical record:",path,error);
+            }
         }
         const now=new Date().toISOString();
         const yaml=this.serializeCanonicalDocument({canonical:{moduleName:module,entityFolder:entity,entityId:String(id),lastModifiedUtc:now},record});
