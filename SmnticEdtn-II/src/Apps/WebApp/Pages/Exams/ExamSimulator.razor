@@ -1023,19 +1023,29 @@
         catch { /* Offline or manifest unavailable: keep whatever is already in the library. */ }
         if (published is null) return;
 
-        // Show every published file in the library immediately. A placeholder is
-        // replaced by a fully populated, Ready exam card as soon as its OEF parses.
+        // Browser storage is the local exam cache. Only files not already present
+        // need downloading; revisiting /exams must not fetch every published OEF again.
+        // Existing cached exams remain available immediately while new publications sync.
         pendingPublishedExams.Clear();
-        foreach (var fileName in published)
+        var cachedExamIds = exams.Select(item => item.Stored.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var filesToDownload = published.Where(fileName =>
         {
             var publishedId = PublishedIdPrefix + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(fileName.ToLowerInvariant())))[..16].ToLowerInvariant();
-            if (exams.Any(item => item.Stored.Id == publishedId)) continue;
+            return !cachedExamIds.Contains(publishedId);
+        }).ToList();
+        foreach (var fileName in filesToDownload)
             pendingPublishedExams.Add(new PendingPublishedExam { FileName = fileName });
-        }
         await InvokeAsync(StateHasChanged);
 
+        if (filesToDownload.Count == 0)
+        {
+            syncingPublishedExams = false;
+            syncTaskId = string.Empty;
+            return;
+        }
+
         var changed = 0;
-        syncTotal = published.Count;
+        syncTotal = filesToDownload.Count;
         syncCompleted = 0;
         syncFailed = 0;
         syncMessage = "Preparing to download published examinations…";
@@ -1054,7 +1064,7 @@
         await Task.Yield();
 
         var pendingByFileName = pendingPublishedExams.ToDictionary(item => item.FileName, StringComparer.OrdinalIgnoreCase);
-        await Parallel.ForEachAsync(published,
+        await Parallel.ForEachAsync(filesToDownload,
             new ParallelOptions { MaxDegreeOfParallelism = 3 },
             async (name, cancellationToken) =>
         {
