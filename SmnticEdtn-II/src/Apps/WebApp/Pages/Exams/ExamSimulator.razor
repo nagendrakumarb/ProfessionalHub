@@ -266,7 +266,8 @@
             IsCurrentLocked="@IsCurrentLocked"
             CurrentCorrect="@_currentCorrect"
             Flagged="@_flagged"
-            CheckedQuestions="@_checkedQuestions"\n            Answers="@_answers"
+            CheckedQuestions="@_checkedQuestions"
+            Answers="@_answers"
             NavigatorItems="@_questionNavigatorItems"
             QuestionImage="@QuestionImage"
             OnAnswerChanged="@HandlePlayerAnswerChanged"
@@ -277,7 +278,9 @@
             OnNext="@HandlePlayerNext"
             OnPause="@HandlePlayerPause"
             OnResume="@HandlePlayerResume"
-            OnOpenReview="@HandlePlayerOpenReview" />    else if (screen == Screen.ReviewSubmit)
+            OnOpenReview="@HandlePlayerOpenReview" />
+    }
+    else if (screen == Screen.ReviewSubmit)
     {
         <main class="oes-main oes-narrow"><button class="oes-back" @onclick="ReturnToAttempt">← Return to examination</button><div class="oes-page-heading compact"><div><div class="oes-eyebrow">@(practiceMode ? "FINAL CHECK" : "END EXAM")</div><h1>@(practiceMode ? "Review & submit" : "End exam")</h1><p>@(practiceMode ? "Check your progress before submitting." : "Check your progress before you end the exam. Your time keeps running until you submit.")</p>@if (EffectiveTimeLimit > 0) { <p class="oes-timer-line">Time remaining: <strong>@TimeRemaining.ToString(@"hh\:mm\:ss")</strong></p> }</div></div>
             <section class="oes-panel oes-review-summary"><div><strong>@AnsweredCount / @_questions.Count</strong><small>Questions answered</small></div><div><strong>@(_questions.Count - AnsweredCount)</strong><small>Unanswered</small></div><div><strong>@_flagged.Count</strong><small>Flagged for review</small></div></section>
