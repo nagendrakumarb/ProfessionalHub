@@ -28,6 +28,7 @@ function getWorker() {
         pending.delete(message.requestId);
         clearTimeout(request.timer);
         if (message.error) request.reject(new Error(message.error));
+        else if (message.ready === true) request.resolve(true);
         else if (typeof message.json !== "string" || !message.json)
             request.reject(new Error("The OEF worker returned an empty parsing result."));
         else request.resolve(message.json);
@@ -42,6 +43,25 @@ function getWorker() {
         if (worker === instance) resetWorker(new Error("The OEF parsing worker returned an unreadable message."));
     });
     return instance;
+}
+
+export function warmup() {
+    const id = ++nextId;
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+            if (!pending.has(id)) return;
+            pending.delete(id);
+            reject(new Error("OEF parser warm-up timed out."));
+        }, PARSE_TIMEOUT_MS);
+        pending.set(id, { resolve, reject, timer });
+        try {
+            getWorker().postMessage({ requestId: id, warmup: true });
+        } catch (error) {
+            clearTimeout(timer);
+            pending.delete(id);
+            reject(error);
+        }
+    });
 }
 
 export function parseOef(sourceBytes) {
