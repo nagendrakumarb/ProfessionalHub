@@ -190,7 +190,7 @@
                             @if (!IsProviderAvailable(pending)) { <div class="oes-inline-warning" role="alert">@ProviderValidationMessage(pending.ProviderId)</div> }
                             @if (!string.IsNullOrWhiteSpace(pending.Error)) { <div class="oes-inline-warning" role="alert">@pending.Error</div> }
                             <div class="oes-card-actions">
-                                <button class="oes-button oes-primary" @onclick="() => OpenPublishedSetupAsync(pending, false)" disabled="@pending.IsLoading">@(pending.IsLoading ? pending.LoadStage + "…" : "Start scheduled exam")</button>
+                                <button class="oes-button oes-primary" @onclick="() => OpenPublishedSetupAsync(pending, false)" disabled="@pending.IsLoading">"Start scheduled exam"</button>
                                 <button class="oes-button oes-outline" @onclick="() => SchedulePublishedExamAsync(pending)">Schedule real exam</button>
                                 <button class="oes-button oes-secondary" @onclick="() => OpenPublishedSetupAsync(pending, true)" disabled="@pending.IsLoading">Practice</button>
                             </div>
@@ -1471,13 +1471,17 @@
         var bankId = string.IsNullOrWhiteSpace(card.Exam.Properties.QuestionBankId)
             ? card.Exam.Properties.ExamId
             : card.Exam.Properties.QuestionBankId;
-        exposedQuestionIds = await Store.GetExposedQuestionIdsAsync(CurrentOwnerId, bankId);
         practiceMode = practice && !card.Exam.Properties.HideAnswers;
+        // The exposure ledger is only for real-exam anti-repeat rules. Practice must
+        // remain repeatable and must not wait on a cross-device canonical checkout.
+        exposedQuestionIds = practiceMode
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : await Store.GetExposedQuestionIdsAsync(CurrentOwnerId, bankId);
         candidateName = profileName.Trim();   // the signed-in candidate's profile name
         practiceTimed = false;
         questionSet = "All";
         randomCount = Math.Min(10, card.Exam.Sections.SelectMany(section => section.Questions)
-            .Count(question => question.IsActive && !exposedQuestionIds.Contains(question.Id)
+            .Count(question => question.IsActive && (practiceMode || !exposedQuestionIds.Contains(question.Id))
                 && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)));
         timerOverride = 0;
         shuffleQuestions = false;
