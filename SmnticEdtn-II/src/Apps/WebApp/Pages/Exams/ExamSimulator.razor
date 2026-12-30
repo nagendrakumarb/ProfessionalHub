@@ -741,10 +741,17 @@
         certificates = (await Store.GetCertificatesAsync()).Where(c => c.OwnerId == CurrentOwnerId).ToList();
         foreach (var stored in await Store.GetExamsAsync())
         {
-            // Published exams are served from wwwroot/exams and must never be rehydrated
-            // from a second, full-size copy in the user's persistent data source.
+            // One-time migration: older releases copied published OEF payloads into the
+            // candidate store. Keep their lightweight identity/history but discard that duplicate.
             if (stored.Id.StartsWith(PublishedIdPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!string.IsNullOrEmpty(stored.DataBase64))
+                {
+                    stored.DataBase64 = string.Empty;
+                    await Store.SaveExamAsync(stored);
+                }
                 continue;
+            }
             try
             {
                 var bytes = Convert.FromBase64String(stored.DataBase64);
@@ -1100,17 +1107,25 @@
 
             var currentHash = await _oefParserModule!.InvokeAsync<string>("sha256Hex", bytes);
             var existing = await Store.GetExamAsync(id);
-            var storedExam = new StoredExam
+            var storedExam = existing ?? new StoredExam
             {
                 Id = id,
                 FileName = item.FileName,
                 DataBase64 = string.Empty,
-                ContentSha256 = currentHash,
-                HistoricalVersions = existing?.HistoricalVersions ?? [],
-                AddedUtc = existing?.AddedUtc ?? DateTimeOffset.UtcNow.ToString("O")
+                AddedUtc = DateTimeOffset.UtcNow.ToString("O")
             };
-            // Persist only the lightweight identity/hash; the OEF remains in wwwroot.
-            await Store.SaveExamAsync(storedExam);
+            var metadataChanged = existing is null
+                || !string.Equals(existing.ContentSha256, currentHash, StringComparison.OrdinalIgnoreCase)
+                || !string.IsNullOrEmpty(existing.DataBase64)
+                || !string.Equals(existing.FileName, item.FileName, StringComparison.Ordinal);
+            if (metadataChanged)
+            {
+                storedExam.FileName = item.FileName;
+                storedExam.DataBase64 = string.Empty;
+                storedExam.ContentSha256 = currentHash;
+                // Preserve any historical snapshots; only the active static OEF payload is removed.
+                await Store.SaveExamAsync(storedExam);
+            }
             var card = new ExamCardModel(storedExam, parsedExam)
             {
                 LastAttempt = recentAttempts.Where(attempt => attempt.ExamId == id)
