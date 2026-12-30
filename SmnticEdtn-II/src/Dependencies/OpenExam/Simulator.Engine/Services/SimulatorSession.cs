@@ -607,6 +607,26 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
             return SelectFromSections(realExamSections, allocations, applyDifficultyMix: true);
         }
 
+        if (settings.QuestionSet == QuestionSetMode.MissedQuestions)
+        {
+            if (_missedQuestionSelection != null)
+                return CloneSelection(_missedQuestionSelection);
+
+            var filteredExam = new Exam
+            {
+                Properties = exam.Properties,
+                Sections = exam.Sections.Select(section => new Section
+                {
+                    Id = section.Id,
+                    Title = section.Title,
+                    Questions = section.Questions.Where(question => question.IsActive
+                        && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase))
+                        .Select(CloneQuestion).ToList()
+                }).ToList()
+            };
+            return ComposeMissedQuestions(filteredExam, settings.MissedQuestionIndices);
+        }
+
         var practiceSections = exam.Sections
             .Select(section => new SectionQuestionSet(section, section.Questions.Where(question => question.IsActive
                 && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)).ToList()))
@@ -621,24 +641,6 @@ public sealed class SimulatorSession : ISimulatorSession, IDisposable
             practiceSections = exam.Sections
                 .Select(section => new SectionQuestionSet(section, section.Questions.Where(q => q.IsActive).ToList()))
                 .ToArray();
-        }
-
-        if (settings.QuestionSet == QuestionSetMode.MissedQuestions)
-        {
-            if (_missedQuestionSelection != null)
-                return CloneSelection(_missedQuestionSelection);
-
-            var filteredExam = new Exam
-            {
-                Properties = exam.Properties,
-                Sections = practiceSections.Select(section => new Section
-                {
-                    Id = section.Source.Id,
-                    Title = section.Source.Title,
-                    Questions = section.Questions.Select(CloneQuestion).ToList()
-                }).ToList()
-            };
-            return ComposeMissedQuestions(filteredExam, settings.MissedQuestionIndices);
         }
 
         if (settings.QuestionSet == QuestionSetMode.SelectedSections)
