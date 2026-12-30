@@ -1058,6 +1058,12 @@
         if (disposed) return;
         await SyncPublishedExamsInBackgroundAsync();
 
+        // Start the isolated .NET/WASM OEF parser before the first Practice click.
+        // The parser's cold runtime initialization used to happen inside the click
+        // handler and kept the "Opening practice" dialog visible even before parsing
+        // the actual exam had begun. Warm it in its worker while the library is idle.
+        _ = WarmOefParserInBackgroundAsync();
+
         // Give the candidate a clear interaction window after the published cards
         // appear. Local canonical shelf reads/parsing must not compete with opening
         // Practice or the schedule editor.
@@ -1091,6 +1097,21 @@
 
         // The local OEF shelf was loaded first so the primary exam list is not delayed
         // by non-critical history, recovery, or schedule hydration.
+    }
+
+    private async Task WarmOefParserInBackgroundAsync()
+    {
+        try
+        {
+            _oefParserModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/oef-parser-client.js");
+            await _oefParserModule.InvokeVoidAsync("warmup");
+        }
+        catch (Exception ex)
+        {
+            // Warm-up is an optimization only. A later Practice click can still
+            // initialize the parser normally and report a specific parsing error.
+            Logger.LogDebug(ex, "Background OEF parser warm-up did not complete.");
+        }
     }
 
     private async Task LoadAttemptRecoveryInBackgroundAsync()
