@@ -248,7 +248,11 @@
     else if (screen == Screen.Attempt)
     {
         <main class="oes-attempt-shell">
-            <div class="oes-attempt-header"><div><div class="oes-eyebrow">@(practiceMode ? "PRACTICE SESSION" : "EXAM IN PROGRESS")</div><h1>@currentCard?.Exam.Properties.Title</h1><small>@candidateName</small></div><div class="oes-attempt-metrics"><div><small>PROGRESS</small><strong>@AnsweredCount / @_questions.Count</strong></div>@if (EffectiveTimeLimit > 0) { <div class="oes-timer @(TimeRemaining.TotalMinutes < 5 ? "warning" : "")"><small>TIME REMAINING</small><strong>@TimeRemaining.ToString(@"hh\:mm\:ss")</strong></div> }@if (practiceMode) { <button class="oes-button oes-secondary" @onclick="PauseAttempt">@(paused ? "Resume" : "Pause")</button> }<button class="oes-button @(practiceMode ? "oes-secondary" : "oes-danger")" @onclick="OpenReview">@(practiceMode ? "Finish practice" : "End exam")</button></div></div>
+            @if (!string.IsNullOrWhiteSpace(attemptPersistenceNotice))
+            {
+                <div class="oes-inline-warning" role="status" aria-live="polite">@attemptPersistenceNotice</div>
+            }
+            <div class="oes-attempt-header><div><div class="oes-eyebrow">@(practiceMode ? "PRACTICE SESSION" : "EXAM IN PROGRESS")</div><h1>@currentCard?.Exam.Properties.Title</h1><small>@candidateName</small></div><div class="oes-attempt-metrics"><div><small>PROGRESS</small><strong>@AnsweredCount / @_questions.Count</strong></div>@if (EffectiveTimeLimit > 0) { <div class="oes-timer @(TimeRemaining.TotalMinutes < 5 ? "warning" : "")"><small>TIME REMAINING</small><strong>@TimeRemaining.ToString(@"hh\:mm\:ss")</strong></div> }@if (practiceMode) { <button class="oes-button oes-secondary" @onclick="PauseAttempt">@(paused ? "Resume" : "Pause")</button> }<button class="oes-button @(practiceMode ? "oes-secondary" : "oes-danger")" @onclick="OpenReview">@(practiceMode ? "Finish practice" : "End exam")</button></div></div>
             @if (paused)
             {
                 <section class="oes-paused"><div class="oes-empty-icon">Ⅱ</div><h2>Examination paused</h2><p>Your answers are retained in this session. Resume when you are ready.</p><button class="oes-button oes-primary" @onclick="ResumeAttempt">Resume examination</button></section>
@@ -480,6 +484,7 @@
     private TimeSpan TimeRemaining;
     private DateTimeOffset? attemptDeadlineUtc;
     private CandidateAttemptSnapshot? pendingAttemptDraft;
+    private string attemptPersistenceNotice = string.Empty;
     private CancellationTokenSource? _timerCts;
     private string SetupSummary => $"{SetupQuestionCount} questions · Pass mark {PassMark(currentCard!.Exam)}%";
     private int PracticeQuestionCount
@@ -939,6 +944,7 @@
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Could not save the current exam attempt snapshot.");
+            attemptPersistenceNotice = "Your current answers could not be saved to this data source. Keep this page open and check the data source connection.";
         }
         finally
         {
@@ -1593,6 +1599,7 @@
             _answers.Clear(); foreach (var _ in _questions) _answers.Add([]);
             _flagged.Clear(); _checkedQuestions.Clear(); _lockedQuestions.Clear();
             _currentIndex = 0; paused = false; result = null; currentCertificate = null; currentAttemptId = Guid.NewGuid().ToString("N"); _attemptStarted = DateTimeOffset.UtcNow;
+            attemptPersistenceNotice = string.Empty;
             var minutes = EffectiveTimeLimit;
             TimeRemaining = TimeSpan.FromMinutes(minutes);
             attemptDeadlineUtc = !practiceMode && minutes > 0 ? _attemptStarted.AddMinutes(minutes) : null;
@@ -1602,8 +1609,18 @@
             if (!practiceMode && !await Store.ClaimQuestionExposureAsync(CurrentOwnerId, bankId, _questions.Select(question => question.Id).ToArray()))
                 throw new InvalidOperationException("Another active session has already claimed one or more selected questions. Return to the exam setup and try again.");
 
-            // Save the full OEF snapshot before the first question is shown. This record
-            // remains immutable as historical evidence even if the published file changes.
+            // Practice shows the selected first question before it waits on the data source.
+            // This keeps a slow or unavailable persistence backend from making the Start
+            // button appear to do nothing.
+            if (practiceMode)
+            {
+                screen = Screen.Attempt;
+                attemptPersistenceNotice = "Practice is ready. Saving your attempt…";
+                await InvokeAsync(StateHasChanged);
+            }
+
+            // Save the full OEF snapshot. This record remains immutable as historical
+            // evidence even if the published file changes.
             await Store.SaveAttemptAsync(new StoredAttempt
             {
                 Id = currentAttemptId,
@@ -1630,6 +1647,7 @@
             }
 
             screen = Screen.Attempt;
+            attemptPersistenceNotice = string.Empty;
             await SaveAttemptDraftAsync();
             if (minutes > 0) StartTimer();
         }
@@ -1647,11 +1665,20 @@
             }
             Logger.LogError(ex, "Could not start {AttemptMode} for exam {ExamId}.", practiceMode ? "practice" : "real exam", currentCard.Stored.Id);
             StopTimer();
-            screen = Screen.Setup;
             var cause = ex.GetBaseException().Message;
-            ShowMessage(practiceMode
-                ? $"Could not start practice: {cause}"
-                : $"Could not start this examination: {cause}. Your appointment remains available; refresh the exam list and try again.", true);
+            if (practiceMode && _questions.Count > 0)
+            {
+                // Keep the selected question visible and make a failed persistence write
+                // explicit. The candidate can still practise in this session.
+                screen = Screen.Attempt;
+                attemptPersistenceNotice = $"Practice is active, but saving the attempt failed: {cause}. Your current answers may not be saved.";
+                if (EffectiveTimeLimit > 0) StartTimer();
+            }
+            else
+            {
+                screen = Screen.Setup;
+                ShowMessage($"Could not start this examination: {cause}. Your appointment remains available; refresh the exam list and try again.", true);
+            }
         }
     }
 
