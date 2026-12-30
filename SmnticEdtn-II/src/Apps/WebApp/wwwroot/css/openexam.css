@@ -113,3 +113,12 @@
     .oes-progress-track span{transition:none}
 }
 @media(max-width:520px){.oes-progress-dialog{padding:24px 20px 22px;border-radius:18px}}
+
+
+/* The first exam-catalogue page and published metadata have no known total yet. */
+.oes-exam-load-track.is-indeterminate{position:relative;overflow:hidden}
+.oes-exam-load-track.is-indeterminate span{
+    width:30%!important;min-width:30%;animation:oes-exam-load-slide 1.25s ease-in-out infinite alternate;
+}
+@keyframes oes-exam-load-slide{from{transform:translateX(0)}to{transform:translateX(230%)}}
+@media(prefers-reduced-motion:reduce){.oes-exam-load-track.is-indeterminate span{animation-duration:2.5s}}
