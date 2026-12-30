@@ -717,11 +717,17 @@
     private string ProfileSetting(string field) => $"candidate-profile:{candidateProfileScope}:{field}";
     private async Task SaveCandidateProfileSettingsAsync()
     {
-        await Store.SaveSettingAsync(ProfileSetting("name"), profileName.Trim());
-        await Store.SaveSettingAsync(ProfileSetting("email"), profileEmail.Trim());
-        await Store.SaveSettingAsync(ProfileSetting("phone"), profilePhone.Trim());
-        await Store.SaveSettingAsync(ProfileSetting("address"), profileAddress.Trim());
-        await Store.SaveSettingAsync(ProfileSetting("photo"), profilePhotoDataUrl);
+        // Update the profile as one canonical-state transaction. Five separate
+        // read/modify/write calls can race with another tab and invalidate the
+        // canonical version token between fields.
+        var settings = await Store.ReadAsync<Dictionary<string, string>>("candidate-profile.yaml")
+            ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        settings[ProfileSetting("name")] = profileName.Trim();
+        settings[ProfileSetting("email")] = profileEmail.Trim();
+        settings[ProfileSetting("phone")] = profilePhone.Trim();
+        settings[ProfileSetting("address")] = profileAddress.Trim();
+        settings[ProfileSetting("photo")] = profilePhotoDataUrl;
+        await Store.WriteAsync("candidate-profile.yaml", settings);
     }
 
     private async Task SelectCandidatePhotoAsync(InputFileChangeEventArgs e)
