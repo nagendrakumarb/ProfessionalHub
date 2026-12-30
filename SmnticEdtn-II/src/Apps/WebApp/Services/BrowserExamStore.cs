@@ -264,6 +264,8 @@ public sealed class StoredExam : ICanonicalEntity<string>
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string FileName { get; set; } = "exam.oef";
     public string DataBase64 { get; set; } = string.Empty;
+    /// <summary>Content identity for published static OEF assets; payload remains in wwwroot.</summary>
+    public string ContentSha256 { get; set; } = string.Empty;
     public string AddedUtc { get; set; } = DateTimeOffset.UtcNow.ToString("O");
     /// <summary>Append-only OEF versions observed during publication synchronization.</summary>
     public List<StoredExamVersionSnapshot> HistoricalVersions { get; set; } = [];
