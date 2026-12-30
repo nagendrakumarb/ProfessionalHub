@@ -32,7 +32,7 @@ public class SimulatorSessionTests : IClassFixture<SimulatorSessionTestFixture>
     public async Task StartAttempt_Practice_HasNoTimer()
     {
         var session = _fixture.CreateSession();
-        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam());
+        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam(pool: "Practice"));
         SetupEmptyLibrary();
 
         await session.LoadExamAsync(examPath);
@@ -62,7 +62,7 @@ public class SimulatorSessionTests : IClassFixture<SimulatorSessionTestFixture>
     public async Task AnswerQuestion_Skipped_DoesNotAdvanceProgress()
     {
         var session = _fixture.CreateSession();
-        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam());
+        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam(pool: "Practice"));
         SetupEmptyLibrary();
 
         await session.LoadExamAsync(examPath);
@@ -84,7 +84,7 @@ public class SimulatorSessionTests : IClassFixture<SimulatorSessionTestFixture>
     public async Task AnswerQuestion_Answered_AdvancesProgress()
     {
         var session = _fixture.CreateSession();
-        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam());
+        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam(pool: "Practice"));
         SetupEmptyLibrary();
 
         await session.LoadExamAsync(examPath);
@@ -102,7 +102,7 @@ public class SimulatorSessionTests : IClassFixture<SimulatorSessionTestFixture>
     public async Task ToggleFlag_IncrementsFlaggedCount()
     {
         var session = _fixture.CreateSession();
-        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam());
+        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam(pool: "Practice"));
         SetupEmptyLibrary();
 
         await session.LoadExamAsync(examPath);
@@ -128,7 +128,7 @@ public class SimulatorSessionTests : IClassFixture<SimulatorSessionTestFixture>
     public async Task CheckAnswer_Practice_LocksAndRevealsExplanation()
     {
         var session = _fixture.CreateSession();
-        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam());
+        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam(pool: "Practice"));
         SetupEmptyLibrary();
 
         await session.LoadExamAsync(examPath);
@@ -528,7 +528,7 @@ public class SimulatorSessionTests : IClassFixture<SimulatorSessionTestFixture>
     public async Task AnswerReview_FiltersRecomputeWhenChanged()
     {
         var session = _fixture.CreateSession();
-        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam());
+        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam(pool: "Practice"));
         SetupEmptyLibrary();
         _fixture.Library.Setup(x => x.SaveAttempt(It.IsAny<ExamAttempt>()));
 
@@ -555,7 +555,7 @@ public class SimulatorSessionTests : IClassFixture<SimulatorSessionTestFixture>
     public async Task EnterAnswerReview_CanStartOnMissedQuestions()
     {
         var session = _fixture.CreateSession();
-        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam());
+        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam(pool: "Practice"));
         SetupEmptyLibrary();
         _fixture.Library.Setup(x => x.SaveAttempt(It.IsAny<ExamAttempt>()));
 
