@@ -1281,11 +1281,17 @@
 
     private async Task OpenPublishedSetupAsync(PendingPublishedExam item, bool practice)
     {
-        var providerError = ProviderValidationMessage(item.ProviderId);
-        if (!string.IsNullOrEmpty(providerError))
+        // Provider publication/availability is required for real examinations,
+        // not for self-directed practice. Practice must remain usable independently
+        // of provider scheduling configuration.
+        if (!practice)
         {
-            ShowMessage(providerError, true);
-            return;
+            var providerError = ProviderValidationMessage(item.ProviderId);
+            if (!string.IsNullOrEmpty(providerError))
+            {
+                ShowMessage(providerError, true);
+                return;
+            }
         }
 
         var card = await LoadPublishedExamAsync(item);
@@ -1436,7 +1442,13 @@
             ShowMessage("Resume or discard your unfinished examination before starting another attempt.", true);
             return;
         }
-        if (!IsProviderAvailable(card)) { ShowMessage(ProviderValidationMessage(card.Exam.Properties.ProviderId), true); return; }
+        // Provider validation gates real exams only. Practice is independent of
+        // provider publication and appointment configuration.
+        if (!practice && !IsProviderAvailable(card))
+        {
+            ShowMessage(ProviderValidationMessage(card.Exam.Properties.ProviderId), true);
+            return;
+        }
         if (!practice && !HasScheduledStartWindow(card))
         {
             var appointment = ActiveSchedule(card);
