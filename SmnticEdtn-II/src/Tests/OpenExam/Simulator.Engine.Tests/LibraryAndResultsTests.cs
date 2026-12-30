@@ -176,7 +176,7 @@ public class LibraryAndResultsTests : IClassFixture<SimulatorSessionTestFixture>
     public async Task ExportResultsPdf_ProducesPdfBytes()
     {
         var session = _fixture.CreateSession();
-        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam());
+        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam(pool: "Practice"));
 
         await session.LoadExamAsync(examPath);
         await session.UpdatePreExamSettingsAsync(SimulatorSessionTestFixture.PracticeSettings());
