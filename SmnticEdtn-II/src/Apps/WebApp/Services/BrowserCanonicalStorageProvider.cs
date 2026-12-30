@@ -1,4 +1,5 @@
 using Microsoft.JSInterop;
+using System.Globalization;
 using ProfessionalHub.CanonicalWorkspace;
 
 namespace ProfessionalHub.Services;
@@ -11,8 +12,25 @@ public sealed class BrowserCanonicalStorageProvider(IJSRuntime js) : ICanonicalP
         await js.InvokeAsync<bool>("professionalHub.sessionFolder.canonicalStorageReady",ct);
     public async ValueTask<CanonicalStorageRead> ReadAsync(string relativePath,CancellationToken ct=default) =>
         await js.InvokeAsync<CanonicalStorageRead>("professionalHub.sessionFolder.readCanonicalYaml",ct,relativePath) ?? new(null,null);
-    public ValueTask<CanonicalStorageWrite> WriteAsync(string relativePath,string yaml,string? expectedVersionToken,CancellationToken ct=default) =>
-        js.InvokeAsync<CanonicalStorageWrite>("professionalHub.sessionFolder.writeCanonicalYaml",ct,relativePath,yaml,expectedVersionToken);
+    public ValueTask<CanonicalStorageWrite> WriteAsync(string relativePath,string yaml,string? expectedVersionToken,CancellationToken ct=default)
+    {
+        object? attemptIndexRecord = null;
+        if (relativePath.StartsWith("Exams/Attempts/", StringComparison.Ordinal)
+            && relativePath.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase))
+        {
+            var fileName = relativePath[(relativePath.LastIndexOf('/') + 1)..];
+            var id = Uri.UnescapeDataString(fileName[..^5]);
+            attemptIndexRecord = new
+            {
+                id,
+                completedUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)
+            };
+        }
+
+        return js.InvokeAsync<CanonicalStorageWrite>(
+            "professionalHub.sessionFolder.writeCanonicalYaml",
+            ct, relativePath, yaml, expectedVersionToken, attemptIndexRecord);
+    }
     public ValueTask DeleteAsync(string relativePath,string? expectedVersionToken=null,CancellationToken ct=default) =>
         js.InvokeVoidAsync("professionalHub.sessionFolder.deleteCanonicalYaml",ct,relativePath,expectedVersionToken);
 
