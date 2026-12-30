@@ -981,7 +981,7 @@ window.professionalHub.sessionFolder = {
             if(stable(prior)===stable(record)){this.canonicalCollectionVersions.set(path,current.versionToken);return this.lastSavedUtc;}
         }
         const now=new Date().toISOString();
-        const yaml=window.professionalHub.yaml.stringify({canonical:{moduleName:module,entityFolder:entity,entityId:String(id),lastModifiedUtc:now},record});
+        const yaml=this.serializeCanonicalDocument({canonical:{moduleName:module,entityFolder:entity,entityId:String(id),lastModifiedUtc:now},record});
         const result=await this.writeCanonicalYaml(path,yaml,expected);
         if(!result.success){if(result.conflictDetected)throw new Error(`Record '${id}' changed in storage. Reload the latest data before saving.`);throw new Error(`Could not save canonical ${entity} record '${id}'.`);}
         this.canonicalCollectionVersions.set(path,result.newVersionToken);
