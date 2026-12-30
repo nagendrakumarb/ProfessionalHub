@@ -293,7 +293,7 @@
             <section class="oes-panel oes-review-summary"><div><strong>@AnsweredCount / @_questions.Count</strong><small>Questions answered</small></div><div><strong>@(_questions.Count - AnsweredCount)</strong><small>Unanswered</small></div><div><strong>@_flagged.Count</strong><small>Flagged for review</small></div></section>
             @if (_questions.Count - AnsweredCount > 0) { <section class="oes-panel"><h2>Unanswered questions</h2><p class="oes-muted">You can return to these questions before submitting.</p><div class="oes-review-chips">@for (var i = 0; i < _questions.Count; i++) { var index = i; if (!IsAnswered(index)) { <button @onclick="() => GoToQuestionFromReview(index)">Question @(index + 1)</button> } }</div></section> }
             @if (_flagged.Count > 0) { <section class="oes-panel"><h2>Flagged questions</h2><div class="oes-review-chips">@foreach (var index in _flagged.Order()) { <button @onclick="() => GoToQuestionFromReview(index)">Question @(index + 1) ⚑</button> }</div></section> }
-            <section class="oes-panel oes-submit-panel"><h2>@(practiceMode ? "Ready to submit?" : "Ready to end the exam?")</h2>@if (!string.IsNullOrWhiteSpace(attemptPersistenceNotice)) { <div class="oes-inline-warning" role="alert">@attemptPersistenceNotice</div> }@if (_questions.Count - AnsweredCount > 0) { <div class="oes-inline-warning">You have @(_questions.Count - AnsweredCount) unanswered question(s). They will be marked incorrect.</div> }<p>Once submitted, your answers cannot be changed. Your result will be calculated and saved in this browser.</p><button class="oes-button oes-primary oes-large" @onclick="SubmitManuallyAsync">@(_questions.Count - AnsweredCount > 0 ? "Submit anyway" : (practiceMode ? "Submit" : "End exam and submit"))</button></section>
+            <section class="oes-panel oes-submit-panel"><h2>@(practiceMode ? "Ready to submit?" : "Ready to end the exam?")</h2>@if (!string.IsNullOrWhiteSpace(attemptPersistenceNotice)) { <div class="oes-inline-warning" role="alert">@attemptPersistenceNotice</div> }@if (_questions.Count - AnsweredCount > 0) { <div class="oes-inline-warning">You have @(_questions.Count - AnsweredCount) unanswered question(s). They will be marked incorrect.</div> }<p>Once submitted, your answers cannot be changed. Your result will be calculated and saved in this browser.</p><button class="oes-button oes-primary oes-large" @onclick="SubmitManuallyAsync" disabled="@submitInProgress">@(submitInProgress ? "Submitting…" : _questions.Count - AnsweredCount > 0 ? "Submit anyway" : (practiceMode ? "Submit" : "End exam and submit"))</button></section>
         </main>
     }
     else if (screen == Screen.Results && result is not null)
@@ -330,6 +330,21 @@
             <p class="oes-muted">Professional Hub downloads the encrypted result and opens an email draft. You review and send the email yourself. A passing result also has a profile-protected achievement page.</p>
             <div class="oes-modal-actions"><button class="oes-button oes-secondary" @onclick="CancelResultEmail">Cancel</button><button class="oes-button oes-primary" @onclick="ConfirmResultEmailAsync" disabled="@isPreparingResultEmail">Download and open email</button></div>
         </section></div>
+    }
+
+    @if (progressDialogVisible)
+    {
+        <div class="oes-progress-backdrop">
+            <section class="oes-progress-dialog" role="dialog" aria-modal="true" aria-labelledby="exam-progress-title" aria-describedby="exam-progress-detail" aria-live="polite" aria-busy="true">
+                <div class="oes-progress-spinner" aria-hidden="true"></div>
+                <h2 id="exam-progress-title">@progressDialogTitle</h2>
+                <p id="exam-progress-detail">@progressDialogDetail</p>
+                <div class="oes-progress-track" role="progressbar" aria-label="Examination task progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@progressDialogPercent">
+                    <span style="width:@progressDialogPercent%"></span>
+                </div>
+                <small>@progressDialogPercent% complete · Please keep this page open.</small>
+            </section>
+        </div>
     }
 
     <footer class="oes-footer"><span>Open Exam Suite · Professional Hub</span><span>Browser-based exam simulator</span></footer>
@@ -491,6 +506,11 @@
     private DateTimeOffset? attemptDeadlineUtc;
     private CandidateAttemptSnapshot? pendingAttemptDraft;
     private string attemptPersistenceNotice = string.Empty;
+    private bool progressDialogVisible;
+    private bool submitInProgress;
+    private string progressDialogTitle = "Preparing examination";
+    private string progressDialogDetail = "Please wait while the examination is prepared…";
+    private int progressDialogPercent;
     private CancellationTokenSource? _timerCts;
     private string SetupSummary => $"{SetupQuestionCount} questions · Pass mark {PassMark(currentCard!.Exam)}%";
     private int PracticeQuestionCount
@@ -1090,7 +1110,7 @@
     private readonly SemaphoreSlim attemptSubmitGate = new(1, 1);
     private CancellationTokenSource? attemptDraftDebounce;
 
-    private async Task SaveAttemptDraftAsync()
+    private async Task SaveAttemptDraftAsync(bool immediate = false)
     {
         if (currentCard is null || result is not null || _questions.Count == 0
             || screen is not (Screen.Attempt or Screen.ReviewSubmit)) return;
@@ -1102,14 +1122,17 @@
         var previousDebounce = attemptDraftDebounce;
         attemptDraftDebounce = debounce;
         try { previousDebounce?.Cancel(); } catch (ObjectDisposedException) { }
-        try
+        if (!immediate)
         {
-            await Task.Delay(1200, debounce.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            debounce.Dispose();
-            return;
+            try
+            {
+                await Task.Delay(1200, debounce.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                debounce.Dispose();
+                return;
+            }
         }
         if (disposed || !ReferenceEquals(attemptDraftDebounce, debounce))
         {
@@ -1250,14 +1273,13 @@
             ShowMessage("This saved attempt cannot be resumed because the exam or its published provider is unavailable.", true);
             return;
         }
+        await ShowProgressDialogAsync("Resuming examination", "Restoring your saved questions…", 8);
         try
         {
             await ReleaseQuestionImagesAsync();
             currentCard = card;
             if (draft.SourceQuestionOrder is { Count: > 0 })
-            {
                 RestoreQuestionSetFromPublishedReferences(draft, card.Exam);
-            }
             else
             {
                 _sections = draft.Sections.Select(CloneSectionForDraft).ToList();
@@ -1273,7 +1295,10 @@
             if (_questions.Count == 0) throw new InvalidOperationException("The saved attempt contains no questions.");
             RebuildQuestionIndexes();
 
-            await PrepareQuestionImagesAsync();
+            await UpdateProgressDialogAsync(35, "Preparing question images…");
+            await PrepareQuestionImagesAsync(async (completed, total) =>
+                await UpdateProgressDialogAsync(35 + (int)Math.Round(completed * 38d / Math.Max(1, total)),
+                    $"Preparing question images ({completed} of {total})…"));
             currentAttemptId = draft.AttemptId;
             var savedAttempt = draft.PracticeMode
                 ? null
@@ -1289,8 +1314,7 @@
             timerOverride = draft.TimerOverride;
             candidateName = draft.CandidateName;
             _answers.Clear();
-            foreach (var answer in draft.Answers)
-                _answers.Add(answer.ToHashSet());
+            foreach (var answer in draft.Answers) _answers.Add(answer.ToHashSet());
             _answeredCount = _answers.Count(answer => answer.Count > 0);
             _flagged.Clear(); foreach (var index in draft.Flagged.Where(index => index >= 0 && index < _questions.Count)) _flagged.Add(index);
             _checkedQuestions.Clear(); foreach (var index in draft.Checked.Where(index => index >= 0 && index < _questions.Count)) _checkedQuestions.Add(index);
@@ -1310,9 +1334,6 @@
                     && item.ExamId == draft.ExamId && item.Status == "Started");
                 if (schedule is null)
                 {
-                    // Submission may already have saved its stable attempt record and
-                    // completed the appointment before a refresh interrupted certificate
-                    // creation or final draft cleanup. Allow that exact submission to resume.
                     var submissionAlreadySaved = (await Store.GetAttemptsAsync()).Any(attempt =>
                         attempt.Id == draft.AttemptId && attempt.OwnerId == CurrentOwnerId);
                     if (!submissionAlreadySaved)
@@ -1324,9 +1345,6 @@
             screen = Screen.Attempt;
             if (TimeRemaining <= TimeSpan.Zero && attemptDeadlineUtc is not null)
             {
-                // Reconciliation may have closed an interrupted appointment while the candidate
-                // was away. Restore only that specific closure so the expired attempt can be
-                // submitted and the appointment can finish as Completed, not remain Cancelled.
                 if (!practiceMode)
                 {
                     var interruptedSchedule = activeSchedules.FirstOrDefault(item =>
@@ -1345,13 +1363,18 @@
             }
             else if (EffectiveTimeLimit > 0)
                 StartTimer();
-            await SaveAttemptDraftAsync();
+            await UpdateProgressDialogAsync(88, "Saving a fresh recovery point…");
+            await SaveAttemptDraftAsync(immediate: true);
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Could not restore saved exam attempt {ExamId}.", draft.ExamId);
             screen = Screen.Library;
             ShowMessage("The saved attempt could not be restored. Your saved data has been kept; contact the site owner before discarding it.", true);
+        }
+        finally
+        {
+            HideProgressDialog();
         }
     }
 
@@ -1596,9 +1619,6 @@
 
     private async Task OpenPublishedSetupAsync(PendingPublishedExam item, bool practice)
     {
-        // Provider publication/availability is required for real examinations,
-        // not for self-directed practice. Practice must remain usable independently
-        // of provider scheduling configuration.
         if (!practice)
         {
             var providerError = ProviderValidationMessage(item.ProviderId);
@@ -1609,8 +1629,28 @@
             }
         }
 
-        var card = await LoadPublishedExamAsync(item);
-        if (card is not null) await OpenSetup(card, practice);
+        await ShowProgressDialogAsync(
+            practice ? "Opening practice" : "Opening examination",
+            "Loading the published examination…", 8);
+        try
+        {
+            var card = await LoadPublishedExamAsync(item);
+            if (card is not null)
+            {
+                await UpdateProgressDialogAsync(82, "Preparing examination settings…");
+                await OpenSetup(card, practice, showProgress: false);
+                await UpdateProgressDialogAsync(100, "Examination is ready.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not open published {AttemptMode} for exam {ExamId}.", practice ? "practice" : "exam", item.ExamId);
+            ShowMessage($"Could not open this examination: {ex.GetBaseException().Message}", true);
+        }
+        finally
+        {
+            HideProgressDialog();
+        }
     }
 
     private Task SchedulePublishedExamAsync(PendingPublishedExam item)
@@ -1750,15 +1790,13 @@
     }
     private async Task SaveReminderIntervalAsync() => await Store.SaveSettingAsync(ProfileSetting("exam-reminder-minutes"), reminderIntervalMinutes.ToString());
     private static int DefaultExamDuration(ExamCardModel card) => card.Exam.Properties.TimeLimit > 0 ? card.Exam.Properties.TimeLimit : StandardExamMinutes;
-    private async Task OpenSetup(ExamCardModel card, bool practice)
+    private async Task OpenSetup(ExamCardModel card, bool practice, bool showProgress = true)
     {
         if (pendingAttemptDraft is not null)
         {
             ShowMessage("Resume or discard your unfinished examination before starting another attempt.", true);
             return;
         }
-        // Provider validation gates real exams only. Practice is independent of
-        // provider publication and appointment configuration.
         if (!practice && !IsProviderAvailable(card))
         {
             ShowMessage(ProviderValidationMessage(card.Exam.Properties.ProviderId), true);
@@ -1782,28 +1820,37 @@
             ShowMessage($"Complete your candidate profile before you start or practise an exam. Missing: {string.Join(", ", MissingProfileFields)}.", true);
             return;
         }
-        currentCard = card;
-        var bankId = string.IsNullOrWhiteSpace(card.Exam.Properties.QuestionBankId)
-            ? card.Exam.Properties.ExamId
-            : card.Exam.Properties.QuestionBankId;
-        practiceMode = practice && !card.Exam.Properties.HideAnswers;
-        // The exposure ledger is only for real-exam anti-repeat rules. Practice must
-        // remain repeatable and must not wait on a cross-device canonical checkout.
-        exposedQuestionIds = practiceMode
-            ? new HashSet<string>(StringComparer.Ordinal)
-            : await Store.GetExposedQuestionIdsAsync(CurrentOwnerId, bankId);
-        candidateName = profileName.Trim();   // the signed-in candidate's profile name
-        practiceTimed = false;
-        questionSet = "All";
-        randomCount = Math.Min(10, card.Exam.Sections.SelectMany(section => section.Questions)
-            .Count(question => question.IsActive && (practiceMode || !exposedQuestionIds.Contains(question.Id))
-                && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)));
-        timerOverride = 0;
-        shuffleQuestions = false;
-        shuffleOptions = false;
-        selectedSections.Clear();
-        foreach (var section in card.Exam.Sections) selectedSections.Add(section.Title);
-        screen = Screen.Setup;
+
+        if (showProgress)
+            await ShowProgressDialogAsync(practice ? "Opening practice" : "Opening examination", "Preparing the exam settings…", 12);
+        try
+        {
+            currentCard = card;
+            var bankId = string.IsNullOrWhiteSpace(card.Exam.Properties.QuestionBankId)
+                ? card.Exam.Properties.ExamId
+                : card.Exam.Properties.QuestionBankId;
+            practiceMode = practice && !card.Exam.Properties.HideAnswers;
+            exposedQuestionIds = practiceMode
+                ? new HashSet<string>(StringComparer.Ordinal)
+                : await Store.GetExposedQuestionIdsAsync(CurrentOwnerId, bankId);
+            candidateName = profileName.Trim();
+            practiceTimed = false;
+            questionSet = "All";
+            randomCount = Math.Min(10, card.Exam.Sections.SelectMany(section => section.Questions)
+                .Count(question => question.IsActive && (practiceMode || !exposedQuestionIds.Contains(question.Id))
+                    && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)));
+            timerOverride = 0;
+            shuffleQuestions = false;
+            shuffleOptions = false;
+            selectedSections.Clear();
+            foreach (var section in card.Exam.Sections) selectedSections.Add(section.Title);
+            screen = Screen.Setup;
+            if (showProgress) await UpdateProgressDialogAsync(100, "Practice settings are ready.");
+        }
+        finally
+        {
+            if (showProgress) HideProgressDialog();
+        }
     }
     private void SetAllQuestions() => questionSet = "All";
     private void SetSectionQuestions() => questionSet = "Sections";
@@ -1813,8 +1860,6 @@
     private async Task StartAttemptAsync()
     {
         if (currentCard is null) { ShowMessage("Select an examination before starting.", true); return; }
-        // Provider availability is a real-exam requirement only. Practice is self-directed
-        // and must work even when the published exam has no provider assignment.
         if (!practiceMode && !IsProviderAvailable(currentCard))
         {
             ShowMessage(ProviderValidationMessage(currentCard.Exam.Properties.ProviderId), true);
@@ -1858,6 +1903,9 @@
             return;
         }
 
+        await ShowProgressDialogAsync(
+            practiceMode ? "Starting practice" : "Starting examination",
+            "Preparing the selected questions…", 8);
         StoredScheduledExam? scheduled = null;
         try
         {
@@ -1872,14 +1920,10 @@
             }
 
             candidateName = profileName.Trim();
-            // Practice is a local learning flow and must not depend on writing the
-            // candidate-profile canonical settings file. A profile-storage conflict
-            // must never prevent a candidate from practising.
             if (!practiceMode)
                 await SaveCandidateProfileSettingsAsync();
             if (!practiceMode)
             {
-                // Real exam conditions are applied internally and are not configurable by the candidate.
                 questionSet = "All";
                 shuffleQuestions = true;
                 shuffleOptions = true;
@@ -1887,51 +1931,42 @@
                 practiceTimed = false;
             }
 
-            // Load the synchronized exposure history before selecting questions. Question
-            // identities are bank-wide, so a new published version cannot silently repeat them.
             var bankId = string.IsNullOrWhiteSpace(currentCard.Exam.Properties.QuestionBankId)
                 ? currentCard.Exam.Properties.ExamId
                 : currentCard.Exam.Properties.QuestionBankId;
-            // Practice is repeatable self-study. Do not make starting it depend on the
-            // cross-device exposure ledger; that canonical checkout is reserved for real exams.
             if (!practiceMode)
                 exposedQuestionIds = await Store.GetExposedQuestionIdsAsync(CurrentOwnerId, bankId);
-            // Practice recovery references the exact published version and does not need a
-            // duplicate JSON copy of the complete image-heavy OEF. Real attempts retain their
-            // immutable exam snapshot for historical evidence.
             currentPublishedExamSnapshotJson = practiceMode
                 ? string.Empty
                 : System.Text.Json.JsonSerializer.Serialize(currentCard.Exam);
 
-            // Release any previous attempt's browser image resources before rebuilding.
+            await UpdateProgressDialogAsync(18, "Selecting questions…");
             await ReleaseQuestionImagesAsync();
-            // Build and validate the complete question set before consuming the appointment.
             BuildQuestionSet();
             if (_questions.Count == 0)
                 throw new InvalidOperationException("The published exam does not contain any eligible questions.");
-
             if (shuffleQuestions) Shuffle(_questions, new Random());
-            // Create browser Blob URLs before showing the player. Rendering a question
-            // must never Base64-encode a potentially multi-megabyte image on the UI thread.
-            await PrepareQuestionImagesAsync();
+
+            await UpdateProgressDialogAsync(35, "Preparing question images…");
+            await PrepareQuestionImagesAsync(async (completed, total) =>
+                await UpdateProgressDialogAsync(35 + (int)Math.Round(completed * 38d / Math.Max(1, total)),
+                    $"Preparing question images ({completed} of {total})…"));
             for (var i = 0; i < _questions.Count; i++) _questions[i].No = i + 1;
+
             _answers.Clear(); foreach (var _ in _questions) _answers.Add([]);
             _answeredCount = 0;
             _flagged.Clear(); _checkedQuestions.Clear(); _lockedQuestions.Clear();
-            _currentIndex = 0; paused = false; result = null; currentCertificate = null; currentAttemptId = Guid.NewGuid().ToString("N"); _attemptStarted = DateTimeOffset.UtcNow;
+            _currentIndex = 0; paused = false; result = null; currentCertificate = null;
+            currentAttemptId = Guid.NewGuid().ToString("N");
+            _attemptStarted = DateTimeOffset.UtcNow;
             attemptPersistenceNotice = string.Empty;
             var minutes = EffectiveTimeLimit;
             TimeRemaining = TimeSpan.FromMinutes(minutes);
             attemptDeadlineUtc = !practiceMode && minutes > 0 ? _attemptStarted.AddMinutes(minutes) : null;
 
-            // Claim the selected stable question IDs under a canonical checkout lease.
-            // The claim is shared by browsers/devices using the same selected data source.
             if (!practiceMode && !await Store.ClaimQuestionExposureAsync(CurrentOwnerId, bankId, _questions.Select(question => question.Id).ToArray()))
                 throw new InvalidOperationException("Another active session has already claimed one or more selected questions. Return to the exam setup and try again.");
 
-            // Practice shows the selected first question before it waits on the data source.
-            // This keeps a slow or unavailable persistence backend from making the Start
-            // button appear to do nothing.
             if (practiceMode)
             {
                 screen = Screen.Attempt;
@@ -1939,8 +1974,7 @@
                 await InvokeAsync(StateHasChanged);
             }
 
-            // Save the full OEF snapshot. This record remains immutable as historical
-            // evidence even if the published file changes.
+            await UpdateProgressDialogAsync(78, "Saving the attempt…");
             await Store.SaveAttemptAsync(new StoredAttempt
             {
                 Id = currentAttemptId,
@@ -1959,7 +1993,6 @@
                 CandidateName = candidateName
             });
 
-            // Mark the appointment as started only after the exposure claim and snapshot persist.
             if (scheduled is not null)
             {
                 scheduled.Status = "Started";
@@ -1968,28 +2001,24 @@
 
             screen = Screen.Attempt;
             attemptPersistenceNotice = string.Empty;
-            await SaveAttemptDraftAsync();
+            await UpdateProgressDialogAsync(92, "Saving your recovery point…");
+            await SaveAttemptDraftAsync(immediate: true);
             if (minutes > 0) StartTimer();
+            await UpdateProgressDialogAsync(100, "Your first question is ready.");
         }
         catch (Exception ex)
         {
             if (scheduled is not null && scheduled.Status == "Started")
             {
-                // A failed start must not strand the candidate's appointment in Started state.
                 scheduled.Status = "Scheduled";
                 try { await Store.SaveScheduledExamAsync(scheduled); }
-                catch (Exception saveException)
-                {
-                    Logger.LogError(saveException, "Could not restore the scheduled exam after a failed start.");
-                }
+                catch (Exception saveException) { Logger.LogError(saveException, "Could not restore the scheduled exam after a failed start."); }
             }
             Logger.LogError(ex, "Could not start {AttemptMode} for exam {ExamId}.", practiceMode ? "practice" : "real exam", currentCard.Stored.Id);
             StopTimer();
             var cause = ex.GetBaseException().Message;
             if (practiceMode && _questions.Count > 0)
             {
-                // Keep the selected question visible and make a failed persistence write
-                // explicit. The candidate can still practise in this session.
                 screen = Screen.Attempt;
                 attemptPersistenceNotice = $"Practice is active, but saving the attempt failed: {cause}. Your current answers may not be saved.";
                 if (EffectiveTimeLimit > 0) StartTimer();
@@ -1999,6 +2028,10 @@
                 screen = Screen.Setup;
                 ShowMessage($"Could not start this examination: {cause}. Your appointment remains available; refresh the exam list and try again.", true);
             }
+        }
+        finally
+        {
+            HideProgressDialog();
         }
     }
 
@@ -2468,189 +2501,178 @@
     private async Task SubmitAttemptAsync(bool timeExpired = false)
     {
         var submissionStage = "grading the answers";
-        // The manual submit action and the timer-expiry callback can arrive in the
-        // same render cycle. Serialize them so one candidate attempt is stored once.
         await attemptSubmitGate.WaitAsync();
         try
         {
-            // Keep the submission retryable until persistence and navigation finish.
-            // A failed attempt/schedule/certificate write leaves the screen on Attempt;
-            // the same stable AttemptId makes a subsequent submit safe to repeat.
             if (result is not null && screen == Screen.Results) return;
+            submitInProgress = true;
+            await ShowProgressDialogAsync(
+                practiceMode ? "Submitting practice" : "Submitting examination",
+                "Calculating your result…", 8);
             StopTimer();
-        var objects = new object?[_questions.Count];
-        for (var i = 0; i < _questions.Count; i++)
-        {
-            if (_answers[i].Count == 0) objects[i] = null;
-            else if (_questions[i].IsMultipleChoice) objects[i] = _answers[i].Order().ToArray();
-            else objects[i] = _answers[i].First();
-        }
-        var grading = Grader.Grade(objects, _questions, _sections);
-        var total = _questions.Count;
-        var correct = grading.NumberOfCorrectAnswers;
-        var percent = grading.MaximumMarks > 0 ? grading.EarnedMarks / grading.MaximumMarks * 100d : 0d;
-        var scaled = grading.MaximumMarks > 0
-            ? Math.Clamp((int)(grading.EarnedMarks / grading.MaximumMarks * 1000d), 0, 1000)
-            : 0;
-        var passmark = currentCard!.Exam.Properties.Passmark;
-        var elapsed = EffectiveTimeLimit > 0 ? TimeSpan.FromMinutes(EffectiveTimeLimit) - TimeRemaining : DateTimeOffset.UtcNow - _attemptStarted;
-        var sectionScores = _sections.Select(section =>
-        {
-            var indexes = section.Questions.Select(question => _questions.IndexOf(question)).Where(index => index >= 0).ToArray();
-            var sectionQuestions = indexes.Select(index => _questions[index]).ToList();
-            var sectionCorrect = 0;
-            var sectionEarnedMarks = 0d;
-            var sectionMaximumMarks = 0d;
-            var sectionNegativeMarks = 0d;
 
-            foreach (var index in indexes)
+            var objects = new object?[_questions.Count];
+            for (var i = 0; i < _questions.Count; i++)
             {
-                var question = _questions[index];
-                var answer = objects[index];
-                var questionGrading = Grader.Grade([answer], [question], [new Section { Title = section.Title, Questions = [question] }]);
-                var marks = double.IsFinite(question.Marks) && question.Marks >= 0 ? question.Marks : 0d;
-                var penalty = double.IsFinite(question.NegativeMarks) && question.NegativeMarks >= 0 ? question.NegativeMarks : 0d;
-                sectionMaximumMarks += marks;
-
-                if (questionGrading.NumberOfCorrectAnswers == 1)
-                {
-                    sectionCorrect++;
-                    sectionEarnedMarks += marks;
-                }
-                else if (answer is not null)
-                {
-                    // Keep section contributions raw so their sum matches the exam's
-                    // pre-floor score; the overall exam score alone is floored at zero.
-                    sectionEarnedMarks -= penalty;
-                    sectionNegativeMarks += penalty;
-                }
+                if (_answers[i].Count == 0) objects[i] = null;
+                else if (_questions[i].IsMultipleChoice) objects[i] = _answers[i].Order().ToArray();
+                else objects[i] = _answers[i].First();
             }
-
-            return new SectionScore(section.Title, sectionQuestions.Count, sectionCorrect,
-                sectionEarnedMarks, sectionMaximumMarks, sectionNegativeMarks);
-        }).ToList();
-        result = new AttemptResult
-        {
-            ExamTitle = currentCard.Exam.Properties.Title,
-            ExamCode = currentCard.Exam.Properties.Code,
-            CandidateName = candidateName,
-            CompletedUtc = DateTimeOffset.UtcNow.ToString("O"),
-            Total = total,
-            Correct = correct,
-            Percent = percent,
-            ScaledScore = scaled,
-            EarnedMarks = grading.EarnedMarks,
-            MaximumMarks = grading.MaximumMarks,
-            NegativeMarksDeducted = grading.NegativeMarksDeducted,
-            PassMarkPercent = passmark / 10d,
-            Passed = scaled >= passmark,
-            TimeUsedSeconds = Math.Max(0, elapsed.TotalSeconds),
-            Sections = sectionScores
-        };
-        var storedAttempt = new StoredAttempt
-        {
-            Id = currentAttemptId,
-            OwnerId = CurrentOwnerId,
-            ExamId = currentCard.Stored.Id,
-            ExamCode = currentCard.Exam.Properties.Code,
-            ExamVersion = currentCard.Exam.Properties.Version,
-            QuestionBankId = currentCard.Exam.Properties.QuestionBankId,
-            QuestionBankVersion = currentCard.Exam.Properties.QuestionBankVersion,
-            QuestionIds = _questions.Select(question => question.Id).ToList(),
-            PublishedExamSnapshotJson = currentPublishedExamSnapshotJson,
-            Status = "Completed",
-            StartedUtc = _attemptStarted.ToString("O"),
-            AttemptMode = practiceMode ? "Practice" : "Exam",
-            ExamTitle = result.ExamTitle,
-            CandidateName = result.CandidateName,
-            CompletedUtc = result.CompletedUtc,
-            Total = total,
-            Correct = correct,
-            Percent = result.Percent,
-            ScaledScore = scaled,
-            EarnedMarks = grading.EarnedMarks,
-            MaximumMarks = grading.MaximumMarks,
-            PassMarkPercent = result.PassMarkPercent,
-            NegativeMarksDeducted = grading.NegativeMarksDeducted,
-            Passed = result.Passed,
-            TimeUsedSeconds = result.TimeUsedSeconds,
-            Sections = sectionScores.Select(section => new StoredAttemptSectionScore
+            var grading = Grader.Grade(objects, _questions, _sections);
+            var total = _questions.Count;
+            var correct = grading.NumberOfCorrectAnswers;
+            var percent = grading.MaximumMarks > 0 ? grading.EarnedMarks / grading.MaximumMarks * 100d : 0d;
+            var scaled = grading.MaximumMarks > 0
+                ? Math.Clamp((int)(grading.EarnedMarks / grading.MaximumMarks * 1000d), 0, 1000)
+                : 0;
+            var passmark = currentCard!.Exam.Properties.Passmark;
+            var elapsed = EffectiveTimeLimit > 0 ? TimeSpan.FromMinutes(EffectiveTimeLimit) - TimeRemaining : DateTimeOffset.UtcNow - _attemptStarted;
+            var sectionScores = _sections.Select(section =>
             {
-                Title = section.Title,
-                Total = section.Total,
-                Correct = section.Correct,
-                EarnedMarks = section.EarnedMarks,
-                MaximumMarks = section.MaximumMarks,
-                NegativeMarksDeducted = section.NegativeMarksDeducted
-            }).ToList()
-        };
-        submissionStage = "saving the completed attempt";
-        await Store.SaveAttemptAsync(storedAttempt);
-        if (!practiceMode)
-        {
-            submissionStage = "finishing the scheduled exam";
-            var active = activeSchedules.FirstOrDefault(x => x.OwnerId == CurrentOwnerId && x.ExamId == currentCard.Stored.Id && x.Status == "Started");
-            if (active is not null)
-            {
-                active.Status = "Completed";
-                try { await Store.SaveScheduledExamAsync(active); }
-                catch
+                var indexes = section.Questions.Select(question => _questions.IndexOf(question)).Where(index => index >= 0).ToArray();
+                var sectionQuestions = indexes.Select(index => _questions[index]).ToList();
+                var sectionCorrect = 0;
+                var sectionEarnedMarks = 0d;
+                var sectionMaximumMarks = 0d;
+                var sectionNegativeMarks = 0d;
+                foreach (var index in indexes)
                 {
-                    active.Status = "Started";
-                    throw;
+                    var question = _questions[index];
+                    var answer = objects[index];
+                    var questionGrading = Grader.Grade([answer], [question], [new Section { Title = section.Title, Questions = [question] }]);
+                    var marks = double.IsFinite(question.Marks) && question.Marks >= 0 ? question.Marks : 0d;
+                    var penalty = double.IsFinite(question.NegativeMarks) && question.NegativeMarks >= 0 ? question.NegativeMarks : 0d;
+                    sectionMaximumMarks += marks;
+                    if (questionGrading.NumberOfCorrectAnswers == 1)
+                    {
+                        sectionCorrect++;
+                        sectionEarnedMarks += marks;
+                    }
+                    else if (answer is not null)
+                    {
+                        sectionEarnedMarks -= penalty;
+                        sectionNegativeMarks += penalty;
+                    }
                 }
-            }
-        }
-        if (result.Passed && !practiceMode)
-        {
-            submissionStage = "saving the certificate";
-            currentCertificate = new StoredCertificate
+                return new SectionScore(section.Title, sectionQuestions.Count, sectionCorrect,
+                    sectionEarnedMarks, sectionMaximumMarks, sectionNegativeMarks);
+            }).ToList();
+
+            result = new AttemptResult
             {
-                Id = $"certificate-{currentAttemptId}",
+                ExamTitle = currentCard.Exam.Properties.Title,
+                ExamCode = currentCard.Exam.Properties.Code,
+                CandidateName = candidateName,
+                CompletedUtc = DateTimeOffset.UtcNow.ToString("O"),
+                Total = total,
+                Correct = correct,
+                Percent = percent,
+                ScaledScore = scaled,
+                EarnedMarks = grading.EarnedMarks,
+                MaximumMarks = grading.MaximumMarks,
+                NegativeMarksDeducted = grading.NegativeMarksDeducted,
+                PassMarkPercent = passmark / 10d,
+                Passed = scaled >= passmark,
+                TimeUsedSeconds = Math.Max(0, elapsed.TotalSeconds),
+                Sections = sectionScores
+            };
+            var storedAttempt = new StoredAttempt
+            {
+                Id = currentAttemptId,
                 OwnerId = CurrentOwnerId,
                 ExamId = currentCard.Stored.Id,
                 ExamCode = currentCard.Exam.Properties.Code,
                 ExamVersion = currentCard.Exam.Properties.Version,
+                QuestionBankId = currentCard.Exam.Properties.QuestionBankId,
+                QuestionBankVersion = currentCard.Exam.Properties.QuestionBankVersion,
+                QuestionIds = _questions.Select(question => question.Id).ToList(),
+                PublishedExamSnapshotJson = currentPublishedExamSnapshotJson,
+                Status = "Completed",
+                StartedUtc = _attemptStarted.ToString("O"),
+                AttemptMode = practiceMode ? "Practice" : "Exam",
                 ExamTitle = result.ExamTitle,
                 CandidateName = result.CandidateName,
-                CandidateEmail = profileEmail,
-                CandidatePhone = profilePhone,
-                CandidateAddress = profileAddress,
                 CompletedUtc = result.CompletedUtc,
+                Total = total,
+                Correct = correct,
                 Percent = result.Percent,
+                ScaledScore = scaled,
                 EarnedMarks = grading.EarnedMarks,
                 MaximumMarks = grading.MaximumMarks,
                 PassMarkPercent = result.PassMarkPercent,
-                PhotoDataUrl = profilePhotoDataUrl,
-                CertificateNumber = $"PH-{_attemptStarted:yyyyMMdd}-{currentAttemptId}".ToUpperInvariant(),
-                AttemptId = storedAttempt.Id
+                NegativeMarksDeducted = grading.NegativeMarksDeducted,
+                Passed = result.Passed,
+                TimeUsedSeconds = result.TimeUsedSeconds,
+                Sections = sectionScores.Select(section => new StoredAttemptSectionScore
+                {
+                    Title = section.Title,
+                    Total = section.Total,
+                    Correct = section.Correct,
+                    EarnedMarks = section.EarnedMarks,
+                    MaximumMarks = section.MaximumMarks,
+                    NegativeMarksDeducted = section.NegativeMarksDeducted
+                }).ToList()
             };
-            await Store.SaveCertificateAsync(currentCertificate);
-        }
-        // Once the completed attempt and any certificate are durable, show the result
-        // before best-effort cleanup/history refresh. Those follow-up reads must not turn
-        // a successful submission into the global page error boundary.
-        screen = Screen.Results;
-        attemptPersistenceNotice = string.Empty;
-        try
-        {
-            await ClearAttemptDraftAsync();
-        }
-        catch (Exception cleanupException)
-        {
-            Logger.LogWarning(cleanupException, "Attempt {AttemptId} was submitted, but its recovery draft could not be cleared.", currentAttemptId);
-            ShowMessage("Your result was saved, but the unfinished-attempt recovery entry could not be cleared. You can discard it from the exam library if it appears again.", true);
-        }
-        try
-        {
-            await RefreshResultHistoryAsync();
-        }
-        catch (Exception historyException)
-        {
-            Logger.LogWarning(historyException, "Attempt {AttemptId} was submitted, but result history could not be refreshed.", currentAttemptId);
-            ShowMessage("Your result was saved, but the result history could not be refreshed. Return to the library and refresh it later.", true);
-        }
-        if (timeExpired) ShowMessage("Time is up. Your examination was submitted automatically.");
+            await UpdateProgressDialogAsync(72, "Saving the completed attempt…");
+            submissionStage = "saving the completed attempt";
+            await Store.SaveAttemptAsync(storedAttempt);
+            if (!practiceMode)
+            {
+                submissionStage = "finishing the scheduled exam";
+                var active = activeSchedules.FirstOrDefault(x => x.OwnerId == CurrentOwnerId && x.ExamId == currentCard.Stored.Id && x.Status == "Started");
+                if (active is not null)
+                {
+                    active.Status = "Completed";
+                    try { await Store.SaveScheduledExamAsync(active); }
+                    catch { active.Status = "Started"; throw; }
+                }
+            }
+            if (result.Passed && !practiceMode)
+            {
+                submissionStage = "saving the certificate";
+                currentCertificate = new StoredCertificate
+                {
+                    Id = $"certificate-{currentAttemptId}",
+                    OwnerId = CurrentOwnerId,
+                    ExamId = currentCard.Stored.Id,
+                    ExamCode = currentCard.Exam.Properties.Code,
+                    ExamVersion = currentCard.Exam.Properties.Version,
+                    ExamTitle = result.ExamTitle,
+                    CandidateName = result.CandidateName,
+                    CandidateEmail = profileEmail,
+                    CandidatePhone = profilePhone,
+                    CandidateAddress = profileAddress,
+                    CompletedUtc = result.CompletedUtc,
+                    Percent = result.Percent,
+                    EarnedMarks = grading.EarnedMarks,
+                    MaximumMarks = grading.MaximumMarks,
+                    PassMarkPercent = result.PassMarkPercent,
+                    PhotoDataUrl = profilePhotoDataUrl,
+                    CertificateNumber = $"PH-{_attemptStarted:yyyyMMdd}-{currentAttemptId}".ToUpperInvariant(),
+                    AttemptId = storedAttempt.Id
+                };
+                await Store.SaveCertificateAsync(currentCertificate);
+            }
+
+            screen = Screen.Results;
+            attemptPersistenceNotice = string.Empty;
+            await UpdateProgressDialogAsync(100, "Result saved. Opening your results…");
+            HideProgressDialog();
+            await InvokeAsync(StateHasChanged);
+            await Task.Yield();
+            try { await ClearAttemptDraftAsync(); }
+            catch (Exception cleanupException)
+            {
+                Logger.LogWarning(cleanupException, "Attempt {AttemptId} was submitted, but its recovery draft could not be cleared.", currentAttemptId);
+                ShowMessage("Your result was saved, but the unfinished-attempt recovery entry could not be cleared. You can discard it from the exam library if it appears again.", true);
+            }
+            try { await RefreshResultHistoryAsync(); }
+            catch (Exception historyException)
+            {
+                Logger.LogWarning(historyException, "Attempt {AttemptId} was submitted, but result history could not be refreshed.", currentAttemptId);
+                ShowMessage("Your result was saved, but the result history could not be refreshed. Return to the library and refresh it later.", true);
+            }
+            if (timeExpired) ShowMessage("Time is up. Your examination was submitted automatically.");
         }
         catch (Exception submitException)
         {
@@ -2660,6 +2682,8 @@
         }
         finally
         {
+            submitInProgress = false;
+            HideProgressDialog();
             attemptSubmitGate.Release();
         }
     }
@@ -2790,6 +2814,30 @@
         finally { isPreparingResultEmail = false; resultPassword = resultPasswordConfirm = ""; }
     }
     private async Task ToggleTheme() { darkMode = !darkMode; await Store.SaveSettingAsync("theme", darkMode ? "dark" : "light"); }
+    private async Task ShowProgressDialogAsync(string title, string detail, int percent)
+    {
+        progressDialogTitle = title;
+        progressDialogDetail = detail;
+        progressDialogPercent = Math.Clamp(percent, 0, 100);
+        progressDialogVisible = true;
+        await InvokeAsync(StateHasChanged);
+        await Task.Yield();
+    }
+
+    private async Task UpdateProgressDialogAsync(int percent, string detail)
+    {
+        progressDialogDetail = detail;
+        progressDialogPercent = Math.Clamp(percent, 0, 100);
+        await InvokeAsync(StateHasChanged);
+        await Task.Yield();
+    }
+
+    private void HideProgressDialog()
+    {
+        progressDialogVisible = false;
+        progressDialogPercent = 0;
+    }
+
     private void ShowMessage(string text, bool error = false) { message = text; noticeIsError = error; _ = JS.InvokeVoidAsync("professionalHub.toast.show", text, error ? "error" : "info"); }
     private static double PassMark(Exam exam) => exam.Properties.Passmark / 10d;
     private static DateTimeOffset ParseDate(string value) => DateTimeOffset.TryParse(value, out var date) ? date : DateTimeOffset.MinValue;
@@ -2806,7 +2854,7 @@
         questionImagesPrepared = false;
     }
 
-    private async Task PrepareQuestionImagesAsync()
+    private async Task PrepareQuestionImagesAsync(Func<int, int, Task>? reportProgress = null)
     {
         if (questionImagesPrepared || _questions.Count == 0) return;
         questionImageModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/question-images.js");
@@ -2828,7 +2876,10 @@
                 var url = await questionImageModule.InvokeAsync<string>("createObjectUrl", bytes, mime);
                 questionImageUrlCache[bytes] = url;
             }
-            if (++processed % 8 == 0)
+            processed++;
+            if (reportProgress is not null && (processed % 8 == 0 || processed == images.Count))
+                await reportProgress(processed, images.Count);
+            if (processed % 8 == 0)
                 await Task.Yield();
         }
         questionImagesPrepared = true;
