@@ -647,7 +647,7 @@ public class SimulatorSessionTests : IClassFixture<SimulatorSessionTestFixture>
     public async Task PracticeMissedAgain_UsesPresentedRandomQuestions()
     {
         var session = _fixture.CreateSession();
-        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam(questionsPerSection: 10));
+        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam(questionsPerSection: 10, pool: "Practice"));
         SetupEmptyLibrary();
         _fixture.Library.Setup(x => x.SaveAttempt(It.IsAny<ExamAttempt>()));
 
@@ -678,7 +678,7 @@ public class SimulatorSessionTests : IClassFixture<SimulatorSessionTestFixture>
     {
         var sessionA = _fixture.CreateSession();
         var sessionB = _fixture.CreateSession();
-        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam());
+        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam(pool: "Practice"));
         SetupEmptyLibrary();
 
         await sessionA.LoadExamAsync(examPath);
@@ -711,7 +711,7 @@ public class SimulatorSessionTests : IClassFixture<SimulatorSessionTestFixture>
     {
         var sessionA = _fixture.CreateSession();
         var sessionB = _fixture.CreateSession();
-        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam(questionsPerSection: 10));
+        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam(questionsPerSection: 10, pool: "Practice"));
         SetupEmptyLibrary();
 
         await sessionA.LoadExamAsync(examPath);
@@ -744,7 +744,7 @@ public class SimulatorSessionTests : IClassFixture<SimulatorSessionTestFixture>
     {
         var sessionA = _fixture.CreateSession();
         var sessionB = _fixture.CreateSession();
-        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam());
+        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam(pool: "Practice"));
         SetupEmptyLibrary();
         var settings = new PreExamSettings
         {
@@ -770,7 +770,7 @@ public class SimulatorSessionTests : IClassFixture<SimulatorSessionTestFixture>
     public async Task ShuffleOptions_PreservesCorrectAnswer()
     {
         var session = _fixture.CreateSession();
-        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam());
+        var examPath = _fixture.SaveExam(SimulatorSessionTestFixture.CreateExam(pool: "Practice"));
         SetupEmptyLibrary();
 
         await session.LoadExamAsync(examPath);
