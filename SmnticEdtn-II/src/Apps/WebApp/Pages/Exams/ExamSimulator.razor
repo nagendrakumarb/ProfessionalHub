@@ -2048,21 +2048,15 @@
                 ShowMessage("The appointment start window has closed. Reschedule this exam before starting another real attempt.", true);
             return;
         }
-        // Profile hydration runs in the background so the exam catalogue can render
-        // immediately. Join it before deciding that required details are missing.
-        await candidateProfileLoadTask;
-        if (!HasCertificateProfile)
-        {
-            libraryTab = "profile";
-            ShowMessage($"Complete your candidate profile before you start or practise an exam. Missing: {string.Join(", ", MissingProfileFields)}.", true);
-            return;
-        }
-
+        // Show the dialog before waiting for profile or question-pool preparation.
+        // Those independent tasks can then progress together instead of leaving the
+        // Practice button with no visible response while background profile hydration finishes.
         BeginExamInteraction();
         try
         {
             if (showProgress)
-                await ShowProgressDialogAsync(practice ? "Opening practice" : "Opening examination", "Preparing the exam settings…", 12);
+                await ShowProgressDialogAsync(practice ? "Opening practice" : "Opening examination",
+                    "Loading your profile and preparing question counts…", 8);
             currentCard = card;
             var bankId = string.IsNullOrWhiteSpace(card.Exam.Properties.QuestionBankId)
                 ? card.Exam.Properties.ExamId
@@ -2071,7 +2065,13 @@
             exposedQuestionIds = practiceMode
                 ? new HashSet<string>(StringComparer.Ordinal)
                 : await Store.GetExposedQuestionIdsAsync(CurrentOwnerId, bankId);
-            await PrepareExamQuestionCountsAsync(card);
+            await Task.WhenAll(candidateProfileLoadTask, PrepareExamQuestionCountsAsync(card));
+            if (!HasCertificateProfile)
+            {
+                libraryTab = "profile";
+                ShowMessage($"Complete your candidate profile before you start or practise an exam. Missing: {string.Join(", ", MissingProfileFields)}.", true);
+                return;
+            }
             candidateName = profileName.Trim();
             practiceTimed = false;
             questionSet = "All";
@@ -2393,8 +2393,25 @@
                 var availableCount = available.Sum(section => section.Questions.Count);
                 if (randomCount < 1 || randomCount > availableCount)
                     throw new InvalidOperationException($"Choose between 1 and {availableCount} practice questions.");
-                var chosen = available.SelectMany(section => section.Questions)
-                    .OrderBy(_ => random.Next()).Take(randomCount).ToHashSet(ReferenceEqualityComparer.Instance);
+                // Reservoir sampling chooses a uniform random subset in O(n) time.
+                // Sorting every eligible question by a random key made small practice
+                // sets slow when the published pool was large.
+                var reservoir = new List<Question>(randomCount);
+                var seen = 0;
+                foreach (var question in available.SelectMany(section => section.Questions))
+                {
+                    seen++;
+                    if (reservoir.Count < randomCount)
+                    {
+                        reservoir.Add(question);
+                        continue;
+                    }
+
+                    var replacementIndex = random.Next(seen);
+                    if (replacementIndex < randomCount)
+                        reservoir[replacementIndex] = question;
+                }
+                var chosen = reservoir.ToHashSet(ReferenceEqualityComparer.Instance);
                 available = available.Select(section => new
                 {
                     section.Source,
@@ -2455,33 +2472,59 @@
     {
         if (currentCard is null) return null;
 
+        var sourceSectionsById = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        var sourceSectionsByTitle = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        for (var sectionIndex = 0; sectionIndex < currentCard.Exam.Sections.Count; sectionIndex++)
+        {
+            var section = currentCard.Exam.Sections[sectionIndex];
+            if (!string.IsNullOrWhiteSpace(section.Id))
+            {
+                if (!sourceSectionsById.TryGetValue(section.Id, out var indexes))
+                    sourceSectionsById.Add(section.Id, indexes = []);
+                indexes.Add(sectionIndex);
+            }
+            if (!sourceSectionsByTitle.TryGetValue(section.Title, out var titleIndexes))
+                sourceSectionsByTitle.Add(section.Title, titleIndexes = []);
+            titleIndexes.Add(sectionIndex);
+        }
+
         var locations = new Dictionary<Question, CandidateQuestionSourcePosition>(ReferenceEqualityComparer.Instance);
         foreach (var selectedSection in _sections)
         {
-            var sourceSectionMatches = currentCard.Exam.Sections
-                .Select((section, sectionIndex) => (section, sectionIndex))
-                .Where(candidate => !string.IsNullOrWhiteSpace(selectedSection.Id)
-                    ? string.Equals(candidate.section.Id, selectedSection.Id, StringComparison.Ordinal)
-                    : string.Equals(candidate.section.Title, selectedSection.Title, StringComparison.Ordinal))
-                .ToArray();
-            if (sourceSectionMatches.Length != 1) return null;
+            var sectionMatches = !string.IsNullOrWhiteSpace(selectedSection.Id)
+                ? sourceSectionsById.GetValueOrDefault(selectedSection.Id)
+                : sourceSectionsByTitle.GetValueOrDefault(selectedSection.Title);
+            if (sectionMatches is not { Count: 1 }) return null;
 
-            var sourceSection = sourceSectionMatches[0].section;
-            var sourceSectionIndex = sourceSectionMatches[0].sectionIndex;
+            var sourceSectionIndex = sectionMatches[0];
+            var sourceSection = currentCard.Exam.Sections[sourceSectionIndex];
+            var questionIndexesById = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+            var questionIndexesByFallback = new Dictionary<(int No, string Text), List<int>>();
+            for (var questionIndex = 0; questionIndex < sourceSection.Questions.Count; questionIndex++)
+            {
+                var question = sourceSection.Questions[questionIndex];
+                if (!string.IsNullOrWhiteSpace(question.Id))
+                {
+                    if (!questionIndexesById.TryGetValue(question.Id, out var indexes))
+                        questionIndexesById.Add(question.Id, indexes = []);
+                    indexes.Add(questionIndex);
+                }
+                var fallbackKey = (question.No, question.Text);
+                if (!questionIndexesByFallback.TryGetValue(fallbackKey, out var fallbackIndexes))
+                    questionIndexesByFallback.Add(fallbackKey, fallbackIndexes = []);
+                fallbackIndexes.Add(questionIndex);
+            }
+
             foreach (var selectedQuestion in selectedSection.Questions)
             {
-                var sourceQuestionMatches = sourceSection.Questions
-                    .Select((question, questionIndex) => (question, questionIndex))
-                    .Where(candidate => !string.IsNullOrWhiteSpace(selectedQuestion.Id)
-                        ? string.Equals(candidate.question.Id, selectedQuestion.Id, StringComparison.Ordinal)
-                        : candidate.question.No == selectedQuestion.No
-                            && string.Equals(candidate.question.Text, selectedQuestion.Text, StringComparison.Ordinal))
-                    .ToArray();
-                if (sourceQuestionMatches.Length != 1) return null;
+                var questionMatches = !string.IsNullOrWhiteSpace(selectedQuestion.Id)
+                    ? questionIndexesById.GetValueOrDefault(selectedQuestion.Id)
+                    : questionIndexesByFallback.GetValueOrDefault((selectedQuestion.No, selectedQuestion.Text));
+                if (questionMatches is not { Count: 1 }) return null;
                 locations[selectedQuestion] = new CandidateQuestionSourcePosition
                 {
                     SectionIndex = sourceSectionIndex,
-                    QuestionIndex = sourceQuestionMatches[0].questionIndex
+                    QuestionIndex = questionMatches[0]
                 };
             }
         }
@@ -3137,29 +3180,40 @@
     {
         if (questionImagesPrepared || _questions.Count == 0) return;
         questionImageModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/question-images.js");
-        var images = new HashSet<byte[]>(ReferenceEqualityComparer.Instance);
+        var uniqueImages = new HashSet<byte[]>(ReferenceEqualityComparer.Instance);
         foreach (var question in _questions)
         {
-            if (question.ImageData is { Length: > 0 } image) images.Add(image);
+            if (question.ImageData is { Length: > 0 } image) uniqueImages.Add(image);
             foreach (var option in question.Options)
-                if (option.ImageData is { Length: > 0 } optionImage) images.Add(optionImage);
+                if (option.ImageData is { Length: > 0 } optionImage) uniqueImages.Add(optionImage);
         }
 
+        const int batchSize = 4;
+        var images = uniqueImages.ToArray();
         var processed = 0;
-        foreach (var bytes in images)
+        for (var offset = 0; offset < images.Length; offset += batchSize)
         {
-            if (!questionImageUrlCache.ContainsKey(bytes))
+            var batch = images.Skip(offset).Take(batchSize)
+                .Where(bytes => !questionImageUrlCache.ContainsKey(bytes)).ToArray();
+            if (batch.Length > 0)
             {
-                var mime = bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8
-                    ? "image/jpeg" : "image/png";
-                var url = await questionImageModule.InvokeAsync<string>("createObjectUrl", bytes, mime);
-                questionImageUrlCache[bytes] = url;
+                var payload = batch.Select(bytes => new
+                {
+                    bytes,
+                    mimeType = bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8
+                        ? "image/jpeg" : "image/png"
+                }).ToArray();
+                var urls = await questionImageModule.InvokeAsync<string[]>("createObjectUrls", payload);
+                if (urls.Length != batch.Length)
+                    throw new InvalidOperationException("The browser could not prepare all question images.");
+                for (var index = 0; index < batch.Length; index++)
+                    questionImageUrlCache[batch[index]] = urls[index];
             }
-            processed++;
-            if (reportProgress is not null && (processed % 8 == 0 || processed == images.Count))
-                await reportProgress(processed, images.Count);
-            if (processed % 8 == 0)
-                await Task.Yield();
+
+            processed = Math.Min(images.Length, offset + batchSize);
+            if (reportProgress is not null)
+                await reportProgress(processed, images.Length);
+            await Task.Yield();
         }
         questionImagesPrepared = true;
     }
