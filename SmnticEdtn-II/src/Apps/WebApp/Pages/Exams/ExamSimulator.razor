@@ -1573,7 +1573,10 @@
             var bankId = string.IsNullOrWhiteSpace(currentCard.Exam.Properties.QuestionBankId)
                 ? currentCard.Exam.Properties.ExamId
                 : currentCard.Exam.Properties.QuestionBankId;
-            exposedQuestionIds = await Store.GetExposedQuestionIdsAsync(CurrentOwnerId, bankId);
+            // Practice is repeatable self-study. Do not make starting it depend on the
+            // cross-device exposure ledger; that canonical checkout is reserved for real exams.
+            if (!practiceMode)
+                exposedQuestionIds = await Store.GetExposedQuestionIdsAsync(CurrentOwnerId, bankId);
             currentPublishedExamSnapshotJson = System.Text.Json.JsonSerializer.Serialize(currentCard.Exam);
 
             // Build and validate the complete question set before consuming the appointment.
@@ -1592,7 +1595,7 @@
 
             // Claim the selected stable question IDs under a canonical checkout lease.
             // The claim is shared by browsers/devices using the same selected data source.
-            if (!await Store.ClaimQuestionExposureAsync(CurrentOwnerId, bankId, _questions.Select(question => question.Id).ToArray()))
+            if (!practiceMode && !await Store.ClaimQuestionExposureAsync(CurrentOwnerId, bankId, _questions.Select(question => question.Id).ToArray()))
                 throw new InvalidOperationException("Another active session has already claimed one or more selected questions. Return to the exam setup and try again.");
 
             // Save the full OEF snapshot before the first question is shown. This record
