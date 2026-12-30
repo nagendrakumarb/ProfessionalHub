@@ -163,7 +163,7 @@
             {
                 <section class="oes-panel oes-schedule-editor">
                     <div class="oes-section-title"><h2>Schedule a real examination</h2><button class="oes-text-button" @onclick="CloseScheduleEditor">Close</button></div>
-                    <p class="oes-muted">@scheduleCard.Exam.Properties.Title · Minimum advance notice: @Math.Max(24, scheduleCard.Exam.Properties.MinimumAdvanceSchedulingHours) hours. Your configured eligibility must also be satisfied.</p>
+                    <p class="oes-muted">@scheduleCard.Exam.Properties.Title · @(examSchedulingTestMode ? "Testing mode: immediate scheduling enabled." : $"Minimum advance notice: {Math.Max(24, scheduleCard.Exam.Properties.MinimumAdvanceSchedulingHours)} hours.") Your configured eligibility must also be satisfied.</p>
                     <label class="oes-field-label" for="scheduledExamDate">Choose local date and time</label>
                     <input id="scheduledExamDate" class="oes-input" type="datetime-local" min="@ScheduleMinimumLocal" value="@scheduleLocalValue" @onchange="OnScheduleLocalValueChanged" />
                     <div class="oes-modal-actions"><button class="oes-button oes-secondary" @onclick="CloseScheduleEditor">Cancel</button><button class="oes-button oes-primary" @onclick="SaveScheduleAsync">Confirm schedule</button></div>
