@@ -1043,7 +1043,6 @@
             return;
         }
 
-        var changed = 0;
         syncTotal = filesToDownload.Count;
         syncCompleted = 0;
         syncFailed = 0;
@@ -1193,7 +1192,6 @@
 
                 // Publish each completed record to the visible Exam Library immediately.
                 // Do not wait for the remaining OEF files in the catalogue.
-                Interlocked.Exchange(ref changed, 1);
                 await InvokeAsync(() =>
                 {
                     if (pendingItem is not null) pendingPublishedExams.Remove(pendingItem);
@@ -1238,13 +1236,8 @@
         var finalMessage = $"Exam library synchronization finished: {syncCompleted - syncFailed} succeeded, {syncFailed} failed, {syncTotal} total.";
         await FinishExamSyncTaskAsync(finalStatus, finalMessage);
 
-        // Each published exam is located by its deterministic ID. No shelf-wide read or
-        // rewriting of existing attempts/certificates is needed during synchronization.
-        if (changed != 0)
-        {
-            await LoadLibraryAsync();
-            await InvokeAsync(StateHasChanged);
-        }
+        // Cards are published incrementally as each static OEF is parsed; do not reload
+        // the persistent shelf here because published payloads intentionally are not stored there.
     }
 
     private DateTimeOffset lastTaskProgressUtc;
