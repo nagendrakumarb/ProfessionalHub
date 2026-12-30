@@ -162,7 +162,7 @@
             }
             else if (!isLoading)
             {
-                <div class="oes-section-title"><h2>Examinations <span>@(VisibleExams.Count + pendingPublishedExams.Count)</span></h2><small>Exams become ready as their details finish loading</small></div>
+                <div class="oes-section-title"><h2>Examinations <span>@(VisibleExams.Count + pendingPublishedExams.Count)</span></h2><small>Published exams load on demand when opened</small></div>
                 <div class="@(gridView ? "oes-exam-grid" : "oes-exam-list")">
                     @foreach (var card in VisibleExams)
                     {
@@ -182,16 +182,17 @@
                     }
                     @foreach (var pending in VisiblePendingPublishedExams)
                     {
-                        <article class="oes-exam-card oes-exam-card-loading" @key="pending.FileName">
-                            <div class="oes-card-top"><div class="oes-file-icon" aria-hidden="true">▤</div><span class="oes-load-state @(pending.IsFailed ? "failed" : "loading")">@(pending.IsFailed ? "!" : "◌") @pending.Status</span></div>
-                            <h3>@System.IO.Path.GetFileNameWithoutExtension(pending.FileName)</h3>
+                        <article class="oes-exam-card" @key="pending.FileName">
+                            <div class="oes-card-top"><div class="oes-file-icon" aria-hidden="true">▤</div><span class="oes-load-state @(pending.IsFailed ? "failed" : pending.IsLoading ? "loading" : "ready")">@(pending.IsFailed ? "Unavailable" : pending.IsLoading ? "Loading" : "Published")</span></div>
+                            <h3>@pending.Title</h3>
                             <div class="oes-exam-code">@pending.FileName</div>
-                            <div class="oes-exam-facts"><span>Exam details are being read from the published OEF file.</span></div>
-                            <div class="oes-exam-availability" role="status" aria-live="polite">
-                                <div class="oes-exam-availability-track" style="height:7px;background:var(--oes-border, #e5e7eb);border-radius:99px;overflow:hidden"><span class="@(pending.IsFailed ? "failed" : "")" style="display:block;height:100%;width:@pending.Progress%;background:@(pending.IsFailed ? "#dc2626" : "#16a34a");transition:width .2s ease"></span></div>
-                                <div class="oes-exam-availability-meta"><strong>@(pending.IsFailed ? "Unavailable" : $"{pending.Progress}%")</strong><small>@(pending.IsFailed ? "Could not load this OEF" : pending.Status)</small></div>
+                            <div class="oes-exam-facts"><span>Published static OEF · loaded only when opened</span></div>
+                            @if (!string.IsNullOrWhiteSpace(pending.Error)) { <div class="oes-inline-warning">@pending.Error</div> }
+                            <div class="oes-card-actions">
+                                <button class="oes-button oes-primary" @onclick="() => OpenPublishedSetupAsync(pending, false)" disabled="@pending.IsLoading">@(pending.IsLoading ? "Loading…" : "Start scheduled exam")</button>
+                                <button class="oes-button oes-outline" @onclick="() => SchedulePublishedExamAsync(pending)" disabled="@pending.IsLoading">Schedule real exam</button>
+                                <button class="oes-button oes-secondary" @onclick="() => OpenPublishedSetupAsync(pending, true)" disabled="@pending.IsLoading">Practice</button>
                             </div>
-                            <div class="oes-card-actions"><button class="oes-button oes-primary" disabled>@(pending.IsFailed ? "Not available" : "Loading exam…")</button></div>
                         </article>
                     }
                 </div>
@@ -389,9 +390,11 @@
     private sealed class PendingPublishedExam
     {
         public string FileName { get; set; } = "";
-        public string Status { get; set; } = "Waiting to load";
-        public int Progress { get; set; }
+        public string Title { get; set; } = "";
+        public string Code { get; set; } = "";
+        public bool IsLoading { get; set; }
         public bool IsFailed { get; set; }
+        public string Error { get; set; } = "";
     }
     private readonly List<PendingPublishedExam> pendingPublishedExams = [];
     private readonly HashSet<string> availableProviderIds = new(StringComparer.OrdinalIgnoreCase);
@@ -1017,227 +1020,130 @@
 
     private async Task SyncPublishedExamsAsync()
     {
-        List<string>? published = null;
+        // The catalogue is metadata only. Never download or parse OEF payloads while
+        // rendering the library; each static asset is fetched only when a candidate opens it.
         try
         {
-            var manifest = await Http.GetFromJsonAsync<System.Text.Json.Nodes.JsonObject>("exams/index.json");
-            if (manifest?["exams"] is System.Text.Json.Nodes.JsonArray listed)
-                published = listed.Select(x => x?.GetValue<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        }
-        catch { /* Offline or manifest unavailable: keep whatever is already in the library. */ }
-        if (published is null) return;
+            using var response = await Http.GetAsync("exams/index.json", HttpCompletionOption.ResponseHeadersRead);
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync();
+            using var document = await System.Text.Json.JsonDocument.ParseAsync(stream);
+            if (!document.RootElement.TryGetProperty("exams", out var listed)
+                || listed.ValueKind != System.Text.Json.JsonValueKind.Array)
+                return;
 
-        // The static site is the source of truth. Do not copy published OEF payloads
-        // into the candidate's persistent store. Fetch the stable asset URL directly;
-        // the browser's HTTP cache handles repeat visits and conditional revalidation.
-        pendingPublishedExams.Clear();
-        var filesToDownload = published;
-        foreach (var fileName in filesToDownload)
-            pendingPublishedExams.Add(new PendingPublishedExam { FileName = fileName });
-        await InvokeAsync(StateHasChanged);
-
-        if (filesToDownload.Count == 0)
-        {
-            syncingPublishedExams = false;
-            syncTaskId = string.Empty;
-            return;
-        }
-
-        syncTotal = filesToDownload.Count;
-        syncCompleted = 0;
-        syncFailed = 0;
-        syncMessage = "Preparing to download published examinations…";
-        syncingPublishedExams = syncTotal > 0;
-        if (syncTotal > 0)
-        {
-            try
+            var catalogue = new List<PendingPublishedExam>();
+            foreach (var item in listed.EnumerateArray())
             {
-                syncTaskId = await JS.InvokeAsync<string>("professionalHub.tasks.start",
-                    "Exam Library Synchronization", "Published exam catalogue",
-                    new { kind = "Exam Library", module = "Open Exam Suite", destination = "exams", sourceType = "Published OEF catalogue" });
-            }
-            catch (Exception ex) { Logger.LogWarning(ex, "Could not register exam synchronization in Task Center."); }
-        }
-        await InvokeAsync(StateHasChanged);
-        await Task.Yield();
-
-        var pendingByFileName = pendingPublishedExams.ToDictionary(item => item.FileName, StringComparer.OrdinalIgnoreCase);
-        await Parallel.ForEachAsync(filesToDownload,
-            new ParallelOptions { MaxDegreeOfParallelism = 3 },
-            async (name, cancellationToken) =>
-        {
-            syncMessage = $"Downloading and checking {name}…";
-            pendingByFileName.TryGetValue(name, out var pendingItem);
-            if (pendingItem is not null)
-            {
-                await InvokeAsync(() =>
+                string? fileName = null;
+                string? title = null;
+                string? code = null;
+                if (item.ValueKind == System.Text.Json.JsonValueKind.String)
+                    fileName = item.GetString();
+                else if (item.ValueKind == System.Text.Json.JsonValueKind.Object)
                 {
-                    pendingItem.Status = "Connecting";
-                    pendingItem.Progress = 2;
-                    pendingItem.IsFailed = false;
-                    StateHasChanged();
+                    if (item.TryGetProperty("fileName", out var fileValue) || item.TryGetProperty("file", out fileValue))
+                        fileName = fileValue.GetString();
+                    if (item.TryGetProperty("title", out var titleValue)) title = titleValue.GetString();
+                    if (item.TryGetProperty("code", out var codeValue)) code = codeValue.GetString();
+                }
+
+                if (string.IsNullOrWhiteSpace(fileName)) continue;
+                fileName = fileName.Trim();
+                if (!fileName.EndsWith(".oef", StringComparison.OrdinalIgnoreCase)) continue;
+                catalogue.Add(new PendingPublishedExam
+                {
+                    FileName = fileName,
+                    Title = string.IsNullOrWhiteSpace(title)
+                        ? System.IO.Path.GetFileNameWithoutExtension(fileName).Replace('-', ' ').Replace('_', ' ')
+                        : title.Trim(),
+                    Code = code?.Trim() ?? string.Empty
                 });
             }
-            await Task.Yield();
-            var id = PublishedIdPrefix + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name.ToLowerInvariant())))[..16].ToLowerInvariant();
-            try
-            {
-                using var response = await Http.GetAsync($"exams/{Uri.EscapeDataString(name)}", HttpCompletionOption.ResponseHeadersRead);
-                response.EnsureSuccessStatusCode();
-                var expectedLength = response.Content.Headers.ContentLength;
-                await using var responseStream = await response.Content.ReadAsStreamAsync();
-                using var downloaded = new MemoryStream(expectedLength is > 0 and <= int.MaxValue ? (int)expectedLength.Value : 0);
-                var buffer = new byte[64 * 1024];
-                long received = 0;
-                int read;
-                while ((read = await responseStream.ReadAsync(buffer)) > 0)
-                {
-                    await downloaded.WriteAsync(buffer.AsMemory(0, read));
-                    received += read;
-                    if (pendingItem is not null)
-                    {
-                        var itemProgress = expectedLength is > 0
-                            ? Math.Clamp(5 + (int)(received * 65 / expectedLength.Value), 5, 70)
-                            : 35;
-                        await InvokeAsync(() =>
-                        {
-                            pendingItem.Status = "Downloading OEF";
-                            pendingItem.Progress = itemProgress;
-                            StateHasChanged();
-                        });
-                    }
-                    if (DateTimeOffset.UtcNow - lastTaskProgressUtc >= TimeSpan.FromMilliseconds(500))
-                    {
-                        lastTaskProgressUtc = DateTimeOffset.UtcNow;
-                        var downloadProgress = expectedLength is > 0
-                            ? Math.Clamp((int)(received * 70 / expectedLength.Value), 1, 70)
-                            : 35;
-                        await ReportExamSyncTaskAsync(downloadProgress, $"Downloading {name} · {syncCompleted + 1} of {syncTotal}");
-                    }
-                }
-                var bytes = downloaded.ToArray();
-                if (pendingItem is not null)
-                {
-                    await InvokeAsync(() =>
-                    {
-                        pendingItem.Status = "Reading exam structure";
-                        pendingItem.Progress = 78;
-                        StateHasChanged();
-                    });
-                }
-                await ReportExamSyncTaskAsync(78, $"Parsing {name} in background · {syncCompleted + 1} of {syncTotal}");
-                var parsedExam = await ParseOefAsync(bytes);
-                if (parsedExam is null)
-                {
-                    Interlocked.Increment(ref syncFailed);
-                    if (pendingItem is not null)
-                    {
-                        await InvokeAsync(() =>
-                        {
-                            pendingItem.Status = "Invalid OEF";
-                            pendingItem.Progress = 0;
-                            pendingItem.IsFailed = true;
-                            StateHasChanged();
-                        });
-                    }
-                    return;
-                }
-                if (pendingItem is not null)
-                {
-                    await InvokeAsync(() =>
-                    {
-                        pendingItem.Status = "Saving exam details";
-                        pendingItem.Progress = 90;
-                        StateHasChanged();
-                    });
-                }
-                await ReportExamSyncTaskAsync(90, $"Saving {name} to your exam library · {syncCompleted + 1} of {syncTotal}");
-                var currentHash = await _oefParserModule.InvokeAsync<string>("sha256Hex", bytes);
-                var existing = await Store.GetExamAsync(id);
-                var contentUnchanged = existing is not null
-                    && string.Equals(existing.ContentSha256, currentHash, StringComparison.OrdinalIgnoreCase);
-                if (contentUnchanged)
-                {
-                    // Reuse the freshly parsed static asset for this page session, but do
-                    // not persist its OEF bytes. No IndexedDB/file-store payload is needed.
-                    var unchangedCard = new ExamCardModel(existing!, parsedExam);
-                    unchangedCard.LastAttempt = recentAttempts
-                        .Where(attempt => attempt.ExamId == id)
-                        .OrderByDescending(attempt => ParseDate(attempt.CompletedUtc))
-                        .FirstOrDefault();
-                    await InvokeAsync(() =>
-                    {
-                        if (pendingItem is not null) pendingPublishedExams.Remove(pendingItem);
-                        var visibleIndex = exams.FindIndex(item => item.Stored.Id == id);
-                        if (visibleIndex >= 0) exams[visibleIndex] = unchangedCard;
-                        else exams.Add(unchangedCard);
-                        StateHasChanged();
-                    });
-                    return;
-                }
 
-                // Keep only lightweight publication metadata. Historical snapshots already
-                // created by older releases remain intact; the active published OEF stays
-                // exclusively in wwwroot and the browser's normal HTTP cache.
-                var storedExam = new StoredExam
-                {
-                    Id = id,
-                    FileName = name,
-                    DataBase64 = string.Empty,
-                    ContentSha256 = currentHash,
-                    HistoricalVersions = existing?.HistoricalVersions ?? [],
-                    AddedUtc = existing?.AddedUtc ?? DateTimeOffset.UtcNow.ToString("O")
-                };
-                await Store.SaveExamAsync(storedExam);
+            pendingPublishedExams.Clear();
+            pendingPublishedExams.AddRange(catalogue
+                .GroupBy(item => item.FileName, StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.First()));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "The published exam metadata catalogue could not be loaded.");
+            // Keep the last catalogue if a transient/offline request fails.
+        }
 
-                // Publish each completed record to the visible Exam Library immediately.
-                // Do not wait for the remaining OEF files in the catalogue.
-                await InvokeAsync(() =>
-                {
-                    if (pendingItem is not null) pendingPublishedExams.Remove(pendingItem);
-                    var visibleCard = new ExamCardModel(storedExam, parsedExam);
-                    visibleCard.LastAttempt = recentAttempts
-                        .Where(attempt => attempt.ExamId == id)
-                        .OrderByDescending(attempt => ParseDate(attempt.CompletedUtc))
-                        .FirstOrDefault();
-                    var visibleIndex = exams.FindIndex(item => item.Stored.Id == id);
-                    if (visibleIndex >= 0) exams[visibleIndex] = visibleCard;
-                    else exams.Add(visibleCard);
-                    StateHasChanged();
-                });
-                await Task.Yield();
-            }
-            catch (Exception ex)
-            {
-                Interlocked.Increment(ref syncFailed);
-                if (pendingItem is not null)
-                {
-                    await InvokeAsync(() =>
-                    {
-                        pendingItem.Status = "Load failed";
-                        pendingItem.Progress = 0;
-                        pendingItem.IsFailed = true;
-                        StateHasChanged();
-                    });
-                }
-                Logger.LogWarning(ex, "Could not synchronize published exam {ExamFileName}.", name);
-            }
-            finally
-            {
-                var completed = Interlocked.Increment(ref syncCompleted);
-                syncMessage = $"Checked {name} · {completed} of {syncTotal} · {Volatile.Read(ref syncFailed)} failed.";
-                await ReportExamSyncTaskAsync();
-                await InvokeAsync(StateHasChanged);
-                await Task.Yield();
-            }
-        });
         syncingPublishedExams = false;
-        var finalStatus = syncFailed == syncTotal && syncTotal > 0 ? "Failed" : "Completed";
-        var finalMessage = $"Exam library synchronization finished: {syncCompleted - syncFailed} succeeded, {syncFailed} failed, {syncTotal} total.";
-        await FinishExamSyncTaskAsync(finalStatus, finalMessage);
+        syncTaskId = string.Empty;
+        if (!disposed) await InvokeAsync(StateHasChanged);
+    }
 
-        // Cards are published incrementally as each static OEF is parsed; do not reload
-        // the persistent shelf here because published payloads intentionally are not stored there.
+    private async Task<ExamCardModel?> LoadPublishedExamAsync(PendingPublishedExam item)
+    {
+        var id = PublishedIdPrefix + Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(item.FileName.ToLowerInvariant())))[..16].ToLowerInvariant();
+        var existingCard = exams.FirstOrDefault(card => card.Stored.Id == id);
+        if (existingCard is not null) return existingCard;
+        if (item.IsLoading) return null;
+
+        item.IsLoading = true;
+        item.IsFailed = false;
+        item.Error = string.Empty;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            using var response = await Http.GetAsync($"exams/{Uri.EscapeDataString(item.FileName)}", HttpCompletionOption.ResponseHeadersRead);
+            response.EnsureSuccessStatusCode();
+            var bytes = await response.Content.ReadAsByteArrayAsync();
+            var parsedExam = await ParseOefAsync(bytes);
+            if (parsedExam is null) throw new InvalidDataException("The published file is not a valid OEF examination.");
+
+            var currentHash = await _oefParserModule!.InvokeAsync<string>("sha256Hex", bytes);
+            var existing = await Store.GetExamAsync(id);
+            var storedExam = new StoredExam
+            {
+                Id = id,
+                FileName = item.FileName,
+                DataBase64 = string.Empty,
+                ContentSha256 = currentHash,
+                HistoricalVersions = existing?.HistoricalVersions ?? [],
+                AddedUtc = existing?.AddedUtc ?? DateTimeOffset.UtcNow.ToString("O")
+            };
+            // Persist only the lightweight identity/hash; the OEF remains in wwwroot.
+            await Store.SaveExamAsync(storedExam);
+            var card = new ExamCardModel(storedExam, parsedExam)
+            {
+                LastAttempt = recentAttempts.Where(attempt => attempt.ExamId == id)
+                    .OrderByDescending(attempt => ParseDate(attempt.CompletedUtc)).FirstOrDefault()
+            };
+            exams.Add(card);
+            pendingPublishedExams.Remove(item);
+            return card;
+        }
+        catch (Exception ex)
+        {
+            item.IsFailed = true;
+            item.Error = "Could not load this published examination. Check your connection and try again.";
+            Logger.LogWarning(ex, "Could not load published exam {ExamFileName} on demand.", item.FileName);
+            return null;
+        }
+        finally
+        {
+            item.IsLoading = false;
+            if (!disposed) await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task OpenPublishedSetupAsync(PendingPublishedExam item, bool practice)
+    {
+        var card = await LoadPublishedExamAsync(item);
+        if (card is not null) await OpenSetup(card, practice);
+    }
+
+    private async Task SchedulePublishedExamAsync(PendingPublishedExam item)
+    {
+        var card = await LoadPublishedExamAsync(item);
+        if (card is not null) OpenScheduleEditor(card);
     }
 
     private DateTimeOffset lastTaskProgressUtc;
