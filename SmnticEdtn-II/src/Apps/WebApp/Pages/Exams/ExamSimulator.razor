@@ -2519,6 +2519,7 @@
                 else objects[i] = _answers[i].First();
             }
             var grading = Grader.Grade(objects, _questions, _sections);
+            await UpdateProgressDialogAsync(20, "Calculating section results…");
             var total = _questions.Count;
             var correct = grading.NumberOfCorrectAnswers;
             var percent = grading.MaximumMarks > 0 ? grading.EarnedMarks / grading.MaximumMarks * 100d : 0d;
@@ -2527,23 +2528,35 @@
                 : 0;
             var passmark = currentCard!.Exam.Properties.Passmark;
             var elapsed = EffectiveTimeLimit > 0 ? TimeSpan.FromMinutes(EffectiveTimeLimit) - TimeRemaining : DateTimeOffset.UtcNow - _attemptStarted;
-            var sectionScores = _sections.Select(section =>
+            var sectionScores = new List<SectionScore>(_sections.Count);
+            for (var sectionIndex = 0; sectionIndex < _sections.Count; sectionIndex++)
             {
-                var indexes = section.Questions.Select(question => _questions.IndexOf(question)).Where(index => index >= 0).ToArray();
-                var sectionQuestions = indexes.Select(index => _questions[index]).ToList();
+                var section = _sections[sectionIndex];
+                var sectionQuestionSet = new HashSet<Question>(section.Questions);
                 var sectionCorrect = 0;
                 var sectionEarnedMarks = 0d;
                 var sectionMaximumMarks = 0d;
                 var sectionNegativeMarks = 0d;
-                foreach (var index in indexes)
+                var sectionTotal = 0;
+
+                for (var index = 0; index < _questions.Count; index++)
                 {
                     var question = _questions[index];
+                    if (!sectionQuestionSet.Contains(question))
+                        continue;
+
+                    sectionTotal++;
                     var answer = objects[index];
-                    var questionGrading = Grader.Grade([answer], [question], [new Section { Title = section.Title, Questions = [question] }]);
+                    var isCorrect = answer switch
+                    {
+                        char[] selected => selected.Order().SequenceEqual((question.Answers ?? []).Order()),
+                        char selected => selected == question.Answer,
+                        _ => false
+                    };
                     var marks = double.IsFinite(question.Marks) && question.Marks >= 0 ? question.Marks : 0d;
                     var penalty = double.IsFinite(question.NegativeMarks) && question.NegativeMarks >= 0 ? question.NegativeMarks : 0d;
                     sectionMaximumMarks += marks;
-                    if (questionGrading.NumberOfCorrectAnswers == 1)
+                    if (isCorrect)
                     {
                         sectionCorrect++;
                         sectionEarnedMarks += marks;
@@ -2554,9 +2567,16 @@
                         sectionNegativeMarks += penalty;
                     }
                 }
-                return new SectionScore(section.Title, sectionQuestions.Count, sectionCorrect,
-                    sectionEarnedMarks, sectionMaximumMarks, sectionNegativeMarks);
-            }).ToList();
+
+                sectionScores.Add(new SectionScore(section.Title, sectionTotal, sectionCorrect,
+                    sectionEarnedMarks, sectionMaximumMarks, sectionNegativeMarks));
+                if ((sectionIndex + 1) % 4 == 0 || sectionIndex == _sections.Count - 1)
+                {
+                    var percent = 24 + (int)Math.Round((sectionIndex + 1) * 36d / Math.Max(1, _sections.Count));
+                    await UpdateProgressDialogAsync(percent,
+                        $"Calculating section results ({sectionIndex + 1} of {_sections.Count})…");
+                }
+            }
 
             result = new AttemptResult
             {
