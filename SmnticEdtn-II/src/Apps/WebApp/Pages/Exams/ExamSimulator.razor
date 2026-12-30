@@ -523,6 +523,7 @@
     private string profileAddress = "";
     private string profilePhotoDataUrl = "";
     private string candidateProfileScope = "local";
+    private Task candidateProfileLoadTask = Task.CompletedTask;
     private string libraryTab = "exams";
     private string questionSet = "All";
     private string reviewFilter = "All";
@@ -707,9 +708,12 @@
                 candidateProfileScope = Convert.ToHexString(scopeBytes);
             }
 
+            // Start profile hydration before exposing clickable exam cards. The reads
+            // remain asynchronous, but Practice joins this task before validating fields.
+            candidateProfileLoadTask = LoadCandidateProfileInBackgroundAsync();
+
             // The exam catalogue is independent of candidate profile settings. Make the
-            // library interactive as soon as identity and persistent storage are verified;
-            // do not hold exam cards behind seven browser-backed profile reads.
+            // library interactive as soon as identity and persistent storage are verified.
             libraryReady = true;
             isLoading = false;
             await InvokeAsync(StateHasChanged);
@@ -723,7 +727,6 @@
             // recovery, history and schedules hydrate independently after first paint.
             publishedSyncStarted = true;
             _ = HydrateExamLibraryInBackgroundStagesAsync();
-            _ = LoadCandidateProfileInBackgroundAsync();
         }
         catch (Exception ex) { Logger.LogError(ex, "Could not initialize the exam library."); ShowMessage("Could not load the exam library. Check Data Source access in Data Source Settings and try again.", true); }
         finally
@@ -754,6 +757,28 @@
             profilePhone = await phoneTask ?? "";
             profileAddress = await addressTask ?? "";
             profilePhotoDataUrl = await photoTask ?? "";
+
+            // Older profile records may have been saved before profiles became
+            // account-scoped. Recover those local values once, then migrate them
+            // into the signed-in account's scope so the gate sees the same profile.
+            if (!string.Equals(candidateProfileScope, "local", StringComparison.Ordinal))
+            {
+                var legacyNameTask = string.IsNullOrWhiteSpace(profileName) ? Store.GetSettingAsync("candidate-profile:local:name") : Task.FromResult<string?>(null);
+                var legacyEmailTask = string.IsNullOrWhiteSpace(profileEmail) ? Store.GetSettingAsync("candidate-profile:local:email") : Task.FromResult<string?>(null);
+                var legacyPhoneTask = string.IsNullOrWhiteSpace(profilePhone) ? Store.GetSettingAsync("candidate-profile:local:phone") : Task.FromResult<string?>(null);
+                var legacyAddressTask = string.IsNullOrWhiteSpace(profileAddress) ? Store.GetSettingAsync("candidate-profile:local:address") : Task.FromResult<string?>(null);
+                var legacyPhotoTask = string.IsNullOrWhiteSpace(profilePhotoDataUrl) ? Store.GetSettingAsync("candidate-profile:local:photo") : Task.FromResult<string?>(null);
+                await Task.WhenAll(legacyNameTask, legacyEmailTask, legacyPhoneTask, legacyAddressTask, legacyPhotoTask);
+
+                var migrated = false;
+                if (string.IsNullOrWhiteSpace(profileName) && !string.IsNullOrWhiteSpace(await legacyNameTask)) { profileName = await legacyNameTask ?? ""; migrated = true; }
+                if (string.IsNullOrWhiteSpace(profileEmail) && !string.IsNullOrWhiteSpace(await legacyEmailTask)) { profileEmail = await legacyEmailTask ?? ""; migrated = true; }
+                if (string.IsNullOrWhiteSpace(profilePhone) && !string.IsNullOrWhiteSpace(await legacyPhoneTask)) { profilePhone = await legacyPhoneTask ?? ""; migrated = true; }
+                if (string.IsNullOrWhiteSpace(profileAddress) && !string.IsNullOrWhiteSpace(await legacyAddressTask)) { profileAddress = await legacyAddressTask ?? ""; migrated = true; }
+                if (string.IsNullOrWhiteSpace(profilePhotoDataUrl) && !string.IsNullOrWhiteSpace(await legacyPhotoTask)) { profilePhotoDataUrl = await legacyPhotoTask ?? ""; migrated = true; }
+                if (migrated) await SaveCandidateProfileSettingsAsync();
+            }
+
             if (int.TryParse(await reminderTask, out var savedInterval))
                 reminderIntervalMinutes = Math.Clamp(savedInterval, 15, 1440);
 
@@ -2023,6 +2048,9 @@
                 ShowMessage("The appointment start window has closed. Reschedule this exam before starting another real attempt.", true);
             return;
         }
+        // Profile hydration runs in the background so the exam catalogue can render
+        // immediately. Join it before deciding that required details are missing.
+        await candidateProfileLoadTask;
         if (!HasCertificateProfile)
         {
             libraryTab = "profile";
