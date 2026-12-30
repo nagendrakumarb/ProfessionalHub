@@ -190,7 +190,7 @@
                             @if (!string.IsNullOrWhiteSpace(pending.Error)) { <div class="oes-inline-warning">@pending.Error</div> }
                             <div class="oes-card-actions">
                                 <button class="oes-button oes-primary" @onclick="() => OpenPublishedSetupAsync(pending, false)" disabled="@pending.IsLoading">@(pending.IsLoading ? "Loading…" : "Start scheduled exam")</button>
-                                <button class="oes-button oes-outline" @onclick="() => SchedulePublishedExamAsync(pending)" disabled="@(!IsProviderAvailable(pending) || !HasCertificateProfile || activeSchedules.Any(x => x.OwnerId == CurrentOwnerId && x.ExamId == PublishedIdPrefix + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(pending.FileName.ToLowerInvariant())))[..16].ToLowerInvariant() && (x.Status is "Scheduled" or "Started")))">Schedule real exam</button>
+                                <button class="oes-button oes-outline" @onclick="() => SchedulePublishedExamAsync(pending)" disabled="@(!IsProviderAvailable(pending) || !HasCertificateProfile || activeSchedules.Any(x => x.OwnerId == CurrentOwnerId && x.ExamId == pending.ExamId && (x.Status is "Scheduled" or "Started")))">Schedule real exam</button>
                                 <button class="oes-button oes-secondary" @onclick="() => OpenPublishedSetupAsync(pending, true)" disabled="@pending.IsLoading">Practice</button>
                             </div>
                         </article>
@@ -390,6 +390,7 @@
     private sealed class PendingPublishedExam
     {
         public string FileName { get; set; } = "";
+        public string ExamId { get; set; } = "";
         public string Title { get; set; } = "";
         public string Code { get; set; } = "";
         public string ProviderId { get; set; } = "";
@@ -608,9 +609,12 @@
             // These independent reads should not block one another.
             await Task.WhenAll(LoadProviderCatalogueAsync(), LoadLibraryAsync());
             await LoadPendingAttemptDraftAsync();
-            libraryReady = true;
-            await ScheduleReconciler.ReconcileAsync();
+            // Render the library and existing schedules before running reconciliation.
+            // Reconciliation may touch many canonical files and must never hold the
+            // interactive page behind a startup loading overlay.
             activeSchedules = (await Store.GetScheduledExamsAsync()).Where(x => x.OwnerId == CurrentOwnerId).ToList();
+            libraryReady = true;
+            _ = ReconcileSchedulesInBackgroundAsync();
             if (int.TryParse(await Store.GetSettingAsync(ProfileSetting("exam-reminder-minutes")), out var savedInterval)) reminderIntervalMinutes = Math.Clamp(savedInterval, 15, 1440);
             await OpenPracticeFromQueryAsync();
         }
@@ -1048,6 +1052,28 @@
         item.ValueKind == System.Text.Json.JsonValueKind.Object && item.TryGetProperty(name, out var value)
             && value.ValueKind == System.Text.Json.JsonValueKind.True;
 
+    private async Task ReconcileSchedulesInBackgroundAsync()
+    {
+        try
+        {
+            await ScheduleReconciler.ReconcileAsync();
+            var refreshed = (await Store.GetScheduledExamsAsync())
+                .Where(item => item.OwnerId == CurrentOwnerId).ToList();
+            if (disposed) return;
+            activeSchedules = refreshed;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Scheduled examination reconciliation could not refresh the schedule list.");
+        }
+    }
+
+    private static string PublishedExamId(string fileName) =>
+        PublishedIdPrefix + Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(fileName.ToLowerInvariant())))[..16].ToLowerInvariant();
+
     private async Task SyncPublishedExamsAsync()
     {
         // The catalogue is metadata only. Never download or parse OEF payloads while
@@ -1084,6 +1110,7 @@
                 catalogue.Add(new PendingPublishedExam
                 {
                     FileName = fileName,
+                    ExamId = PublishedExamId(fileName),
                     Title = string.IsNullOrWhiteSpace(title)
                         ? System.IO.Path.GetFileNameWithoutExtension(fileName).Replace('-', ' ').Replace('_', ' ')
                         : title.Trim(),
@@ -1116,9 +1143,7 @@
 
     private async Task<ExamCardModel?> LoadPublishedExamAsync(PendingPublishedExam item)
     {
-        var id = PublishedIdPrefix + Convert.ToHexString(
-            System.Security.Cryptography.SHA256.HashData(
-                System.Text.Encoding.UTF8.GetBytes(item.FileName.ToLowerInvariant())))[..16].ToLowerInvariant();
+        var id = item.ExamId;
         var existingCard = exams.FirstOrDefault(card => card.Stored.Id == id);
         if (existingCard is not null) return existingCard;
         if (item.IsLoading) return null;
@@ -1199,9 +1224,7 @@
             ShowMessage("Complete your candidate profile before scheduling a real exam.", true);
             return Task.CompletedTask;
         }
-        var id = PublishedIdPrefix + Convert.ToHexString(
-            System.Security.Cryptography.SHA256.HashData(
-                System.Text.Encoding.UTF8.GetBytes(item.FileName.ToLowerInvariant())))[..16].ToLowerInvariant();
+        var id = item.ExamId;
         if (activeSchedules.Any(x => x.OwnerId == CurrentOwnerId && x.ExamId == id && (x.Status is "Scheduled" or "Started")))
         {
             ShowMessage("An active schedule already exists for this exam. Reschedule or cancel it first.", true);
