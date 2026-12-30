@@ -231,7 +231,7 @@
                 <section class="oes-panel"><h2>Question set</h2>
                     <label class="oes-radio-row"><input type="radio" name="qset" checked="@(questionSet == "All")" @onchange="SetAllQuestions" /> All questions <small>@PracticeQuestionCount questions</small></label>
                     <label class="oes-radio-row"><input type="radio" name="qset" checked="@(questionSet == "Sections")" @onchange="SetSectionQuestions" /> Selected sections</label>
-                    @if (questionSet == "Sections") { <div class="oes-section-checks">@foreach (var section in currentCard.Exam.Sections) { <label><input type="checkbox" checked="@selectedSections.Contains(section.Title)" @onchange="e => ToggleSection(section.Title, e)" /> @section.Title <small>@section.Questions.Count(question => question.IsActive && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)) questions</small></label> }</div> }
+                    @if (questionSet == "Sections") { <div class="oes-section-checks">@foreach (var section in currentCard.Exam.Sections) { <label><input type="checkbox" checked="@selectedSections.Contains(section.Title)" @onchange="e => ToggleSection(section.Title, e)" /> @section.Title <small>@PracticeQuestionCountForSection(section) questions</small></label> }</div> }
                     <label class="oes-radio-row"><input type="radio" name="qset" checked="@(questionSet == "Random")" @onchange="SetRandomQuestions" /> Random questions</label>
                     @if (questionSet == "Random") { <div class="oes-inline-field"><label for="randomCount">Number of questions</label><input id="randomCount" type="number" min="1" max="@PracticeQuestionCount" class="oes-input small" @bind="randomCount" /></div> }
                 </section>
@@ -513,41 +513,67 @@
     private int progressDialogPercent;
     private CancellationTokenSource? _timerCts;
     private string SetupSummary => $"{SetupQuestionCount} questions · Pass mark {PassMark(currentCard!.Exam)}%";
-    private int PracticeQuestionCount
-    {
-        get
-        {
-            if (currentCard is null) return 0;
-            return currentCard.Exam.Sections.SelectMany(section => section.Questions)
-                .Count(question => question.IsActive && !exposedQuestionIds.Contains(question.Id)
-                    && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase));
-        }
-    }
-    private int RealExamQuestionCount
-    {
-        get
-        {
-            if (currentCard is null) return 0;
-            var exam = currentCard.Exam;
-            var realCount = exam.Sections.SelectMany(section => section.Questions)
-                .Count(question => question.IsActive && !exposedQuestionIds.Contains(question.Id)
-                    && string.Equals(question.Pool, "Real Exam", StringComparison.OrdinalIgnoreCase));
-            if (realCount == 0) return 0;
-            if (string.Equals(exam.Properties.BlueprintAllocationMode, "Weight", StringComparison.OrdinalIgnoreCase))
-                return Math.Max(0, exam.Properties.BlueprintQuestionCount);
-            var configuredTargets = exam.Sections.Sum(section => Math.Max(0, section.BlueprintQuestionCount));
-            return configuredTargets > 0 ? configuredTargets : realCount;
-        }
-    }
+    private int cachedPracticeQuestionCount;
+    private int cachedRealExamQuestionCount;
+    private readonly Dictionary<string, int> cachedPracticeCountsBySection = new(StringComparer.Ordinal);
+    private int PracticeQuestionCount => cachedPracticeQuestionCount;
+    private int RealExamQuestionCount => cachedRealExamQuestionCount;
+    private int PracticeQuestionCountForSection(Section section) =>
+        cachedPracticeCountsBySection.GetValueOrDefault(section.Title);
+
     private int SetupQuestionCount => !practiceMode ? RealExamQuestionCount : questionSet switch
     {
-        "Sections" => currentCard!.Exam.Sections.Where(section => selectedSections.Contains(section.Title))
-            .Sum(section => section.Questions.Count(question => question.IsActive
-                && !exposedQuestionIds.Contains(question.Id)
-                && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase))),
+        "Sections" => selectedSections.Sum(title => cachedPracticeCountsBySection.GetValueOrDefault(title)),
         "Random" => Math.Clamp(randomCount, 0, PracticeQuestionCount),
         _ => PracticeQuestionCount
     };
+
+    private async Task PrepareExamQuestionCountsAsync(ExamCardModel card)
+    {
+        cachedPracticeQuestionCount = 0;
+        cachedRealExamQuestionCount = 0;
+        cachedPracticeCountsBySection.Clear();
+
+        var sections = card.Exam.Sections;
+        var totalQuestions = sections.Sum(section => section.Questions.Count);
+        var processedQuestions = 0;
+        var realQuestionCount = 0;
+        foreach (var section in sections)
+        {
+            var practiceSectionCount = 0;
+            foreach (var question in section.Questions)
+            {
+                if (question.IsActive && !exposedQuestionIds.Contains(question.Id))
+                {
+                    if (string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase))
+                        practiceSectionCount++;
+                    else if (string.Equals(question.Pool, "Real Exam", StringComparison.OrdinalIgnoreCase))
+                        realQuestionCount++;
+                }
+
+                processedQuestions++;
+                if (totalQuestions > 512 && processedQuestions % 512 == 0)
+                {
+                    var percent = 18 + (int)Math.Round(processedQuestions * 52d / totalQuestions);
+                    await UpdateProgressDialogAsync(percent,
+                        $"Counting eligible questions ({processedQuestions:N0} of {totalQuestions:N0})…");
+                }
+            }
+
+            cachedPracticeCountsBySection[section.Title] = practiceSectionCount;
+            cachedPracticeQuestionCount += practiceSectionCount;
+        }
+
+        var exam = card.Exam;
+        cachedRealExamQuestionCount = realQuestionCount == 0
+            ? 0
+            : string.Equals(exam.Properties.BlueprintAllocationMode, "Weight", StringComparison.OrdinalIgnoreCase)
+                ? Math.Max(0, exam.Properties.BlueprintQuestionCount)
+                : exam.Sections.Sum(section => Math.Max(0, section.BlueprintQuestionCount)) is var configuredTargets && configuredTargets > 0
+                    ? configuredTargets
+                    : realQuestionCount;
+    }
+
     private const int StandardExamMinutes = 120;
     private bool practiceTimed;
     private int DefaultTimeLimit => currentCard is { } c && c.Exam.Properties.TimeLimit > 0 ? c.Exam.Properties.TimeLimit : StandardExamMinutes;
@@ -1833,12 +1859,11 @@
             exposedQuestionIds = practiceMode
                 ? new HashSet<string>(StringComparer.Ordinal)
                 : await Store.GetExposedQuestionIdsAsync(CurrentOwnerId, bankId);
+            await PrepareExamQuestionCountsAsync(card);
             candidateName = profileName.Trim();
             practiceTimed = false;
             questionSet = "All";
-            randomCount = Math.Min(10, card.Exam.Sections.SelectMany(section => section.Questions)
-                .Count(question => question.IsActive && (practiceMode || !exposedQuestionIds.Contains(question.Id))
-                    && string.Equals(question.Pool, "Practice", StringComparison.OrdinalIgnoreCase)));
+            randomCount = Math.Min(10, PracticeQuestionCount);
             timerOverride = 0;
             shuffleQuestions = false;
             shuffleOptions = false;
@@ -2528,24 +2553,31 @@
                 : 0;
             var passmark = currentCard!.Exam.Properties.Passmark;
             var elapsed = EffectiveTimeLimit > 0 ? TimeSpan.FromMinutes(EffectiveTimeLimit) - TimeRemaining : DateTimeOffset.UtcNow - _attemptStarted;
-            var sectionScores = new List<SectionScore>(_sections.Count);
+            var sectionMembership = new Dictionary<Question, HashSet<int>>();
             for (var sectionIndex = 0; sectionIndex < _sections.Count; sectionIndex++)
             {
-                var section = _sections[sectionIndex];
-                var sectionQuestionSet = new HashSet<Question>(section.Questions);
-                var sectionCorrect = 0;
-                var sectionEarnedMarks = 0d;
-                var sectionMaximumMarks = 0d;
-                var sectionNegativeMarks = 0d;
-                var sectionTotal = 0;
-
-                for (var index = 0; index < _questions.Count; index++)
+                foreach (var question in _sections[sectionIndex].Questions)
                 {
-                    var question = _questions[index];
-                    if (!sectionQuestionSet.Contains(question))
-                        continue;
+                    if (!sectionMembership.TryGetValue(question, out var memberships))
+                    {
+                        memberships = [];
+                        sectionMembership.Add(question, memberships);
+                    }
+                    memberships.Add(sectionIndex);
+                }
+            }
 
-                    sectionTotal++;
+            var sectionTotals = new int[_sections.Count];
+            var sectionCorrectCounts = new int[_sections.Count];
+            var sectionEarnedMarks = new double[_sections.Count];
+            var sectionMaximumMarks = new double[_sections.Count];
+            var sectionNegativeMarks = new double[_sections.Count];
+            var progressInterval = Math.Max(1, _questions.Count / 12);
+            for (var index = 0; index < _questions.Count; index++)
+            {
+                var question = _questions[index];
+                if (sectionMembership.TryGetValue(question, out var memberships))
+                {
                     var answer = objects[index];
                     var isCorrect = answer switch
                     {
@@ -2555,28 +2587,36 @@
                     };
                     var marks = double.IsFinite(question.Marks) && question.Marks >= 0 ? question.Marks : 0d;
                     var penalty = double.IsFinite(question.NegativeMarks) && question.NegativeMarks >= 0 ? question.NegativeMarks : 0d;
-                    sectionMaximumMarks += marks;
-                    if (isCorrect)
+                    foreach (var sectionIndex in memberships)
                     {
-                        sectionCorrect++;
-                        sectionEarnedMarks += marks;
-                    }
-                    else if (answer is not null)
-                    {
-                        sectionEarnedMarks -= penalty;
-                        sectionNegativeMarks += penalty;
+                        sectionTotals[sectionIndex]++;
+                        sectionMaximumMarks[sectionIndex] += marks;
+                        if (isCorrect)
+                        {
+                            sectionCorrectCounts[sectionIndex]++;
+                            sectionEarnedMarks[sectionIndex] += marks;
+                        }
+                        else if (answer is not null)
+                        {
+                            sectionEarnedMarks[sectionIndex] -= penalty;
+                            sectionNegativeMarks[sectionIndex] += penalty;
+                        }
                     }
                 }
 
-                sectionScores.Add(new SectionScore(section.Title, sectionTotal, sectionCorrect,
-                    sectionEarnedMarks, sectionMaximumMarks, sectionNegativeMarks));
-                if ((sectionIndex + 1) % 4 == 0 || sectionIndex == _sections.Count - 1)
+                if ((index + 1) % progressInterval == 0 || index == _questions.Count - 1)
                 {
-                    var sectionProgressPercent = 24 + (int)Math.Round((sectionIndex + 1) * 36d / Math.Max(1, _sections.Count));
+                    var sectionProgressPercent = 24 + (int)Math.Round((index + 1) * 36d / Math.Max(1, _questions.Count));
                     await UpdateProgressDialogAsync(sectionProgressPercent,
-                        $"Calculating section results ({sectionIndex + 1} of {_sections.Count})…");
+                        $"Calculating section results ({index + 1:N0} of {_questions.Count:N0})…");
                 }
             }
+
+            var sectionScores = new List<SectionScore>(_sections.Count);
+            for (var sectionIndex = 0; sectionIndex < _sections.Count; sectionIndex++)
+                sectionScores.Add(new SectionScore(_sections[sectionIndex].Title, sectionTotals[sectionIndex],
+                    sectionCorrectCounts[sectionIndex], sectionEarnedMarks[sectionIndex],
+                    sectionMaximumMarks[sectionIndex], sectionNegativeMarks[sectionIndex]));
 
             result = new AttemptResult
             {
