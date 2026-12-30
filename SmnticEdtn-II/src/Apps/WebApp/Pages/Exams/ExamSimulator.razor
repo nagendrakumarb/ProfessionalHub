@@ -19,7 +19,7 @@
 @inject ILogger<ExamSimulator> Logger
 
 <PageTitle>Open Exam Suite | Professional Hub</PageTitle>
-<GlobalProgressDialog Visible="@isLoading" Message="Loading your exam library…" Label="Exam library" />
+
 
 <div class="oes-shell @(darkMode ? "dark" : "")">
     <header class="oes-topbar">
@@ -628,12 +628,18 @@
 
             await PrefillCandidateProfileFromSignInAsync();
             candidateName = profileName;
-            await Task.WhenAll(LoadProviderCatalogueAsync(), LoadLibraryAsync());
-            await LoadPendingAttemptDraftAsync();
 
-            // Do not wait for schedule enumeration/reconciliation before exposing the
-            // exam library. It is independent background work and refreshes its own UI.
+            // The exam catalogue is the only storage collection required to paint the
+            // library. Do not hold the page behind provider, attempt-history, certificate,
+            // recovery-draft or schedule scans; those are independent background reads.
+            await LoadLibraryAsync();
             libraryReady = true;
+            isLoading = false;
+            await InvokeAsync(StateHasChanged);
+
+            _ = LoadProviderCatalogueInBackgroundAsync();
+            _ = LoadAttemptRecoveryInBackgroundAsync();
+            _ = RefreshHistoryInBackgroundAsync();
             _ = ReconcileSchedulesInBackgroundAsync();
             await OpenPracticeFromQueryAsync();
         }
@@ -809,27 +815,10 @@
     {
         exams.Clear();
 
-        // These collections are independent. Fetch them together instead of making
-        // the page wait for three complete canonical shelf scans in sequence.
-        var attemptsTask = Store.GetAttemptsAsync();
-        var certificatesTask = Store.GetCertificatesAsync();
-        var examsTask = Store.GetExamsAsync();
-        await Task.WhenAll(attemptsTask, certificatesTask, examsTask);
-
-        var attempts = await attemptsTask;
-        recentAttempts = attempts.Where(a => a.OwnerId == CurrentOwnerId
-            && !string.Equals(a.Status, "ExposureLedger", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(a.Status, "InProgress", StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(a => ParseDate(a.CompletedUtc)).ToList();
-        certificates = (await certificatesTask).Where(c => c.OwnerId == CurrentOwnerId).ToList();
-
-        var latestAttemptByExam = recentAttempts
-            .GroupBy(attempt => attempt.ExamId, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key,
-                group => group.OrderByDescending(attempt => ParseDate(attempt.CompletedUtc)).First(),
-                StringComparer.Ordinal);
-
-        var storedExams = await examsTask;
+        // Only enumerate the exam shelf on the critical path. Attempts and certificates
+        // are loaded after the library is interactive, avoiding multiple full shelf scans
+        // before the first exam card can appear.
+        var storedExams = await Store.GetExamsAsync();
         var userExams = new List<StoredExam>(storedExams.Count);
         foreach (var stored in storedExams)
         {
@@ -871,13 +860,37 @@
             {
                 if (entry.Exam is null) continue;
                 var card = new ExamCardModel(entry.Stored, entry.Exam);
-                if (latestAttemptByExam.TryGetValue(entry.Stored.Id, out var lastAttempt))
-                    card.LastAttempt = lastAttempt;
                 exams.Add(card);
             }
             // Let Blazor paint and process input between bounded batches.
             await Task.Yield();
         }
+    }
+
+    private async Task LoadProviderCatalogueInBackgroundAsync()
+    {
+        try { await LoadProviderCatalogueAsync(); }
+        catch (Exception ex) { Logger.LogWarning(ex, "Provider catalogue background loading failed."); }
+    }
+
+    private async Task LoadAttemptRecoveryInBackgroundAsync()
+    {
+        try
+        {
+            await LoadPendingAttemptDraftAsync();
+            if (!disposed) await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex) { Logger.LogWarning(ex, "Attempt recovery background loading failed."); }
+    }
+
+    private async Task RefreshHistoryInBackgroundAsync()
+    {
+        try
+        {
+            await RefreshResultHistoryAsync();
+            if (!disposed) await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex) { Logger.LogWarning(ex, "Exam result history background loading failed."); }
     }
 
     private async Task RefreshResultHistoryAsync()
