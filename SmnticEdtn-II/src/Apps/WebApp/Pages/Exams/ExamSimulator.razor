@@ -693,8 +693,31 @@
                 candidateProfileScope = Convert.ToHexString(scopeBytes);
             }
 
-            // Read independent profile settings concurrently. Sequential browser-file
-            // reads made the first interactive render wait for each setting in turn.
+            // The exam catalogue is independent of candidate profile settings. Make the
+            // library interactive as soon as identity and persistent storage are verified;
+            // do not hold exam cards behind seven browser-backed profile reads.
+            libraryReady = true;
+            isLoading = false;
+            await InvokeAsync(StateHasChanged);
+
+            // Start catalogue retrieval immediately. Profile, local OEF shelf, provider,
+            // recovery, history and schedules hydrate independently after first paint.
+            publishedSyncStarted = true;
+            _ = HydrateExamLibraryInBackgroundStagesAsync();
+            _ = LoadCandidateProfileInBackgroundAsync();
+        }
+        catch (Exception ex) { Logger.LogError(ex, "Could not initialize the exam library."); ShowMessage("Could not load the exam library. Check Data Source access in Data Source Settings and try again.", true); }
+        finally
+        {
+            isLoading = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task LoadCandidateProfileInBackgroundAsync()
+    {
+        try
+        {
             var themeTask = Store.GetSettingAsync("theme");
             var nameTask = Store.GetSettingAsync(ProfileSetting("name"));
             var emailTask = Store.GetSettingAsync(ProfileSetting("email"));
@@ -702,7 +725,10 @@
             var addressTask = Store.GetSettingAsync(ProfileSetting("address"));
             var photoTask = Store.GetSettingAsync(ProfileSetting("photo"));
             var reminderTask = Store.GetSettingAsync(ProfileSetting("exam-reminder-minutes"));
+
             await Task.WhenAll(themeTask, nameTask, emailTask, phoneTask, addressTask, photoTask, reminderTask);
+            if (disposed) return;
+
             darkMode = await themeTask == "dark";
             profileName = await nameTask ?? "";
             profileEmail = await emailTask ?? "";
@@ -714,26 +740,11 @@
 
             await PrefillCandidateProfileFromSignInAsync();
             candidateName = profileName;
-
-            // Paint the shell and start the static wwwroot catalogue immediately.
-            // Canonical local exam shelves can contain large OEF payloads, so they must
-            // never sit on the first-render critical path.
-            libraryReady = true;
-            isLoading = false;
-            await InvokeAsync(StateHasChanged);
-
-            // Prioritize the tiny published catalogue before touching the potentially
-            // large local canonical shelves. This makes the published exam cards appear
-            // first; local records and candidate history hydrate afterwards.
-            publishedSyncStarted = true;
-            _ = HydrateExamLibraryInBackgroundStagesAsync();
-            await OpenPracticeFromQueryAsync();
+            if (!disposed) await InvokeAsync(StateHasChanged);
         }
-        catch (Exception ex) { Logger.LogError(ex, "Could not initialize the exam library."); ShowMessage("Could not load the exam library. Check Data Source access in Data Source Settings and try again.", true); }
-        finally
+        catch (Exception ex)
         {
-            isLoading = false;
-            await InvokeAsync(StateHasChanged);
+            Logger.LogWarning(ex, "Candidate profile settings could not be hydrated in the background.");
         }
     }
 
