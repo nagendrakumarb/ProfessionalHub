@@ -1034,7 +1034,7 @@
         }
         await InvokeAsync(StateHasChanged);
 
-        var changed = false;
+        var changed = 0;
         syncTotal = published.Count;
         syncCompleted = 0;
         syncFailed = 0;
@@ -1053,10 +1053,13 @@
         await InvokeAsync(StateHasChanged);
         await Task.Yield();
 
-        foreach (var name in published)
+        var pendingByFileName = pendingPublishedExams.ToDictionary(item => item.FileName, StringComparer.OrdinalIgnoreCase);
+        await Parallel.ForEachAsync(published,
+            new ParallelOptions { MaxDegreeOfParallelism = 3 },
+            async (name, cancellationToken) =>
         {
             syncMessage = $"Downloading and checking {name}…";
-            var pendingItem = pendingPublishedExams.FirstOrDefault(item => string.Equals(item.FileName, name, StringComparison.OrdinalIgnoreCase));
+            pendingByFileName.TryGetValue(name, out var pendingItem);
             if (pendingItem is not null)
             {
                 pendingItem.Status = "Connecting";
@@ -1108,14 +1111,18 @@
                 var parsedExam = await ParseOefAsync(bytes);
                 if (parsedExam is null)
                 {
-                    syncFailed++;
+                    Interlocked.Increment(ref syncFailed);
                     if (pendingItem is not null)
                     {
-                        pendingItem.Status = "Invalid OEF";
-                        pendingItem.Progress = 0;
-                        pendingItem.IsFailed = true;
+                        await InvokeAsync(() =>
+                        {
+                            pendingItem.Status = "Invalid OEF";
+                            pendingItem.Progress = 0;
+                            pendingItem.IsFailed = true;
+                            StateHasChanged();
+                        });
                     }
-                    continue;
+                    return;
                 }
                 if (pendingItem is not null)
                 {
@@ -1182,42 +1189,50 @@
                     AddedUtc = existing?.AddedUtc ?? DateTimeOffset.UtcNow.ToString("O")
                 };
                 await Store.SaveExamAsync(storedExam);
-                changed = true;
+                Interlocked.Exchange(ref changed, 1);
 
                 // Publish each completed record to the visible Exam Library immediately.
                 // Do not wait for the remaining OEF files in the catalogue.
-                if (pendingItem is not null) pendingPublishedExams.Remove(pendingItem);
-                var visibleCard = new ExamCardModel(storedExam, parsedExam);
-                visibleCard.LastAttempt = recentAttempts
-                    .Where(attempt => attempt.ExamId == id)
-                    .OrderByDescending(attempt => ParseDate(attempt.CompletedUtc))
-                    .FirstOrDefault();
-                var visibleIndex = exams.FindIndex(item => item.Stored.Id == id);
-                if (visibleIndex >= 0) exams[visibleIndex] = visibleCard;
-                else exams.Add(visibleCard);
-                await InvokeAsync(StateHasChanged);
+                Interlocked.Exchange(ref changed, 1);
+                await InvokeAsync(() =>
+                {
+                    if (pendingItem is not null) pendingPublishedExams.Remove(pendingItem);
+                    var visibleCard = new ExamCardModel(storedExam, parsedExam);
+                    visibleCard.LastAttempt = recentAttempts
+                        .Where(attempt => attempt.ExamId == id)
+                        .OrderByDescending(attempt => ParseDate(attempt.CompletedUtc))
+                        .FirstOrDefault();
+                    var visibleIndex = exams.FindIndex(item => item.Stored.Id == id);
+                    if (visibleIndex >= 0) exams[visibleIndex] = visibleCard;
+                    else exams.Add(visibleCard);
+                    StateHasChanged();
+                });
                 await Task.Yield();
             }
             catch (Exception ex)
             {
-                syncFailed++;
+                Interlocked.Increment(ref syncFailed);
                 if (pendingItem is not null)
                 {
-                    pendingItem.Status = "Load failed";
-                    pendingItem.Progress = 0;
-                    pendingItem.IsFailed = true;
+                    await InvokeAsync(() =>
+                    {
+                        pendingItem.Status = "Load failed";
+                        pendingItem.Progress = 0;
+                        pendingItem.IsFailed = true;
+                        StateHasChanged();
+                    });
                 }
                 Logger.LogWarning(ex, "Could not synchronize published exam {ExamFileName}.", name);
             }
             finally
             {
-                syncCompleted++;
-                syncMessage = $"Checked {name} · {syncCompleted} of {syncTotal} · {syncFailed} failed.";
+                var completed = Interlocked.Increment(ref syncCompleted);
+                syncMessage = $"Checked {name} · {completed} of {syncTotal} · {Volatile.Read(ref syncFailed)} failed.";
                 await ReportExamSyncTaskAsync();
                 await InvokeAsync(StateHasChanged);
                 await Task.Yield();
             }
-        }
+        });
         syncingPublishedExams = false;
         var finalStatus = syncFailed == syncTotal && syncTotal > 0 ? "Failed" : "Completed";
         var finalMessage = $"Exam library synchronization finished: {syncCompleted - syncFailed} succeeded, {syncFailed} failed, {syncTotal} total.";
@@ -1225,7 +1240,7 @@
 
         // Each published exam is located by its deterministic ID. No shelf-wide read or
         // rewriting of existing attempts/certificates is needed during synchronization.
-        if (changed)
+        if (changed != 0)
         {
             await LoadLibraryAsync();
             await InvokeAsync(StateHasChanged);
