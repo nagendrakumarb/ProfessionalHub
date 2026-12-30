@@ -722,10 +722,10 @@
             isLoading = false;
             await InvokeAsync(StateHasChanged);
 
-            // Do not launch several canonical shelf scans at once. Each scan reads and
-            // parses many browser-backed YAML records; concurrent scans contend for the
-            // same browser storage/JS thread and make the otherwise-rendered page appear
-            // frozen. Run non-critical hydration in small, idle-separated stages.
+            // Prioritize the tiny published catalogue before touching the potentially
+            // large local canonical shelves. This makes the published exam cards appear
+            // first; local records and candidate history hydrate afterwards.
+            publishedSyncStarted = true;
             _ = HydrateExamLibraryInBackgroundStagesAsync();
             await OpenPracticeFromQueryAsync();
         }
@@ -1009,10 +1009,16 @@
 
     private async Task HydrateExamLibraryInBackgroundStagesAsync()
     {
-        static Task IdleGap() => Task.Delay(250);
+        static Task IdleGap() => Task.Delay(150);
 
-        // The exam list is the primary content of this page. Load it first, immediately
-        // after the shell is painted, instead of waiting behind history and schedule scans.
+        // The published catalogue contains only lightweight metadata and is the source
+        // of the visible exam cards. Fetch it first; never make those cards wait for a
+        // scan or parse of the user's local canonical OEF shelf.
+        if (disposed) return;
+        await SyncPublishedExamsInBackgroundAsync();
+
+        // Load any locally imported exams after published cards are already visible.
+        await IdleGap();
         if (disposed) return;
         await LoadUserExamLibraryInBackgroundAsync();
 
