@@ -430,6 +430,10 @@
     private StoredCertificate? currentCertificate;
     private List<Question> _questions = [];
     private List<Section> _sections = [];
+    // Image data URLs are expensive to Base64-encode. Cache them across Blazor
+    // rerenders so clicking answers/navigation does not repeatedly encode large images.
+    private readonly Dictionary<byte[], string> questionImageUrlCache =
+        new(ReferenceEqualityComparer.Instance);
     private readonly List<HashSet<char>> _answers = [];
     private readonly HashSet<int> _flagged = [];
     private readonly HashSet<int> _checkedQuestions = [];
@@ -2258,7 +2262,14 @@
     private static DateTimeOffset ParseDate(string value) => DateTimeOffset.TryParse(value, out var date) ? date : DateTimeOffset.MinValue;
     private static string FormatDate(string value) => ParseDate(value) == DateTimeOffset.MinValue ? "—" : ParseDate(value).ToLocalTime().ToString("dd MMM yyyy, HH:mm");
     private static string SafeQuestionText(string value) => System.Net.WebUtility.HtmlEncode(value).Replace("\n", "<br>");
-    private static string QuestionImage(byte[] bytes) => $"data:{(bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 ? "image/jpeg" : "image/png")};base64,{Convert.ToBase64String(bytes)}";
+    private string QuestionImage(byte[] bytes)
+    {
+        if (questionImageUrlCache.TryGetValue(bytes, out var cached)) return cached;
+        var mime = bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 ? "image/jpeg" : "image/png";
+        var dataUrl = $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
+        questionImageUrlCache[bytes] = dataUrl;
+        return dataUrl;
+    }
     public void Dispose()
     {
         disposed = true;
