@@ -548,9 +548,9 @@
 
     private string ProviderValidationMessage(string? providerId)
     {
-        if (!providerCatalogueLoaded) return providerCatalogueError;
         if (string.IsNullOrWhiteSpace(providerId))
             return "Provider not assigned: this examination has not been assigned to a provider. Please contact the site administrator.";
+        if (!providerCatalogueLoaded) return providerCatalogueError;
         if (!providerEntries.TryGetValue(providerId.Trim(), out var provider))
             return "Provider not found: the assigned provider does not exist in the provider catalogue. Please contact the site administrator.";
         if (!provider.Enabled)
