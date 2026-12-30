@@ -281,7 +281,7 @@
             <section class="oes-panel oes-review-summary"><div><strong>@AnsweredCount / @_questions.Count</strong><small>Questions answered</small></div><div><strong>@(_questions.Count - AnsweredCount)</strong><small>Unanswered</small></div><div><strong>@_flagged.Count</strong><small>Flagged for review</small></div></section>
             @if (_questions.Count - AnsweredCount > 0) { <section class="oes-panel"><h2>Unanswered questions</h2><p class="oes-muted">You can return to these questions before submitting.</p><div class="oes-review-chips">@for (var i = 0; i < _questions.Count; i++) { var index = i; if (!IsAnswered(index)) { <button @onclick="() => GoToQuestionFromReview(index)">Question @(index + 1)</button> } }</div></section> }
             @if (_flagged.Count > 0) { <section class="oes-panel"><h2>Flagged questions</h2><div class="oes-review-chips">@foreach (var index in _flagged.Order()) { <button @onclick="() => GoToQuestionFromReview(index)">Question @(index + 1) ⚑</button> }</div></section> }
-            <section class="oes-panel oes-submit-panel"><h2>@(practiceMode ? "Ready to submit?" : "Ready to end the exam?")</h2>@if (_questions.Count - AnsweredCount > 0) { <div class="oes-inline-warning">You have @(_questions.Count - AnsweredCount) unanswered question(s). They will be marked incorrect.</div> }<p>Once submitted, your answers cannot be changed. Your result will be calculated and saved in this browser.</p><button class="oes-button oes-primary oes-large" @onclick="SubmitManuallyAsync">@(_questions.Count - AnsweredCount > 0 ? "Submit anyway" : (practiceMode ? "Submit" : "End exam and submit"))</button></section>
+            <section class="oes-panel oes-submit-panel"><h2>@(practiceMode ? "Ready to submit?" : "Ready to end the exam?")</h2>@if (!string.IsNullOrWhiteSpace(attemptPersistenceNotice)) { <div class="oes-inline-warning" role="alert">@attemptPersistenceNotice</div> }@if (_questions.Count - AnsweredCount > 0) { <div class="oes-inline-warning">You have @(_questions.Count - AnsweredCount) unanswered question(s). They will be marked incorrect.</div> }<p>Once submitted, your answers cannot be changed. Your result will be calculated and saved in this browser.</p><button class="oes-button oes-primary oes-large" @onclick="SubmitManuallyAsync">@(_questions.Count - AnsweredCount > 0 ? "Submit anyway" : (practiceMode ? "Submit" : "End exam and submit"))</button></section>
         </main>
     }
     else if (screen == Screen.Results && result is not null)
@@ -2438,6 +2438,7 @@
 
     private async Task SubmitAttemptAsync(bool timeExpired = false)
     {
+        var submissionStage = "grading the answers";
         // The manual submit action and the timer-expiry callback can arrive in the
         // same render cycle. Serialize them so one candidate attempt is stored once.
         await attemptSubmitGate.WaitAsync();
@@ -2554,14 +2555,17 @@
                 NegativeMarksDeducted = section.NegativeMarksDeducted
             }).ToList()
         };
+        submissionStage = "saving the completed attempt";
         await Store.SaveAttemptAsync(storedAttempt);
         if (!practiceMode)
         {
+            submissionStage = "finishing the scheduled exam";
             var active = activeSchedules.FirstOrDefault(x => x.OwnerId == CurrentOwnerId && x.ExamId == currentCard.Stored.Id && x.Status == "Started");
             if (active is not null) { active.Status = "Completed"; await Store.SaveScheduledExamAsync(active); }
         }
         if (result.Passed && !practiceMode)
         {
+            submissionStage = "saving the certificate";
             currentCertificate = new StoredCertificate
             {
                 Id = $"certificate-{currentAttemptId}",
@@ -2585,12 +2589,36 @@
             };
             await Store.SaveCertificateAsync(currentCertificate);
         }
-        // Clear only after the attempt, schedule and (when earned) certificate are saved.
-        // A refresh during submission can then safely retry with the same stable record ids.
-        await ClearAttemptDraftAsync();
-        await RefreshResultHistoryAsync();
+        // Once the completed attempt and any certificate are durable, show the result
+        // before best-effort cleanup/history refresh. Those follow-up reads must not turn
+        // a successful submission into the global page error boundary.
         screen = Screen.Results;
-            if (timeExpired) ShowMessage("Time is up. Your examination was submitted automatically.");
+        attemptPersistenceNotice = string.Empty;
+        try
+        {
+            await ClearAttemptDraftAsync();
+        }
+        catch (Exception cleanupException)
+        {
+            Logger.LogWarning(cleanupException, "Attempt {AttemptId} was submitted, but its recovery draft could not be cleared.", currentAttemptId);
+            ShowMessage("Your result was saved, but the unfinished-attempt recovery entry could not be cleared. You can discard it from the exam library if it appears again.", true);
+        }
+        try
+        {
+            await RefreshResultHistoryAsync();
+        }
+        catch (Exception historyException)
+        {
+            Logger.LogWarning(historyException, "Attempt {AttemptId} was submitted, but result history could not be refreshed.", currentAttemptId);
+            ShowMessage("Your result was saved, but the result history could not be refreshed. Return to the library and refresh it later.", true);
+        }
+        if (timeExpired) ShowMessage("Time is up. Your examination was submitted automatically.");
+        }
+        catch (Exception submitException)
+        {
+            Logger.LogError(submitException, "Exam submission failed during {SubmissionStage} for attempt {AttemptId}.", submissionStage, currentAttemptId);
+            attemptPersistenceNotice = $"Submission could not finish while {submissionStage}. Your attempt is still open; check the data source and try submitting again.";
+            ShowMessage(attemptPersistenceNotice, true);
         }
         finally
         {
