@@ -117,14 +117,43 @@ public sealed class BrowserExamStore(
     }
     public async Task SaveAttemptAsync(StoredAttempt attempt)
     {
-        var existing = await attemptsHome.LocateAsync(attempt.Id);
-        if (existing is not null)
+        ArgumentNullException.ThrowIfNull(attempt);
+        if (string.IsNullOrWhiteSpace(attempt.Id) || string.IsNullOrWhiteSpace(attempt.OwnerId))
+            throw new ArgumentException("An attempt ID and owner are required.", nameof(attempt));
+
+        // A new in-progress attempt has a fresh ID. Create it directly instead of
+        // reading the shelf once to discover that it does not exist.
+        if (string.Equals(attempt.Status, "InProgress", StringComparison.OrdinalIgnoreCase))
         {
+            var created = await attemptsCreate.CreateAsync(attempt);
+            if (created.Success) return;
+            if (!created.ConflictDetected)
+                throw new IOException($"Could not create exam attempt '{attempt.Id}'.");
+        }
+
+        CheckoutLease<string, StoredAttempt> lease;
+        try
+        {
+            // Checkout returns both the record and the write version in one storage read.
+            lease = await attemptsHome.CheckoutAsync(attempt.Id, "Exam workspace");
+        }
+        catch (KeyNotFoundException)
+        {
+            var created = await attemptsCreate.CreateAsync(attempt);
+            if (created.Success) return;
+            if (!created.ConflictDetected)
+                throw new IOException($"Could not create exam attempt '{attempt.Id}'.");
+            lease = await attemptsHome.CheckoutAsync(attempt.Id, "Exam workspace");
+        }
+
+        try
+        {
+            var existing = lease.WorkingCopy;
             if (!string.Equals(existing.OwnerId, attempt.OwnerId, StringComparison.Ordinal))
                 throw new UnauthorizedAccessException("This exam record belongs to another owner.");
 
-            // The first-start snapshot is the historical record. Completion may add
-            // result fields, but it cannot replace the bank version or question payload.
+            // The first-start snapshot is historical. Completion may update result fields,
+            // but cannot replace its bank version or question payload.
             if (!string.IsNullOrWhiteSpace(existing.PublishedExamSnapshotJson))
             {
                 attempt.QuestionBankId = existing.QuestionBankId;
@@ -133,11 +162,15 @@ public sealed class BrowserExamStore(
                 attempt.PublishedExamSnapshotJson = existing.PublishedExamSnapshotJson;
                 attempt.StartedUtc = existing.StartedUtc;
             }
-        }
 
-        // We already performed the existence and ownership read above. Avoid the
-        // second LocateAsync previously performed by SaveOwnedEntityAsync.
-        await SaveEntityAsync(attempt, attempt.Id, attemptsHome, attemptsCreate, existing is not null);
+            CopyInto(attempt, lease.WorkingCopy);
+            var returned = await attemptsHome.ReturnAsync(lease, lease.WorkingCopy);
+            if (!returned.Success) throw new CanonicalConflictException(attempt.Id);
+        }
+        finally
+        {
+            if (!lease.IsReleased) await attemptsHome.ReleaseWithoutChangesAsync(lease);
+        }
     }
     public Task<List<StoredCertificate>> GetCertificatesAsync() => certificatesCatalog.ReadAllPagesAsync();
     public Task SaveCertificateAsync(StoredCertificate certificate) => SaveOwnedEntityAsync(certificate, certificate.Id, certificate.OwnerId, certificatesHome, certificatesCreate);
