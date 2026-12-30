@@ -183,13 +183,13 @@
                     @foreach (var pending in VisiblePendingPublishedExams)
                     {
                         <article class="oes-exam-card" @key="pending.FileName">
-                            <div class="oes-card-top"><div class="oes-file-icon" aria-hidden="true">▤</div><span class="oes-load-state @(pending.IsFailed ? "failed" : pending.IsLoading ? "loading" : "ready")">@(pending.IsFailed ? "Unavailable" : pending.IsLoading ? "Loading" : "Published")</span></div>
+                            <div class="oes-card-top"><div class="oes-file-icon" aria-hidden="true">▤</div><span class="oes-load-state @(pending.IsFailed ? "failed" : pending.IsLoading ? "loading" : "ready")">@(pending.IsFailed ? "Unavailable" : pending.IsLoading ? pending.LoadStage : "Published")</span></div>
                             <h3>@pending.Title</h3>
                             <div class="oes-exam-code">@pending.FileName</div>
                             <div class="oes-exam-facts"><span>Published static OEF · loaded only when opened</span></div>
                             @if (!string.IsNullOrWhiteSpace(pending.Error)) { <div class="oes-inline-warning">@pending.Error</div> }
                             <div class="oes-card-actions">
-                                <button class="oes-button oes-primary" @onclick="() => OpenPublishedSetupAsync(pending, false)" disabled="@pending.IsLoading">@(pending.IsLoading ? "Loading…" : "Start scheduled exam")</button>
+                                <button class="oes-button oes-primary" @onclick="() => OpenPublishedSetupAsync(pending, false)" disabled="@pending.IsLoading">@(pending.IsLoading ? pending.LoadStage + "…" : "Start scheduled exam")</button>
                                 <button class="oes-button oes-outline" @onclick="() => SchedulePublishedExamAsync(pending)" disabled="@(!IsProviderAvailable(pending) || !HasCertificateProfile || activeSchedules.Any(x => x.OwnerId == CurrentOwnerId && x.ExamId == pending.ExamId && (x.Status is "Scheduled" or "Started")))">Schedule real exam</button>
                                 <button class="oes-button oes-secondary" @onclick="() => OpenPublishedSetupAsync(pending, true)" disabled="@pending.IsLoading">Practice</button>
                             </div>
@@ -402,6 +402,7 @@
         public bool HideAnswers { get; set; }
         public bool IsLoading { get; set; }
         public bool IsFailed { get; set; }
+        public string LoadStage { get; set; } = "";
         public string Error { get; set; } = "";
     }
     private readonly List<PendingPublishedExam> pendingPublishedExams = [];
@@ -1150,16 +1151,32 @@
 
         item.IsLoading = true;
         item.IsFailed = false;
+        item.LoadStage = "Connecting";
         item.Error = string.Empty;
         await InvokeAsync(StateHasChanged);
+        var stage = "download";
         try
         {
-            using var response = await Http.GetAsync($"exams/{Uri.EscapeDataString(item.FileName)}", HttpCompletionOption.ResponseHeadersRead);
-            response.EnsureSuccessStatusCode();
-            var bytes = await response.Content.ReadAsByteArrayAsync();
+            byte[] bytes;
+            using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35)))
+            using (var response = await Http.GetAsync($"exams/{Uri.EscapeDataString(item.FileName)}",
+                HttpCompletionOption.ResponseHeadersRead, timeout.Token))
+            {
+                response.EnsureSuccessStatusCode();
+                stage = "download";
+                bytes = await response.Content.ReadAsByteArrayAsync(timeout.Token);
+            }
+            if (bytes.Length == 0) throw new InvalidDataException("The published OEF file is empty.");
+
+            stage = "parse";
+            item.LoadStage = "Parsing";
+            await InvokeAsync(StateHasChanged);
             var parsedExam = await ParseOefAsync(bytes);
             if (parsedExam is null) throw new InvalidDataException("The published file is not a valid OEF examination.");
 
+            stage = "verify";
+            item.LoadStage = "Verifying";
+            await InvokeAsync(StateHasChanged);
             var currentHash = await _oefParserModule!.InvokeAsync<string>("sha256Hex", bytes);
             var existing = await Store.GetExamAsync(id);
             var storedExam = existing ?? new StoredExam
@@ -1193,13 +1210,22 @@
         catch (Exception ex)
         {
             item.IsFailed = true;
-            item.Error = "Could not load this published examination. Check your connection and try again.";
-            Logger.LogWarning(ex, "Could not load published exam {ExamFileName} on demand.", item.FileName);
+            item.Error = ex is OperationCanceledException
+                ? "The download timed out. Check the published OEF file and try again."
+                : stage switch
+                {
+                    "download" => "The published OEF could not be downloaded. Check its file name, publication and network response.",
+                    "parse" => $"The OEF parser could not complete: {ex.Message}",
+                    "verify" => "The downloaded OEF could not be verified.",
+                    _ => "The published examination could not be opened."
+                };
+            Logger.LogWarning(ex, "Could not load published exam {ExamFileName} during {LoadStage}.", item.FileName, stage);
             return null;
         }
         finally
         {
             item.IsLoading = false;
+            item.LoadStage = string.Empty;
             if (!disposed) await InvokeAsync(StateHasChanged);
         }
     }
