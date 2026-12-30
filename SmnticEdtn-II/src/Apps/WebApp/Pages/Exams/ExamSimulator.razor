@@ -1115,7 +1115,8 @@
                         PracticeTimed = practiceTimed,
                         TimerOverride = timerOverride,
                         CandidateName = candidateName,
-                        SourceQuestionOrder = sourceQuestionOrder
+                        SourceQuestionOrder = sourceQuestionOrder,
+                        OptionOrders = _questions.Select(question => new string(question.Options.Select(option => option.Alphabet).ToArray())).ToList()
                     };
                 }
                 else
@@ -2199,7 +2200,18 @@
         && draft.SourceQuestionOrder.All(position => position is not null
             && position.SectionIndex >= 0 && position.SectionIndex < exam.Sections.Count
             && position.QuestionIndex >= 0
-            && position.QuestionIndex < exam.Sections[position.SectionIndex].Questions.Count);
+            && position.QuestionIndex < exam.Sections[position.SectionIndex].Questions.Count)
+        && (draft.OptionOrders is not { Count: > 0 }
+            || (draft.OptionOrders.Count == draft.SourceQuestionOrder.Count
+                && draft.SourceQuestionOrder.Select((position, index) =>
+                {
+                    var sourceOptions = exam.Sections[position.SectionIndex].Questions[position.QuestionIndex].Options
+                        .Select(option => option.Alphabet).ToHashSet();
+                    var order = draft.OptionOrders[index];
+                    return order is not null && order.Length == sourceOptions.Count
+                        && order.Distinct().Count() == order.Length
+                        && order.All(sourceOptions.Contains);
+                }).All(valid => valid)));
 
     private void RestoreQuestionSetFromPublishedReferences(CandidateAttemptSnapshot draft, Exam exam)
     {
@@ -2233,6 +2245,15 @@
             }).ToList();
         _questions = draft.SourceQuestionOrder.Select(position =>
             restoredBySourcePosition[(position.SectionIndex, position.QuestionIndex)]).ToList();
+        if (draft.OptionOrders is { Count: > 0 })
+        {
+            for (var index = 0; index < _questions.Count; index++)
+            {
+                var question = _questions[index];
+                var optionsByLetter = question.Options.ToDictionary(option => option.Alphabet);
+                question.Options = draft.OptionOrders[index].Select(letter => optionsByLetter[letter]).ToList();
+            }
+        }
     }
 
     private static List<Section> CloneSectionsForDraft(IEnumerable<Section> sections) =>
