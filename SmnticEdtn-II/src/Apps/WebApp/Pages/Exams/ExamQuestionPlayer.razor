@@ -2,6 +2,7 @@
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.AspNetCore.Components.Web.Virtualization
 @using OpenExamSuite.Shared
+@using Question = OpenExamSuite.Shared.Question
 
 <main class="oes-attempt-shell">
     @if (!string.IsNullOrWhiteSpace(AttemptNotice))
@@ -66,7 +67,7 @@
     [Parameter] public int QuestionCount { get; set; }
     [Parameter] public int CurrentIndex { get; set; }
     [Parameter] public List<Question> Questions { get; set; } = [];
-    [Parameter] public Dictionary<Question, string> SectionTitleByQuestion { get; set; } = new(ReferenceEqualityComparer.Instance);
+    [Parameter] public Dictionary<Question, string> SectionTitleByQuestion { get; set; } = new();
     [Parameter] public HashSet<int> LockedQuestions { get; set; } = [];
     [Parameter] public HashSet<int> Flagged { get; set; } = [];
     [Parameter] public HashSet<int> CheckedQuestions { get; set; } = [];
