@@ -72,7 +72,8 @@
     [Parameter] public bool IsCurrentLocked { get; set; }
     [Parameter] public bool CurrentCorrect { get; set; }
     [Parameter] public HashSet<int> Flagged { get; set; } = [];
-    [Parameter] public HashSet<int> CheckedQuestions { get; set; } = [];\n    [Parameter] public List<HashSet<char>> Answers { get; set; } = [];
+    [Parameter] public HashSet<int> CheckedQuestions { get; set; } = [];
+    [Parameter] public List<HashSet<char>> Answers { get; set; } = [];
     [Parameter] public List<int> NavigatorItems { get; set; } = [];
     [Parameter, EditorRequired] public Func<byte[], string> QuestionImage { get; set; } = _ => "";
     [Parameter] public EventCallback<(char Letter, ChangeEventArgs Args)> OnAnswerChanged { get; set; }
