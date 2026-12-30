@@ -1196,10 +1196,6 @@
         if (!IsProviderAvailable(card)) { ShowMessage("This exam is unavailable because its provider is missing, disabled, or not published. Please contact the site owner.", true); return; }
         if (!HasCertificateProfile) { libraryTab = "profile"; ShowMessage("Complete your candidate profile before scheduling a real exam.", true); return; }
         if (HasActiveSchedule(card)) { ShowMessage("An active schedule already exists for this exam. Reschedule or cancel it first.", true); return; }
-        var eligibility = EligibilityService.Evaluate(card.Exam.Properties.Code, card.Exam.Properties.Version, recentAttempts, DateTimeOffset.UtcNow,
-            card.Exam.Properties.RequiredPracticeAttempts, card.Exam.Properties.MinimumPracticePassRatePercent,
-            card.Exam.Properties.FailureCooldownHours, card.Exam.Properties.AllowPassedRetake, card.Exam.Properties.MaximumFailedRetakes);
-        if (!eligibility.IsEligible) { ShowMessage(eligibility.Message, true); return; }
         scheduleEditingId = null;
         scheduleCard = card;
         var earliest = DateTime.Now.AddHours(Math.Max(24, card.Exam.Properties.MinimumAdvanceSchedulingHours)).AddMinutes(1);
@@ -1234,10 +1230,6 @@
         var required = Math.Max(24, scheduleCard.Exam.Properties.MinimumAdvanceSchedulingHours);
         if (start < DateTimeOffset.UtcNow.AddHours(required)) { ShowMessage($"Real exams must be scheduled at least {required} hours in advance.", true); return; }
         if (string.IsNullOrWhiteSpace(scheduleEditingId) && HasActiveSchedule(scheduleCard)) { ShowMessage("An active schedule already exists for this exam.", true); return; }
-        var eligibility = EligibilityService.Evaluate(scheduleCard.Exam.Properties.Code, scheduleCard.Exam.Properties.Version, recentAttempts, DateTimeOffset.UtcNow,
-            scheduleCard.Exam.Properties.RequiredPracticeAttempts, scheduleCard.Exam.Properties.MinimumPracticePassRatePercent,
-            scheduleCard.Exam.Properties.FailureCooldownHours, scheduleCard.Exam.Properties.AllowPassedRetake, scheduleCard.Exam.Properties.MaximumFailedRetakes);
-        if (!eligibility.IsEligible) { ShowMessage(eligibility.Message, true); return; }
         if (!string.IsNullOrWhiteSpace(scheduleEditingId))
         {
             var existing = activeSchedules.FirstOrDefault(x => x.Id == scheduleEditingId && x.Status == "Scheduled");
