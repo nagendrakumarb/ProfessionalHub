@@ -120,17 +120,13 @@
             else
             {
             <div class="oes-page-heading"><div><div class="oes-eyebrow">EXAMINATION WORKSPACE</div><h1>Your exam library</h1><p>Choose a published examination, configure an attempt, and review your results.</p></div></div>
-            @if (!publishedCatalogueLoaded || loadingUserExamLibrary)
+            @if (!publishedCatalogueLoaded)
             {
                 <section class="oes-panel" role="status" aria-live="polite" style="margin:0 0 1rem">
                     <div class="oes-section-title"><h2><span class="oes-load-state loading">Loading</span> Loading examinations</h2>
                         @if (userExamLoadTotal > 0) { <strong>@userExamLoadCompleted / @userExamLoadTotal</strong> }
                     </div>
-                    <p class="oes-muted">@(loadingUserExamLibrary
-                        ? userExamLoadStage
-                        : !publishedCatalogueLoaded
-                            ? "Retrieving published exam catalogue metadata…"
-                            : "Finishing exam library setup…")</p>
+                    <p class="oes-muted">Retrieving published exam catalogue metadata…</p>
                     <div class="oes-mini-track oes-exam-load-track @(!publishedCatalogueLoaded || userExamLoadTotal == 0 ? "is-indeterminate" : "")" aria-label="Exam loading progress">
                         <span style="width:@(userExamLoadTotal > 0 ? Math.Clamp(userExamLoadCompleted * 100d / userExamLoadTotal, 4d, 100d) : 8d)%"></span>
                     </div>
@@ -1552,66 +1548,96 @@
             System.Security.Cryptography.SHA256.HashData(
                 System.Text.Encoding.UTF8.GetBytes(fileName.ToLowerInvariant())))[..16].ToLowerInvariant();
 
+    private const string PublishedCatalogueCacheKey = "professionalHub.examCatalogue.v1";
+
+    private bool ApplyPublishedCatalogue(string json)
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        if (!document.RootElement.TryGetProperty("exams", out var listed)
+            || listed.ValueKind != System.Text.Json.JsonValueKind.Array)
+            return false;
+
+        var catalogue = new List<PendingPublishedExam>();
+        foreach (var item in listed.EnumerateArray())
+        {
+            string? fileName = null;
+            string? title = null;
+            string? code = null;
+            if (item.ValueKind == System.Text.Json.JsonValueKind.String)
+                fileName = item.GetString();
+            else if (item.ValueKind == System.Text.Json.JsonValueKind.Object)
+            {
+                if (item.TryGetProperty("fileName", out var fileValue) || item.TryGetProperty("file", out fileValue))
+                    fileName = fileValue.GetString();
+                if (item.TryGetProperty("title", out var titleValue)) title = titleValue.GetString();
+                if (item.TryGetProperty("code", out var codeValue)) code = codeValue.GetString();
+            }
+
+            if (string.IsNullOrWhiteSpace(fileName)) continue;
+            fileName = fileName.Trim();
+            if (!fileName.EndsWith(".oef", StringComparison.OrdinalIgnoreCase)) continue;
+            catalogue.Add(new PendingPublishedExam
+            {
+                FileName = fileName,
+                ExamId = PublishedExamId(fileName),
+                Title = string.IsNullOrWhiteSpace(title)
+                    ? System.IO.Path.GetFileNameWithoutExtension(fileName).Replace('-', ' ').Replace('_', ' ')
+                    : title.Trim(),
+                Code = code?.Trim() ?? string.Empty,
+                ProviderId = ReadString(item, "providerId"),
+                MinimumAdvanceSchedulingHours = Math.Max(24, ReadInt(item, "minimumAdvanceSchedulingHours", 24)),
+                CancellationCutoffHours = Math.Max(0, ReadInt(item, "cancellationCutoffHours", 24)),
+                NoShowGraceMinutes = Math.Clamp(ReadInt(item, "noShowGraceMinutes", 15), 0, 1440),
+                MaximumReschedules = Math.Max(0, ReadInt(item, "maximumReschedules", 1)),
+                TimeLimit = Math.Max(0, ReadInt(item, "timeLimit", 0)),
+                HideAnswers = ReadBool(item, "hideAnswers")
+            });
+        }
+
+        pendingPublishedExams.Clear();
+        pendingPublishedExams.AddRange(catalogue
+            .GroupBy(item => item.FileName, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First()));
+        return true;
+    }
+
     private async Task SyncPublishedExamsAsync()
     {
-        // The catalogue is metadata only. Never download or parse OEF payloads while
-        // rendering the library; each static asset is fetched only when a candidate opens it.
+        // Show the last lightweight metadata snapshot immediately. Refresh it from the
+        // published catalogue in the background; OEF payloads remain lazy-loaded.
+        try
+        {
+            var cachedJson = await JS.InvokeAsync<string?>("localStorage.getItem", PublishedCatalogueCacheKey);
+            if (!string.IsNullOrWhiteSpace(cachedJson) && ApplyPublishedCatalogue(cachedJson))
+            {
+                publishedCatalogueLoaded = true;
+                if (!disposed) await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogDebug(ex, "The cached published exam catalogue is unavailable.");
+        }
+
         try
         {
             using var response = await Http.GetAsync("exams/index.json", HttpCompletionOption.ResponseHeadersRead);
             response.EnsureSuccessStatusCode();
-            await using var stream = await response.Content.ReadAsStreamAsync();
-            using var document = await System.Text.Json.JsonDocument.ParseAsync(stream);
-            if (!document.RootElement.TryGetProperty("exams", out var listed)
-                || listed.ValueKind != System.Text.Json.JsonValueKind.Array)
-                return;
-
-            var catalogue = new List<PendingPublishedExam>();
-            foreach (var item in listed.EnumerateArray())
+            var json = await response.Content.ReadAsStringAsync();
+            if (ApplyPublishedCatalogue(json))
             {
-                string? fileName = null;
-                string? title = null;
-                string? code = null;
-                if (item.ValueKind == System.Text.Json.JsonValueKind.String)
-                    fileName = item.GetString();
-                else if (item.ValueKind == System.Text.Json.JsonValueKind.Object)
+                // A small metadata-only cache lets the next visit paint cards without
+                // waiting for the catalogue network round-trip.
+                try { await JS.InvokeVoidAsync("localStorage.setItem", PublishedCatalogueCacheKey, json); }
+                catch (Exception cacheException)
                 {
-                    if (item.TryGetProperty("fileName", out var fileValue) || item.TryGetProperty("file", out fileValue))
-                        fileName = fileValue.GetString();
-                    if (item.TryGetProperty("title", out var titleValue)) title = titleValue.GetString();
-                    if (item.TryGetProperty("code", out var codeValue)) code = codeValue.GetString();
+                    Logger.LogDebug(cacheException, "The refreshed exam catalogue could not be cached.");
                 }
-
-                if (string.IsNullOrWhiteSpace(fileName)) continue;
-                fileName = fileName.Trim();
-                if (!fileName.EndsWith(".oef", StringComparison.OrdinalIgnoreCase)) continue;
-                catalogue.Add(new PendingPublishedExam
-                {
-                    FileName = fileName,
-                    ExamId = PublishedExamId(fileName),
-                    Title = string.IsNullOrWhiteSpace(title)
-                        ? System.IO.Path.GetFileNameWithoutExtension(fileName).Replace('-', ' ').Replace('_', ' ')
-                        : title.Trim(),
-                    Code = code?.Trim() ?? string.Empty,
-                    ProviderId = ReadString(item, "providerId"),
-                    MinimumAdvanceSchedulingHours = Math.Max(24, ReadInt(item, "minimumAdvanceSchedulingHours", 24)),
-                    CancellationCutoffHours = Math.Max(0, ReadInt(item, "cancellationCutoffHours", 24)),
-                    NoShowGraceMinutes = Math.Clamp(ReadInt(item, "noShowGraceMinutes", 15), 0, 1440),
-                    MaximumReschedules = Math.Max(0, ReadInt(item, "maximumReschedules", 1)),
-                    TimeLimit = Math.Max(0, ReadInt(item, "timeLimit", 0)),
-                    HideAnswers = ReadBool(item, "hideAnswers")
-                });
             }
-
-            pendingPublishedExams.Clear();
-            pendingPublishedExams.AddRange(catalogue
-                .GroupBy(item => item.FileName, StringComparer.OrdinalIgnoreCase)
-                .Select(group => group.First()));
         }
         catch (Exception ex)
         {
-            Logger.LogWarning(ex, "The published exam metadata catalogue could not be loaded.");
-            // Keep the last catalogue if a transient/offline request fails.
+            Logger.LogWarning(ex, "The published exam metadata catalogue could not be refreshed; retaining cached metadata when available.");
         }
 
         publishedCatalogueLoaded = true;
