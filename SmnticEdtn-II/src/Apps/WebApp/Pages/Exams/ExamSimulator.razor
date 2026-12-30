@@ -2561,7 +2561,16 @@
         {
             submissionStage = "finishing the scheduled exam";
             var active = activeSchedules.FirstOrDefault(x => x.OwnerId == CurrentOwnerId && x.ExamId == currentCard.Stored.Id && x.Status == "Started");
-            if (active is not null) { active.Status = "Completed"; await Store.SaveScheduledExamAsync(active); }
+            if (active is not null)
+            {
+                active.Status = "Completed";
+                try { await Store.SaveScheduledExamAsync(active); }
+                catch
+                {
+                    active.Status = "Started";
+                    throw;
+                }
+            }
         }
         if (result.Passed && !practiceMode)
         {
