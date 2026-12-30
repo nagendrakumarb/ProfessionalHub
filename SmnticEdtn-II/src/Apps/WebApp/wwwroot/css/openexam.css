@@ -73,3 +73,10 @@
 @media(max-width:720px){ .oes-profile-gate { flex-direction:column; align-items:flex-start; } }
 .oes-timer-line { margin:8px 0 0; font-variant-numeric:tabular-nums; }
 .oes-submit-panel .oes-inline-warning { margin-bottom:14px; }
+
+
+/* Large exam navigator: only visible question buttons are rendered. */
+.oes-question-grid{display:block;height:320px;max-height:45vh;overflow:auto;overscroll-behavior:contain;}
+.oes-question-grid button{display:inline-grid;place-items:center;width:calc(20% - 7px);margin:3px;vertical-align:top;}
+@media(max-width:720px){.oes-question-grid button{width:calc(12.5% - 7px);}}
+@media(max-width:430px){.oes-question-grid button{width:calc(16.666% - 7px);}}

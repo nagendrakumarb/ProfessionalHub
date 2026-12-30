@@ -3,6 +3,7 @@
 @implements IDisposable
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web.Virtualization
 @using OpenExamSuite.Shared
 @using OpenExamSuite.Shared.Models
 @using OpenExamSuite.Shared.Utilities
@@ -289,7 +290,11 @@
                         <div class="oes-feedback @(_currentCorrect ? "good" : "bad")"><strong>@(_currentCorrect ? "Correct answer" : "Not quite — review the correct answer")</strong>@if (!string.IsNullOrWhiteSpace(CurrentQuestion.Explanation)) { <p>@CurrentQuestion.Explanation</p> }</div>
                     }
                     <div class="oes-question-actions"><button class="oes-button oes-secondary" @onclick="ToggleFlag">@(_flagged.Contains(_currentIndex) ? "⚑ Flagged" : "⚐ Flag for review")</button>@if (practiceMode && !_checkedQuestions.Contains(_currentIndex)) { <button class="oes-button oes-outline" @onclick="CheckPracticeAnswer" disabled="@(CurrentAnswers.Count == 0)">Check answer</button> }</div>
-                </section><aside class="oes-navigator"><div class="oes-nav-heading"><strong>Question navigator</strong><small>@AnsweredCount answered · @_flagged.Count flagged</small></div><div class="oes-question-grid">@for (var i = 0; i < _questions.Count; i++) { var index = i; <button class="@(index == _currentIndex ? "current" : "") @(IsAnswered(index) ? "answered" : "") @(_flagged.Contains(index) ? "flagged" : "")" @onclick="() => GoToQuestion(index)">@(index + 1)</button> }</div><div class="oes-legend"><span><i class="current"></i>Current</span><span><i class="answered"></i>Answered</span><span><i class="flagged"></i>Flagged</span><span><i></i>Unanswered</span></div><button class="oes-button oes-primary oes-full" @onclick="OpenReview">Review &amp; submit →</button></aside></div>
+                </section><aside class="oes-navigator"><div class="oes-nav-heading"><strong>Question navigator</strong><small>@AnsweredCount answered · @_flagged.Count flagged</small></div><div class="oes-question-grid">
+                    <Virtualize Items="@_questionNavigatorItems" Context="index" ItemSize="41" OverscanCount="10">
+                        <button @key="index" class="@(index == _currentIndex ? "current" : "") @(IsAnswered(index) ? "answered" : "") @(_flagged.Contains(index) ? "flagged" : "")" @onclick="() => GoToQuestion(index)">@(index + 1)</button>
+                    </Virtualize>
+                </div><div class="oes-legend"><span><i class="current"></i>Current</span><span><i class="answered"></i>Answered</span><span><i class="flagged"></i>Flagged</span><span><i></i>Unanswered</span></div><button class="oes-button oes-primary oes-full" @onclick="OpenReview">Review &amp; submit →</button></aside></div>
                 <footer class="oes-player-footer"><button class="oes-button oes-secondary" @onclick="PreviousQuestion" disabled="@(_currentIndex == 0)">← Previous</button><span>Question @(_currentIndex + 1) of @_questions.Count</span><button class="oes-button oes-secondary" @onclick="NextQuestion" disabled="@(_currentIndex == _questions.Count - 1)">Next →</button></footer>
             }
         </main>
@@ -435,6 +440,9 @@
     private readonly Dictionary<byte[], string> questionImageUrlCache =
         new(ReferenceEqualityComparer.Instance);
     private readonly List<HashSet<char>> _answers = [];
+    private readonly List<int> _questionNavigatorItems = [];
+    private readonly Dictionary<Question, string> _sectionTitleByQuestion = new(ReferenceEqualityComparer.Instance);
+    private int _answeredCount;
     private readonly HashSet<int> _flagged = [];
     private readonly HashSet<int> _checkedQuestions = [];
     private readonly HashSet<int> _lockedQuestions = [];
@@ -577,9 +585,9 @@
     private Question CurrentQuestion => _questions[_currentIndex];
     private HashSet<char> CurrentAnswers => _answers[_currentIndex];
     private bool IsCurrentLocked => _lockedQuestions.Contains(_currentIndex);
-    private int AnsweredCount => _answers.Count(a => a.Count > 0);
+    private int AnsweredCount => _answeredCount;
     private double ProgressPercent => _questions.Count == 0 ? 0 : AnsweredCount * 100d / _questions.Count;
-    private string CurrentSectionTitle => _sections.FirstOrDefault(s => s.Questions.Contains(CurrentQuestion))?.Title ?? "";
+    private string CurrentSectionTitle => _sectionTitleByQuestion.GetValueOrDefault(CurrentQuestion, "");
     private IEnumerable<PendingPublishedExam> VisiblePendingPublishedExams =>
         pendingPublishedExams.Where(item => string.IsNullOrWhiteSpace(searchText)
             || item.FileName.Contains(searchText, StringComparison.OrdinalIgnoreCase)
@@ -851,22 +859,56 @@
     private async Task LoadPendingAttemptDraftAsync()
     {
         pendingAttemptDraft = null;
-        var json = await Store.GetSettingAsync(AttemptDraftSetting);
+        string? json;
+        var migratingLegacyDraft = false;
+        try
+        {
+            json = await Store.GetAttemptDraftAsync(CurrentOwnerId);
+            if (string.IsNullOrWhiteSpace(json)
+                && !await Store.HasAttemptDraftMigrationAsync(CurrentOwnerId))
+            {
+                json = await Store.GetSettingAsync(AttemptDraftSetting);
+                migratingLegacyDraft = !string.IsNullOrWhiteSpace(json);
+                if (!migratingLegacyDraft)
+                    await Store.MarkAttemptDraftMigrationCompleteAsync(CurrentOwnerId);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Recovery storage must never prevent the exam library itself from opening.
+            Logger.LogWarning(ex, "Local attempt recovery storage is unavailable.");
+            return;
+        }
         if (string.IsNullOrWhiteSpace(json)) return;
         try
         {
             var draft = System.Text.Json.JsonSerializer.Deserialize<CandidateAttemptSnapshot>(json);
             if (draft is null || draft.OwnerId != CurrentOwnerId
-                || draft.QuestionOrder is null || draft.Answers is null
+                || draft.Sections is null || draft.QuestionOrder is null || draft.Answers is null
                 || draft.QuestionOrder.Count == 0 || draft.Answers.Count != draft.QuestionOrder.Count)
             {
                 await ClearAttemptDraftAsync();
+                if (migratingLegacyDraft)
+                {
+                    await Store.SaveSettingAsync(AttemptDraftSetting, string.Empty);
+                    await Store.MarkAttemptDraftMigrationCompleteAsync(CurrentOwnerId);
+                }
                 return;
             }
 
             // Keep an unavailable or superseded draft visible so the candidate can discard it.
             // It must not become resumable until the exact published exam version is verified.
             pendingAttemptDraft = draft;
+            if (migratingLegacyDraft)
+            {
+                // Remove embedded image bytes before moving the legacy profile setting
+                // into the dedicated transient recovery store.
+                draft.Sections = CloneSectionsForDraft(draft.Sections);
+                await Store.SaveAttemptDraftAsync(CurrentOwnerId, System.Text.Json.JsonSerializer.Serialize(draft));
+                await Store.SaveSettingAsync(AttemptDraftSetting, string.Empty);
+                await Store.MarkAttemptDraftMigrationCompleteAsync(CurrentOwnerId);
+                pendingAttemptDraft = draft;
+            }
             var card = exams.FirstOrDefault(item => item.Stored.Id == draft.ExamId);
             if (card is null || card.Exam.Properties.Version != draft.ExamVersion)
             {
@@ -889,6 +931,18 @@
         {
             Logger.LogWarning(ex, "An unreadable saved exam attempt was ignored.");
             await ClearAttemptDraftAsync();
+            if (migratingLegacyDraft)
+            {
+                try
+                {
+                    await Store.SaveSettingAsync(AttemptDraftSetting, string.Empty);
+                    await Store.MarkAttemptDraftMigrationCompleteAsync(CurrentOwnerId);
+                }
+                catch (Exception migrationException)
+                {
+                    Logger.LogWarning(migrationException, "Could not finish legacy attempt-draft migration cleanup.");
+                }
+            }
         }
     }
 
@@ -907,7 +961,7 @@
         var debounce = new CancellationTokenSource();
         var previousDebounce = attemptDraftDebounce;
         attemptDraftDebounce = debounce;
-        previousDebounce?.Cancel();
+        try { previousDebounce?.Cancel(); } catch (ObjectDisposedException) { }
         try
         {
             await Task.Delay(350, debounce.Token);
@@ -927,6 +981,7 @@
         await attemptDraftSaveGate.WaitAsync();
         try
         {
+            if (disposed || !ReferenceEquals(attemptDraftDebounce, debounce)) return;
             var positionByQuestion = new Dictionary<Question, CandidateQuestionPosition>();
             for (var sectionIndex = 0; sectionIndex < _sections.Count; sectionIndex++)
             {
@@ -955,7 +1010,9 @@
                 PracticeTimed = practiceTimed,
                 TimerOverride = timerOverride,
                 CandidateName = candidateName,
-                Sections = _sections,
+                // Recovery state contains question content and shuffled option order,
+                // but never duplicates published image byte arrays.
+                Sections = CloneSectionsForDraft(_sections),
                 QuestionOrder = positions,
                 Answers = _answers.Select(answer => new string(answer.Order().ToArray())).ToList(),
                 Flagged = _flagged.Order().ToList(),
@@ -967,7 +1024,7 @@
                 RemainingSeconds = Math.Max(0, TimeRemaining.TotalSeconds),
                 SavedUtc = DateTimeOffset.UtcNow
             };
-            await Store.SaveSettingAsync(AttemptDraftSetting, System.Text.Json.JsonSerializer.Serialize(draft));
+            await Store.SaveAttemptDraftAsync(CurrentOwnerId, System.Text.Json.JsonSerializer.Serialize(draft));
             pendingAttemptDraft = draft;
         }
         catch (Exception ex)
@@ -978,6 +1035,8 @@
         finally
         {
             attemptDraftSaveGate.Release();
+            debounce.Dispose();
+            if (ReferenceEquals(attemptDraftDebounce, debounce)) attemptDraftDebounce = null;
         }
     }
 
@@ -993,7 +1052,8 @@
         }
         try
         {
-            _sections = draft.Sections;
+            _sections = draft.Sections.Select(CloneSectionForDraft).ToList();
+            RehydrateDraftImages(_sections, card.Exam);
             _questions = draft.QuestionOrder.Select(position =>
             {
                 if (position.SectionIndex < 0 || position.SectionIndex >= _sections.Count
@@ -1002,8 +1062,10 @@
                 return _sections[position.SectionIndex].Questions[position.QuestionIndex];
             }).ToList();
             if (_questions.Count == 0) throw new InvalidOperationException("The saved attempt contains no questions.");
+            RebuildQuestionIndexes();
 
             currentCard = card;
+            questionImageUrlCache.Clear();
             currentAttemptId = draft.AttemptId;
             var savedAttempt = (await Store.GetAttemptsAsync()).FirstOrDefault(attempt =>
                 attempt.Id == draft.AttemptId && attempt.OwnerId == CurrentOwnerId);
@@ -1017,6 +1079,7 @@
             _answers.Clear();
             foreach (var answer in draft.Answers)
                 _answers.Add(answer.ToHashSet());
+            _answeredCount = _answers.Count(answer => answer.Count > 0);
             _flagged.Clear(); foreach (var index in draft.Flagged.Where(index => index >= 0 && index < _questions.Count)) _flagged.Add(index);
             _checkedQuestions.Clear(); foreach (var index in draft.Checked.Where(index => index >= 0 && index < _questions.Count)) _checkedQuestions.Add(index);
             _lockedQuestions.Clear(); foreach (var index in draft.Locked.Where(index => index >= 0 && index < _questions.Count)) _lockedQuestions.Add(index);
@@ -1089,12 +1152,16 @@
 
     private async Task ClearAttemptDraftAsync()
     {
+        // Cancel delayed writers before taking the gate. Otherwise a debounced save
+        // could run after deletion and resurrect a submitted/discarded attempt.
+        try { attemptDraftDebounce?.Cancel(); } catch (ObjectDisposedException) { }
+        attemptDraftDebounce = null;
         await attemptDraftSaveGate.WaitAsync();
         try
         {
             // Wait for any in-flight autosave before clearing, otherwise that older write
             // could finish afterwards and resurrect a completed or discarded attempt.
-            await Store.SaveSettingAsync(AttemptDraftSetting, string.Empty);
+            await Store.DeleteAttemptDraftAsync(CurrentOwnerId);
             pendingAttemptDraft = null;
         }
         catch (Exception ex)
@@ -1626,6 +1693,7 @@
             if (shuffleQuestions) Shuffle(_questions, new Random());
             for (var i = 0; i < _questions.Count; i++) _questions[i].No = i + 1;
             _answers.Clear(); foreach (var _ in _questions) _answers.Add([]);
+            _answeredCount = 0;
             _flagged.Clear(); _checkedQuestions.Clear(); _lockedQuestions.Clear();
             _currentIndex = 0; paused = false; result = null; currentCertificate = null; currentAttemptId = Guid.NewGuid().ToString("N"); _attemptStarted = DateTimeOffset.UtcNow;
             attemptPersistenceNotice = string.Empty;
@@ -1856,6 +1924,8 @@
 
         _sections = selectedQuestionSections;
         _questions = _sections.SelectMany(section => section.Questions).ToList();
+        RebuildQuestionIndexes();
+        questionImageUrlCache.Clear();
         if (_questions.Count == 0) throw new InvalidOperationException("No eligible questions are available for this attempt.");
 
         if (shuffleOptions)
@@ -1869,6 +1939,80 @@
                 question.Options = shuffled;
                 if (question.IsMultipleChoice) question.Answers = question.Answers.Select(answer => map.GetValueOrDefault(answer, answer)).ToArray();
                 else question.Answer = map.GetValueOrDefault(question.Answer, question.Answer);
+            }
+        }
+    }
+
+    private void RebuildQuestionIndexes()
+    {
+        _questionNavigatorItems.Clear();
+        _sectionTitleByQuestion.Clear();
+        for (var sectionIndex = 0; sectionIndex < _sections.Count; sectionIndex++)
+        {
+            var section = _sections[sectionIndex];
+            foreach (var question in section.Questions)
+                _sectionTitleByQuestion[question] = section.Title;
+        }
+        _questionNavigatorItems.AddRange(Enumerable.Range(0, _questions.Count));
+    }
+
+    private static List<Section> CloneSectionsForDraft(IEnumerable<Section> sections) =>
+        sections.Select(CloneSectionForDraft).ToList();
+
+    private static Section CloneSectionForDraft(Section section) => new()
+    {
+        Id = section.Id,
+        Title = section.Title,
+        BlueprintQuestionCount = section.BlueprintQuestionCount,
+        BlueprintWeightPercent = section.BlueprintWeightPercent,
+        FoundationalDifficultyPercent = section.FoundationalDifficultyPercent,
+        IntermediateDifficultyPercent = section.IntermediateDifficultyPercent,
+        AdvancedDifficultyPercent = section.AdvancedDifficultyPercent,
+        Questions = section.Questions.Select(CloneQuestionForDraft).ToList()
+    };
+
+    private static Question CloneQuestionForDraft(Question q) => new()
+    {
+        Id = q.Id,
+        Pool = q.Pool,
+        Difficulty = q.Difficulty,
+        QuestionType = q.QuestionType,
+        Objective = q.Objective,
+        Tags = q.Tags,
+        Marks = q.Marks,
+        IsActive = q.IsActive,
+        NegativeMarks = q.NegativeMarks,
+        No = q.No,
+        Text = q.Text,
+        // Images are rehydrated from the immutable published exam on resume.
+        ImageData = null,
+        Answer = q.Answer,
+        IsMultipleChoice = q.IsMultipleChoice,
+        Answers = q.Answers?.ToArray() ?? [],
+        Options = q.Options.Select(option => new Option { Alphabet = option.Alphabet, Text = option.Text, ImageData = null }).ToList(),
+        Explanation = q.Explanation
+    };
+
+    private static void RehydrateDraftImages(IEnumerable<Section> sections, Exam publishedExam)
+    {
+        foreach (var section in sections)
+        {
+            var sourceSection = publishedExam.Sections.FirstOrDefault(candidate => candidate.Id == section.Id);
+            foreach (var question in section.Questions)
+            {
+                var sourceQuestion = sourceSection?.Questions.FirstOrDefault(candidate =>
+                    !string.IsNullOrWhiteSpace(question.Id) && candidate.Id == question.Id)
+                    ?? publishedExam.Sections.SelectMany(candidate => candidate.Questions)
+                        .FirstOrDefault(candidate => candidate.Id == question.Id && candidate.Text == question.Text);
+                if (sourceQuestion is null) continue;
+                question.ImageData ??= sourceQuestion.ImageData?.ToArray();
+                foreach (var option in question.Options)
+                {
+                    if (option.ImageData is { Length: > 0 }) continue;
+                    var sourceOption = sourceQuestion.Options.FirstOrDefault(candidate =>
+                        string.Equals(candidate.Text, option.Text, StringComparison.Ordinal));
+                    option.ImageData = sourceOption?.ImageData?.ToArray();
+                }
             }
         }
     }
@@ -1942,9 +2086,12 @@
     private void ToggleAnswer(char letter, ChangeEventArgs e)
     {
         if (IsCurrentLocked) return;
+        var wasAnswered = CurrentAnswers.Count > 0;
         var selected = CurrentQuestion.IsMultipleChoice ? e.Value is bool b && b : true;
         if (CurrentQuestion.IsMultipleChoice) { if (selected) CurrentAnswers.Add(letter); else CurrentAnswers.Remove(letter); }
         else { CurrentAnswers.Clear(); if (selected) CurrentAnswers.Add(letter); }
+        var isAnswered = CurrentAnswers.Count > 0;
+        if (wasAnswered != isAnswered) _answeredCount += isAnswered ? 1 : -1;
         _ = SaveAttemptDraftAsync();
     }
     private void ToggleFlag()
@@ -2165,7 +2312,9 @@
         _questions = missed;
         for (var i = 0; i < _questions.Count; i++) _questions[i].No = i + 1;
         _answers.Clear(); foreach (var _ in _questions) _answers.Add([]);
+        _answeredCount = 0;
         _flagged.Clear(); _checkedQuestions.Clear(); _lockedQuestions.Clear();
+        RebuildQuestionIndexes();
         practiceMode = true; paused = false; result = null; currentAttemptId = Guid.NewGuid().ToString("N"); _currentIndex = 0; _attemptStarted = DateTimeOffset.UtcNow; TimeRemaining = TimeSpan.Zero;
         screen = Screen.Attempt;
     }

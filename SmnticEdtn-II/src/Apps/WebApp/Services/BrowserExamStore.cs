@@ -191,6 +191,25 @@ public sealed class BrowserExamStore(
         await SaveSettingsAsync(new Dictionary<string, string>(StringComparer.Ordinal) { [key] = value });
     }
 
+    /// <summary>Reads the local, transient recovery draft without rewriting candidate-profile.yaml.</summary>
+    public ValueTask<string?> GetAttemptDraftAsync(string ownerId) =>
+        js.InvokeAsync<string?>("professionalHub.sessionFolder.getAttemptDraft", ownerId);
+
+    /// <summary>Saves compact recovery state in IndexedDB; canonical profile and exam records remain untouched.</summary>
+    public ValueTask SaveAttemptDraftAsync(string ownerId, string json) =>
+        js.InvokeVoidAsync("professionalHub.sessionFolder.saveAttemptDraft", ownerId, json);
+
+    /// <summary>Deletes only the transient recovery draft for this candidate.</summary>
+    public ValueTask DeleteAttemptDraftAsync(string ownerId) =>
+        js.InvokeVoidAsync("professionalHub.sessionFolder.deleteAttemptDraft", ownerId);
+
+    public ValueTask<bool> HasAttemptDraftMigrationAsync(string ownerId) =>
+        js.InvokeAsync<bool>("professionalHub.sessionFolder.hasAttemptDraftMigration", ownerId);
+
+    public ValueTask MarkAttemptDraftMigrationCompleteAsync(string ownerId) =>
+        js.InvokeVoidAsync("professionalHub.sessionFolder.markAttemptDraftMigrationComplete", ownerId);
+
+
     /// <summary>Applies a group of candidate-setting changes in one canonical read/write operation.</summary>
     public async Task SaveSettingsAsync(IReadOnlyDictionary<string, string> updates)
     {

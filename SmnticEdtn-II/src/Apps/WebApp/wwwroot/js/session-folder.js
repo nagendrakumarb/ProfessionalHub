@@ -74,6 +74,94 @@ window.professionalHub.sessionFolder = {
         });
     },
 
+    // Attempt drafts are ephemeral, device-local recovery data, not canonical feature
+    // records. Keeping them in a dedicated IndexedDB store avoids serializing and
+    // rewriting the candidate profile or touching the selected YAML/Drive provider
+    // on every answer change. The published OEF remains the source of question media.
+    async openAttemptDraftDb() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open("professionalhub-attempt-drafts", 1);
+            request.onupgradeneeded = () => {
+                if (!request.result.objectStoreNames.contains("drafts"))
+                    request.result.createObjectStore("drafts", { keyPath: "ownerId" });
+            };
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+    },
+    async getAttemptDraft(ownerId) {
+        if (!ownerId) return null;
+        const db = await this.openAttemptDraftDb();
+        try {
+            return await new Promise((resolve, reject) => {
+                const tx = db.transaction("drafts", "readonly");
+                const request = tx.objectStore("drafts").get(String(ownerId));
+                request.onsuccess = () => resolve(request.result?.json ?? null);
+                request.onerror = () => reject(request.error);
+                tx.oncomplete = () => db.close();
+                tx.onerror = () => reject(tx.error);
+            });
+        } catch (error) { try { db.close(); } catch { } throw error; }
+    },
+    async hasAttemptDraftMigration(ownerId) {
+        if (!ownerId) return false;
+        const db = await this.openAttemptDraftDb();
+        try {
+            return await new Promise((resolve, reject) => {
+                const tx = db.transaction("drafts", "readonly");
+                const request = tx.objectStore("drafts").get(`migration:${String(ownerId)}`);
+                request.onsuccess = () => resolve(request.result?.migrationComplete === true);
+                request.onerror = () => reject(request.error);
+                tx.oncomplete = () => db.close();
+                tx.onerror = () => reject(tx.error);
+            });
+        } catch (error) { try { db.close(); } catch { } throw error; }
+    },
+    async markAttemptDraftMigrationComplete(ownerId) {
+        if (!ownerId) return;
+        const db = await this.openAttemptDraftDb();
+        try {
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction("drafts", "readwrite");
+                tx.objectStore("drafts").put({
+                    ownerId: `migration:${String(ownerId)}`,
+                    migrationComplete: true,
+                    savedUtc: new Date().toISOString()
+                });
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+                tx.onabort = () => reject(tx.error || new Error("Attempt draft migration marker was aborted."));
+            });
+        } finally { try { db.close(); } catch { } }
+    },
+    async saveAttemptDraft(ownerId, json) {
+        if (!ownerId || typeof json !== "string" || !json)
+            throw new Error("A candidate identity and non-empty attempt draft are required.");
+        const db = await this.openAttemptDraftDb();
+        try {
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction("drafts", "readwrite");
+                tx.objectStore("drafts").put({ ownerId: String(ownerId), json, savedUtc: new Date().toISOString() });
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+                tx.onabort = () => reject(tx.error || new Error("Attempt draft save was aborted."));
+            });
+        } finally { try { db.close(); } catch { } }
+    },
+    async deleteAttemptDraft(ownerId) {
+        if (!ownerId) return;
+        const db = await this.openAttemptDraftDb();
+        try {
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction("drafts", "readwrite");
+                tx.objectStore("drafts").delete(String(ownerId));
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+                tx.onabort = () => reject(tx.error || new Error("Attempt draft deletion was aborted."));
+            });
+        } finally { try { db.close(); } catch { } }
+    },
+
     async handleRecord(accountId, mode, record) {
         const db = await this.openHandleDb();
         try {
@@ -403,8 +491,9 @@ window.professionalHub.sessionFolder = {
             throw new Error(`Canonical settings key mismatch for ${fileName}.`);
         return payload.record;
     },
-    // IndexedDB is deliberately limited to browser connection handles above.
-    // Canonical feature records are YAML files in the selected Local Folder or Drive.
+    // IndexedDB is used only for browser connection handles and transient local
+    // attempt-recovery drafts. Canonical feature records remain YAML files in the
+    // selected Local Folder or Drive.
     async readCanonicalYaml(relativePath) {
         const parts=this.canonicalPath(relativePath);
         if (!this.canonicalStorageReady())
@@ -437,10 +526,19 @@ window.professionalHub.sessionFolder = {
         return window.navigator.locks.request(`ph-canonical-collection:${collectionKey}`, { mode: "exclusive" }, operation);
     },
     async writeCanonicalYaml(relativePath, yaml, expectedVersion = null) {
+        const path = String(relativePath || "");
+        const indexedCollection = Object.entries(this.canonicalCollections).some(([fileName, entry]) =>
+            this.monthlyFiles.has(fileName)
+            && path.startsWith(`${entry[0]}/${entry[1]}/`)
+            && path.endsWith(".yaml"));
         return this.withCanonicalCollectionLock(relativePath, async () => {
-            const previous = await this.readCanonicalYaml(relativePath);
+            // Only monthly-indexed collections need the previous YAML payload. Profile,
+            // attempt-independent state, and ordinary canonical records avoid this
+            // redundant full-file read and SHA-256 calculation.
+            const previous = indexedCollection ? await this.readCanonicalYaml(relativePath) : null;
             const result = await this.writeCanonicalYamlRaw(relativePath, yaml, expectedVersion);
-            if (result?.success) await this.updateCanonicalMonthIndexForPath(relativePath, previous?.yaml ?? null, yaml);
+            if (result?.success && indexedCollection)
+                await this.updateCanonicalMonthIndexForPath(relativePath, previous?.yaml ?? null, yaml);
             return result;
         });
     },
