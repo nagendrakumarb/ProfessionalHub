@@ -573,7 +573,7 @@ window.professionalHub.sessionFolder = {
         const collectionKey = await this.canonicalKey(`${parts[0]}/${parts[1]}`);
         return window.navigator.locks.request(`ph-canonical-collection:${collectionKey}`, { mode: "exclusive" }, operation);
     },
-    async writeCanonicalYaml(relativePath, yaml, expectedVersion = null) {
+    async writeCanonicalYaml(relativePath, yaml, expectedVersion = null, nextRecord = null) {
         const path = String(relativePath || "");
         const indexedCollection = Object.entries(this.canonicalCollections).some(([fileName, entry]) =>
             this.monthlyFiles.has(fileName)
@@ -586,7 +586,7 @@ window.professionalHub.sessionFolder = {
             const previous = indexedCollection ? await this.readCanonicalYaml(relativePath) : null;
             const result = await this.writeCanonicalYamlRaw(relativePath, yaml, expectedVersion);
             if (result?.success && indexedCollection)
-                await this.updateCanonicalMonthIndexForPath(relativePath, previous?.yaml ?? null, yaml);
+                await this.updateCanonicalMonthIndexForPath(relativePath, previous?.yaml ?? null, yaml, nextRecord);
             return result;
         });
     },
@@ -619,7 +619,7 @@ window.professionalHub.sessionFolder = {
         throw new Error(`The monthly index for '${fileName}' is busy in another tab. Retry the operation.`);
     },
 
-    async updateCanonicalMonthIndexForPath(relativePath, previousYaml, nextYaml) {
+    async updateCanonicalMonthIndexForPath(relativePath, previousYaml, nextYaml, nextRecord = null) {
         const path=String(relativePath||"");
         let fileName=null,config=null;
         for(const [candidate,entry] of Object.entries(this.canonicalCollections)) {
@@ -647,7 +647,7 @@ window.professionalHub.sessionFolder = {
         }
         const [module,entity]=config;
         const parseRecord=yaml=>yaml?this.parseCanonicalEntity(yaml,module,entity,config[2],path).record:null;
-        const next=parseRecord(nextYaml);
+        const next=nextRecord && String(nextRecord[config[2]])===recordId ? nextRecord : parseRecord(nextYaml);
         let prior=null;
         if(previousYaml){
             try { prior=parseRecord(previousYaml); }
@@ -1017,7 +1017,7 @@ window.professionalHub.sessionFolder = {
         }
         const now=new Date().toISOString();
         const yaml=this.serializeCanonicalDocument({canonical:{moduleName:module,entityFolder:entity,entityId:String(id),lastModifiedUtc:now},record});
-        const result=await this.writeCanonicalYaml(path,yaml,expected);
+        const result=await this.writeCanonicalYaml(path,yaml,expected,record);
         if(!result.success){if(result.conflictDetected)throw new Error(`Record '${id}' changed in storage. Reload the latest data before saving.`);throw new Error(`Could not save canonical ${entity} record '${id}'.`);}
         this.canonicalCollectionVersions.set(path,result.newVersionToken);
         this.lastSavedUtc=now;
@@ -1044,7 +1044,7 @@ window.professionalHub.sessionFolder = {
         for(const record of records){const id=record?.[idField];if(id==null||String(id).trim()==="")throw new Error(`A ${entity} record is missing its stable ${idField}.`);const path=`${folder}/${this.canonicalIdSegment(id)}.yaml`;if(incoming.has(path))throw new Error(`Duplicate ${entity} key '${id}' in one save.`);incoming.set(path,{id:String(id),record});}
         const now=new Date().toISOString();
         const stable=value=>Array.isArray(value)?`[${value.map(stable).join(",")}]`:value&&typeof value==="object"?`{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`:JSON.stringify(value);
-        for(const [path,{id,record}] of incoming){const current=await this.readCanonicalYaml(path),known=this.canonicalCollectionVersions.get(path),expected=known??current?.versionToken??null;if(current&&known&&current.versionToken!==known)throw new Error(`Record '${id}' changed in another window. Reload the latest data before saving.`);if(current){const prior=this.parseCanonicalEntity(current.yaml,module,entity,idField,path).record;if(stable(prior)===stable(record)){this.canonicalCollectionVersions.set(path,current.versionToken);continue;}}const yaml=this.serializeCanonicalDocument({canonical:{moduleName:module,entityFolder:entity,entityId:id,lastModifiedUtc:now},record});const result=await this.writeCanonicalYaml(path,yaml,expected);if(!result.success){if(result.conflictDetected)throw new Error(`Record '${id}' changed in storage. Reload the latest data before saving.`);throw new Error(`Could not save canonical ${entity} record '${id}'.`);}this.canonicalCollectionVersions.set(path,result.newVersionToken);}
+        for(const [path,{id,record}] of incoming){const current=await this.readCanonicalYaml(path),known=this.canonicalCollectionVersions.get(path),expected=known??current?.versionToken??null;if(current&&known&&current.versionToken!==known)throw new Error(`Record '${id}' changed in another window. Reload the latest data before saving.`);if(current){const prior=this.parseCanonicalEntity(current.yaml,module,entity,idField,path).record;if(stable(prior)===stable(record)){this.canonicalCollectionVersions.set(path,current.versionToken);continue;}}const yaml=this.serializeCanonicalDocument({canonical:{moduleName:module,entityFolder:entity,entityId:id,lastModifiedUtc:now},record});const result=await this.writeCanonicalYaml(path,yaml,expected,record);if(!result.success){if(result.conflictDetected)throw new Error(`Record '${id}' changed in storage. Reload the latest data before saving.`);throw new Error(`Could not save canonical ${entity} record '${id}'.`);}this.canonicalCollectionVersions.set(path,result.newVersionToken);}
         for(const path of existingPaths){if(incoming.has(path))continue;const current=await this.readCanonicalYaml(path);if(!current)continue;const known=this.canonicalCollectionVersions.get(path);if(known&&known!==current.versionToken)throw new Error(`A ${entity} record changed in another window. Reload before removing it.`);await this.deleteCanonicalYaml(path,known??current.versionToken);this.canonicalCollectionVersions.delete(path);}
         this.lastSavedUtc=now;return now;
     },
