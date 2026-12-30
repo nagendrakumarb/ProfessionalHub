@@ -227,7 +227,7 @@ public class QuestionBankServiceTests
             Assert.Equal(firstRead.Exam.Properties.QuestionBankId, secondRead.Exam.Properties.QuestionBankId);
             Assert.Equal(firstRead.Exam.Sections[0].Id, secondRead.Exam.Sections[0].Id);
             Assert.Equal(firstQuestion.Id, secondQuestion.Id);
-            Assert.Equal(QuestionBankService.UnassignedPool, firstQuestion.Pool);
+            Assert.Equal(QuestionBankService.PracticePool, firstQuestion.Pool);
             Assert.Equal("SingleChoice", firstQuestion.QuestionType);
         }
         finally
@@ -282,7 +282,7 @@ public class QuestionBankServiceTests
         Assert.Equal(ExamBlueprintService.QuestionCountMode, result.Exam.Properties.BlueprintAllocationMode);
         Assert.False(string.IsNullOrWhiteSpace(section.Id));
         Assert.False(string.IsNullOrWhiteSpace(question.Id));
-        Assert.Equal(QuestionBankService.UnassignedPool, question.Pool);
+        Assert.Equal(QuestionBankService.PracticePool, question.Pool);
         Assert.Equal("Intermediate", question.Difficulty);
         Assert.Equal("SingleChoice", question.QuestionType);
         Assert.Empty(question.Answers);
