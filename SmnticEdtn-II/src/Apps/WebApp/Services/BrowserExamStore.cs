@@ -120,6 +120,9 @@ public sealed class BrowserExamStore(
         var existing = await attemptsHome.LocateAsync(attempt.Id);
         if (existing is not null)
         {
+            if (!string.Equals(existing.OwnerId, attempt.OwnerId, StringComparison.Ordinal))
+                throw new UnauthorizedAccessException("This exam record belongs to another owner.");
+
             // The first-start snapshot is the historical record. Completion may add
             // result fields, but it cannot replace the bank version or question payload.
             if (!string.IsNullOrWhiteSpace(existing.PublishedExamSnapshotJson))
@@ -131,7 +134,10 @@ public sealed class BrowserExamStore(
                 attempt.StartedUtc = existing.StartedUtc;
             }
         }
-        await SaveOwnedEntityAsync(attempt, attempt.Id, attempt.OwnerId, attemptsHome, attemptsCreate);
+
+        // We already performed the existence and ownership read above. Avoid the
+        // second LocateAsync previously performed by SaveOwnedEntityAsync.
+        await SaveEntityAsync(attempt, attempt.Id, attemptsHome, attemptsCreate, existing is not null);
     }
     public Task<List<StoredCertificate>> GetCertificatesAsync() => certificatesCatalog.ReadAllPagesAsync();
     public Task SaveCertificateAsync(StoredCertificate certificate) => SaveOwnedEntityAsync(certificate, certificate.Id, certificate.OwnerId, certificatesHome, certificatesCreate);
