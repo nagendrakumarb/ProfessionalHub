@@ -188,8 +188,17 @@ public sealed class BrowserExamStore(
 
     public async Task SaveSettingAsync(string key, string value)
     {
-        var settings = await json.ReadAsync<Dictionary<string, string>>("candidate-profile.yaml") ?? new(StringComparer.Ordinal);
-        settings[key] = value;
+        await SaveSettingsAsync(new Dictionary<string, string>(StringComparer.Ordinal) { [key] = value });
+    }
+
+    /// <summary>Applies a group of candidate-setting changes in one canonical read/write operation.</summary>
+    public async Task SaveSettingsAsync(IReadOnlyDictionary<string, string> updates)
+    {
+        ArgumentNullException.ThrowIfNull(updates);
+        var settings = await json.ReadAsync<Dictionary<string, string>>("candidate-profile.yaml")
+            ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var update in updates)
+            settings[update.Key] = update.Value;
         await json.WriteAsync("candidate-profile.yaml", settings);
     }
 
