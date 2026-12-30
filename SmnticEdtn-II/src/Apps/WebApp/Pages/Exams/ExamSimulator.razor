@@ -382,7 +382,7 @@
     private async Task<Exam?> ParseOefAsync(byte[] bytes)
     {
         _oefParserModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/oef-parser-client.js");
-        var json = await _oefParserModule.InvokeAsync<string>("parseOef", Convert.ToBase64String(bytes));
+        var json = await _oefParserModule.InvokeAsync<string>("parseOef", bytes);
         return System.Text.Json.JsonSerializer.Deserialize<Exam>(json);
     }
     private readonly List<ExamCardModel> exams = [];
@@ -1088,6 +1088,14 @@
                             : 35;
                         await InvokeAsync(StateHasChanged);
                     }
+                    if (DateTimeOffset.UtcNow - lastTaskProgressUtc >= TimeSpan.FromMilliseconds(500))
+                    {
+                        lastTaskProgressUtc = DateTimeOffset.UtcNow;
+                        var downloadProgress = expectedLength is > 0
+                            ? Math.Clamp((int)(received * 70 / expectedLength.Value), 1, 70)
+                            : 35;
+                        await ReportExamSyncTaskAsync(downloadProgress, $"Downloading {name} · {syncCompleted + 1} of {syncTotal}");
+                    }
                 }
                 var bytes = downloaded.ToArray();
                 if (pendingItem is not null)
@@ -1096,6 +1104,7 @@
                     pendingItem.Progress = 78;
                     await InvokeAsync(StateHasChanged);
                 }
+                await ReportExamSyncTaskAsync(78, $"Parsing {name} in background · {syncCompleted + 1} of {syncTotal}");
                 var parsedExam = await ParseOefAsync(bytes);
                 if (parsedExam is null)
                 {
@@ -1114,6 +1123,7 @@
                     pendingItem.Progress = 90;
                     await InvokeAsync(StateHasChanged);
                 }
+                await ReportExamSyncTaskAsync(90, $"Saving {name} to your exam library · {syncCompleted + 1} of {syncTotal}");
                 var base64 = Convert.ToBase64String(bytes);
                 var existing = await Store.GetExamAsync(id);
                 var contentUnchanged = existing is not null && existing.DataBase64 == base64;
@@ -1125,7 +1135,7 @@
                 if (!contentUnchanged && existing is not null && !string.IsNullOrWhiteSpace(existing.DataBase64))
                 {
                     var previousBytes = Convert.FromBase64String(existing.DataBase64);
-                    var previousHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(previousBytes));
+                    var previousHash = await _oefParserModule.InvokeAsync<string>("sha256Hex", previousBytes);
                     if (!historicalVersions.Any(version => string.Equals(version.ContentSha256, previousHash, StringComparison.Ordinal)))
                     {
                         var previousExam = await ParseOefAsync(previousBytes);
@@ -1147,7 +1157,7 @@
 
                 // Record the currently published version as well. Hash identity prevents
                 // duplicate snapshots on every subsequent library refresh.
-                var currentHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+                var currentHash = await _oefParserModule.InvokeAsync<string>("sha256Hex", bytes);
                 if (!historicalVersions.Any(version => string.Equals(version.ContentSha256, currentHash, StringComparison.Ordinal)))
                 {
                     historicalVersions.Add(new StoredExamVersionSnapshot
@@ -1222,13 +1232,15 @@
         }
     }
 
-    private async Task ReportExamSyncTaskAsync()
+    private DateTimeOffset lastTaskProgressUtc;
+
+    private async Task ReportExamSyncTaskAsync(int currentFileProgress = 0, string? message = null)
     {
         if (string.IsNullOrWhiteSpace(syncTaskId)) return;
         try
         {
-            var percent = syncTotal == 0 ? 100 : (int)Math.Round(syncCompleted * 100d / syncTotal);
-            await JS.InvokeVoidAsync("professionalHub.tasks.update", syncTaskId, syncMessage, percent);
+            var percent = syncTotal == 0 ? 100 : (int)Math.Round((syncCompleted + Math.Clamp(currentFileProgress, 0, 100) / 100d) * 100d / syncTotal);
+            await JS.InvokeVoidAsync("professionalHub.tasks.update", syncTaskId, message ?? syncMessage, Math.Clamp(percent, 0, 99));
         }
         catch (Exception ex) { Logger.LogDebug(ex, "Could not update Exam Library task progress."); }
     }
