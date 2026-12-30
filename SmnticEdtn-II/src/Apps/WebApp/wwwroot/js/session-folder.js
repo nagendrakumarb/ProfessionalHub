@@ -492,9 +492,21 @@ window.professionalHub.sessionFolder = {
         return `${id}/${relativePath}`;
     },
     canonicalIdSegment(id) { return encodeURIComponent(String(id)).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`) || "empty"; },
+    parseCanonicalDocument(yaml) {
+        // Canonical writes prefer YAML, but serializeCanonicalDocument deliberately
+        // falls back to pretty-printed JSON when the YAML emitter cannot produce
+        // text that round-trips. JSON is valid YAML 1.2, yet the bundled browser
+        // parser may reject some JSON escape sequences in deeply nested attempts.
+        // Accept that documented fallback explicitly before declaring a record corrupt.
+        try { return window.professionalHub.yaml.parse(yaml); }
+        catch (yamlError) {
+            try { return JSON.parse(yaml); }
+            catch { throw yamlError; }
+        }
+    },
     parseCanonicalEntity(yaml, module, entity, idField, path) {
         let payload;
-        try { payload = window.professionalHub.yaml.parse(yaml); }
+        try { payload = this.parseCanonicalDocument(yaml); }
         catch { throw new Error(`Canonical record ${path} contains invalid YAML.`); }
         const canonical = payload?.canonical;
         const record = payload?.record;
