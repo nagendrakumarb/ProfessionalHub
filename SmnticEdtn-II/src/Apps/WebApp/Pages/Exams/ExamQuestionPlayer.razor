@@ -72,7 +72,7 @@
     [Parameter] public bool IsCurrentLocked { get; set; }
     [Parameter] public bool CurrentCorrect { get; set; }
     [Parameter] public HashSet<int> Flagged { get; set; } = [];
-    [Parameter] public HashSet<int> CheckedQuestions { get; set; } = [];\n    [Parameter] public HashSet<int> AnsweredIndices { get; set; } = [];
+    [Parameter] public HashSet<int> CheckedQuestions { get; set; } = [];\n    [Parameter] public List<HashSet<char>> Answers { get; set; } = [];
     [Parameter] public List<int> NavigatorItems { get; set; } = [];
     [Parameter, EditorRequired] public Func<byte[], string> QuestionImage { get; set; } = _ => "";
     [Parameter] public EventCallback<(char Letter, ChangeEventArgs Args)> OnAnswerChanged { get; set; }
@@ -85,7 +85,7 @@
     [Parameter] public EventCallback OnResume { get; set; }
     [Parameter] public EventCallback OnOpenReview { get; set; }
 
-    private bool IsAnswered(int index) => AnsweredIndices.Contains(index);
+    private bool IsAnswered(int index) => index >= 0 && index < Answers.Count && Answers[index].Count > 0;
     private static bool IsCorrectOption(Question question, char letter) =>
         question.IsMultipleChoice ? question.Answers.Contains(letter) : question.Answer == letter;
     private static string SafeQuestionText(string value) =>
