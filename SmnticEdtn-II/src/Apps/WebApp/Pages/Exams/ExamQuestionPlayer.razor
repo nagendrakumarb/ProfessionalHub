@@ -45,7 +45,7 @@
                 <div class="oes-feedback @(DisplayCorrect ? "good" : "bad")"><strong>@(DisplayCorrect ? "Correct answer" : "Not quite — review the correct answer")</strong>@if (!string.IsNullOrWhiteSpace(DisplayQuestion.Explanation)) { <p>@DisplayQuestion.Explanation</p> }</div>
             }
             <div class="oes-question-actions"><button class="oes-button oes-secondary" @onclick="ToggleFlag">@(Flagged.Contains(_displayIndex) ? "⚑ Flagged" : "⚐ Flag for review")</button>@if (PracticeMode && !CheckedQuestions.Contains(_displayIndex)) { <button class="oes-button oes-outline" @onclick="CheckAnswer" disabled="@(DisplayAnswers.Count == 0)">Check answer</button> }</div>
-        </section><aside class="oes-navigator"><div class="oes-nav-heading"><strong>Question navigator</strong><small>@AnsweredCount answered · @Flagged.Count flagged</small></div><div class="oes-question-grid">
+        </section><aside class="oes-navigator"><div class="oes-nav-heading"><strong>Question navigator</strong><small>@_displayAnsweredCount answered · @Flagged.Count flagged</small></div><div class="oes-question-grid">
             <Virtualize Items="@NavigatorItems" Context="index" ItemSize="41" OverscanCount="10">
                 <button @key="index" class="@(index == _displayIndex ? "current" : "") @(IsAnswered(index) ? "answered" : "") @(Flagged.Contains(index) ? "flagged" : "")" @onclick="() => NavigateToQuestion(index)">@(index + 1)</button>
             </Virtualize>
