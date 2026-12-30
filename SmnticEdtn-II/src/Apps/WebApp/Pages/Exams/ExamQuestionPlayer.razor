@@ -104,7 +104,6 @@
         if (Questions.Count == 0) return;
         _displayIndex = Math.Clamp(index, 0, Questions.Count - 1);
         OnNavigate(_displayIndex);
-        StateHasChanged();
     }
     private void AnswerChanged(char letter, ChangeEventArgs args)
     {
@@ -112,10 +111,9 @@
         OnAnswerChanged((letter, args));
         var isAnswered = DisplayAnswers.Count > 0;
         if (wasAnswered != isAnswered) _displayAnsweredCount += isAnswered ? 1 : -1;
-        StateHasChanged();
     }
-    private void ToggleFlag() { OnToggleFlag(); StateHasChanged(); }
-    private void CheckAnswer() { OnCheckAnswer(); StateHasChanged(); }
+    private void ToggleFlag() => OnToggleFlag();
+    private void CheckAnswer() => OnCheckAnswer();
     private static bool IsCorrectOption(Question question, char letter) =>
         question.IsMultipleChoice ? question.Answers.Contains(letter) : question.Answer == letter;
     private static string SafeQuestionText(string value) =>
