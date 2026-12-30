@@ -107,7 +107,7 @@ public sealed class SimulatorSessionTestFixture : IDisposable
         return path;
     }
 
-    public static Exam CreateExam(bool hideAnswers = false, int questionsPerSection = 3)
+    public static Exam CreateExam(bool hideAnswers = false, int questionsPerSection = 3, string pool = "Real Exam")
     {
         var exam = new Exam
         {
@@ -125,13 +125,13 @@ public sealed class SimulatorSessionTestFixture : IDisposable
         var sectionA = new Section { Title = "Section A" };
         for (int i = 0; i < questionsPerSection; i++)
         {
-            sectionA.Questions.Add(CreateSingleChoiceQuestion(i + 1, 'A'));
+            sectionA.Questions.Add(CreateSingleChoiceQuestion(i + 1, 'A', pool));
         }
 
         var sectionB = new Section { Title = "Section B" };
         for (int i = 0; i < questionsPerSection; i++)
         {
-            sectionB.Questions.Add(CreateSingleChoiceQuestion(i + 1 + questionsPerSection, 'B'));
+            sectionB.Questions.Add(CreateSingleChoiceQuestion(i + 1 + questionsPerSection, 'B', pool));
         }
 
         exam.Sections.Add(sectionA);
@@ -159,6 +159,7 @@ public sealed class SimulatorSessionTestFixture : IDisposable
             No = 1,
             Text = "Pick A and B",
             IsMultipleChoice = true,
+            Pool = "Practice",
             Answers = ['A', 'B'],
             Options =
             [
@@ -173,13 +174,14 @@ public sealed class SimulatorSessionTestFixture : IDisposable
         return exam;
     }
 
-    private static Question CreateSingleChoiceQuestion(int no, char answer)
+    private static Question CreateSingleChoiceQuestion(int no, char answer, string pool)
     {
         return new Question
         {
             No = no,
             Text = $"Question {no}",
             Answer = answer,
+            Pool = pool,
             IsMultipleChoice = false,
             Options =
             [
