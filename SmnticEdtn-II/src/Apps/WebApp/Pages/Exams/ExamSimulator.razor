@@ -119,6 +119,15 @@
             else
             {
             <div class="oes-page-heading"><div><div class="oes-eyebrow">EXAMINATION WORKSPACE</div><h1>Your exam library</h1><p>Choose a published examination, configure an attempt, and review your results.</p></div></div>
+            @if (syncingPublishedExams)
+            {
+                <section class="oes-panel" role="status" aria-live="polite" style="margin:0 0 1rem">
+                    <div class="oes-section-title"><h2>Updating exam library</h2><strong>@syncCompleted / @syncTotal</strong></div>
+                    <p class="oes-muted">@syncMessage</p>
+                    <div class="oes-mini-track" aria-label="Exam library synchronization progress"><span style="width:@(syncTotal == 0 ? 0 : syncCompleted * 100d / syncTotal)%"></span></div>
+                    <small>@(syncTotal == 0 ? "Preparing…" : $"{Math.Round(syncCompleted * 100d / syncTotal)}% complete") · You can continue using the exam library.</small>
+                </section>
+            }
             <section class="oes-library-tools">
                 <div class="oes-search"><span>⌕</span><input placeholder="Search exams by title or code" @bind="searchText" @bind:event="oninput" /></div>
                 <select class="oes-select" @bind="filter"><option value="All">All exams</option><option value="NotAttempted">Not attempted</option><option value="Passed">Passed</option><option value="NotPassed">Not passed</option></select>
@@ -385,6 +394,10 @@
     private ExamCardModel? propertiesCard;
     private AttemptResult? result;
     private bool isLoading = true;
+    private bool syncingPublishedExams;
+    private int syncCompleted;
+    private int syncTotal;
+    private string syncMessage = "Checking published examinations…";
     private bool gridView = true;
     private bool darkMode;
     private bool practiceMode;
@@ -973,9 +986,18 @@
         if (published is null) return;
 
         var changed = false;
+        syncTotal = published.Count;
+        syncCompleted = 0;
+        syncMessage = "Preparing to download published examinations…";
+        syncingPublishedExams = syncTotal > 0;
+        await InvokeAsync(StateHasChanged);
+        await Task.Yield();
 
         foreach (var name in published)
         {
+            syncMessage = $"Downloading and checking {name}…";
+            await InvokeAsync(StateHasChanged);
+            await Task.Yield();
             var id = PublishedIdPrefix + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name.ToLowerInvariant())))[..16].ToLowerInvariant();
             try
             {
@@ -1043,11 +1065,19 @@
                 });
                 changed = true;
             }
-            catch
+            catch (Exception ex)
             {
-                // Download failed (offline, or listed but not deployed yet): keep the existing canonical record.
+                Logger.LogWarning(ex, "Could not synchronize published exam {ExamFileName}.", name);
+            }
+            finally
+            {
+                syncCompleted++;
+                syncMessage = $"Checked {name}.";
+                await InvokeAsync(StateHasChanged);
+                await Task.Yield();
             }
         }
+        syncingPublishedExams = false;
 
         // Each published exam is located by its deterministic ID. No shelf-wide read or
         // rewriting of existing attempts/certificates is needed during synchronization.
