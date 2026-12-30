@@ -102,18 +102,16 @@ window.professionalHub.sessionFolder = {
                 baseRequest.onsuccess = () => { baseRecord = baseRequest.result ?? null; };
                 stateRequest.onsuccess = () => { stateRecord = stateRequest.result ?? null; };
                 tx.oncomplete = () => {
-                    if (!baseRecord?.json) { resolve(null); return; }
                     try {
+                        if (!baseRecord?.json) { resolve(null); return; }
                         const base = JSON.parse(baseRecord.json);
                         if (stateRecord?.json) Object.assign(base, JSON.parse(stateRecord.json));
                         resolve(JSON.stringify(base));
                     } catch (error) { reject(error); }
                     finally { db.close(); }
                 };
-                baseRequest.onerror = () => reject(baseRequest.error);
-                stateRequest.onerror = () => reject(stateRequest.error);
-                tx.oncomplete = () => db.close();
                 tx.onerror = () => reject(tx.error);
+                tx.onabort = () => reject(tx.error || new Error("Attempt draft read was aborted."));
             });
         } catch (error) { try { db.close(); } catch { } throw error; }
     },
@@ -155,7 +153,11 @@ window.professionalHub.sessionFolder = {
         try {
             await new Promise((resolve, reject) => {
                 const tx = db.transaction("drafts", "readwrite");
-                tx.objectStore("drafts").put({ ownerId: String(ownerId), json, savedUtc: new Date().toISOString() });
+                const store = tx.objectStore("drafts");
+                store.put({ ownerId: String(ownerId), json, savedUtc: new Date().toISOString() });
+                // A newly written base belongs to a new attempt/resume cycle.
+                // Discard the previous attempt's delta before its first state write.
+                store.delete(`state:${String(ownerId)}`);
                 tx.oncomplete = resolve;
                 tx.onerror = () => reject(tx.error);
                 tx.onabort = () => reject(tx.error || new Error("Attempt draft save was aborted."));
