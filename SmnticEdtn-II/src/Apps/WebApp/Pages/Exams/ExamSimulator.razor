@@ -738,6 +738,10 @@
         certificates = (await Store.GetCertificatesAsync()).Where(c => c.OwnerId == CurrentOwnerId).ToList();
         foreach (var stored in await Store.GetExamsAsync())
         {
+            // Published exams are served from wwwroot/exams and must never be rehydrated
+            // from a second, full-size copy in the user's persistent data source.
+            if (stored.Id.StartsWith(PublishedIdPrefix, StringComparison.OrdinalIgnoreCase))
+                continue;
             try
             {
                 var bytes = Convert.FromBase64String(stored.DataBase64);
@@ -749,7 +753,7 @@
                     exams.Add(card);
                 }
             }
-            catch { /* A damaged browser entry is skipped; other exams remain available. */ }
+            catch { /* A damaged user-imported entry is skipped; other exams remain available. */ }
         }
     }
 
@@ -1016,23 +1020,18 @@
         List<string>? published = null;
         try
         {
-            var manifest = await Http.GetFromJsonAsync<System.Text.Json.Nodes.JsonObject>($"exams/index.json?v={DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 60}");
+            var manifest = await Http.GetFromJsonAsync<System.Text.Json.Nodes.JsonObject>("exams/index.json");
             if (manifest?["exams"] is System.Text.Json.Nodes.JsonArray listed)
                 published = listed.Select(x => x?.GetValue<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
         catch { /* Offline or manifest unavailable: keep whatever is already in the library. */ }
         if (published is null) return;
 
-        // Browser storage is the local exam cache. Only files not already present
-        // need downloading; revisiting /exams must not fetch every published OEF again.
-        // Existing cached exams remain available immediately while new publications sync.
+        // The static site is the source of truth. Do not copy published OEF payloads
+        // into the candidate's persistent store. Fetch the stable asset URL directly;
+        // the browser's HTTP cache handles repeat visits and conditional revalidation.
         pendingPublishedExams.Clear();
-        var cachedExamIds = exams.Select(item => item.Stored.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var filesToDownload = published.Where(fileName =>
-        {
-            var publishedId = PublishedIdPrefix + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(fileName.ToLowerInvariant())))[..16].ToLowerInvariant();
-            return !cachedExamIds.Contains(publishedId);
-        }).ToList();
+        var filesToDownload = published;
         foreach (var fileName in filesToDownload)
             pendingPublishedExams.Add(new PendingPublishedExam { FileName = fileName });
         await InvokeAsync(StateHasChanged);
@@ -1154,61 +1153,40 @@
                     });
                 }
                 await ReportExamSyncTaskAsync(90, $"Saving {name} to your exam library · {syncCompleted + 1} of {syncTotal}");
-                var base64 = Convert.ToBase64String(bytes);
-                var existing = await Store.GetExamAsync(id);
-                var contentUnchanged = existing is not null && existing.DataBase64 == base64;
-
-                // Preserve the exact previously published OEF bytes before replacing the
-                // active library copy. Snapshots are append-only and include bank identity/version.
-                var historicalVersions = existing?.HistoricalVersions ?? [];
-                var originalHistoryCount = historicalVersions.Count;
-                if (!contentUnchanged && existing is not null && !string.IsNullOrWhiteSpace(existing.DataBase64))
-                {
-                    var previousBytes = Convert.FromBase64String(existing.DataBase64);
-                    var previousHash = await _oefParserModule.InvokeAsync<string>("sha256Hex", previousBytes);
-                    if (!historicalVersions.Any(version => string.Equals(version.ContentSha256, previousHash, StringComparison.Ordinal)))
-                    {
-                        var previousExam = await ParseOefAsync(previousBytes);
-                        if (previousExam is not null)
-                        {
-                            historicalVersions.Add(new StoredExamVersionSnapshot
-                            {
-                                FileName = existing.FileName,
-                                ExamVersion = previousExam.Properties.Version,
-                                QuestionBankId = previousExam.Properties.QuestionBankId,
-                                QuestionBankVersion = previousExam.Properties.QuestionBankVersion,
-                                DataBase64 = existing.DataBase64,
-                                CapturedUtc = DateTimeOffset.UtcNow.ToString("O"),
-                                ContentSha256 = previousHash
-                            });
-                        }
-                    }
-                }
-
-                // Record the currently published version as well. Hash identity prevents
-                // duplicate snapshots on every subsequent library refresh.
                 var currentHash = await _oefParserModule.InvokeAsync<string>("sha256Hex", bytes);
-                if (!historicalVersions.Any(version => string.Equals(version.ContentSha256, currentHash, StringComparison.Ordinal)))
+                var existing = await Store.GetExamAsync(id);
+                var contentUnchanged = existing is not null
+                    && string.Equals(existing.ContentSha256, currentHash, StringComparison.OrdinalIgnoreCase);
+                if (contentUnchanged)
                 {
-                    historicalVersions.Add(new StoredExamVersionSnapshot
+                    // Reuse the freshly parsed static asset for this page session, but do
+                    // not persist its OEF bytes. No IndexedDB/file-store payload is needed.
+                    var unchangedCard = new ExamCardModel(existing!, parsedExam);
+                    unchangedCard.LastAttempt = recentAttempts
+                        .Where(attempt => attempt.ExamId == id)
+                        .OrderByDescending(attempt => ParseDate(attempt.CompletedUtc))
+                        .FirstOrDefault();
+                    await InvokeAsync(() =>
                     {
-                        FileName = name,
-                        ExamVersion = parsedExam.Properties.Version,
-                        QuestionBankId = parsedExam.Properties.QuestionBankId,
-                        QuestionBankVersion = parsedExam.Properties.QuestionBankVersion,
-                        DataBase64 = base64,
-                        CapturedUtc = DateTimeOffset.UtcNow.ToString("O"),
-                        ContentSha256 = currentHash
+                        if (pendingItem is not null) pendingPublishedExams.Remove(pendingItem);
+                        var visibleIndex = exams.FindIndex(item => item.Stored.Id == id);
+                        if (visibleIndex >= 0) exams[visibleIndex] = unchangedCard;
+                        else exams.Add(unchangedCard);
+                        StateHasChanged();
                     });
+                    return;
                 }
 
-                if (contentUnchanged && historicalVersions.Count == originalHistoryCount) return;
+                // Keep only lightweight publication metadata. Historical snapshots already
+                // created by older releases remain intact; the active published OEF stays
+                // exclusively in wwwroot and the browser's normal HTTP cache.
                 var storedExam = new StoredExam
                 {
                     Id = id,
                     FileName = name,
-                    DataBase64 = base64,
-                    HistoricalVersions = historicalVersions,
+                    DataBase64 = string.Empty,
+                    ContentSha256 = currentHash,
+                    HistoricalVersions = existing?.HistoricalVersions ?? [],
                     AddedUtc = existing?.AddedUtc ?? DateTimeOffset.UtcNow.ToString("O")
                 };
                 await Store.SaveExamAsync(storedExam);
