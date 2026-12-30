@@ -46,7 +46,7 @@ public sealed class BrowserExamStore(
                 .ToList();
             exam.HistoricalVersions = snapshots;
         }
-        await SaveEntityAsync(exam, exam.Id, examsHome, examsCreate);
+        await SaveEntityAsync(exam, exam.Id, examsHome, examsCreate, existing is not null);
     }
     public Task RemoveExamAsync(string id) => DeleteEntityAsync(id, examsHome, examsDelete);
     public Task<List<StoredAttempt>> GetAttemptsAsync() => attemptsCatalog.ReadAllPagesAsync();
@@ -209,12 +209,16 @@ public sealed class BrowserExamStore(
                 throw new UnauthorizedAccessException("This exam record belongs to another owner.");
         }
 
-        await SaveEntityAsync(item, id, home, createHome);
+        await SaveEntityAsync(item, id, home, createHome, existing is not null);
     }
 
-    private static async Task SaveEntityAsync<T>(T item,string id,ICanonicalHome<string,T> home,ICanonicalCreatableHome<string,T> createHome) where T:class
+    private static async Task SaveEntityAsync<T>(T item, string id,
+        ICanonicalHome<string,T> home, ICanonicalCreatableHome<string,T> createHome,
+        bool alreadyExists) where T : class
     {
-        if(await home.LocateAsync(id) is null)
+        // The caller has already performed the ownership/existence read. Avoid
+        // locating the same canonical file again before checkout.
+        if (!alreadyExists)
         {
             var created=await createHome.CreateAsync(item);
             if(created.Success)return;
