@@ -5,6 +5,7 @@
 		<AssemblyName>ProfessionalHub</AssemblyName>
 		<RootNamespace>ProfessionalHub</RootNamespace>
 		<Nullable>enable</Nullable>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<ServiceWorkerAssetsManifest>service-worker-assets.js</ServiceWorkerAssetsManifest>
 		<BlazorEnableCompression>true</BlazorEnableCompression>
