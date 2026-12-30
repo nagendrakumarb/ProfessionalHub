@@ -659,7 +659,11 @@ window.professionalHub.sessionFolder = {
         }
         const [module,entity]=config;
         const parseRecord=yaml=>yaml?this.parseCanonicalEntity(yaml,module,entity,config[2],path).record:null;
-        const next=nextRecord && String(nextRecord[config[2]])===recordId ? nextRecord : parseRecord(nextYaml);
+        const next=nextRecord && String(nextRecord[config[2]])===recordId
+            ? nextRecord
+            : fileName==="exam-attempts.yaml"
+                ? { id: recordId, completedUtc: new Date().toISOString() }
+                : parseRecord(nextYaml);
         let prior=null;
         if(previousYaml){
             try { prior=parseRecord(previousYaml); }
