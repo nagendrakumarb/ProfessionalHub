@@ -1234,7 +1234,7 @@
             lease = await CareerDocumentHome.CheckoutAsync(template.Key, "Notepad");
             var updated = lease.WorkingCopy with
             {
-                Text = tab.CareerDocumentText.Trim(),
+                Text = string.Join(Environment.NewLine, new[] { tab.CareerDocumentText.Trim(), tab.Description.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x))),
                 LastModifiedUtc = DateTimeOffset.UtcNow
             };
             var canonicalRecord = updated with
