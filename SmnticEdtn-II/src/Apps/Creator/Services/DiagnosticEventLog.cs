@@ -85,6 +85,104 @@ internal sealed class DiagnosticEventLog
         }
     }
 
+    /// <summary>
+    /// Streams the raw event array directly into an export writer. The operation is
+    /// ordered with appends, but does not retain the complete JSONL file in memory.
+    /// </summary>
+    public Task<DiagnosticSnapshotSummary> WriteEventsAsync(Utf8JsonWriter writer)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        lock (_gate)
+        {
+            var export = WriteEventsAfterAsync(_tail, writer);
+            _tail = export;
+            return export;
+        }
+    }
+
+    private async Task<DiagnosticSnapshotSummary> WriteEventsAfterAsync(Task previous, Utf8JsonWriter writer)
+    {
+        await previous.ConfigureAwait(false);
+        var errors = new List<string>(_errors);
+        int eventCount = 0, captured = 0, missing = 0, serializationFailed = 0;
+
+        try
+        {
+            if (File.Exists(LogPath))
+            {
+                await foreach (var line in File.ReadLinesAsync(LogPath).ConfigureAwait(false))
+                {
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    try
+                    {
+                        using var document = JsonDocument.Parse(line);
+                        eventCount++;
+                        AccumulatePageCounts(document.RootElement, ref captured, ref missing, ref serializationFailed);
+                    }
+                    catch (JsonException ex)
+                    {
+                        errors.Add($"Invalid diagnostic JSONL: {ex.Message}");
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            errors.Add($"Diagnostic read failed: {ex.GetType().Name}: {ex.Message}");
+        }
+
+        writer.WriteStartArray();
+        try
+        {
+            if (File.Exists(LogPath))
+            {
+                await foreach (var line in File.ReadLinesAsync(LogPath).ConfigureAwait(false))
+                {
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    try
+                    {
+                        using var document = JsonDocument.Parse(line);
+                        document.RootElement.WriteTo(writer);
+                    }
+                    catch (JsonException) { /* Counted and reported in the first pass. */ }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            errors.Add($"Diagnostic export read failed: {ex.GetType().Name}: {ex.Message}");
+        }
+        writer.WriteEndArray();
+
+        return new DiagnosticSnapshotSummary(eventCount, captured, missing, serializationFailed, errors.ToArray());
+    }
+
+    private static void AccumulatePageCounts(JsonElement item, ref int captured, ref int missing, ref int serializationFailed)
+    {
+        if (item.ValueKind != JsonValueKind.Object ||
+            !item.TryGetProperty("stage", out var stage) ||
+            stage.ValueKind != JsonValueKind.String ||
+            stage.GetString() != "source_unit_completed") return;
+
+        // Older Python runtimes reported PDF completion without page_number.
+        var hasPageNumber = item.TryGetProperty("page_number", out _);
+        var legacyPdf = item.TryGetProperty("detail", out var detail) &&
+            detail.ValueKind == JsonValueKind.String &&
+            detail.GetString()!.StartsWith("PDF page ", StringComparison.OrdinalIgnoreCase);
+        if (!hasPageNumber && !legacyPdf) return;
+
+        if (item.TryGetProperty("_diagnostic", out var diagnostic) &&
+            diagnostic.ValueKind == JsonValueKind.Object &&
+            diagnostic.TryGetProperty("raw_extraction_status", out var status) &&
+            status.ValueKind == JsonValueKind.String &&
+            status.GetString() == "serialization_failed")
+            serializationFailed++;
+        else if (item.TryGetProperty("raw_extraction", out var raw) && raw.ValueKind == JsonValueKind.Object)
+            captured++;
+        else
+            missing++;
+    }
+
     private async Task<DiagnosticSnapshot> ReadAfterAsync(Task previous)
     {
         await previous.ConfigureAwait(false);
@@ -143,4 +241,8 @@ internal sealed class DiagnosticEventLog
 
 internal sealed record DiagnosticSnapshot(
     JsonElement[] Events, int CapturedPages, int MissingPages,
+    int SerializationFailedPages, string[] Errors);
+
+internal sealed record DiagnosticSnapshotSummary(
+    int EventCount, int CapturedPages, int MissingPages,
     int SerializationFailedPages, string[] Errors);
