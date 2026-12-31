@@ -1151,6 +1151,7 @@
                 record.RenewalDate = renewal;
                 record.UpdatedUtc = DateTimeOffset.UtcNow;
                 var returned = await VaultHome.ReturnAsync(lease, record);
+                if (!lease.IsReleased) await VaultHome.ReleaseWithoutChangesAsync(lease);
                 lease = null;
                 if (!returned.Success) throw new InvalidOperationException("The vault record changed elsewhere. Reopen it before saving.");
             }
