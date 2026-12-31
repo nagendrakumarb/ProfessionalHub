@@ -1021,7 +1021,8 @@
     private async Task SaveCaptureAsync()
     {
         var tab = ActiveTab;
-        if (string.IsNullOrWhiteSpace(tab.CaptureValue))
+        var captureText = string.Join(" ", new[] { tab.CaptureValue, string.Join(" ", tab.Prose.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim())) }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        if (string.IsNullOrWhiteSpace(captureText))
         {
             statusMessage = "Enter a reference value or note before saving.";
             return;
@@ -1045,7 +1046,7 @@
                 {
                     Date = capturedDate,
                     KeyName = string.IsNullOrWhiteSpace(tab.CaptureKey) ? "Custom" : tab.CaptureKey,
-                    KeyValue = tab.CaptureValue
+                    KeyValue = captureText
                 };
                 var created = await CaptureCreateHome.CreateAsync(item);
                 if (!created.Success) throw new IOException("The quick capture could not be saved to the selected Data Source.");
@@ -1058,7 +1059,7 @@
                 {
                     lease.WorkingCopy.Date = capturedDate;
                     lease.WorkingCopy.KeyName = string.IsNullOrWhiteSpace(tab.CaptureKey) ? "Custom" : tab.CaptureKey;
-                    lease.WorkingCopy.KeyValue = tab.CaptureValue;
+                    lease.WorkingCopy.KeyValue = captureText;
                     var returned = await CaptureHome.ReturnAsync(lease, lease.WorkingCopy);
                     if (!returned.Success) throw new IOException("This capture changed elsewhere. Reload it before saving again.");
                 }
@@ -1079,8 +1080,6 @@
         if (saving || !CanSaveSelectedModule) return;
         var narrative = string.Join(" ", ActiveTab.Prose.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()));
         ActiveTab.Description = narrative;
-        if (SelectedModule == "Quick Capture")
-            ActiveTab.CaptureValue = string.Join(" ", new[] { ActiveTab.CaptureValue, narrative }.Where(x => !string.IsNullOrWhiteSpace(x)));
         if (SelectedModule == "Communications")
         {
             await SaveCommunicationsAsync();
