@@ -55,13 +55,21 @@ public abstract class CanonicalComponentBase : ComponentBase, IDisposable
     {
         if (disposed) return;
         disposed = true;
+
+        // Lease release is cleanup-only work. Never synchronously block the Blazor
+        // renderer while a provider/Data Source performs asynchronous I/O.
+        _ = ReleaseAllAsync();
+        GC.SuppressFinalize(this);
+    }
+
+    private async Task ReleaseAllAsync()
+    {
         for (var i = releaseActions.Count - 1; i >= 0; i--)
         {
-            try { releaseActions[i].Release().GetAwaiter().GetResult(); }
+            try { await releaseActions[i].Release(); }
             catch (Exception) { /* Continue releasing remaining leases during teardown. */ }
         }
         releaseActions.Clear();
         leaseRegistrations.Clear();
-        GC.SuppressFinalize(this);
     }
 }
