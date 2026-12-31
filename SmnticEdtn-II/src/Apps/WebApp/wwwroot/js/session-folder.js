@@ -468,8 +468,8 @@ window.professionalHub.sessionFolder = {
     validateCanonicalVersionYaml(relativePath, yaml) {
         const parts = this.canonicalPath(relativePath);
         let payload;
-        try { payload = window.professionalHub.yaml.parse(yaml); }
-        catch { throw new Error("The saved version contains invalid YAML."); }
+        try { payload = this.parseCanonicalDocument(yaml); }
+        catch { throw new Error("The saved version contains invalid YAML or JSON."); }
         const canonical = payload?.canonical;
         if (!canonical || !payload?.record || typeof payload.record !== "object"
             || canonical.moduleName !== parts[0]
