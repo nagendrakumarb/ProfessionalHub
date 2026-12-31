@@ -242,6 +242,7 @@
             || !string.IsNullOrWhiteSpace(tab.Description)
             || !string.IsNullOrWhiteSpace(tab.DueDate)
             || !string.IsNullOrWhiteSpace(tab.DirectoryName)
+            || tab.DirectoryEntityType != "Person"
             || !string.IsNullOrWhiteSpace(tab.DirectoryRelationship)
             || !string.IsNullOrWhiteSpace(tab.DirectoryMobile)
             || !string.IsNullOrWhiteSpace(tab.DirectoryWhatsApp)
@@ -252,9 +253,13 @@
             || tab.CaptureKey != "Custom"
             || !string.IsNullOrWhiteSpace(tab.FinanceAmount)
             || !string.IsNullOrWhiteSpace(tab.FinanceMerchant)
+            || tab.FinanceType != "Expense"
+            || tab.FinanceCategory != "Miscellaneous"
             || !string.IsNullOrWhiteSpace(tab.MedicalProvider)
             || !string.IsNullOrWhiteSpace(tab.MedicalTest)
             || !string.IsNullOrWhiteSpace(tab.MedicalValue)
+            || tab.MedicalRecordType != "Doctor visit"
+            || tab.MedicalCategory != "General"
             || tab.Repeat != "once";
         if (hasContent && !await JS.InvokeAsync<bool>("confirm", $"Close '{tab.Name}' and discard its unsaved content?"))
             return;
@@ -305,7 +310,11 @@
         }
         var index = tabs.FindIndex(x => x.Id == id);
         tabs.RemoveAt(index);
-        if (activeTabId == id) activeTabId = tabs[Math.Min(index, tabs.Count - 1)].Id;
+        if (activeTabId == id)
+        {
+            activeTabId = tabs[Math.Min(index, tabs.Count - 1)].Id;
+            activeModule = string.IsNullOrWhiteSpace(ActiveTab.SelectedModule) ? null : ActiveTab.SelectedModule;
+        }
     }
 
     private static string ModuleIcon(string module) => module switch
@@ -473,6 +482,7 @@
                 record.FamilyMemberId = previous.FamilyMemberId;
                 record.FamilyMemberName = previous.FamilyMemberName;
                 record.PastedReportText = previous.PastedReportText;
+                record.CreatedUtc = previous.CreatedUtc;
                 if (previousDate.Year != recordedDate.Year || previousDate.Month != recordedDate.Month)
                 {
                     previousMonth.RemoveAll(x => x.Id == record.Id);
@@ -548,6 +558,7 @@
                 record.BillItems = previous.BillItems;
                 record.BillPrintedTotal = previous.BillPrintedTotal;
                 record.PastedSourceText = previous.PastedSourceText;
+                record.CreatedUtc = previous.CreatedUtc;
                 if (previousDate.Year != transactionDate.Year || previousDate.Month != transactionDate.Month)
                 {
                     previousMonth.RemoveAll(x => x.Id == record.Id);
