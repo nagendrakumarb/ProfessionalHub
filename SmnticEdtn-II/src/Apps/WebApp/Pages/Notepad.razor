@@ -32,6 +32,21 @@
         <p class="ph-notepad-status" role="status">@statusMessage</p>
     }
 
+    @if (activeModule is null || !moduleWindows.TryGetValue(activeModule, out var activeWindow) || activeWindow.Minimized)
+    {
+        <section class="ph-notepad-desktop-hint"><strong>ProfessionalHub Notepad workspace</strong><span>Select a pinned module icon on the taskbar to open its resizable editor window.</span></section>
+    }
+    @if (activeModule is not null && moduleWindows.TryGetValue(activeModule, out activeWindow) && !activeWindow.Minimized)
+    {
+    <section class="ph-notepad-window @(activeWindow.Maximized ? "maximized" : "")" aria-label="Module editor window">
+        <header class="ph-notepad-window-titlebar">
+            <div class="ph-notepad-window-caption"><span class="window-app-mark">@ModuleIcon(activeModule)</span><strong>@activeModule — Notepad++</strong></div>
+            <div class="ph-notepad-window-actions">
+                <button type="button" title="Minimize" aria-label="Minimize window" @onclick="MinimizeActiveWindow">—</button>
+                <button type="button" title="@(activeWindow.Maximized ? "Restore down" : "Maximize")" aria-label="@(activeWindow.Maximized ? "Restore down" : "Maximize")" @onclick="ToggleMaximizeActiveWindow">@(activeWindow.Maximized ? "❐" : "□")</button>
+                <button type="button" class="window-close" title="Close" aria-label="Close window" @onclick="CloseActiveWindow">×</button>
+            </div>
+        </header>
     <section class="ph-notepad-editor-shell" aria-label="Document editor">
         <div class="ph-notepad-toolbar">
             <span>● @ActiveTab.Name</span><span>Plain text + embedded fields</span><span>@(ActiveTab.Description.Length) characters</span>
@@ -66,6 +81,8 @@
             <button type="button" class="ph-config-primary" @onclick="SaveAsync" disabled="@(saving || !CanSaveSelectedModule)">@(saving ? "Saving…" : SaveButtonLabel)</button>
         </footer>
     </section>
+    </section>
+    }
     @if (!ready && !loading)
     {
         <p class="ph-notepad-status" role="alert">Reminders are unavailable. Sign in, select a Data Source and enable Reminders in Settings.</p>
@@ -75,7 +92,8 @@
         <span class="dock-caption">MODULES</span>
         @foreach (var module in Modules)
         {
-            <button type="button" class="ph-notepad-module-item @(SelectedModule == module ? "active" : "")" aria-pressed="@(SelectedModule == module)" title="@($"Open {module} editor")" @onclick="() => SelectModule(module)">
+            var windowOpen = moduleWindows.ContainsKey(module);
+            <button type="button" class="ph-notepad-module-item @(activeModule == module ? "active" : "") @(windowOpen ? "window-open" : "")" aria-pressed="@(activeModule == module)" title="@("Open or restore " + module + " editor")" @onclick="() => SelectModule(module)">
                 <span class="module-icon" aria-hidden="true">@ModuleIcon(module)</span>
                 <span class="module-label">@module</span>
             </button>
@@ -108,7 +126,10 @@
     private static readonly string[] Modules = ["Applications", "Career", "Resume", "Tasks", "Reminders", "Scheduler", "Personal Workspace", "Directory", "Documents", "Exams"];
     private readonly List<EditorTab> tabs = [new EditorTab()];
     private Guid activeTabId;
-    private string SelectedModule => ActiveTab.SelectedModule;
+    private sealed class ModuleWindowState { public bool Minimized { get; set; } public bool Maximized { get; set; } }
+    private readonly Dictionary<string, ModuleWindowState> moduleWindows = new(StringComparer.Ordinal);
+    private string? activeModule;
+    private string SelectedModule => activeModule ?? ActiveTab.SelectedModule;
     private string statusMessage = "";
     private bool ready, directoryReady, loading = true, saving;
     private bool CanSaveSelectedModule => SelectedModule == "Reminders" ? ready : SelectedModule == "Directory" && directoryReady;
@@ -193,10 +214,38 @@
 
     private void SelectModule(string module)
     {
+        if (!moduleWindows.TryGetValue(module, out var window))
+        {
+            window = new ModuleWindowState();
+            moduleWindows[module] = window;
+        }
+        window.Minimized = false;
+        activeModule = module;
         ActiveTab.SelectedModule = module;
-        statusMessage = module == "Reminders"
+        statusMessage = module is "Reminders" or "Directory"
             ? ""
-            : $"'{module}' is selected for this tab. Its existing save adapter is not connected yet; no record will be written.";
+            : $"'{module}' is open. Its module mapping and save adapter are still being connected.";
+    }
+
+    private void MinimizeActiveWindow()
+    {
+        if (activeModule is null || !moduleWindows.TryGetValue(activeModule, out var window)) return;
+        window.Minimized = true;
+    }
+
+    private void ToggleMaximizeActiveWindow()
+    {
+        if (activeModule is null || !moduleWindows.TryGetValue(activeModule, out var window)) return;
+        window.Maximized = !window.Maximized;
+    }
+
+    private void CloseActiveWindow()
+    {
+        if (activeModule is null) return;
+        moduleWindows.Remove(activeModule);
+        activeModule = moduleWindows.Keys.LastOrDefault();
+        if (activeModule is not null && moduleWindows[activeModule].Minimized)
+            moduleWindows[activeModule].Minimized = false;
     }
 
     private async Task SaveDirectoryAsync()
