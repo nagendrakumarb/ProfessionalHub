@@ -1073,6 +1073,10 @@
         // must not monopolize the browser while the candidate opens or uses an exam.
         const int pageSize = 10;
         const int parseBatchSize = 1;
+        // Published cards are already present before local hydration starts. Track
+        // their identities once so a large shelf does not incur an O(n²) Any scan.
+        var knownExamIds = exams.Select(card => card.Stored.Id)
+            .ToHashSet(StringComparer.Ordinal);
         var offset = 0;
         while (!disposed)
         {
@@ -1131,7 +1135,7 @@
                     if (entry.Exam is null) continue;
                     // A published card may already be visible when the local shelf
                     // finishes. Merge by storage identity instead of duplicating it.
-                    if (exams.Any(existing => string.Equals(existing.Stored.Id, entry.Stored.Id, StringComparison.Ordinal)))
+                    if (!knownExamIds.Add(entry.Stored.Id))
                         continue;
                     exams.Add(new ExamCardModel(entry.Stored, entry.Exam));
                 }
