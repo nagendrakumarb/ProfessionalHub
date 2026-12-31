@@ -13,7 +13,7 @@ using OpenExamSuite.Shared.Avalonia.ViewModels;
 
 namespace OpenExamSuite.Creator.ViewModels;
 
-public sealed partial class MainWindowViewModel : ViewModelBase
+public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 {
     private readonly ShellServices _shell;
     private readonly ThemeService _theme;
@@ -25,6 +25,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private string? _untitledKey;
     private bool _initialized;
     private bool _closingWithoutSave;
+    private bool _disposed;
 
     public MainWindowViewModel(
         ShellServices shell,
@@ -42,7 +43,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _title = Strings.Get("AppName");
 
         _shell.Document.Changed += OnDocumentChanged;
-        _shell.Document.ProblemsChanged += _ => OnPropertyChanged(nameof(HasProblems));
+        _shell.Document.ProblemsChanged += OnProblemsChanged;
         _shell.Document.Opened += OnDocumentOpened;
         _theme.Changed += OnThemeChanged;
     }
@@ -153,7 +154,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _theme.Load();
         await CheckRecoveryAsync();
         _autosave = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        _autosave.Tick += (_, _) => Autosave();
+        _autosave.Tick += OnAutosaveTick;
         _autosave.Start();
     }
 
@@ -611,7 +612,36 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsLegacy));
     }
 
-    private void Autosave() => RecoveryCatalog.Write(_shell.Document, RecoveryKey(), FilePath);
+    private void OnAutosaveTick(object? sender, EventArgs args)
+    {
+        if (!_disposed) Autosave();
+    }
+
+    private void OnProblemsChanged() => OnPropertyChanged(nameof(HasProblems));
+
+    private void Autosave()
+    {
+        if (_disposed && _closingWithoutSave) return;
+        RecoveryCatalog.Write(_shell.Document, RecoveryKey(), FilePath);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        if (_autosave is not null)
+        {
+            _autosave.Stop();
+            _autosave.Tick -= OnAutosaveTick;
+            _autosave = null;
+        }
+
+        _shell.Document.Changed -= OnDocumentChanged;
+        _shell.Document.ProblemsChanged -= OnProblemsChanged;
+        _shell.Document.Opened -= OnDocumentOpened;
+        _theme.Changed -= OnThemeChanged;
+        _workspace.Dispose();
+    }
 
     private void DiscardRecovery()
     {
