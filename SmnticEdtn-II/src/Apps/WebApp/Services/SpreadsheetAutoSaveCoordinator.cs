@@ -9,6 +9,8 @@ public sealed class SpreadsheetAutoSaveCoordinator : IDisposable
     private readonly SemaphoreSlim saveGate = new(1, 1);
     private readonly object stateGate = new();
     private CancellationTokenSource? pending;
+    private Task? pendingTask;
+    private Func<Task>? pendingSave;
     private int generation;
     private bool disposed;
 
@@ -29,13 +31,14 @@ public sealed class SpreadsheetAutoSaveCoordinator : IDisposable
             next = new CancellationTokenSource();
             previous = pending;
             pending = next;
+            pendingSave = save;
+            pendingTask = SaveAfterPauseAsync(save, next, version);
         }
 
-        // Cancel the debounce only. If an earlier save has already started, it
-        // completes first and the newer generation follows through the semaphore.
+        // Cancel only the previous debounce. A save that already owns the gate
+        // completes before this newer snapshot is written.
         previous?.Cancel();
         SetStatus("Unsaved edits · saving shortly");
-        _ = SaveAfterPauseAsync(save, next, version);
     }
 
     private async Task SaveAfterPauseAsync(Func<Task> save, CancellationTokenSource source, int version)
@@ -44,6 +47,14 @@ public sealed class SpreadsheetAutoSaveCoordinator : IDisposable
         {
             await Task.Delay(650, source.Token).ConfigureAwait(false);
             await saveGate.WaitAsync(source.Token).ConfigureAwait(false);
+            var shouldRun = false;
+            lock (stateGate)
+            {
+                shouldRun = ReferenceEquals(pending, source);
+                if (shouldRun) pendingSave = null; // The task now owns the save.
+            }
+            if (!shouldRun) return;
+
             try
             {
                 SetStatus("Saving changes…");
@@ -67,9 +78,57 @@ public sealed class SpreadsheetAutoSaveCoordinator : IDisposable
             lock (stateGate)
             {
                 if (ReferenceEquals(pending, source))
+                {
                     pending = null;
+                    pendingSave = null;
+                    pendingTask = null;
+                }
             }
             source.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Completes the latest queued write immediately and waits for any write that
+    /// has already started. Call this before releasing canonical edit leases.
+    /// </summary>
+    public async Task FlushAsync()
+    {
+        CancellationTokenSource? source;
+        Task? task;
+        Func<Task>? save;
+        lock (stateGate)
+        {
+            source = pending;
+            task = pendingTask;
+            save = pendingSave;
+            pending = null;
+            pendingTask = null;
+            pendingSave = null;
+        }
+
+        source?.Cancel();
+        if (task is not null)
+        {
+            try { await task.ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
+        }
+
+        if (save is null) return;
+        await saveGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            SetStatus("Saving changes…");
+            await save().ConfigureAwait(false);
+            SetStatus("All changes saved automatically");
+        }
+        catch
+        {
+            SetStatus("Could not save · your edits remain in the sheet");
+        }
+        finally
+        {
+            saveGate.Release();
         }
     }
 
