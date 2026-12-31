@@ -59,6 +59,15 @@
             <p class="ph-notepad-status" role="status">@statusMessage</p>
         }
     <section class="ph-notepad-editor-shell" aria-label="Document editor">
+        <div class="ph-notepad-contextbar" aria-label="Document destination period">
+            <div class="ph-notepad-period-nav">
+                <button type="button" class="period-arrow" title="Previous month" aria-label="Previous month" @onclick="() => ShiftWorkingMonth(-1)">‹</button>
+                <strong>@ActiveTab.WorkingMonth.ToString("MMMM yyyy")</strong>
+                <button type="button" class="period-arrow" title="Next month" aria-label="Next month" @onclick="() => ShiftWorkingMonth(1)">›</button>
+                <span class="period-fy">FY @FinancialYearLabel(ActiveTab.WorkingMonth)</span>
+            </div>
+            <span class="period-help">Destination period · entered dates remain record data</span>
+        </div>
         <div class="ph-notepad-toolbar">
             <span>● @ActiveTab.Name</span><span>Plain text + embedded fields</span><span>@(ActiveTab.Description.Length) characters</span>
         </div>
@@ -270,6 +279,8 @@
     private sealed class EditorTab
     {
         public Guid Id { get; } = Guid.NewGuid();
+        // Workbook-like destination context, independent of dates entered in records.
+        public DateOnly WorkingMonth { get; set; } = new(DateTime.Today.Year, DateTime.Today.Month, 1);
         public string Name { get; set; } = "Untitled";
         public string Title { get; set; } = "";
         public string Description { get; set; } = "";
@@ -353,6 +364,17 @@
     private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Payments" => "Save payment setup", "Communications" => "Save communication settings", "Reminders" => "Save reminder", _ => "Mapping in progress" };
     private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Household Stock" => "Context", "Payments" => "Notes", "Communications" => "Signature", "Reminders" => "Body", _ => "the module's matching text field" };
     private EditorTab ActiveTab => tabs.First(x => x.Id == activeTabId);
+    private void ShiftWorkingMonth(int offset)
+    {
+        var month = ActiveTab.WorkingMonth.AddMonths(offset);
+        ActiveTab.WorkingMonth = new DateOnly(month.Year, month.Month, 1);
+        statusMessage = $"Destination period changed to {month:MMMM yyyy} (FY {FinancialYearLabel(month)}). Dates entered in records are unchanged.";
+    }
+    private static string FinancialYearLabel(DateOnly month)
+    {
+        var startYear = month.Month >= 4 ? month.Year : month.Year - 1;
+        return $"{startYear}–{(startYear + 1) % 100:00}";
+    }
 
     protected override async Task OnInitializedAsync()
     {
