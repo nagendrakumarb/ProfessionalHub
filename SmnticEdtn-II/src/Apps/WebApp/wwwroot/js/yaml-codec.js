@@ -82,7 +82,7 @@ window.professionalHub.yaml = (() => {
                 if (tail) result[String(key)] = parseScalar(tail);
                 else if (index < lines.length
                     && (lines[index].indent > indent
-                        || (lines[index].indent === indent && /^-(?:\\s|$)/.test(lines[index].text))))
+                        || (lines[index].indent === indent && (lines[index].text === "-" || lines[index].text.startsWith("- ")))))
                     // YamlDotNet emits block sequences without an extra indentation level:
                     //   sections:
                     //   - title: ...
