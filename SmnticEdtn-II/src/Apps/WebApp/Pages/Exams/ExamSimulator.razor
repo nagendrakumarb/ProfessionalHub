@@ -3207,7 +3207,7 @@
     private async Task PrepareQuestionImagesAsync(Func<int, int, Task>? reportProgress = null)
     {
         if (questionImagesPrepared || _questions.Count == 0) return;
-        questionImageModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/question-images.js");
+        questionImageModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/question-images.js?v=20261231-1");
         var uniqueImages = new HashSet<byte[]>(ReferenceEqualityComparer.Instance);
         foreach (var question in _questions)
         {
