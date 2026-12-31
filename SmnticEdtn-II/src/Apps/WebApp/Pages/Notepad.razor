@@ -1195,11 +1195,21 @@
     {
         if (activeModule is null) return;
         var closingModule = activeModule;
+
+        // The focused window is the save destination. Do not rely on the tab's
+        // previously selected module: another module window may have changed it.
+        var document = ActiveTab;
+        var previousSelectedModule = document.SelectedModule;
+        document.SelectedModule = closingModule;
+
         if (HasModuleContent(closingModule) && CanSaveSelectedModule)
         {
             await SaveAsync();
             if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
+            {
+                document.SelectedModule = previousSelectedModule;
                 return; // Keep the editor open when validation or persistence fails.
+            }
         }
         else if (HasModuleContent(closingModule))
         {
@@ -1210,7 +1220,7 @@
         activeModule = moduleWindows.Keys.LastOrDefault();
         if (activeModule is not null && moduleWindows[activeModule].Minimized)
             moduleWindows[activeModule].Minimized = false;
-        ActiveTab.SelectedModule = activeModule ?? "";
+        document.SelectedModule = activeModule ?? "";
     }
 
     private Task LoadCareerDocumentTextAsync(EditorTab tab)
