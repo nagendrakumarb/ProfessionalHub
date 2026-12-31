@@ -1455,6 +1455,7 @@
                     continue;
 
                 record.SelectedModule = module;
+                record.WorkingMonth = document.WorkingMonth;
                 if (line is not null && !string.IsNullOrWhiteSpace(line.Text))
                 {
                     if (line.MappingMode == "Title")
