@@ -1110,11 +1110,12 @@
         });
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
         if (disposed) return;
         disposed = true;
         Navigation.LocationChanged -= HandleNotepadLocationChanged;
+        base.Dispose();
     }
 
     private void SelectModule(string module)
