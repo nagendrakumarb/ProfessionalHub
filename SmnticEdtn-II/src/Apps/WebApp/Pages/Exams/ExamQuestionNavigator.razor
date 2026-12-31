@@ -1,0 +1,59 @@
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+
+<aside class="oes-navigator">
+    <div class="oes-nav-heading">
+        <strong>Question navigator</strong>
+        <small>@AnsweredCount answered · @Flagged.Count flagged</small>
+    </div>
+    <div class="oes-question-grid">
+        <Virtualize Items="@NavigatorItems" Context="index" ItemSize="41" OverscanCount="10">
+            <button @key="index"
+                    class="@(index == _currentIndex ? "current" : "") @(IsAnswered(index) ? "answered" : "") @(Flagged.Contains(index) ? "flagged" : "")"
+                    @onclick="() => NavigateToQuestion(index)">@(index + 1)</button>
+        </Virtualize>
+    </div>
+    <div class="oes-legend">
+        <span><i class="current"></i>Current</span>
+        <span><i class="answered"></i>Answered</span>
+        <span><i class="flagged"></i>Flagged</span>
+        <span><i></i>Unanswered</span>
+    </div>
+    <button class="oes-button oes-primary oes-full" @onclick="OnOpenReview">Review &amp; submit →</button>
+</aside>
+
+@code {
+    [Parameter] public long Revision { get; set; }
+    [Parameter] public int CurrentIndex { get; set; }
+    [Parameter] public int AnsweredCount { get; set; }
+    [Parameter] public List<int> NavigatorItems { get; set; } = [];
+    [Parameter] public List<HashSet<char>> Answers { get; set; } = [];
+    [Parameter] public HashSet<int> Flagged { get; set; } = [];
+    [Parameter] public Action<int> OnNavigate { get; set; } = _ => { };
+    [Parameter] public EventCallback OnOpenReview { get; set; }
+
+    private int _currentIndex;
+    private long _lastRenderedRevision = long.MinValue;
+
+    protected override void OnParametersSet()
+    {
+        _currentIndex = Math.Clamp(CurrentIndex, 0, Math.Max(0, NavigatorItems.Count - 1));
+    }
+
+    protected override bool ShouldRender()
+    {
+        if (Revision == _lastRenderedRevision) return false;
+        _lastRenderedRevision = Revision;
+        return true;
+    }
+
+    private bool IsAnswered(int index) =>
+        index >= 0 && index < Answers.Count && Answers[index].Count > 0;
+
+    private void NavigateToQuestion(int index)
+    {
+        if (NavigatorItems.Count == 0) return;
+        _currentIndex = Math.Clamp(index, 0, NavigatorItems.Count - 1);
+        OnNavigate(_currentIndex);
+    }
+}
