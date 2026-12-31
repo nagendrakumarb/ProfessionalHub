@@ -245,6 +245,12 @@
         BuildDirectoryWorkbook();
         message="Imported directory records saved individually.";
     }
+    public override async ValueTask DisposeAsync()
+    {
+        await autoSave.FlushAsync();
+        await base.DisposeAsync();
+    }
+
     public override void Dispose()
     {
         if (disposed) return;
