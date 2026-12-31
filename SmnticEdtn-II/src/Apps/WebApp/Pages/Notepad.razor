@@ -258,31 +258,214 @@
         {
             <div class="ph-notepad-unavailable"><strong>@SelectedModule mapping is not enabled yet.</strong><p>Your document remains in this tab. No data will be sent to another module until its field mapping and save adapter are connected.</p></div>
         }
-        <section class="ph-notepad-entry-lines" aria-label="Additional document lines">
+        <section class="ph-notepad-entry-lines" aria-label="Additional records">
             <header class="entry-lines-heading">
-                <span>Free-flow lines</span>
-                <button type="button" class="entry-line-add" @onclick="AddEntryLine">＋ Add line</button>
+                <span>Additional records · @ActiveTab.GetEntryLines(SelectedModule).Count</span>
+                <button type="button" class="entry-line-add" @onclick="AddEntryLine">＋ Add record</button>
             </header>
             @for (var lineIndex = 0; lineIndex < ActiveTab.GetEntryLines(SelectedModule).Count; lineIndex++)
             {
-                var line = ActiveTab.GetEntryLines(SelectedModule)[lineIndex];
-                <div class="entry-line @(line.Collapsed ? "collapsed" : "")">
-                    <span class="entry-line-number">@(lineIndex + 1)</span>
-                    @if (line.Collapsed)
+                var entryLine = ActiveTab.GetEntryLines(SelectedModule)[lineIndex];
+                <article class="entry-line-record @(entryLine.Collapsed ? "collapsed" : "")">
+                    <header class="entry-line-record-header">
+                        <span class="entry-line-number">@(lineIndex + 2)</span>
+                        <strong>@EntryRecordSummary(entryLine.Record, entryLine.Text)</strong>
+                        <span class="entry-line-map">@entryLine.MappingMode</span>
+                        <button type="button" title="@(entryLine.Collapsed ? "Expand record" : "Collapse record")" aria-label="@(entryLine.Collapsed ? "Expand record" : "Collapse record")" @onclick="() => ToggleEntryLine(entryLine)">@(entryLine.Collapsed ? "▢" : "—")</button>
+                        <button type="button" class="entry-line-remove" title="Remove record" aria-label="Remove record" @onclick="() => RemoveEntryLine(entryLine.Id)">×</button>
+                    </header>
+                    @if (!entryLine.Collapsed)
                     {
-                        <button type="button" class="entry-line-preview" @onclick="() => ToggleEntryLine(line)">@(string.IsNullOrWhiteSpace(line.Text) ? "Empty line — expand to type" : line.Text)</button>
+                        <div class="entry-line-free-text">
+                            <textarea class="entry-line-text" rows="1" placeholder="Type naturally before or after the fields…"
+                                      @bind="entryLine.Text" @bind:event="oninput"></textarea>
+                        </div>
+                        <div class="entry-record-editor">
+        @if (entryLine.Record.SelectedModule == "Reminders")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="Type your opening words…" @bind="entryLine.Record.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="100" placeholder="reminder title…" @bind="entryLine.Record.Title" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Type what this reminder is about…" @bind="entryLine.Record.Prose[1]" @bind:event="oninput" />
+                    <span>Remind me</span>
+                    <input class="inline-date" type="date" aria-label="Reminder date" value="@entryLine.Record.DueDate" @onchange="e => entryLine.Record.DueDate = e.Value?.ToString() ?? string.Empty" />
+                    <span>at</span>
+                    <input class="inline-time" type="time" aria-label="Reminder time" value="@entryLine.Record.DueTime" @onchange="e => entryLine.Record.DueTime = e.Value?.ToString() ?? string.Empty" />
+                    <input class="notepad-prose" placeholder="Type text after the time…" @bind="entryLine.Record.Prose[2]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="entryLine.Record.Repeat"><option value="once">once</option><option value="daily">every day</option><option value="weekdays">weekdays</option><option value="weekly">every week</option><option value="monthly">every month</option></select>
+                    <input class="notepad-prose" placeholder="Continue typing here…" @bind="entryLine.Record.Prose[3]" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (entryLine.Record.SelectedModule == "Directory")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I want to save…" @bind="entryLine.Record.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="name…" @bind="entryLine.Record.DirectoryName" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="who is my…" @bind="entryLine.Record.Prose[1]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="entryLine.Record.DirectoryEntityType"><option>Family Member</option><option>Contributor</option><option>Business Partner</option><option>Friend</option><option>Person</option><option>Organization</option><option>Employer</option><option>School</option><option>Doctor</option><option>Pharmacy</option><option>Other</option></select>
+                    <input class="notepad-prose" placeholder="and our relationship is…" @bind="entryLine.Record.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="80" placeholder="relationship…" @bind="entryLine.Record.DirectoryRelationship" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="You can reach them on…" @bind="entryLine.Record.Prose[3]" @bind:event="oninput" />
+                    <input class="inline-text" type="tel" maxlength="40" placeholder="mobile…" @bind="entryLine.Record.DirectoryMobile" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="or WhatsApp…" @bind="entryLine.Record.Prose[4]" @bind:event="oninput" />
+                    <input class="inline-text" type="tel" maxlength="40" placeholder="WhatsApp…" @bind="entryLine.Record.DirectoryWhatsApp" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="and email them at…" @bind="entryLine.Record.Prose[5]" @bind:event="oninput" />
+                    <input class="inline-text" type="email" maxlength="254" placeholder="email…" @bind="entryLine.Record.DirectoryEmail" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="Their birthday is…" @bind="entryLine.Record.Prose[6]" @bind:event="oninput" />
+                    <input class="inline-date" type="date" aria-label="Birthday" value="@entryLine.Record.DirectoryBirthday" @onchange="e => entryLine.Record.DirectoryBirthday = e.Value?.ToString() ?? string.Empty" />
+                    <input class="notepad-prose" placeholder="and they live at…" @bind="entryLine.Record.Prose[7]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="500" placeholder="address…" @bind="entryLine.Record.DirectoryAddress" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Add any other details…" @bind="entryLine.Record.Prose[8]" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (entryLine.Record.SelectedModule == "Communications")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="My display name is…" @bind="entryLine.Record.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="120" placeholder="your name…" @bind="entryLine.Record.CommunicationSenderName" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="and my LinkedIn profile is…" @bind="entryLine.Record.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-text" type="url" maxlength="500" placeholder="profile URL…" @bind="entryLine.Record.CommunicationLinkedInUrl" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="Use this signature when I write…" @bind="entryLine.Record.Prose[2]" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Type your signature wording…" @bind="entryLine.Record.Prose[3]" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (entryLine.Record.SelectedModule == "Payments")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I need to…" @bind="entryLine.Record.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="180" placeholder="payment purpose…" @bind="entryLine.Record.PaymentDescription" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="pay / receive from…" @bind="entryLine.Record.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="person or organisation…" @bind="entryLine.Record.PaymentCounterparty" @bind:event="oninput" />
+                    <select class="inline-select" @bind="entryLine.Record.PaymentDirection"><option value="Outgoing">I will pay</option><option value="Incoming">I will receive</option></select>
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="The expected amount is…" @bind="entryLine.Record.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="0.01" placeholder="amount…" @bind="entryLine.Record.PaymentExpectedAmount" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="using…" @bind="entryLine.Record.Prose[3]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="entryLine.Record.PaymentMode"><option>UPI · PhonePe</option><option>UPI · Google Pay</option><option>UPI · Other app</option><option>Net Banking</option><option>Credit Card</option><option>Debit Card</option><option>Razorpay</option></select>
+                    @if (entryLine.Record.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase))
+                    {
+                        <input class="notepad-prose" placeholder="send it to…" @bind="entryLine.Record.Prose[4]" @bind:event="oninput" />
+                        <input class="inline-text" maxlength="256" placeholder="UPI ID…" @bind="entryLine.Record.PaymentUpiId" @bind:event="oninput" />
                     }
                     else
                     {
-                        <textarea class="entry-line-text" rows="1" placeholder="Continue typing naturally here…"
-                                  @bind="line.Text" @bind:event="oninput"></textarea>
+                        <input class="notepad-prose" placeholder="complete payment at…" @bind="entryLine.Record.Prose[4]" @bind:event="oninput" />
+                        <input class="inline-text" type="url" maxlength="1000" placeholder="secure checkout URL…" @bind="entryLine.Record.PaymentCheckoutUrl" @bind:event="oninput" />
                     }
-                    <span class="entry-line-map">@line.MappingMode</span>
-                    <button type="button" title="@(line.Collapsed ? "Expand line" : "Collapse line")" aria-label="@(line.Collapsed ? "Expand line" : "Collapse line")" @onclick="() => ToggleEntryLine(line)">@(line.Collapsed ? "▢" : "—")</button>
-                    <button type="button" class="entry-line-remove" title="Remove line" aria-label="Remove line" @onclick="() => RemoveEntryLine(line.Id)">×</button>
-                </div>
+                    <input class="notepad-prose" placeholder="Add any final instructions…" @bind="entryLine.Record.Prose[5]" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (entryLine.Record.SelectedModule == "Household Stock")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I have…" @bind="entryLine.Record.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="item name…" @bind="entryLine.Record.StockName" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="which belongs to…" @bind="entryLine.Record.Prose[1]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="entryLine.Record.StockCategory"><option>Medicines</option><option>Rice Bags & Grains</option><option>Groceries & Staples</option><option>Household & Utility Supplies</option><option>Vehicle & Appliance Consumables</option><option>Custom Type</option></select>
+                    @if (entryLine.Record.StockCategory == "Custom Type")
+                    {
+                        <input class="inline-text" maxlength="100" placeholder="custom type…" @bind="entryLine.Record.StockCustomType" @bind:event="oninput" />
+                    }
+                    <input class="notepad-prose" placeholder="and the quantity is…" @bind="entryLine.Record.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="0.01" aria-label="Quantity" @bind="entryLine.Record.StockQuantity" @bind:event="oninput" />
+                    <select class="inline-select" @bind="entryLine.Record.StockUnit"><option>piece</option><option>pack</option><option>box</option><option>bottle</option><option>can</option><option>kg</option><option>g</option><option>litre</option><option>ml</option><option>bag</option><option>dozen</option><option>other</option></select>
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="Please remind me when it reaches…" @bind="entryLine.Record.Prose[3]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="0.01" aria-label="Low stock threshold" @bind="entryLine.Record.StockThreshold" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="I use this much every day…" @bind="entryLine.Record.Prose[4]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="0.01" aria-label="Daily use" @bind="entryLine.Record.StockDailyUseRate" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="supplier takes this many days…" @bind="entryLine.Record.Prose[5]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="1" aria-label="Supplier lead days" @bind="entryLine.Record.StockSupplierLeadDays" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="This stock is for…" @bind="entryLine.Record.Prose[6]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="100" placeholder="person / household…" @bind="entryLine.Record.StockPersonName" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (entryLine.Record.SelectedModule == "Medical Records")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="On…" @bind="entryLine.Record.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-date" type="date" aria-label="Medical record date" value="@entryLine.Record.MedicalDate" @onchange="e => entryLine.Record.MedicalDate = e.Value?.ToString() ?? string.Empty" />
+                    <select class="inline-select" @bind="entryLine.Record.MedicalRecordType"><option>Doctor visit</option><option>Lab result</option><option>Prescription</option><option>Vaccination</option><option>Procedure</option><option>Other</option></select>
+                    <input class="notepad-prose" placeholder="I visited / recorded…" @bind="entryLine.Record.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="doctor, facility or test…" @bind="entryLine.Record.MedicalProvider" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="The test or visit was…" @bind="entryLine.Record.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="test / visit / procedure…" @bind="entryLine.Record.MedicalTest" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="and the result was…" @bind="entryLine.Record.Prose[3]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="result…" @bind="entryLine.Record.MedicalValue" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="40" placeholder="unit…" @bind="entryLine.Record.MedicalUnit" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="reference range…" @bind="entryLine.Record.Prose[4]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="100" placeholder="range…" @bind="entryLine.Record.MedicalReferenceRange" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Any additional context…" @bind="entryLine.Record.Prose[5]" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (entryLine.Record.SelectedModule == "Income & Expenditure")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I recorded a…" @bind="entryLine.Record.Prose[0]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="entryLine.Record.FinanceType"><option>Expense</option><option>Income</option></select>
+                    <input class="notepad-prose" placeholder="on…" @bind="entryLine.Record.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-date" type="date" aria-label="Transaction date" value="@entryLine.Record.FinanceDate" @onchange="e => entryLine.Record.FinanceDate = e.Value?.ToString() ?? string.Empty" />
+                    <input class="notepad-prose" placeholder="under…" @bind="entryLine.Record.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="100" list="notepad-finance-categories" placeholder="category…" @bind="entryLine.Record.FinanceCategory" @bind:event="oninput" />
+                    <datalist id="notepad-finance-categories"><option>Food & groceries</option><option>Transport</option><option>Utilities</option><option>Medical</option><option>Salary</option><option>Business</option><option>Miscellaneous</option></datalist>
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="for…" @bind="entryLine.Record.Prose[3]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0.01" step="0.01" placeholder="amount…" @bind="entryLine.Record.FinanceAmount" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="paid to / received from…" @bind="entryLine.Record.Prose[4]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="merchant or person…" @bind="entryLine.Record.FinanceMerchant" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="receipt or reference…" @bind="entryLine.Record.Prose[5]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="reference…" @bind="entryLine.Record.FinanceReference" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (entryLine.Record.SelectedModule == "Quick Capture")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I want to capture…" @bind="entryLine.Record.Prose[0]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="entryLine.Record.CaptureKey"><option>Courier waybill</option><option>Apollo OTP</option><option>Gas booking OTP</option><option>Order reference</option><option>Account reference</option><option>Custom</option></select>
+                    <input class="notepad-prose" placeholder="and the value is…" @bind="entryLine.Record.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="4000" placeholder="type or paste the value…" @bind="entryLine.Record.CaptureValue" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="captured on…" @bind="entryLine.Record.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-date" type="date" aria-label="Capture date" value="@entryLine.Record.CaptureDate" @onchange="e => entryLine.Record.CaptureDate = e.Value?.ToString() ?? string.Empty" />
+                    <input class="notepad-prose" placeholder="Add your own surrounding words…" @bind="entryLine.Record.Prose[3]" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else
+        {
+            <div class="ph-notepad-unavailable"><strong>@entryLine.Record.SelectedModule mapping is not enabled yet.</strong><p>Your document remains in this tab. No data will be sent to another module until its field mapping and save adapter are connected.</p></div>
+        }
+
+                        </div>
+                    }
+                </article>
             }
-            <p class="entry-lines-help">Lines are retained in this document and included in the selected module’s description / notes when saved. Empty lines are ignored.</p>
+            <p class="entry-lines-help">Each additional record has its own module fields and is saved independently to the selected module. Empty records are ignored; collapsing a record never removes its content.</p>
         </section>
         <footer class="ph-notepad-footer">
             <span>The complete text is saved to @DocumentTextDestination.</span>
@@ -316,6 +499,7 @@
         public string Text { get; set; } = "";
         public string MappingMode { get; set; } = "Auto";
         public bool Collapsed { get; set; }
+        public EditorTab Record { get; set; } = new();
     }
 
     private sealed class EditorTab
@@ -410,13 +594,14 @@
     private sealed class ModuleWindowState { public bool Minimized { get; set; } public bool Maximized { get; set; } }
     private readonly Dictionary<string, ModuleWindowState> moduleWindows = new(StringComparer.Ordinal);
     private string? activeModule;
+    private EditorTab? activeEntryOverride;
     private string SelectedModule => ActiveTab.SelectedModule;
     private string statusMessage = "";
     private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, loading = true, saving;
     private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, "Communications" => communicationsReady, _ => false };
     private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Payments" => "Save payment setup", "Communications" => "Save communication settings", "Reminders" => "Save reminder", _ => "Mapping in progress" };
     private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Household Stock" => "Context", "Payments" => "Notes", "Communications" => "Signature", "Reminders" => "Body", _ => "the module's matching text field" };
-    private EditorTab ActiveTab => tabs.First(x => x.Id == activeTabId);
+    private EditorTab ActiveTab => activeEntryOverride ?? tabs.First(x => x.Id == activeTabId);
     private void SetMappingMode(string mode)
     {
         if (mode is not ("Auto" or "Description" or "Title" or "Details")) return;
@@ -426,7 +611,28 @@
     private void AddEntryLine()
     {
         var lines = ActiveTab.GetEntryLines(SelectedModule);
-        lines.Add(new EntryLine { MappingMode = ActiveTab.MappingMode });
+        lines.Add(new EntryLine
+        {
+            MappingMode = ActiveTab.MappingMode,
+            Record = new EditorTab
+            {
+                SelectedModule = SelectedModule,
+                WorkingMonth = ActiveTab.WorkingMonth
+            }
+        });
+    }
+
+    private static string EntryRecordSummary(EditorTab record, string freeText)
+    {
+        var values = new[]
+        {
+            record.Title, record.DirectoryName, record.PaymentDescription,
+            record.StockName, record.MedicalTest, record.FinanceMerchant,
+            record.CaptureValue, record.CommunicationSenderName,
+            freeText
+        };
+        var summary = values.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        return string.IsNullOrWhiteSpace(summary) ? "New record" : summary.Trim();
     }
 
     private void ToggleEntryLine(EntryLine line) => line.Collapsed = !line.Collapsed;
@@ -659,40 +865,43 @@
 
     private bool HasModuleContent(string module)
     {
-        // Inspect every editable field, not just the obvious title/value fields.
-        // This is used by tab/window close guards, so omitting a field here could
-        // silently discard a partially completed record.
-        var tab = ActiveTab;
+        var document = tabs.First(x => x.Id == activeTabId);
+        return HasModuleRecordContent(document, module)
+            || document.GetEntryLines(module).Any(line =>
+                !string.IsNullOrWhiteSpace(line.Text) || HasModuleRecordContent(line.Record, module));
+    }
+
+    private static bool HasModuleRecordContent(EditorTab tab, string module)
+    {
         var prose = tab.GetProse(module);
         var hasProse = prose.Any(x => !string.IsNullOrWhiteSpace(x));
-        var hasEntryLines = tab.GetEntryLines(module).Any(x => !string.IsNullOrWhiteSpace(x.Text));
         static bool Has(params string?[] values) => values.Any(x => !string.IsNullOrWhiteSpace(x));
 
         return module switch
         {
-            "Reminders" => hasProse || hasEntryLines || Has(tab.Title, tab.DueDate)
+            "Reminders" => hasProse || Has(tab.Title, tab.DueDate)
                 || (Has(tab.DueDate) && tab.DueTime != "09:00")
                 || (Has(tab.Title, tab.DueDate) && tab.Repeat != "once"),
-            "Directory" => hasProse || hasEntryLines || Has(tab.DirectoryName, tab.DirectoryRelationship,
+            "Directory" => hasProse || Has(tab.DirectoryName, tab.DirectoryRelationship,
                 tab.DirectoryMobile, tab.DirectoryWhatsApp, tab.DirectoryEmail,
                 tab.DirectoryBirthday, tab.DirectoryAddress),
-            "Communications" => hasProse || hasEntryLines || Has(tab.CommunicationSenderName, tab.CommunicationLinkedInUrl),
-            "Payments" => hasProse || hasEntryLines || Has(tab.PaymentDescription, tab.PaymentCounterparty,
+            "Communications" => hasProse || Has(tab.CommunicationSenderName, tab.CommunicationLinkedInUrl),
+            "Payments" => hasProse || Has(tab.PaymentDescription, tab.PaymentCounterparty,
                 tab.PaymentExpectedAmount, tab.PaymentUpiId, tab.PaymentCheckoutUrl),
-            "Household Stock" => hasProse || hasEntryLines || Has(tab.StockName, tab.StockCustomType)
+            "Household Stock" => hasProse || Has(tab.StockName, tab.StockCustomType)
                 || tab.StockQuantity != "1" || tab.StockThreshold != "1"
                 || tab.StockDailyUseRate != "0" || tab.StockSupplierLeadDays != "0"
                 || tab.StockCategory != "Groceries & Staples" || tab.StockUnit != "items"
                 || tab.StockPersonName != "YOU",
-            "Medical Records" => hasProse || hasEntryLines || Has(tab.MedicalProvider, tab.MedicalTest,
+            "Medical Records" => hasProse || Has(tab.MedicalProvider, tab.MedicalTest,
                 tab.MedicalValue, tab.MedicalUnit, tab.MedicalReferenceRange)
                 || tab.MedicalRecordType != "Doctor visit" || tab.MedicalCategory != "General",
-            "Income & Expenditure" => hasProse || hasEntryLines || Has(tab.FinanceAmount, tab.FinanceMerchant,
+            "Income & Expenditure" => hasProse || Has(tab.FinanceAmount, tab.FinanceMerchant,
                 tab.FinanceReference) || tab.FinanceType != "Expense"
                 || tab.FinanceCategory != "Miscellaneous",
-            "Quick Capture" => hasProse || hasEntryLines || Has(tab.CaptureValue)
+            "Quick Capture" => hasProse || Has(tab.CaptureValue)
                 || tab.CaptureKey != "Custom",
-            _ => hasProse || hasEntryLines
+            _ => hasProse
         };
     }
 
@@ -1230,6 +1439,61 @@
     }
 
     private async Task SaveAsync()
+    {
+        if (saving || !CanSaveSelectedModule) return;
+        var document = tabs.First(x => x.Id == activeTabId);
+        var module = document.SelectedModule;
+        var entries = new List<(EditorTab Record, EntryLine? Line)> { (document, null) };
+        entries.AddRange(document.GetEntryLines(module).Select(line => (line.Record, (EntryLine?)line)));
+        var saved = 0;
+        try
+        {
+            foreach (var (record, line) in entries)
+            {
+                if (!HasModuleRecordContent(record, module)
+                    && (line is null || string.IsNullOrWhiteSpace(line.Text)))
+                    continue;
+
+                record.SelectedModule = module;
+                if (line is not null && !string.IsNullOrWhiteSpace(line.Text))
+                {
+                    if (line.MappingMode == "Title")
+                    {
+                        var title = line.Text.Trim();
+                        switch (module)
+                        {
+                            case "Reminders": if (string.IsNullOrWhiteSpace(record.Title)) record.Title = title; else record.GetProse(module)[31] = title; break;
+                            case "Directory": if (string.IsNullOrWhiteSpace(record.DirectoryName)) record.DirectoryName = title; else record.GetProse(module)[31] = title; break;
+                            case "Payments": if (string.IsNullOrWhiteSpace(record.PaymentDescription)) record.PaymentDescription = title; else record.GetProse(module)[31] = title; break;
+                            case "Household Stock": if (string.IsNullOrWhiteSpace(record.StockName)) record.StockName = title; else record.GetProse(module)[31] = title; break;
+                            case "Medical Records": if (string.IsNullOrWhiteSpace(record.MedicalTest)) record.MedicalTest = title; else record.GetProse(module)[31] = title; break;
+                            case "Income & Expenditure": if (string.IsNullOrWhiteSpace(record.FinanceMerchant)) record.FinanceMerchant = title; else record.GetProse(module)[31] = title; break;
+                            case "Quick Capture": if (string.IsNullOrWhiteSpace(record.CaptureValue)) record.CaptureValue = title; else record.GetProse(module)[31] = title; break;
+                            default: record.GetProse(module)[31] = title; break;
+                        }
+                    }
+                    else record.GetProse(module)[31] = line.Text.Trim();
+                }
+
+                activeEntryOverride = record;
+                statusMessage = "";
+                await SaveCurrentEntryAsync();
+                if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
+                    return;
+                saved++;
+            }
+        }
+        finally
+        {
+            activeEntryOverride = null;
+        }
+
+        statusMessage = saved == 0
+            ? "There are no populated records to save."
+            : $"{saved} {module} record{(saved == 1 ? "" : "s")} saved to the existing module storage.";
+    }
+
+    private async Task SaveCurrentEntryAsync()
     {
         if (saving || !CanSaveSelectedModule) return;
         ApplyTitleMappedLines(SelectedModule);
