@@ -178,7 +178,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender) return;
+        if (!firstRender || disposed) return;
         try { await JS.InvokeVoidAsync("professionalHub.toast.attach"); } catch { }
         try { await JS.InvokeVoidAsync("professionalHub.navigation.recordCurrent"); } catch { }
         try { await JS.InvokeVoidAsync("professionalHub.footerMotion.attach"); } catch { }
@@ -191,6 +191,7 @@
 
     private async Task InitializeBackgroundServicesAsync(CancellationToken cancellationToken)
     {
+        if (cancellationToken.IsCancellationRequested || disposed) return;
         try { await JS.InvokeVoidAsync("professionalHub.reminders.attachExamReconciler", schedulerRef); } catch { }
         try { await JS.InvokeVoidAsync("professionalHub.sessionFolder.setAuthorizationBridge", schedulerRef); } catch { }
         // Give the active route's first data request priority. The reminder
@@ -203,6 +204,7 @@
         }
         catch { driveReconnectAction = "dialog"; }
         await RefreshDriveAuthorizationStatusAsync();
+        if (disposed || cancellationToken.IsCancellationRequested) return;
         await InvokeAsync(StateHasChanged);
 
         // Reminder scheduling is optional background work. Start it only after
@@ -213,7 +215,8 @@
             cancellationToken.ThrowIfCancellationRequested();
 
             var authenticationState = await AuthState.GetAuthenticationStateAsync();
-            if (authenticationState.User.Identity?.IsAuthenticated != true) return;
+            if (cancellationToken.IsCancellationRequested || disposed
+                || authenticationState.User.Identity?.IsAuthenticated != true) return;
 
             // These tasks share the same bounded startup window and are not restarted
             // on ordinary route changes. Cancellation is tied to layout lifetime.
@@ -291,7 +294,7 @@
                 {
                     await RefreshDriveAuthorizationStatusAsync();
                 }
-                StateHasChanged();
+                if (!disposed) StateHasChanged();
             }
             catch
             {
@@ -467,8 +470,10 @@
             var vaultPayload = vault.SelectMany(x => new[] { new { recordId=x.Id, name=x.Name, kind="Maturity", date=x.MaturityDate?.ToString("yyyy-MM-dd") }, new { recordId=x.Id, name=x.Name, kind="Expiry", date=x.ExpiryDate?.ToString("yyyy-MM-dd") }, new { recordId=x.Id, name=x.Name, kind="Renewal", date=x.RenewalDate?.ToString("yyyy-MM-dd") } }).Where(x => x.date is not null).Select(x => { var state = vaultStates.FirstOrDefault(s => s.Key == $"{x.recordId}:{x.kind}:{x.date}"); return new { recordId=x.recordId, name=x.name, kind=x.kind, date=x.date, acknowledged=state?.AcknowledgedUtc is not null, snoozedUntilUtc=state?.SnoozedUntilUtc?.ToString("O") }; }).ToArray();
             await JS.InvokeVoidAsync("professionalHub.reminders.setVaultDates", vaultPayload);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch
         {
+            if (disposed || cancellationToken.IsCancellationRequested) return;
             try { await JS.InvokeVoidAsync("professionalHub.reminders.configure", Array.Empty<object>()); await JS.InvokeVoidAsync("professionalHub.reminders.setInventory", Array.Empty<object>()); await JS.InvokeVoidAsync("professionalHub.reminders.setVaultDates", Array.Empty<object>()); } catch { }
             /* Reminders are optional and must never prevent navigation. */
         }
