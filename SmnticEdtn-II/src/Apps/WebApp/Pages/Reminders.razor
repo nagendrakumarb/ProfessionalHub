@@ -96,6 +96,7 @@
     private readonly Dictionary<string, CancellationTokenSource> pendingSaves = new();
     // Autosaves from different reminder cards share one collection snapshot; serialize writes to prevent duplicate returns and lease races.
     private readonly SemaphoreSlim persistGate = new(1, 1);
+    private readonly CancellationTokenSource lifetimeCts = new();
     private DotNetObjectReference<Reminders>? bodyBridge;
 
     protected override async Task OnInitializedAsync()
@@ -166,7 +167,7 @@
                 if (pagesThisTurn >= 2 && reminderHasMore)
                 {
                     await InvokeAsync(StateHasChanged);
-                    await Task.Delay(80);
+                    await Task.Delay(80, lifetimeCts.Token);
                     pagesThisTurn = 0;
                 }
             }
@@ -197,11 +198,11 @@
         {
             var cue = await JS.InvokeAsync<MemoryCueClaim?>("professionalHub.reminderHistory.claimCue", candidates, "reminder");
             if (cue is null || disposed) return;
-            await Task.Delay(Math.Clamp(cue.DelayMs, 1000, 2000));
+            await Task.Delay(Math.Clamp(cue.DelayMs, 1000, 2000), lifetimeCts.Token);
             if (disposed) return;
             activeMemoryCueId = cue.Id;
             await InvokeAsync(StateHasChanged);
-            await Task.Delay(2200);
+            await Task.Delay(2200, lifetimeCts.Token);
             if (!disposed && activeMemoryCueId == cue.Id) { activeMemoryCueId = null; await InvokeAsync(StateHasChanged); }
         }
         catch (Exception ex) { Logger.LogDebug(ex, "The quiet long-term reminder cue could not be shown."); }
@@ -439,6 +440,7 @@
     {
         if (disposed) return;
         disposed = true;
+        lifetimeCts.Cancel();
         bodyBridge?.Dispose();
 
         // Debounced edits are user data. Cancel their delays, then perform one
