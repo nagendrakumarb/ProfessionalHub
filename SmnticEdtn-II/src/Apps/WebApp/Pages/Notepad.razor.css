@@ -169,3 +169,26 @@
  .entry-line{gap:.25rem}
  .entry-line-map{display:none}
 }
+
+/* Independent Notepad records: each row owns its own module-specific fields. */
+.ph-notepad-entry-lines{padding:0 1.6rem 1.25rem;border-top:1px dashed #e5ebef;background:#fff}
+.entry-line-record{margin:.75rem 0 1rem;border:1px solid #e7edf0;border-radius:7px;background:#fff;overflow:hidden}
+.entry-line-record-header{display:flex;align-items:center;gap:.55rem;min-height:2.6rem;padding:.35rem .65rem;background:#fafcfd;border-bottom:1px solid #edf1f3}
+.entry-line-record-header strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#536875;font: .78rem ui-monospace,Consolas,monospace}
+.entry-line-record-header button{width:1.8rem;height:1.8rem;border:0;border-radius:4px;background:transparent;color:#71828d;cursor:pointer}
+.entry-line-record-header button:hover{background:#edf3f6;color:#31566b}
+.entry-line-record-header .entry-line-remove:hover{background:#fff0f0;color:#b33a3a}
+.entry-line-free-text{padding:.2rem .9rem .1rem}
+.entry-line-free-text .entry-line-text{width:100%;min-height:2.2rem}
+.entry-record-editor{padding:.4rem .5rem .8rem}
+.entry-record-editor .ph-notepad-document.prose-document{min-height:0;padding:.5rem 1rem 1rem;font-size:.94rem;line-height:2.45}
+.entry-record-editor .ph-notepad-sentence{margin-bottom:.55rem;line-height:2.7}
+.entry-line-record.collapsed .entry-line-record-header{border-bottom:0}
+.entry-lines-heading{padding:.5rem 0}
+.entry-line-map{font-size:.66rem;text-transform:uppercase;letter-spacing:.04em}
+@media(max-width:700px){
+ .ph-notepad-entry-lines{padding:0 .65rem 1rem}
+ .entry-record-editor{padding:.25rem .2rem .5rem}
+ .entry-record-editor .ph-notepad-document.prose-document{padding:.45rem .25rem .8rem}
+ .entry-line-record-header{gap:.25rem;padding:.3rem .4rem}
+}
