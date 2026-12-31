@@ -7,6 +7,8 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,StickyReminderSchedule> ReminderCreateHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,DirectoryPerson> DirectoryHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,DirectoryPerson> DirectoryCreateHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,QuickCaptureItem> CaptureHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,QuickCaptureItem> CaptureCreateHome
 
 <PageTitle>Intelligent Notepad | Professional Hub</PageTitle>
 <main class="ph-notepad">
@@ -73,6 +75,15 @@
                 <div class="ph-notepad-line description-line"><span class="line-no">7</span><span class="line-prompt">Notes</span><textarea class="inline-description" placeholder="Write freely. The complete text is saved to the Directory Notes field…" @bind="ActiveTab.Description" @bind:event="oninput" rows="7"></textarea></div>
             </div>
         }
+        else if (SelectedModule == "Quick Capture")
+        {
+            <div class="ph-notepad-document">
+                <div class="ph-notepad-line"><span class="line-no">1</span><span class="line-prompt">Capture type</span><select class="inline-select" @bind="ActiveTab.CaptureKey"><option>Courier waybill</option><option>Apollo OTP</option><option>Gas booking OTP</option><option>Order reference</option><option>Account reference</option><option>Custom</option></select></div>
+                <div class="ph-notepad-line"><span class="line-no">2</span><span class="line-prompt">Captured on</span><input class="inline-date" type="date" aria-label="Capture date" value="@ActiveTab.CaptureDate" @onchange="e => ActiveTab.CaptureDate = e.Value?.ToString() ?? string.Empty" /></div>
+                <div class="ph-notepad-line description-line"><span class="line-no">3</span><span class="line-prompt">Value / notes</span><textarea class="inline-description" placeholder="Paste the reference text or short-lived note here…" @bind="ActiveTab.CaptureValue" @bind:event="oninput" rows="7"></textarea></div>
+                <p class="ph-notepad-inline-note">Quick Capture can contain sensitive references such as OTPs. Save only what you need and delete it when no longer required.</p>
+            </div>
+        }
         else
         {
             <div class="ph-notepad-unavailable"><strong>@SelectedModule mapping is not enabled yet.</strong><p>Your document remains in this tab. No data will be sent to another module until its field mapping and save adapter are connected.</p></div>
@@ -122,19 +133,23 @@
         public string DirectoryBirthday { get; set; } = "";
         public string DirectoryAddress { get; set; } = "";
         public string? SavedDirectoryId { get; set; }
+        public string CaptureKey { get; set; } = "Custom";
+        public string CaptureValue { get; set; } = "";
+        public string CaptureDate { get; set; } = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+        public string? SavedCaptureId { get; set; }
     }
 
-    private static readonly string[] Modules = ["Applications", "Career", "Resume", "Tasks", "Reminders", "Scheduler", "Personal Workspace", "Directory", "Documents", "Exams"];
+    private static readonly string[] Modules = ["Applications", "Career", "Resume", "Tasks", "Reminders", "Scheduler", "Personal Workspace", "Quick Capture", "Directory", "Documents", "Exams"];
     private readonly List<EditorTab> tabs = [new EditorTab()];
     private Guid activeTabId;
     private sealed class ModuleWindowState { public bool Minimized { get; set; } public bool Maximized { get; set; } }
     private readonly Dictionary<string, ModuleWindowState> moduleWindows = new(StringComparer.Ordinal);
     private string? activeModule;
-    private string SelectedModule => activeModule ?? ActiveTab.SelectedModule;
+    private string SelectedModule => ActiveTab.SelectedModule;
     private string statusMessage = "";
-    private bool ready, directoryReady, loading = true, saving;
-    private bool CanSaveSelectedModule => SelectedModule == "Reminders" ? ready : SelectedModule == "Directory" && directoryReady;
-    private string SaveButtonLabel => SelectedModule == "Directory" ? "Save person" : "Save reminder";
+    private bool ready, directoryReady, captureReady, loading = true, saving;
+    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, _ => false };
+    private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", _ => "Save reminder" };
     private EditorTab ActiveTab => tabs.First(x => x.Id == activeTabId);
 
     protected override async Task OnInitializedAsync()
@@ -148,6 +163,7 @@
                 var config = UserStorageConfiguration.WithDefaults(await StorageConfigurationHome.LocateAsync("current"));
                 ready = config.Features.GetValueOrDefault("Sticky notes and reminders");
                 directoryReady = config.Features.GetValueOrDefault("People directory and personal vault");
+                captureReady = config.Features.GetValueOrDefault("Running notes and quick capture");
             }
         }
         catch { ready = false; }
@@ -156,13 +172,21 @@
 
     private void NewTab()
     {
-        var tab = new EditorTab { Name = $"Untitled {tabs.Count + 1}" };
+        var tab = new EditorTab { Name = $"Untitled {tabs.Count + 1}", SelectedModule = activeModule ?? "" };
         tabs.Add(tab);
         activeTabId = tab.Id;
         statusMessage = "";
     }
 
-    private void Activate(Guid id) { if (tabs.Any(x => x.Id == id)) activeTabId = id; }
+    private void Activate(Guid id)
+    {
+        var tab = tabs.FirstOrDefault(x => x.Id == id);
+        if (tab is null) return;
+        activeTabId = id;
+        activeModule = string.IsNullOrWhiteSpace(tab.SelectedModule) ? null : tab.SelectedModule;
+        if (activeModule is not null && moduleWindows.TryGetValue(activeModule, out var window))
+            window.Minimized = false;
+    }
 
     private async Task CloseTabAsync(Guid id)
     {
@@ -178,6 +202,8 @@
             || !string.IsNullOrWhiteSpace(tab.DirectoryEmail)
             || !string.IsNullOrWhiteSpace(tab.DirectoryBirthday)
             || !string.IsNullOrWhiteSpace(tab.DirectoryAddress)
+            || !string.IsNullOrWhiteSpace(tab.CaptureValue)
+            || !string.IsNullOrWhiteSpace(tab.CaptureDate)
             || tab.Repeat != "once";
         if (hasContent && !await JS.InvokeAsync<bool>("confirm", $"Close '{tab.Name}' and discard its unsaved content?"))
             return;
@@ -199,6 +225,10 @@
             tab.DirectoryBirthday = "";
             tab.DirectoryAddress = "";
             tab.SavedDirectoryId = null;
+            tab.CaptureKey = "Custom";
+            tab.CaptureValue = "";
+            tab.CaptureDate = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+            tab.SavedCaptureId = null;
             tab.Name = "Untitled";
             statusMessage = "The document was cleared.";
             return;
@@ -210,7 +240,7 @@
 
     private static string ModuleIcon(string module) => module switch
     {
-        "Applications" => "▣", "Career" => "◈", "Resume" => "▤", "Tasks" => "☑", "Reminders" => "◷", "Scheduler" => "▦", "Personal Workspace" => "⌂", "Directory" => "♙", "Documents" => "▧", "Exams" => "✎", _ => "•"
+        "Applications" => "▣", "Career" => "◈", "Resume" => "▤", "Tasks" => "☑", "Reminders" => "◷", "Scheduler" => "▦", "Personal Workspace" => "⌂", "Directory" => "♙", "Quick Capture" => "⌕", "Documents" => "▧", "Exams" => "✎", _ => "•"
     };
 
     private void SelectModule(string module)
@@ -223,7 +253,7 @@
         window.Minimized = false;
         activeModule = module;
         ActiveTab.SelectedModule = module;
-        statusMessage = module is "Reminders" or "Directory"
+        statusMessage = module is "Reminders" or "Directory" or "Quick Capture"
             ? ""
             : $"'{module}' is open. Its module mapping and save adapter are still being connected.";
     }
@@ -326,9 +356,70 @@
         finally { saving = false; }
     }
 
+    private async Task SaveCaptureAsync()
+    {
+        var tab = ActiveTab;
+        if (string.IsNullOrWhiteSpace(tab.CaptureValue))
+        {
+            statusMessage = "Enter a reference value or note before saving.";
+            return;
+        }
+        DateOnly? capturedDate = null;
+        if (!string.IsNullOrWhiteSpace(tab.CaptureDate))
+        {
+            if (!DateOnly.TryParse(tab.CaptureDate, out var parsed))
+            {
+                statusMessage = "Choose a valid capture date.";
+                return;
+            }
+            capturedDate = parsed;
+        }
+        saving = true;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(tab.SavedCaptureId))
+            {
+                var item = new QuickCaptureItem
+                {
+                    Date = capturedDate,
+                    KeyName = string.IsNullOrWhiteSpace(tab.CaptureKey) ? "Custom" : tab.CaptureKey,
+                    KeyValue = tab.CaptureValue
+                };
+                var created = await CaptureCreateHome.CreateAsync(item);
+                if (!created.Success) throw new IOException("The quick capture could not be saved to the selected Data Source.");
+                tab.SavedCaptureId = item.Id;
+            }
+            else
+            {
+                var lease = await CaptureHome.CheckoutAsync(tab.SavedCaptureId, "Notepad quick capture editor");
+                try
+                {
+                    lease.WorkingCopy.Date = capturedDate;
+                    lease.WorkingCopy.KeyName = string.IsNullOrWhiteSpace(tab.CaptureKey) ? "Custom" : tab.CaptureKey;
+                    lease.WorkingCopy.KeyValue = tab.CaptureValue;
+                    var returned = await CaptureHome.ReturnAsync(lease, lease.WorkingCopy);
+                    if (!returned.Success) throw new IOException("This capture changed elsewhere. Reload it before saving again.");
+                }
+                finally
+                {
+                    if (!lease.IsReleased) await CaptureHome.ReleaseWithoutChangesAsync(lease);
+                }
+            }
+            tab.Name = tab.CaptureKey == "Custom" ? "Quick capture" : tab.CaptureKey;
+            statusMessage = "Quick capture saved to your existing Notes / Captures collection. The text is stored in its Value field.";
+        }
+        catch (Exception ex) { statusMessage = $"Could not save the quick capture: {ex.Message}"; }
+        finally { saving = false; }
+    }
+
     private async Task SaveAsync()
     {
         if (saving || !CanSaveSelectedModule) return;
+        if (SelectedModule == "Quick Capture")
+        {
+            await SaveCaptureAsync();
+            return;
+        }
         if (SelectedModule == "Directory")
         {
             await SaveDirectoryAsync();
