@@ -5,6 +5,8 @@
 @inject IJSRuntime JS
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,StickyReminderSchedule> ReminderCreateHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,DirectoryPerson> DirectoryHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,DirectoryPerson> DirectoryCreateHome
 
 <PageTitle>Intelligent Notepad | Professional Hub</PageTitle>
 <main class="ph-notepad">
@@ -43,13 +45,25 @@
                 <div class="ph-notepad-line"><span class="line-no">4</span><span class="line-prompt">Repeat</span><select class="inline-select" @bind="ActiveTab.Repeat"><option value="once">One time</option><option value="daily">Every day</option><option value="weekdays">Weekdays</option><option value="weekly">Every week</option><option value="monthly">Every month</option></select></div>
             </div>
         }
+        else if (SelectedModule == "Directory")
+        {
+            <div class="ph-notepad-document">
+                <div class="ph-notepad-line"><span class="line-no">1</span><span class="line-prompt">Name</span><input class="inline-text" maxlength="160" placeholder="Person or organisation name…" @bind="ActiveTab.DirectoryName" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line"><span class="line-no">2</span><span class="line-prompt">Type</span><select class="inline-select" @bind="ActiveTab.DirectoryEntityType"><option>Family Member</option><option>Contributor</option><option>Business Partner</option><option>Friend</option><option>Person</option><option>Organization</option><option>Employer</option><option>School</option><option>Doctor</option><option>Pharmacy</option><option>Other</option></select><span class="line-prompt">Relationship</span><input class="inline-text" maxlength="80" placeholder="e.g. colleague" @bind="ActiveTab.DirectoryRelationship" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line"><span class="line-no">3</span><span class="line-prompt">Mobile</span><input class="inline-text" type="tel" maxlength="40" placeholder="Phone number…" @bind="ActiveTab.DirectoryMobile" @bind:event="oninput" /><span class="line-prompt">WhatsApp</span><input class="inline-text" type="tel" maxlength="40" placeholder="WhatsApp number…" @bind="ActiveTab.DirectoryWhatsApp" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line"><span class="line-no">4</span><span class="line-prompt">Email</span><input class="inline-text" type="email" maxlength="254" placeholder="name@example.com" @bind="ActiveTab.DirectoryEmail" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line"><span class="line-no">5</span><span class="line-prompt">Birthday</span><input class="inline-date" type="date" aria-label="Birthday" value="@ActiveTab.DirectoryBirthday" @onchange="e => ActiveTab.DirectoryBirthday = e.Value?.ToString() ?? string.Empty" /></div>
+                <div class="ph-notepad-line"><span class="line-no">6</span><span class="line-prompt">Address</span><input class="inline-text" maxlength="500" placeholder="Address…" @bind="ActiveTab.DirectoryAddress" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line description-line"><span class="line-no">7</span><span class="line-prompt">Notes</span><textarea class="inline-description" placeholder="Write freely. The complete text is saved to the Directory Notes field…" @bind="ActiveTab.Description" @bind:event="oninput" rows="7"></textarea></div>
+            </div>
+        }
         else
         {
             <div class="ph-notepad-unavailable"><strong>@SelectedModule mapping is not enabled yet.</strong><p>Your document remains in this tab. No data will be sent to another module until its field mapping and save adapter are connected.</p></div>
         }
         <footer class="ph-notepad-footer">
             <span>Document text is retained in full as the module Description.</span>
-            <button type="button" class="ph-config-primary" @onclick="SaveAsync" disabled="@(saving || SelectedModule != "Reminders" || !ready)">@(saving ? "Saving…" : "Save reminder")</button>
+            <button type="button" class="ph-config-primary" @onclick="SaveAsync" disabled="@(saving || !CanSaveSelectedModule)">@(saving ? "Saving…" : SaveButtonLabel)</button>
         </footer>
     </section>
     @if (!ready && !loading)
@@ -80,14 +94,25 @@
         public string DueTime { get; set; } = "09:00";
         public string Repeat { get; set; } = "once";
         public string SelectedModule { get; set; } = "";
+        public string DirectoryName { get; set; } = "";
+        public string DirectoryEntityType { get; set; } = "Person";
+        public string DirectoryRelationship { get; set; } = "";
+        public string DirectoryMobile { get; set; } = "";
+        public string DirectoryWhatsApp { get; set; } = "";
+        public string DirectoryEmail { get; set; } = "";
+        public string DirectoryBirthday { get; set; } = "";
+        public string DirectoryAddress { get; set; } = "";
+        public string? SavedDirectoryId { get; set; }
     }
 
-    private static readonly string[] Modules = ["Applications", "Career", "Resume", "Tasks", "Reminders", "Scheduler", "Personal Workspace", "Documents", "Exams"];
+    private static readonly string[] Modules = ["Applications", "Career", "Resume", "Tasks", "Reminders", "Scheduler", "Personal Workspace", "Directory", "Documents", "Exams"];
     private readonly List<EditorTab> tabs = [new EditorTab()];
     private Guid activeTabId;
     private string SelectedModule => ActiveTab.SelectedModule;
     private string statusMessage = "";
-    private bool ready, loading = true, saving;
+    private bool ready, directoryReady, loading = true, saving;
+    private bool CanSaveSelectedModule => SelectedModule == "Reminders" ? ready : SelectedModule == "Directory" && directoryReady;
+    private string SaveButtonLabel => SelectedModule == "Directory" ? "Save person" : "Save reminder";
     private EditorTab ActiveTab => tabs.First(x => x.Id == activeTabId);
 
     protected override async Task OnInitializedAsync()
@@ -100,6 +125,7 @@
             {
                 var config = UserStorageConfiguration.WithDefaults(await StorageConfigurationHome.LocateAsync("current"));
                 ready = config.Features.GetValueOrDefault("Sticky notes and reminders");
+                directoryReady = config.Features.GetValueOrDefault("People directory and personal vault");
             }
         }
         catch { ready = false; }
@@ -135,6 +161,15 @@
             tab.DueTime = "09:00";
             tab.Repeat = "once";
             tab.SelectedModule = "";
+            tab.DirectoryName = "";
+            tab.DirectoryEntityType = "Person";
+            tab.DirectoryRelationship = "";
+            tab.DirectoryMobile = "";
+            tab.DirectoryWhatsApp = "";
+            tab.DirectoryEmail = "";
+            tab.DirectoryBirthday = "";
+            tab.DirectoryAddress = "";
+            tab.SavedDirectoryId = null;
             tab.Name = "Untitled";
             statusMessage = "The document was cleared.";
             return;
@@ -146,7 +181,7 @@
 
     private static string ModuleIcon(string module) => module switch
     {
-        "Applications" => "▣", "Career" => "◈", "Resume" => "▤", "Tasks" => "☑", "Reminders" => "◷", "Scheduler" => "▦", "Personal Workspace" => "⌂", "Documents" => "▧", "Exams" => "✎", _ => "•"
+        "Applications" => "▣", "Career" => "◈", "Resume" => "▤", "Tasks" => "☑", "Reminders" => "◷", "Scheduler" => "▦", "Personal Workspace" => "⌂", "Directory" => "♙", "Documents" => "▧", "Exams" => "✎", _ => "•"
     };
 
     private void SelectModule(string module)
@@ -157,9 +192,92 @@
             : $"'{module}' is selected for this tab. Its existing save adapter is not connected yet; no record will be written.";
     }
 
+    private async Task SaveDirectoryAsync()
+    {
+        var tab = ActiveTab;
+        if (string.IsNullOrWhiteSpace(tab.DirectoryName))
+        {
+            statusMessage = "Enter a name before saving this directory record.";
+            return;
+        }
+        DateOnly? birthday = null;
+        if (!string.IsNullOrWhiteSpace(tab.DirectoryBirthday))
+        {
+            if (!DateOnly.TryParse(tab.DirectoryBirthday, out var parsed))
+            {
+                statusMessage = "Choose a valid birthday.";
+                return;
+            }
+            birthday = parsed;
+        }
+        if (!string.IsNullOrWhiteSpace(tab.DirectoryEmail)
+            && !System.Text.Text.RegularExpressions.Regex.IsMatch(tab.DirectoryEmail, @"^[^\s@]+@[^\s@]+\.[^\s@]+$"))
+        {
+            statusMessage = "Enter a valid email address or leave the email field empty.";
+            return;
+        }
+
+        saving = true;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(tab.SavedDirectoryId))
+            {
+                var person = new DirectoryPerson
+                {
+                    Name = tab.DirectoryName.Trim(),
+                    EntityType = tab.DirectoryEntityType,
+                    Relationship = tab.DirectoryRelationship.Trim(),
+                    Mobile = tab.DirectoryMobile.Trim(),
+                    WhatsApp = tab.DirectoryWhatsApp.Trim(),
+                    Email = tab.DirectoryEmail.Trim(),
+                    Birthday = birthday,
+                    Address = tab.DirectoryAddress.Trim(),
+                    Notes = tab.Description
+                };
+                var created = await DirectoryCreateHome.CreateAsync(person);
+                if (!created.Success) throw new IOException("The directory record could not be created in the selected Data Source.");
+                tab.SavedDirectoryId = person.Id;
+            }
+            else
+            {
+                var lease = await DirectoryHome.CheckoutAsync(tab.SavedDirectoryId, "Notepad directory editor");
+                try
+                {
+                    var person = lease.WorkingCopy;
+                    person.Name = tab.DirectoryName.Trim();
+                    person.EntityType = tab.DirectoryEntityType;
+                    person.Relationship = tab.DirectoryRelationship.Trim();
+                    person.Mobile = tab.DirectoryMobile.Trim();
+                    person.WhatsApp = tab.DirectoryWhatsApp.Trim();
+                    person.Email = tab.DirectoryEmail.Trim();
+                    person.Birthday = birthday;
+                    person.Address = tab.DirectoryAddress.Trim();
+                    person.Notes = tab.Description;
+                    person.UpdatedUtc = DateTimeOffset.UtcNow;
+                    var returned = await DirectoryHome.ReturnAsync(lease, person);
+                    if (!returned.Success) throw new IOException("The directory record changed elsewhere. Reload it before saving again.");
+                }
+                finally
+                {
+                    if (!lease.IsReleased) await DirectoryHome.ReleaseWithoutChangesAsync(lease);
+                }
+            }
+            tab.Name = tab.DirectoryName.Trim();
+            statusMessage = "Directory record saved to your existing People directory. The complete document text is stored in Notes.";
+        }
+        catch (Exception ex) { statusMessage = $"Could not save the directory record: {ex.Message}"; }
+        finally { saving = false; }
+    }
+
     private async Task SaveAsync()
     {
-        if (saving || !ready || SelectedModule != "Reminders") return;
+        if (saving || !CanSaveSelectedModule) return;
+        if (SelectedModule == "Directory")
+        {
+            await SaveDirectoryAsync();
+            return;
+        }
+        if (SelectedModule != "Reminders") return;
         if (string.IsNullOrWhiteSpace(ActiveTab.Title) && string.IsNullOrWhiteSpace(ActiveTab.Description))
         {
             statusMessage = "Enter a reminder title or description before saving.";
