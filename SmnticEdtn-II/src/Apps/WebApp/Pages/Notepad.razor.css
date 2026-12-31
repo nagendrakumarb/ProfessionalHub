@@ -74,3 +74,7 @@
 .ph-notepad-line.description-line .inline-description{width:100%;min-height:150px;resize:vertical;border-color:transparent;background:transparent;box-shadow:none}
 .ph-notepad-line.description-line .inline-description:hover{background:#fbfcfd}
 .ph-notepad-line.description-line .inline-description:focus{background:#fff;border-color:#7da6bb;outline:1px solid #7da6bb}
+
+/* The complete module taskbar remains scrollable as the module set grows. */
+.ph-notepad-module-dock{justify-content:flex-start;scrollbar-width:thin}
+.ph-notepad-module-item{flex:0 0 48px}
