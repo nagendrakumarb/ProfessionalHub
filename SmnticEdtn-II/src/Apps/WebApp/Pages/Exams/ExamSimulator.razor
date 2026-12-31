@@ -993,7 +993,7 @@
 
     private async Task WaitForExamInteractionAsync()
     {
-        while (!disposed && Volatile.Read(ref examInteractionDepth) > 0)
+        while (!disposed && (Volatile.Read(ref examInteractionDepth) > 0 || screen != Screen.Library))
             await Task.Delay(180);
     }
 
@@ -1024,8 +1024,10 @@
         // Read one bounded shelf page at a time and publish parsed cards as each page
         // completes. Waiting for the entire shelf before parsing made the loading bar
         // appear frozen and delayed every card behind the slowest page.
-        const int pageSize = 100;
-        const int parseBatchSize = 3;
+        // Keep each background read bounded. A single page or parallel OEF parse batch
+        // must not monopolize the browser while the candidate opens or uses an exam.
+        const int pageSize = 10;
+        const int parseBatchSize = 1;
         var offset = 0;
         while (!disposed)
         {
