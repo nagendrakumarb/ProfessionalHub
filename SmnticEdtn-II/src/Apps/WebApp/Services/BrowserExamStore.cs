@@ -228,6 +228,22 @@ public sealed class BrowserExamStore(
         return settings?.GetValueOrDefault(key);
     }
 
+    public async Task<Dictionary<string, string>> GetSettingsAsync(params string[] keys)
+    {
+        var requested = keys.Where(key => !string.IsNullOrWhiteSpace(key))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (requested.Length == 0) return new Dictionary<string, string>(StringComparer.Ordinal);
+
+        var stored = await json.ReadAsync<Dictionary<string, string>>("candidate-profile.yaml");
+        if (stored is null) return new Dictionary<string, string>(StringComparer.Ordinal);
+
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var key in requested)
+            if (stored.TryGetValue(key, out var value)) result[key] = value;
+        return result;
+    }
+
     public async Task SaveSettingAsync(string key, string value)
     {
         await SaveSettingsAsync(new Dictionary<string, string>(StringComparer.Ordinal) { [key] = value });
