@@ -98,6 +98,7 @@
     private readonly SemaphoreSlim persistGate = new(1, 1);
     private readonly CancellationTokenSource lifetimeCts = new();
     private DotNetObjectReference<Reminders>? bodyBridge;
+    private Task? disposeFlushTask;
 
     protected override async Task OnInitializedAsync()
     {
@@ -451,11 +452,39 @@
             pending.Cancel();
 
         if (hadPendingEdits)
-            _ = FlushPendingEditsAndReleaseLeasesAsync();
+            disposeFlushTask = FlushPendingEditsAndReleaseLeasesAsync();
         else
             ReleaseRemainingEditLeases();
 
         base.Dispose();
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        if (!disposed)
+        {
+            disposed = true;
+            lifetimeCts.Cancel();
+            bodyBridge?.Dispose();
+            var hadPendingEdits = pendingSaves.Count > 0;
+            foreach (var pending in pendingSaves.Values)
+                pending.Cancel();
+
+            if (hadPendingEdits)
+                await FlushPendingEditsAndReleaseLeasesAsync();
+            else
+                ReleaseRemainingEditLeases();
+
+            // Persist while canonical borrowing is still available, then let the
+            // base asynchronously release any remaining edit leases.
+            base.Dispose();
+        }
+        else if (disposeFlushTask is not null)
+        {
+            await disposeFlushTask;
+        }
+
+        await base.DisposeAsync();
     }
 
     private async Task FlushPendingEditsAndReleaseLeasesAsync()
