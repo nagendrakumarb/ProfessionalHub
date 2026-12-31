@@ -438,6 +438,8 @@
     private string feedbackTone = "success";
     private bool feedbackLeaving;
     private int feedbackVersion;
+    private CancellationTokenSource? feedbackDismissCts;
+    private bool disposed;
     private List<SpreadsheetTemplateDefinition> spreadsheetTemplates = [];
     private List<SpreadsheetTemplateMapperDefinition> spreadsheetMappers = [];
     private List<SpreadsheetFieldMapping> pendingMapperRules = [];
@@ -493,32 +495,45 @@
         feedbackMessage = message;
         feedbackTone = tone ?? (isError ? "error" : "success");
         feedbackLeaving = false;
+        feedbackDismissCts?.Cancel();
+        feedbackDismissCts?.Dispose();
+        feedbackDismissCts = new CancellationTokenSource();
         var version = ++feedbackVersion;
-        _ = AutoDismissFeedbackAsync(version);
+        _ = AutoDismissFeedbackAsync(version, feedbackDismissCts.Token);
     }
 
-    private async Task AutoDismissFeedbackAsync(int version)
+    private async Task AutoDismissFeedbackAsync(int version, CancellationToken cancellationToken)
     {
-        await Task.Delay(TimeSpan.FromSeconds(5));
-        await InvokeAsync(() =>
+        try
         {
-            if (version != feedbackVersion) return;
-            feedbackLeaving = true;
-            StateHasChanged();
-        });
-        await Task.Delay(TimeSpan.FromMilliseconds(350));
-        await InvokeAsync(() =>
-        {
-            if (version != feedbackVersion) return;
-            feedbackMessage = null;
-            feedbackLeaving = false;
-            StateHasChanged();
-        });
+            await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            await InvokeAsync(() =>
+            {
+                if (disposed || cancellationToken.IsCancellationRequested || version != feedbackVersion) return;
+                feedbackLeaving = true;
+                StateHasChanged();
+            });
+            await Task.Delay(TimeSpan.FromMilliseconds(350), cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            await InvokeAsync(() =>
+            {
+                if (disposed || cancellationToken.IsCancellationRequested || version != feedbackVersion) return;
+                feedbackMessage = null;
+                feedbackLeaving = false;
+                StateHasChanged();
+            });
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception ex) when (disposed && ex is InvalidOperationException or ObjectDisposedException) { }
     }
 
     private void DismissFeedback()
     {
         feedbackVersion++;
+        feedbackDismissCts?.Cancel();
+        feedbackDismissCts?.Dispose();
+        feedbackDismissCts = null;
         feedbackMessage = null;
         feedbackLeaving = false;
     }
@@ -1214,6 +1229,16 @@
             CompleteAction(recordsRefreshed ? result.Message : $"{result.Message} The record list could not be refreshed.");
         }
         catch (Exception) { FailAction("Could not update this record. Check your Data Source connection and try again."); }
+    }
+
+    public override void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        feedbackDismissCts?.Cancel();
+        feedbackDismissCts?.Dispose();
+        feedbackDismissCts = null;
+        base.Dispose();
     }
 
     private sealed class ProviderEditor
