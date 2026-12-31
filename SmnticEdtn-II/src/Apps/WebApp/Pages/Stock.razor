@@ -60,6 +60,7 @@
     private string CurrentUserLabel => $"{(string.IsNullOrWhiteSpace(signedInUserName) ? "You" : signedInUserName)} (YOU)";
     private string readinessMessage = "";
     private bool error, loading = true, ready;
+    private bool disposed;
     private int snoozeHours = 24;
     private const int StockPageSize=50;
     private int stockOffset,peopleOffset,vaultOffset,prescriptionOffset;
@@ -197,7 +198,7 @@
         try{await PersistAsync();SetMessage("Inventory item deleted.");}
         catch{items.Insert(Math.Min(index,items.Count),item);SetMessage("Could not delete this item because it changed elsewhere. Reload and try again.",true);}
     }
-    private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
+    private void OnAutoSaveStatusChanged(string status) { if (!disposed) _ = InvokeAsync(StateHasChanged); }
     private Task OnInventoryWorkbookChanged(Workbook _) { autoSave.Queue(SaveInventorySheetAsync); return Task.CompletedTask; }
     private async Task PersistAsync(bool rebuildWorkbook = true)
     {
@@ -249,7 +250,12 @@
         var imported = items; items = existing.Where(old => !imported.Any(row => row.Id == old.Id)).Concat(imported).ToList();
         await PersistAsync(false); BuildInventoryWorkbook(); SetMessage("Imported stock records saved to your selected data source.");
     }
-    public override void Dispose(){autoSave.StatusChanged-=OnAutoSaveStatusChanged;autoSave.Dispose();
+    public override void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        autoSave.StatusChanged -= OnAutoSaveStatusChanged;
+        autoSave.Dispose();
         base.Dispose();
     }
 
