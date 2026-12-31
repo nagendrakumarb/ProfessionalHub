@@ -18,6 +18,7 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,HouseholdStockItem> StockCreateHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,CommunicationSettings> CommunicationHome
+@inject JobApplicationStore JobApplications
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,CommunicationSettings> CommunicationCreateHome
 
 <PageTitle>Intelligent Notepad | Professional Hub</PageTitle>
@@ -256,6 +257,30 @@
                 </p>
             </div>
         }
+        else if (SelectedModule == "Applied Jobs")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I applied for…" @bind="ActiveTab.JobTitle" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="200" placeholder="job title…" @bind="ActiveTab.JobTitle" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="at…" @bind="ActiveTab.JobCompany" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="company…" @bind="ActiveTab.JobCompany" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="in…" @bind="ActiveTab.JobLocation" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="location…" @bind="ActiveTab.JobLocation" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="Job posting URL…" @bind="ActiveTab.JobUrl" @bind:event="oninput" />
+                    <input class="inline-text" type="url" maxlength="1000" placeholder="https://…" @bind="ActiveTab.JobUrl" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Posted on…" @bind="ActiveTab.JobPostedAt" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="80" placeholder="posted date…" @bind="ActiveTab.JobPostedAt" @bind:event="oninput" />
+                    <select class="inline-select" @bind="ActiveTab.JobStatus"><option>Applied</option><option>Completed</option></select>
+                    <input class="inline-text" maxlength="120" placeholder="source…" @bind="ActiveTab.JobSource" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <textarea class="entry-line-text" rows="3" placeholder="Paste the job description or add application notes…" @bind="ActiveTab.JobDescription" @bind:event="oninput"></textarea>
+                </p>
+            </div>
+        }
         else
         {
             <div class="ph-notepad-unavailable">
@@ -462,6 +487,23 @@
                 </p>
             </div>
         }
+        else if (entryLine.Record.SelectedModule == "Applied Jobs")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="inline-text" maxlength="200" placeholder="job title…" @bind="entryLine.Record.JobTitle" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="company…" @bind="entryLine.Record.JobCompany" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="location…" @bind="entryLine.Record.JobLocation" @bind:event="oninput" />
+                    <input class="inline-text" type="url" maxlength="1000" placeholder="job URL…" @bind="entryLine.Record.JobUrl" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="inline-text" maxlength="80" placeholder="posted date…" @bind="entryLine.Record.JobPostedAt" @bind:event="oninput" />
+                    <select class="inline-select" @bind="entryLine.Record.JobStatus"><option>Applied</option><option>Completed</option></select>
+                    <input class="inline-text" maxlength="120" placeholder="source…" @bind="entryLine.Record.JobSource" @bind:event="oninput" />
+                    <textarea class="entry-line-text" rows="3" placeholder="job description / notes…" @bind="entryLine.Record.JobDescription" @bind:event="oninput"></textarea>
+                </p>
+            </div>
+        }
         else
         {
             <div class="ph-notepad-unavailable"><strong>@entryLine.Record.SelectedModule mapping is not enabled yet.</strong><p>Your document remains in this tab. No data will be sent to another module until its field mapping and save adapter are connected.</p></div>
@@ -581,6 +623,14 @@
         public string CaptureValue { get; set; } = "";
         public string CaptureDate { get; set; } = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
         public string? SavedCaptureId { get; set; }
+        public string JobTitle { get; set; } = "";
+        public string JobCompany { get; set; } = "";
+        public string JobLocation { get; set; } = "";
+        public string JobUrl { get; set; } = "";
+        public string JobPostedAt { get; set; } = "";
+        public string JobSource { get; set; } = "Notepad";
+        public string JobDescription { get; set; } = "";
+        public string JobStatus { get; set; } = "Applied";
     }
 
     private static readonly string[] Modules = ["Resume Analysis", "Career & Documents", "Applied Jobs", "Exam Suite", "Income & Expenditure", "Payments", "Medical Records", "Household Stock", "Directory", "Personal Vault", "Task Center", "Quick Capture", "Reminders", "Reminder History", "Communications", "Exception Reports", "Insights", "Settings", "Scheduler", "Personal Workspace"];
@@ -592,12 +642,12 @@
     private EditorTab? activeEntryOverride;
     private string SelectedModule => ActiveTab.SelectedModule;
     private string statusMessage = "";
-    private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, loading = true, saving;
-    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, "Communications" => communicationsReady, _ => false };
+    private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, jobsReady, loading = true, saving;
+    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, "Communications" => communicationsReady, "Applied Jobs" => jobsReady, _ => false };
     private string SaveButtonLabel => ActiveTab.GetEntryLines(SelectedModule).Any(x => !string.IsNullOrWhiteSpace(x.Text) || HasModuleRecordContent(x.Record, SelectedModule))
         ? "Save all records"
         : SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Payments" => "Save payment setup", "Communications" => "Save communication settings", "Reminders" => "Save reminder", _ => "Mapping in progress" };
-    private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Household Stock" => "Context", "Payments" => "Notes", "Communications" => "Signature", "Reminders" => "Body", _ => "the module's matching text field" };
+    private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Household Stock" => "Context", "Payments" => "Notes", "Communications" => "Signature", "Reminders" => "Body", "Applied Jobs" => "the saved application record", _ => "the module's matching text field" };
     private EditorTab ActiveTab => activeEntryOverride ?? tabs.First(x => x.Id == activeTabId);
     private void SetMappingMode(string mode)
     {
@@ -707,6 +757,12 @@
             }
         }
         catch { ready = false; }
+        try
+        {
+            var jobState = await JobApplications.GetStateAsync();
+            jobsReady = jobState.Configured && jobState.PermissionGranted;
+        }
+        catch { jobsReady = false; }
         finally { loading = false; }
     }
 
@@ -741,7 +797,7 @@
         var supportedModules = new HashSet<string>(StringComparer.Ordinal)
         {
             "Reminders", "Directory", "Communications", "Payments",
-            "Household Stock", "Medical Records", "Income & Expenditure", "Quick Capture"
+            "Household Stock", "Medical Records", "Income & Expenditure", "Quick Capture", "Applied Jobs"
         };
 
         try
@@ -943,6 +999,7 @@
             "Medical Records" => hasProse || Has(tab.MedicalProvider, tab.MedicalTest,
                 tab.MedicalValue, tab.MedicalUnit, tab.MedicalReferenceRange)
                 || tab.MedicalRecordType != "Doctor visit" || tab.MedicalCategory != "General",
+            "Applied Jobs" => Has(tab.JobTitle, tab.JobCompany, tab.JobLocation, tab.JobUrl, tab.JobDescription),
             "Income & Expenditure" => hasProse || Has(tab.FinanceAmount, tab.FinanceMerchant,
                 tab.FinanceReference) || tab.FinanceType != "Expense"
                 || tab.FinanceCategory != "Miscellaneous",
@@ -972,6 +1029,40 @@
         if (activeModule is not null && moduleWindows[activeModule].Minimized)
             moduleWindows[activeModule].Minimized = false;
         ActiveTab.SelectedModule = activeModule ?? "";
+    }
+
+    private async Task SaveAppliedJobAsync()
+    {
+        var tab = ActiveTab;
+        if (string.IsNullOrWhiteSpace(tab.JobTitle) || string.IsNullOrWhiteSpace(tab.JobCompany))
+        {
+            statusMessage = "Enter both the job title and company before saving an application.";
+            return;
+        }
+        if (!string.IsNullOrWhiteSpace(tab.JobUrl)
+            && (!Uri.TryCreate(tab.JobUrl, UriKind.Absolute, out var jobUri) || jobUri.Scheme is not ("http" or "https")))
+        {
+            statusMessage = "Enter a valid HTTP or HTTPS job posting URL, or leave it empty.";
+            return;
+        }
+        saving = true;
+        try
+        {
+            var job = new NormalizedJob(
+                Id: tab.JobUrl.Trim(),
+                Title: tab.JobTitle.Trim(),
+                Company: tab.JobCompany.Trim(),
+                Location: tab.JobLocation.Trim(),
+                Description: tab.JobDescription.Trim(),
+                Url: tab.JobUrl.Trim(),
+                PostedAt: tab.JobPostedAt.Trim(),
+                Source: string.IsNullOrWhiteSpace(tab.JobSource) ? "Notepad" : tab.JobSource.Trim());
+            var result = await JobApplications.SaveAsync([job], tab.JobStatus);
+            tab.Name = $"{tab.JobCompany.Trim()} · {tab.JobTitle.Trim()}";
+            statusMessage = result.Message;
+        }
+        catch (Exception ex) { statusMessage = $"Could not save the applied job: {ex.Message}"; }
+        finally { saving = false; }
     }
 
     private async Task SaveDirectoryAsync()
@@ -1508,6 +1599,7 @@
                 "Medical Records" when string.IsNullOrWhiteSpace(record.MedicalTest) => Set(() => record.MedicalTest = title),
                 "Income & Expenditure" when string.IsNullOrWhiteSpace(record.FinanceMerchant) => Set(() => record.FinanceMerchant = title),
                 "Quick Capture" when string.IsNullOrWhiteSpace(record.CaptureValue) => Set(() => record.CaptureValue = title),
+                "Applied Jobs" when string.IsNullOrWhiteSpace(record.JobTitle) => Set(() => record.JobTitle = title),
                 _ => false
             };
             if (!assigned) AppendMappedNarrative(record, module, title);
@@ -1624,6 +1716,19 @@
                     case "notes": case "description": AppendMappedNarrative(record, module, value); return true;
                 }
                 break;
+            case "Applied Jobs":
+                switch (key)
+                {
+                    case "title": case "job": case "role": record.JobTitle = value; return true;
+                    case "company": case "employer": record.JobCompany = value; return true;
+                    case "location": record.JobLocation = value; return true;
+                    case "url": case "link": case "joburl": record.JobUrl = value; return true;
+                    case "posted": case "postedat": case "date": record.JobPostedAt = value; return true;
+                    case "source": record.JobSource = value; return true;
+                    case "status": record.JobStatus = value; return true;
+                    case "description": case "notes": case "details": record.JobDescription = value; return true;
+                }
+                break;
             case "Quick Capture":
                 switch (key)
                 {
@@ -1681,6 +1786,11 @@
         if (saving || !CanSaveSelectedModule) return;
         var narrative = GetEntryNarrative(SelectedModule);
         ActiveTab.Description = narrative;
+        if (SelectedModule == "Applied Jobs")
+        {
+            await SaveAppliedJobAsync();
+            return;
+        }
         if (SelectedModule == "Communications")
         {
             await SaveCommunicationsAsync();
