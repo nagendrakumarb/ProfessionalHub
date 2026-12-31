@@ -80,7 +80,13 @@ window.professionalHub.yaml = (() => {
                 const [key, tail] = keyValue(textLine);
                 if (typeof key !== "string" && typeof key !== "number") throw new Error("YAML mapping keys must be strings.");
                 if (tail) result[String(key)] = parseScalar(tail);
-                else if (index < lines.length && lines[index].indent > indent) result[String(key)] = parseBlock(lines[index].indent);
+                else if (index < lines.length
+                    && (lines[index].indent > indent
+                        || (lines[index].indent === indent && /^-(?:\\s|$)/.test(lines[index].text))))
+                    // YamlDotNet emits block sequences without an extra indentation level:
+                    //   sections:
+                    //   - title: ...
+                    result[String(key)] = parseBlock(lines[index].indent);
                 else result[String(key)] = null;
             };
             if (firstText !== null) consume(firstText);
