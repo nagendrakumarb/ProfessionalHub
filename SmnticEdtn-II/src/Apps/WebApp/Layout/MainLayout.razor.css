@@ -157,63 +157,49 @@ main {
 
 
 /* Application-wide taskbar: authenticated users only (rendered inside AuthorizeView). */
+
+/* Compact Windows-style application strip: one-line icons, horizontally scrollable. */
 .ph-app-taskbar{
     position:fixed;left:0;right:0;bottom:0;z-index:1200;
-    padding:.4rem .65rem calc(.4rem + env(safe-area-inset-bottom));
-    background:rgba(242,247,250,.94);border-top:1px solid rgba(111,132,148,.42);
-    box-shadow:0 -6px 24px rgba(20,38,52,.14);backdrop-filter:blur(22px) saturate(1.35);
-    transform:translateY(0);transition:transform .2s ease;
+    height:50px;padding:4px 8px calc(4px + env(safe-area-inset-bottom));
+    background:rgba(244,247,250,.96);border-top:1px solid rgba(111,132,148,.42);
+    box-shadow:0 -3px 12px rgba(20,38,52,.12);backdrop-filter:blur(18px) saturate(1.25);
+    transform:translateY(0);transition:transform .18s ease;
 }
-.ph-app-taskbar.autohide{transform:translateY(calc(100% - 5px))}
+.ph-app-taskbar.autohide{transform:translateY(calc(100% - 4px))}
 .ph-app-taskbar.autohide:hover,.ph-app-taskbar.autohide:focus-within{transform:translateY(0)}
-.ph-app-taskbar-peek{position:absolute;left:0;right:0;top:-5px;height:5px;cursor:pointer}
-.ph-app-taskbar-items{display:flex;align-items:center;justify-content:flex-start;gap:.28rem;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;max-width:100%;padding:.05rem .15rem}
-.ph-app-taskbar-item{
-    display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;
-    border:1px solid transparent;border-radius:9px;color:#334b5d;text-decoration:none;
-    font-size:1.55rem;line-height:1;transition:background .14s,border-color .14s,transform .14s;
+.ph-app-taskbar-peek{position:absolute;left:0;right:0;top:-4px;height:4px;cursor:pointer}
+.ph-app-taskbar-items{
+    display:flex;align-items:center;justify-content:flex-start;gap:4px;
+    height:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;
+    scrollbar-width:thin;scrollbar-color:#9aabb7 transparent;padding:0 2px;
 }
-.ph-app-taskbar-item:hover,.ph-app-taskbar-item:focus-visible{background:#fff;border-color:#cbd8df;transform:translateY(-2px);outline:none}
-.ph-app-taskbar-item:focus-visible{outline:2px solid #1686d9;outline-offset:2px}
-.ph-app-taskbar-autohide{flex:0 0 auto;margin-left:auto;padding:.45rem .7rem;border:1px solid #d4dfe5;border-radius:7px;background:#fff;color:#3d5869;font-size:.72rem;font-weight:650;white-space:nowrap;cursor:pointer}
-.ph-app-taskbar-autohide:hover{background:#edf5f8}
-body:has(.ph-app-taskbar) .page-shell{padding-bottom:4.5rem}
-@media(max-width:700px){
-    .ph-app-taskbar{padding-left:.35rem;padding-right:.35rem}
-    .ph-app-taskbar-item{flex-basis:40px;width:40px;height:42px;font-size:1.4rem}
-    .ph-app-taskbar-items{gap:.12rem}
-}
-@media(prefers-reduced-motion:reduce){.ph-app-taskbar{transition:none}}
-
-
-/* Friendly, colorful launcher tiles with readable names (not cryptic glyphs). */
-.ph-app-taskbar-items{gap:.38rem;align-items:stretch}
 .ph-app-taskbar-item{
-    flex:0 0 76px;width:76px;height:64px;min-height:64px;
-    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.18rem;
-    padding:.25rem .18rem;border:1px solid transparent;border-radius:10px;
-    color:#304b5c;text-decoration:none;background:transparent;
+    display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;
+    padding:0;border:1px solid transparent;border-radius:7px;
+    color:#334b5d;text-decoration:none;background:transparent;cursor:pointer;
+    transition:background .12s,border-color .12s,transform .12s;
 }
 .ph-app-taskbar-item .taskbar-icon{
-    display:grid;place-items:center;width:32px;height:32px;
+    display:grid;place-items:center;width:28px;height:28px;
     font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;
-    font-size:1.55rem;line-height:1;
-    filter:drop-shadow(0 1px 1px rgba(22,42,58,.12));
-}
-.ph-app-taskbar-item .taskbar-label{
-    display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;
-    color:#435b6a;font-size:.62rem;font-weight:650;line-height:1.15;
-    text-align:center;white-space:nowrap;
+    font-size:1.35rem;line-height:1;
 }
 .ph-app-taskbar-item:hover,.ph-app-taskbar-item:focus-visible{
-    background:#fff;border-color:#cbd8df;transform:translateY(-2px);
-    box-shadow:0 3px 10px rgba(27,55,72,.09);outline:none;
+    background:#fff;border-color:#cbd8df;transform:translateY(-1px);
+    box-shadow:0 2px 6px rgba(27,55,72,.10);outline:none;
 }
-.ph-app-taskbar-item:hover .taskbar-label{color:#126f9d}
-.ph-app-taskbar-item:focus-visible{outline:2px solid #1686d9;outline-offset:2px}
-.ph-app-taskbar-autohide{align-self:center}
+.ph-app-taskbar-item:focus-visible{outline:2px solid #1686d9;outline-offset:1px}
+.ph-app-taskbar-autohide{
+    flex:0 0 34px;width:34px;height:34px;margin-left:5px;
+    border:1px solid #d4dfe5;border-radius:7px;background:#fff;color:#3d5869;
+    font-size:1rem;cursor:pointer;
+}
+.ph-app-taskbar-autohide:hover{background:#edf5f8}
+body:has(.ph-app-taskbar) .page-shell{padding-bottom:3.5rem}
 @media(max-width:700px){
-    .ph-app-taskbar-item{flex:0 0 66px;width:66px;height:58px;min-height:58px;gap:.12rem}
-    .ph-app-taskbar-item .taskbar-icon{width:28px;height:28px;font-size:1.35rem}
-    .ph-app-taskbar-item .taskbar-label{font-size:.58rem}
+    .ph-app-taskbar{height:47px;padding-left:4px;padding-right:4px}
+    .ph-app-taskbar-item{flex-basis:37px;width:37px;height:37px}
+    .ph-app-taskbar-item .taskbar-icon{font-size:1.22rem}
 }
+@media(prefers-reduced-motion:reduce){.ph-app-taskbar{transition:none}}
