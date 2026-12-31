@@ -113,6 +113,9 @@
 
 @code {
     private DotNetObjectReference<MainLayout>? schedulerRef;
+    private readonly CancellationTokenSource backgroundServicesCts = new();
+    private Task? backgroundServicesTask;
+    private int backgroundServicesStarted;
     private bool taskbarAutoHide = false;
     private void ToggleTaskbarAutoHide() => taskbarAutoHide = !taskbarAutoHide;
     private void OpenNotepadModule(string module) => Navigation.NavigateTo($"/notepad?module={Uri.EscapeDataString(module)}");
@@ -180,10 +183,13 @@
         try { await JS.InvokeVoidAsync("professionalHub.navigation.recordCurrent"); } catch { }
         try { await JS.InvokeVoidAsync("professionalHub.footerMotion.attach"); } catch { }
         try { await JS.InvokeVoidAsync("professionalHub.googleDrive.prepare"); } catch { }
-        _ = InitializeBackgroundServicesAsync();
+        // The layout can render again during authentication/navigation updates.
+        // Start the global scheduler bootstrap exactly once for this layout instance.
+        if (Interlocked.Exchange(ref backgroundServicesStarted, 1) == 0)
+            backgroundServicesTask = InitializeBackgroundServicesAsync(backgroundServicesCts.Token);
     }
 
-    private async Task InitializeBackgroundServicesAsync()
+    private async Task InitializeBackgroundServicesAsync(CancellationToken cancellationToken)
     {
         try { await JS.InvokeVoidAsync("professionalHub.reminders.attachExamReconciler", schedulerRef); } catch { }
         try { await JS.InvokeVoidAsync("professionalHub.sessionFolder.setAuthorizationBridge", schedulerRef); } catch { }
@@ -201,8 +207,21 @@
 
         // Reminder scheduling is optional background work. Start it only after
         // the route has had a head start, then run its independent tasks together.
-        await Task.Delay(2500);
-        await Task.WhenAll(ApplyReminderSchedulesAsync(), ReconcileScheduledExamsAsync());
+        try
+        {
+            await Task.Delay(2500, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var authenticationState = await AuthState.GetAuthenticationStateAsync();
+            if (authenticationState.User.Identity?.IsAuthenticated != true) return;
+
+            // These tasks share the same bounded startup window and are not restarted
+            // on ordinary route changes. Cancellation is tied to layout lifetime.
+            await Task.WhenAll(
+                ApplyReminderSchedulesAsync(cancellationToken),
+                ReconcileScheduledExamsAsync(cancellationToken));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
     }
 
     private async Task NavigateBackAsync()
@@ -381,8 +400,16 @@
     [JSInvokable]
     public Task ReconcileScheduledExamsAsync() => ScheduleReconciler.ReconcileAsync();
 
-    private async Task ApplyReminderSchedulesAsync()
+    private async Task ReconcileScheduledExamsAsync(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        await ScheduleReconciler.ReconcileAsync();
+        cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    private async Task ApplyReminderSchedulesAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         try
         {
             var principal = (await AuthState.GetAuthenticationStateAsync()).User;
@@ -406,11 +433,13 @@
             var loadReminders = featureConfig.Features.GetValueOrDefault("Sticky notes and reminders");
             var loadStock = featureConfig.Features.GetValueOrDefault("Household stock and low-stock reminders");
             var loadVault = featureConfig.Features.GetValueOrDefault("People directory and personal vault");
+            cancellationToken.ThrowIfCancellationRequested();
             var remindersTask = loadReminders ? ReminderCatalog.ReadAllPagesAsync() : Task.FromResult(new List<ProfessionalHub.Services.StickyReminderSchedule>());
             var stockTask = loadStock ? StockCatalog.ReadAllPagesAsync() : Task.FromResult(new List<HouseholdStockItem>());
             var vaultTask = loadVault ? VaultCatalog.ReadAllPagesAsync() : Task.FromResult(new List<VaultRecord>());
             var vaultStatesTask = loadVault ? VaultReminderCatalog.ReadAllPagesAsync() : Task.FromResult(new List<VaultReminderState>());
             await Task.WhenAll(remindersTask, stockTask, vaultTask, vaultStatesTask);
+            cancellationToken.ThrowIfCancellationRequested();
             var reminders = await remindersTask;
             var payload = reminders.Select(x => new { id=x.Id, title=x.Title, body=x.Body, isScheduled=x.IsScheduled, repeatMode=x.RepeatMode, cron=x.Cron, startDate=x.StartDate.ToString("yyyy-MM-dd"), endDate=x.EndDate?.ToString("yyyy-MM-dd"), noExpiry=x.NoExpiry, scheduledAtLocal=x.ScheduledAtLocal?.ToString("O") }).ToArray();
             await JS.InvokeVoidAsync("professionalHub.reminders.configure", payload);
@@ -428,5 +457,13 @@
         }
     }
 
-    public void Dispose() { Progress.Changed -= OnProgressChanged; AuthState.AuthenticationStateChanged -= OnAuthenticationStateChanged; Navigation.LocationChanged -= OnLocationChanged; schedulerRef?.Dispose(); }
+    public void Dispose()
+    {
+        backgroundServicesCts.Cancel();
+        Progress.Changed -= OnProgressChanged;
+        AuthState.AuthenticationStateChanged -= OnAuthenticationStateChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+        schedulerRef?.Dispose();
+        backgroundServicesCts.Dispose();
+    }
 }
