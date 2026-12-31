@@ -10,27 +10,11 @@
 
 <PageTitle>Intelligent Notepad | Professional Hub</PageTitle>
 <main class="ph-notepad">
-    <header class="ph-notepad-titlebar">
-        <div><span class="oes-eyebrow">PROFESSIONALHUB · INTELLIGENT EDITOR</span><h1>Notepad</h1><p>A familiar tabbed writing space with real module controls embedded in your document.</p></div>
-        <button class="ph-config-primary" type="button" @onclick="NewTab">＋ New tab</button>
-    </header>
-
-    <nav class="ph-notepad-tabs" aria-label="Open documents">
-        @foreach (var tab in tabs)
-        {
-            <div class="ph-notepad-tab @(tab.Id == activeTabId ? "active" : "")">
-                <button type="button" @onclick="() => Activate(tab.Id)" aria-current="@(tab.Id == activeTabId ? "page" : null)">@tab.Name</button>
-                <button type="button" class="close-tab" aria-label="@($"Close {tab.Name}")" @onclick="() => CloseTabAsync(tab.Id)">×</button>
-            </div>
-        }
-    </nav>
 
 
 
-    @if (!string.IsNullOrWhiteSpace(statusMessage))
-    {
-        <p class="ph-notepad-status" role="status">@statusMessage</p>
-    }
+
+
 
     @if (activeModule is null || !moduleWindows.TryGetValue(activeModule, out var activeWindow) || activeWindow.Minimized)
     {
@@ -41,12 +25,29 @@
     <section class="ph-notepad-window @(activeWindow.Maximized ? "maximized" : "")" aria-label="Module editor window">
         <header class="ph-notepad-window-titlebar">
             <div class="ph-notepad-window-caption"><span class="window-app-mark">@ModuleIcon(activeModule)</span><strong>@activeModule — Notepad++</strong></div>
+            <button class="ph-config-primary window-new-tab" type="button" @onclick="NewTab">＋ New tab</button>
             <div class="ph-notepad-window-actions">
                 <button type="button" title="Minimize" aria-label="Minimize window" @onclick="MinimizeActiveWindow">—</button>
                 <button type="button" title="@(activeWindow.Maximized ? "Restore down" : "Maximize")" aria-label="@(activeWindow.Maximized ? "Restore down" : "Maximize")" @onclick="ToggleMaximizeActiveWindow">@(activeWindow.Maximized ? "❐" : "□")</button>
                 <button type="button" class="window-close" title="Close" aria-label="Close window" @onclick="CloseActiveWindow">×</button>
             </div>
         </header>
+        <header class="ph-notepad-titlebar">
+            <div><span class="oes-eyebrow">PROFESSIONALHUB · INTELLIGENT EDITOR</span><h1>Notepad</h1><p>A familiar tabbed writing space with real module controls embedded in your document.</p></div>
+        </header>
+        <nav class="ph-notepad-tabs" aria-label="Open documents">
+            @foreach (var tab in tabs)
+            {
+                <div class="ph-notepad-tab @(tab.Id == activeTabId ? "active" : "")">
+                    <button type="button" @onclick="() => Activate(tab.Id)" aria-current="@(tab.Id == activeTabId ? "page" : null)">@tab.Name</button>
+                    <button type="button" class="close-tab" aria-label="@($"Close {tab.Name}")" @onclick="() => CloseTabAsync(tab.Id)">×</button>
+                </div>
+            }
+        </nav>
+        @if (!string.IsNullOrWhiteSpace(statusMessage))
+        {
+            <p class="ph-notepad-status" role="status">@statusMessage</p>
+        }
     <section class="ph-notepad-editor-shell" aria-label="Document editor">
         <div class="ph-notepad-toolbar">
             <span>● @ActiveTab.Name</span><span>Plain text + embedded fields</span><span>@(ActiveTab.Description.Length) characters</span>
