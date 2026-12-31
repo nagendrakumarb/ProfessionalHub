@@ -75,7 +75,7 @@
             <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Description")" @onchange='() => SetMappingMode("Description")' /> Description</label>
             <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Title")" @onchange='() => SetMappingMode("Title")' /> Title</label>
             <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Details")" @onchange='() => SetMappingMode("Details")' /> Details / Notes</label>
-            <span class="ph-notepad-module-hint">Auto places free text in the selected module’s natural description or notes field. Module-specific controls remain available below.</span>
+            <span class="ph-notepad-module-hint">Auto recognises labelled values such as name:, date:, amount:, mobile: and email:. Unmatched text is kept in Description / Notes. Choose another mapping to direct the whole line.</span>
         </div>
         <div class="ph-notepad-toolbar">
             <span>● @ActiveTab.Name</span><span>Plain text + embedded fields</span><span>@(ActiveTab.Description.Length) characters</span>
@@ -228,8 +228,8 @@
                     <input class="notepad-prose" placeholder="on…" @bind="ActiveTab.Prose[1]" @bind:event="oninput" />
                     <input class="inline-date" type="date" aria-label="Transaction date" value="@ActiveTab.FinanceDate" @onchange="e => ActiveTab.FinanceDate = e.Value?.ToString() ?? string.Empty" />
                     <input class="notepad-prose" placeholder="under…" @bind="ActiveTab.Prose[2]" @bind:event="oninput" />
-                    <input class="inline-text" maxlength="100" list="notepad-finance-categories-@entryLine.Id" placeholder="category…" @bind="ActiveTab.FinanceCategory" @bind:event="oninput" />
-                    <datalist id="notepad-finance-categories-@entryLine.Id"><option>Food & groceries</option><option>Transport</option><option>Utilities</option><option>Medical</option><option>Salary</option><option>Business</option><option>Miscellaneous</option></datalist>
+                    <input class="inline-text" maxlength="100" list="notepad-finance-categories" placeholder="category…" @bind="ActiveTab.FinanceCategory" @bind:event="oninput" />
+                    <datalist id="notepad-finance-categories"><option>Food & groceries</option><option>Transport</option><option>Utilities</option><option>Medical</option><option>Salary</option><option>Business</option><option>Miscellaneous</option></datalist>
                 </p>
                 <p class="ph-notepad-sentence">
                     <input class="notepad-prose" placeholder="for…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
@@ -1458,6 +1458,158 @@
         finally { saving = false; }
     }
 
+    private static void AppendMappedNarrative(EditorTab record, string module, string text)
+    {
+        var fragments = record.GetProse(module);
+        fragments[31] = string.IsNullOrWhiteSpace(fragments[31])
+            ? text.Trim()
+            : fragments[31] + Environment.NewLine + text.Trim();
+    }
+
+    private static void ApplyFreeTextMapping(EditorTab record, string module, string text, string mode)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        if (mode == "Title")
+        {
+            var title = text.Trim();
+            var assigned = module switch
+            {
+                "Reminders" when string.IsNullOrWhiteSpace(record.Title) => Set(() => record.Title = title),
+                "Directory" when string.IsNullOrWhiteSpace(record.DirectoryName) => Set(() => record.DirectoryName = title),
+                "Payments" when string.IsNullOrWhiteSpace(record.PaymentDescription) => Set(() => record.PaymentDescription = title),
+                "Household Stock" when string.IsNullOrWhiteSpace(record.StockName) => Set(() => record.StockName = title),
+                "Medical Records" when string.IsNullOrWhiteSpace(record.MedicalTest) => Set(() => record.MedicalTest = title),
+                "Income & Expenditure" when string.IsNullOrWhiteSpace(record.FinanceMerchant) => Set(() => record.FinanceMerchant = title),
+                "Quick Capture" when string.IsNullOrWhiteSpace(record.CaptureValue) => Set(() => record.CaptureValue = title),
+                _ => false
+            };
+            if (!assigned) AppendMappedNarrative(record, module, title);
+            return;
+        }
+
+        if (mode is "Description" or "Details")
+        {
+            AppendMappedNarrative(record, module, text);
+            return;
+        }
+
+        // Auto mode only maps explicit, unambiguous key:value fragments. Natural
+        // language and unknown labels remain intact in the module's narrative field.
+        var unmatched = new List<string>();
+        foreach (var raw in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var separator = raw.IndexOf(':');
+            if (separator <= 0 || !TryMapLabelledValue(record, module,
+                new string(raw[..separator].Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant(),
+                raw[(separator + 1)..].Trim()))
+                unmatched.Add(raw.Trim());
+        }
+        if (unmatched.Count > 0)
+            AppendMappedNarrative(record, module, string.Join(Environment.NewLine, unmatched));
+    }
+
+    private static bool Set(Action assignment)
+    {
+        assignment();
+        return true;
+    }
+
+    private static bool TryMapLabelledValue(EditorTab record, string module, string key, string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        switch (module)
+        {
+            case "Reminders":
+                switch (key)
+                {
+                    case "title": case "reminder": case "task": record.Title = value; return true;
+                    case "date": case "duedate": record.DueDate = value; return true;
+                    case "time": record.DueTime = value; return true;
+                    case "repeat": record.Repeat = value.ToLowerInvariant(); return true;
+                    case "description": case "notes": case "details": AppendMappedNarrative(record, module, value); return true;
+                }
+                break;
+            case "Directory":
+                switch (key)
+                {
+                    case "name": case "person": case "contact": record.DirectoryName = value; return true;
+                    case "type": case "entitytype": record.DirectoryEntityType = value; return true;
+                    case "relationship": case "relation": record.DirectoryRelationship = value; return true;
+                    case "mobile": case "phone": case "telephone": record.DirectoryMobile = value; return true;
+                    case "whatsapp": record.DirectoryWhatsApp = value; return true;
+                    case "email": record.DirectoryEmail = value; return true;
+                    case "birthday": case "birthdate": record.DirectoryBirthday = value; return true;
+                    case "address": record.DirectoryAddress = value; return true;
+                    case "notes": case "description": AppendMappedNarrative(record, module, value); return true;
+                }
+                break;
+            case "Payments":
+                switch (key)
+                {
+                    case "purpose": case "description": record.PaymentDescription = value; return true;
+                    case "counterparty": case "payee": case "payer": case "person": record.PaymentCounterparty = value; return true;
+                    case "direction": record.PaymentDirection = value.Contains("receive", StringComparison.OrdinalIgnoreCase) ? "Incoming" : "Outgoing"; return true;
+                    case "amount": case "expectedamount": record.PaymentExpectedAmount = value; return true;
+                    case "mode": case "paymentmode": record.PaymentMode = value; return true;
+                    case "upi": case "upiid": record.PaymentUpiId = value; return true;
+                    case "checkout": case "checkouturl": case "paymenturl": record.PaymentCheckoutUrl = value; return true;
+                    case "notes": case "details": AppendMappedNarrative(record, module, value); return true;
+                }
+                break;
+            case "Household Stock":
+                switch (key)
+                {
+                    case "name": case "item": record.StockName = value; return true;
+                    case "category": record.StockCategory = value; return true;
+                    case "customtype": record.StockCustomType = value; record.StockCategory = "Custom Type"; return true;
+                    case "quantity": record.StockQuantity = value; return true;
+                    case "unit": record.StockUnit = value; return true;
+                    case "threshold": case "lowstockthreshold": record.StockThreshold = value; return true;
+                    case "dailyuse": case "dailyuserate": record.StockDailyUseRate = value; return true;
+                    case "leaddays": case "supplierleaddays": record.StockSupplierLeadDays = value; return true;
+                    case "person": case "household": record.StockPersonName = value; return true;
+                    case "notes": case "description": AppendMappedNarrative(record, module, value); return true;
+                }
+                break;
+            case "Medical Records":
+                switch (key)
+                {
+                    case "date": case "recordeddate": record.MedicalDate = value; return true;
+                    case "type": case "recordtype": record.MedicalRecordType = value; return true;
+                    case "category": record.MedicalCategory = value; return true;
+                    case "provider": case "doctor": case "facility": record.MedicalProvider = value; return true;
+                    case "test": case "procedure": case "visit": record.MedicalTest = value; return true;
+                    case "value": case "result": record.MedicalValue = value; return true;
+                    case "unit": record.MedicalUnit = value; return true;
+                    case "range": case "referencerange": record.MedicalReferenceRange = value; return true;
+                    case "notes": case "description": AppendMappedNarrative(record, module, value); return true;
+                }
+                break;
+            case "Income & Expenditure":
+                switch (key)
+                {
+                    case "date": case "transactiondate": record.FinanceDate = value; return true;
+                    case "type": record.FinanceType = value.Equals("income", StringComparison.OrdinalIgnoreCase) ? "Income" : "Expense"; return true;
+                    case "category": record.FinanceCategory = value; return true;
+                    case "amount": record.FinanceAmount = value; return true;
+                    case "merchant": case "person": case "paidto": case "receivedfrom": record.FinanceMerchant = value; return true;
+                    case "reference": case "receipt": record.FinanceReference = value; return true;
+                    case "notes": case "description": AppendMappedNarrative(record, module, value); return true;
+                }
+                break;
+            case "Quick Capture":
+                switch (key)
+                {
+                    case "key": case "type": record.CaptureKey = value; return true;
+                    case "value": case "reference": case "code": record.CaptureValue = value; return true;
+                    case "date": case "capturedon": record.CaptureDate = value; return true;
+                    case "notes": case "description": AppendMappedNarrative(record, module, value); return true;
+                }
+                break;
+        }
+        return false;
+    }
+
     private async Task SaveAsync()
     {
         if (saving || !CanSaveSelectedModule) return;
@@ -1477,24 +1629,7 @@
                 record.SelectedModule = module;
                 record.WorkingMonth = document.WorkingMonth;
                 if (line is not null && !string.IsNullOrWhiteSpace(line.Text))
-                {
-                    if (line.MappingMode == "Title")
-                    {
-                        var title = line.Text.Trim();
-                        switch (module)
-                        {
-                            case "Reminders": if (string.IsNullOrWhiteSpace(record.Title)) record.Title = title; else record.GetProse(module)[31] = title; break;
-                            case "Directory": if (string.IsNullOrWhiteSpace(record.DirectoryName)) record.DirectoryName = title; else record.GetProse(module)[31] = title; break;
-                            case "Payments": if (string.IsNullOrWhiteSpace(record.PaymentDescription)) record.PaymentDescription = title; else record.GetProse(module)[31] = title; break;
-                            case "Household Stock": if (string.IsNullOrWhiteSpace(record.StockName)) record.StockName = title; else record.GetProse(module)[31] = title; break;
-                            case "Medical Records": if (string.IsNullOrWhiteSpace(record.MedicalTest)) record.MedicalTest = title; else record.GetProse(module)[31] = title; break;
-                            case "Income & Expenditure": if (string.IsNullOrWhiteSpace(record.FinanceMerchant)) record.FinanceMerchant = title; else record.GetProse(module)[31] = title; break;
-                            case "Quick Capture": if (string.IsNullOrWhiteSpace(record.CaptureValue)) record.CaptureValue = title; else record.GetProse(module)[31] = title; break;
-                            default: record.GetProse(module)[31] = title; break;
-                        }
-                    }
-                    else record.GetProse(module)[31] = line.Text.Trim();
-                }
+                    ApplyFreeTextMapping(record, module, line.Text, line.MappingMode);
 
                 activeEntryOverride = record;
                 statusMessage = "";
