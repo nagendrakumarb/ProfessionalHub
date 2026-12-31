@@ -680,6 +680,15 @@
     protected override async Task OnInitializedAsync()
     {
         activeTabId = tabs[0].Id;
+        var currentUri = Navigation.ToAbsoluteUri(Navigation.Uri);
+        var requestedModule = currentUri.Query.TrimStart('?')
+            .Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.Split('=', 2))
+            .Where(parts => parts.Length == 2 && Uri.UnescapeDataString(parts[0]).Equals("module", StringComparison.OrdinalIgnoreCase))
+            .Select(parts => Uri.UnescapeDataString(parts[1].Replace("+", " ")))
+            .FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(requestedModule) && Modules.Contains(requestedModule, StringComparer.Ordinal))
+            SelectModule(requestedModule);
         try
         {
             var status = await YamlStore.StatusAsync();
