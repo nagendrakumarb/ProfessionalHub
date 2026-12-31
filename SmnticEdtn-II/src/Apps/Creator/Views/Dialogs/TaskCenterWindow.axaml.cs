@@ -219,13 +219,13 @@ public partial class TaskCenterWindow : Window
         public event PropertyChangedEventHandler? PropertyChanged;
     }
 
-    public void ResetForFreshRun()
+    public async Task ResetForFreshRunAsync()
     {
         _activity.Clear();
         EditorHost.Children.Clear();
         QuestionList.SelectedItem = null;
         TaskTabs.SelectedIndex = 0;
-        _diagnosticLog.Clear();
+        await _diagnosticLog.ClearAsync();
         AddActivity("Fresh extraction requested. Previous activity and review panels cleared.");
     }
 
