@@ -39,7 +39,7 @@
             <div class="ph-notepad-window-actions">
                 <button type="button" title="Minimize" aria-label="Minimize window" @onclick="MinimizeActiveWindow">—</button>
                 <button type="button" title="@(activeWindow.Maximized ? "Restore down" : "Maximize")" aria-label="@(activeWindow.Maximized ? "Restore down" : "Maximize")" @onclick="ToggleMaximizeActiveWindow">@(activeWindow.Maximized ? "❐" : "□")</button>
-                <button type="button" class="window-close" title="Close" aria-label="Close window" @onclick="CloseActiveWindow">×</button>
+                <button type="button" class="window-close" title="Close" aria-label="Close window" @onclick="CloseActiveWindowAsync">×</button>
             </div>
         </header>
         <header class="ph-notepad-titlebar">
@@ -587,10 +587,41 @@
         window.Maximized = !window.Maximized;
     }
 
-    private void CloseActiveWindow()
+    private bool HasModuleContent(string module)
+    {
+        var tab = ActiveTab;
+        var prose = tab.GetProse(module);
+        var hasProse = prose.Any(x => !string.IsNullOrWhiteSpace(x));
+        return module switch
+        {
+            "Reminders" => hasProse || !string.IsNullOrWhiteSpace(tab.Title) || !string.IsNullOrWhiteSpace(tab.DueDate),
+            "Directory" => hasProse || !string.IsNullOrWhiteSpace(tab.DirectoryName) || !string.IsNullOrWhiteSpace(tab.DirectoryRelationship) || !string.IsNullOrWhiteSpace(tab.DirectoryMobile) || !string.IsNullOrWhiteSpace(tab.DirectoryWhatsApp) || !string.IsNullOrWhiteSpace(tab.DirectoryEmail) || !string.IsNullOrWhiteSpace(tab.DirectoryBirthday) || !string.IsNullOrWhiteSpace(tab.DirectoryAddress),
+            "Communications" => hasProse || !string.IsNullOrWhiteSpace(tab.CommunicationSenderName) || !string.IsNullOrWhiteSpace(tab.CommunicationLinkedInUrl),
+            "Payments" => hasProse || !string.IsNullOrWhiteSpace(tab.PaymentDescription) || !string.IsNullOrWhiteSpace(tab.PaymentCounterparty) || !string.IsNullOrWhiteSpace(tab.PaymentExpectedAmount) || !string.IsNullOrWhiteSpace(tab.PaymentUpiId) || !string.IsNullOrWhiteSpace(tab.PaymentCheckoutUrl),
+            "Household Stock" => hasProse || !string.IsNullOrWhiteSpace(tab.StockName),
+            "Medical Records" => hasProse || !string.IsNullOrWhiteSpace(tab.MedicalProvider) || !string.IsNullOrWhiteSpace(tab.MedicalTest) || !string.IsNullOrWhiteSpace(tab.MedicalValue),
+            "Income & Expenditure" => hasProse || !string.IsNullOrWhiteSpace(tab.FinanceAmount) || !string.IsNullOrWhiteSpace(tab.FinanceMerchant) || !string.IsNullOrWhiteSpace(tab.FinanceReference),
+            "Quick Capture" => hasProse || !string.IsNullOrWhiteSpace(tab.CaptureValue),
+            _ => hasProse
+        };
+    }
+
+    private async Task CloseActiveWindowAsync()
     {
         if (activeModule is null) return;
-        moduleWindows.Remove(activeModule);
+        var closingModule = activeModule;
+        if (HasModuleContent(closingModule) && CanSaveSelectedModule)
+        {
+            await SaveAsync();
+            if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
+                return; // Keep the editor open when validation or persistence fails.
+        }
+        else if (HasModuleContent(closingModule))
+        {
+            statusMessage = $"Your {closingModule} text remains in this document tab. Its destination adapter is not connected yet, so nothing was discarded.";
+        }
+
+        moduleWindows.Remove(closingModule);
         activeModule = moduleWindows.Keys.LastOrDefault();
         if (activeModule is not null && moduleWindows[activeModule].Minimized)
             moduleWindows[activeModule].Minimized = false;
