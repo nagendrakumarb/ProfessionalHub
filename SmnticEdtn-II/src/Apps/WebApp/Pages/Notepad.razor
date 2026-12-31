@@ -22,6 +22,8 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,ProfessionalHub.Services.VaultRecord> VaultHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,ProfessionalHub.Services.VaultRecord> VaultCreateHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<ProfessionalHub.Services.DirectoryPerson> VaultPeopleCatalog
+@inject ProfessionalHub.Services.ResumeParserService ResumeParser
+@inject ProfessionalHub.Services.AtsCompatibilityService AtsCompatibility
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,CommunicationSettings> CommunicationCreateHome
 
 <PageTitle>Intelligent Notepad | Professional Hub</PageTitle>
@@ -258,6 +260,35 @@
                     <input class="inline-date" type="date" aria-label="Capture date" value="@ActiveTab.CaptureDate" @onchange="e => ActiveTab.CaptureDate = e.Value?.ToString() ?? string.Empty" />
                     <input class="notepad-prose" placeholder="Add your own surrounding words…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
                 </p>
+            </div>
+        }
+        else if (SelectedModule == "Resume Analysis")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <span>Analyze my resume</span>
+                    <label class="ph-finance-upload">Choose PDF or DOCX<InputFile OnChange="AnalyzeResumeFileAsync" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" /></label>
+                    <span>or paste the resume text below.</span>
+                </p>
+                <p class="ph-notepad-sentence">
+                    <textarea class="entry-line-text" rows="14" placeholder="Paste your resume text here for an offline ATS compatibility scan…" @bind="ActiveTab.ResumeAnalysisText" @bind:event="oninput"></textarea>
+                </p>
+                @if (!string.IsNullOrWhiteSpace(ActiveTab.ResumeAnalysisStatus))
+                {
+                    <p class="ph-notepad-status" role="status">@ActiveTab.ResumeAnalysisStatus</p>
+                }
+                @if (ActiveTab.ResumeAnalysisResult is { } ats)
+                {
+                    <section class="ph-notepad-analysis-result" aria-label="Resume analysis results">
+                        <h2>ATS compatibility · @ats.Score.ToString("0")% · Grade @ats.Grade</h2>
+                        <p>@ats.Summary</p>
+                        <h3>Priority improvements</h3>
+                        @foreach (var check in ats.Checks.OrderBy(x => x.Score).ThenByDescending(x => x.Weight).Take(6))
+                        {
+                            <article><strong>@check.Name · @check.Score.ToString("0")%</strong><p>@check.Assessment</p><small>@check.Improvement</small></article>
+                        }
+                    </section>
+                }
             </div>
         }
         else if (SelectedModule == "Personal Vault")
@@ -559,7 +590,14 @@
         </section>
         <footer class="ph-notepad-footer">
             <span>The complete text is saved to @DocumentTextDestination.</span>
-            <button type="button" class="ph-config-primary" @onclick="SaveAsync" disabled="@(saving || !CanSaveSelectedModule)">@(saving ? "Saving…" : SaveButtonLabel)</button>
+            @if (SelectedModule == "Resume Analysis")
+            {
+                <button type="button" class="ph-config-primary" @onclick="AnalyzePastedResumeAsync" disabled="@(saving || string.IsNullOrWhiteSpace(ActiveTab.ResumeAnalysisText))">@(saving ? "Analyzing…" : "Analyze resume")</button>
+            }
+            else
+            {
+                <button type="button" class="ph-config-primary" @onclick="SaveAsync" disabled="@(saving || !CanSaveSelectedModule)">@(saving ? "Saving…" : SaveButtonLabel)</button>
+            }
         </footer>
     </section>
     </section>
@@ -681,6 +719,10 @@
         public string VaultMaturityDate { get; set; } = "";
         public string VaultExpiryDate { get; set; } = "";
         public string VaultRenewalDate { get; set; } = "";
+        public string ResumeAnalysisText { get; set; } = "";
+        public string ResumeAnalysisFileName { get; set; } = "";
+        public string ResumeAnalysisStatus { get; set; } = "";
+        public ProfessionalHub.Models.AtsResult? ResumeAnalysisResult { get; set; }
     }
 
     private static readonly string[] Modules = ["Resume Analysis", "Career & Documents", "Applied Jobs", "Exam Suite", "Income & Expenditure", "Payments", "Medical Records", "Household Stock", "Directory", "Personal Vault", "Task Center", "Quick Capture", "Reminders", "Reminder History", "Communications", "Exception Reports", "Insights", "Settings", "Scheduler", "Personal Workspace"];
@@ -1093,6 +1135,54 @@
         if (activeModule is not null && moduleWindows[activeModule].Minimized)
             moduleWindows[activeModule].Minimized = false;
         ActiveTab.SelectedModule = activeModule ?? "";
+    }
+
+    private async Task AnalyzeResumeFileAsync(InputFileChangeEventArgs args)
+    {
+        var tab = ActiveTab;
+        tab.ResumeAnalysisStatus = "";
+        tab.ResumeAnalysisResult = null;
+        saving = true;
+        try
+        {
+            var file = args.File;
+            await using var stream = file.OpenReadStream(10 * 1024 * 1024);
+            var parsed = await ResumeParser.ParseAsync(stream, file.Name);
+            tab.ResumeAnalysisText = parsed.Text;
+            tab.ResumeAnalysisFileName = file.Name;
+            tab.ResumeAnalysisResult = AtsCompatibility.Analyze(parsed);
+            tab.ResumeAnalysisStatus = $"Analyzed {file.Name} · {parsed.PageCount} page(s).";
+        }
+        catch (Exception ex)
+        {
+            tab.ResumeAnalysisStatus = ex.Message;
+        }
+        finally { saving = false; }
+    }
+
+    private Task AnalyzePastedResumeAsync()
+    {
+        var tab = ActiveTab;
+        if (string.IsNullOrWhiteSpace(tab.ResumeAnalysisText))
+        {
+            tab.ResumeAnalysisStatus = "Paste resume text or upload a PDF/DOCX file first.";
+            return Task.CompletedTask;
+        }
+        try
+        {
+            var text = tab.ResumeAnalysisText.Trim();
+            var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+            var parsed = new ProfessionalHub.Models.ParsedResume(
+                text, "Pasted text", string.IsNullOrWhiteSpace(tab.ResumeAnalysisFileName) ? "Pasted resume.txt" : tab.ResumeAnalysisFileName,
+                bytes, bytes.LongLength, Math.Max(1, (int)Math.Ceiling(text.Length / 3500d)), 0, 0);
+            tab.ResumeAnalysisResult = AtsCompatibility.Analyze(parsed);
+            tab.ResumeAnalysisStatus = "Offline ATS scan completed for the current resume text.";
+        }
+        catch (Exception ex)
+        {
+            tab.ResumeAnalysisStatus = $"Resume analysis failed: {ex.Message}";
+        }
+        return Task.CompletedTask;
     }
 
     private async Task SaveVaultRecordAsync()
