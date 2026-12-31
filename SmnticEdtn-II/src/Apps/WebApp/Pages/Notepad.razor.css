@@ -115,3 +115,25 @@
  .ph-notepad-sentence .notepad-prose{width:clamp(7rem,40vw,15rem);max-width:75vw}
  .ph-notepad-sentence .inline-text{max-width:80vw}
 }
+
+
+/* Workbook destination context: compact, editor-native navigation. */
+.ph-notepad-contextbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 1rem; padding: .45rem .9rem;
+    border-bottom: 1px solid var(--ph-border, #e5e7eb);
+    background: var(--ph-surface-muted, #f8fafc); min-height: 2.7rem;
+}
+.ph-notepad-period-nav { display: flex; align-items: center; gap: .65rem; }
+.ph-notepad-period-nav strong { font-variant-numeric: tabular-nums; min-width: 9.5rem; text-align: center; }
+.ph-notepad-period-nav .period-arrow {
+    border: 0; background: transparent; color: inherit; cursor: pointer;
+    font-size: 1.45rem; line-height: 1; width: 1.8rem; height: 1.8rem; border-radius: .35rem;
+}
+.ph-notepad-period-nav .period-arrow:hover { background: rgba(100,116,139,.14); }
+.ph-notepad-period-nav .period-fy { font-size: .78rem; opacity: .72; margin-left: .35rem; }
+.ph-notepad-contextbar .period-help { font-size: .76rem; opacity: .65; }
+@media (max-width: 640px) {
+    .ph-notepad-contextbar { align-items: flex-start; flex-direction: column; gap: .2rem; }
+    .ph-notepad-contextbar .period-help { padding-left: .3rem; }
+}
