@@ -78,6 +78,17 @@
                 <div class="ph-notepad-line description-line"><span class="line-no">7</span><span class="line-prompt">Notes</span><textarea class="inline-description" placeholder="Write freely. The complete text is saved to the Directory Notes field…" @bind="ActiveTab.Description" @bind:event="oninput" rows="7"></textarea></div>
             </div>
         }
+        else if (SelectedModule == "Medical Records")
+        {
+            <div class="ph-notepad-document">
+                <div class="ph-notepad-line"><span class="line-no">1</span><span class="line-prompt">Date</span><input class="inline-date" type="date" value="@ActiveTab.MedicalDate" @onchange="e => ActiveTab.MedicalDate = e.Value?.ToString() ?? string.Empty" /><span class="line-prompt">Record type</span><select class="inline-select" @bind="ActiveTab.MedicalRecordType"><option>Doctor visit</option><option>Lab result</option><option>Prescription</option><option>Vaccination</option><option>Procedure</option><option>Other</option></select></div>
+                <div class="ph-notepad-line"><span class="line-no">2</span><span class="line-prompt">Clinical category</span><input class="inline-text" maxlength="100" placeholder="e.g. General, Cardiology…" @bind="ActiveTab.MedicalCategory" @bind:event="oninput" /><span class="line-prompt">Doctor / facility</span><input class="inline-text" maxlength="160" placeholder="Provider or hospital…" @bind="ActiveTab.MedicalProvider" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line"><span class="line-no">3</span><span class="line-prompt">Test / visit</span><input class="inline-text" maxlength="160" placeholder="Test, visit or procedure…" @bind="ActiveTab.MedicalTest" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line"><span class="line-no">4</span><span class="line-prompt">Result</span><input class="inline-text" maxlength="160" placeholder="Result or observation…" @bind="ActiveTab.MedicalValue" @bind:event="oninput" /><span class="line-prompt">Unit</span><input class="inline-text" maxlength="40" placeholder="mg/dL, mmHg…" @bind="ActiveTab.MedicalUnit" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line"><span class="line-no">5</span><span class="line-prompt">Reference range</span><input class="inline-text" maxlength="100" placeholder="Reference range, if supplied…" @bind="ActiveTab.MedicalReferenceRange" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line description-line"><span class="line-no">6</span><span class="line-prompt">Notes</span><textarea class="inline-description" placeholder="Full visit notes, report context or additional observations…" @bind="ActiveTab.Description" @bind:event="oninput" rows="7"></textarea></div>
+            </div>
+        }
         else if (SelectedModule == "Finance")
         {
             <div class="ph-notepad-document">
@@ -145,6 +156,16 @@
         public string FinanceReference { get; set; } = "";
         public string? SavedFinanceId { get; set; }
         public string? SavedFinanceDate { get; set; }
+        public string MedicalDate { get; set; } = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+        public string MedicalRecordType { get; set; } = "Doctor visit";
+        public string MedicalCategory { get; set; } = "General";
+        public string MedicalProvider { get; set; } = "";
+        public string MedicalTest { get; set; } = "";
+        public string MedicalValue { get; set; } = "";
+        public string MedicalUnit { get; set; } = "";
+        public string MedicalReferenceRange { get; set; } = "";
+        public string? SavedMedicalId { get; set; }
+        public string? SavedMedicalDate { get; set; }
         public string SelectedModule { get; set; } = "";
         public string DirectoryName { get; set; } = "";
         public string DirectoryEntityType { get; set; } = "Person";
@@ -161,7 +182,7 @@
         public string? SavedCaptureId { get; set; }
     }
 
-    private static readonly string[] Modules = ["Applications", "Career", "Resume", "Tasks", "Reminders", "Scheduler", "Personal Workspace", "Finance", "Quick Capture", "Directory", "Documents", "Exams"];
+    private static readonly string[] Modules = ["Applications", "Career", "Resume", "Tasks", "Reminders", "Scheduler", "Personal Workspace", "Finance", "Medical Records", "Quick Capture", "Directory", "Documents", "Exams"];
     private readonly List<EditorTab> tabs = [new EditorTab()];
     private Guid activeTabId;
     private sealed class ModuleWindowState { public bool Minimized { get; set; } public bool Maximized { get; set; } }
@@ -169,9 +190,9 @@
     private string? activeModule;
     private string SelectedModule => ActiveTab.SelectedModule;
     private string statusMessage = "";
-    private bool ready, directoryReady, captureReady, financeReady, loading = true, saving;
-    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Finance" => financeReady, _ => false };
-    private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Finance" => "Save transaction", _ => "Save reminder" };
+    private bool ready, directoryReady, captureReady, financeReady, medicalReady, loading = true, saving;
+    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Finance" => financeReady, "Medical Records" => medicalReady, _ => false };
+    private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Finance" => "Save transaction", "Medical Records" => "Save medical record", _ => "Save reminder" };
     private EditorTab ActiveTab => tabs.First(x => x.Id == activeTabId);
 
     protected override async Task OnInitializedAsync()
@@ -187,6 +208,7 @@
                 directoryReady = config.Features.GetValueOrDefault("People directory and personal vault");
                 captureReady = config.Features.GetValueOrDefault("Running notes and quick capture");
                 financeReady = config.Features.GetValueOrDefault("Income and expenditure");
+                medicalReady = config.Features.GetValueOrDefault("Doctor visits and medical reports");
             }
         }
         catch { ready = false; }
@@ -229,6 +251,9 @@
             || tab.CaptureKey != "Custom"
             || !string.IsNullOrWhiteSpace(tab.FinanceAmount)
             || !string.IsNullOrWhiteSpace(tab.FinanceMerchant)
+            || !string.IsNullOrWhiteSpace(tab.MedicalProvider)
+            || !string.IsNullOrWhiteSpace(tab.MedicalTest)
+            || !string.IsNullOrWhiteSpace(tab.MedicalValue)
             || tab.Repeat != "once";
         if (hasContent && !await JS.InvokeAsync<bool>("confirm", $"Close '{tab.Name}' and discard its unsaved content?"))
             return;
@@ -263,6 +288,16 @@
             tab.FinanceReference = "";
             tab.SavedFinanceId = null;
             tab.SavedFinanceDate = null;
+            tab.MedicalDate = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+            tab.MedicalRecordType = "Doctor visit";
+            tab.MedicalCategory = "General";
+            tab.MedicalProvider = "";
+            tab.MedicalTest = "";
+            tab.MedicalValue = "";
+            tab.MedicalUnit = "";
+            tab.MedicalReferenceRange = "";
+            tab.SavedMedicalId = null;
+            tab.SavedMedicalDate = null;
             tab.Name = "Untitled";
             statusMessage = "The document was cleared.";
             return;
@@ -274,7 +309,7 @@
 
     private static string ModuleIcon(string module) => module switch
     {
-        "Applications" => "▣", "Career" => "◈", "Resume" => "▤", "Tasks" => "☑", "Reminders" => "◷", "Scheduler" => "▦", "Personal Workspace" => "⌂", "Directory" => "♙", "Finance" => "₹", "Quick Capture" => "⌕", "Documents" => "▧", "Exams" => "✎", _ => "•"
+        "Applications" => "▣", "Career" => "◈", "Resume" => "▤", "Tasks" => "☑", "Reminders" => "◷", "Scheduler" => "▦", "Personal Workspace" => "⌂", "Directory" => "♙", "Finance" => "₹", "Medical Records" => "✚", "Quick Capture" => "⌕", "Documents" => "▧", "Exams" => "✎", _ => "•"
     };
 
     private void SelectModule(string module)
@@ -287,7 +322,7 @@
         window.Minimized = false;
         activeModule = module;
         ActiveTab.SelectedModule = module;
-        statusMessage = module is "Reminders" or "Directory" or "Quick Capture" or "Finance"
+        statusMessage = module is "Reminders" or "Directory" or "Quick Capture" or "Finance" or "Medical Records"
             ? ""
             : $"'{module}' is open. Its module mapping and save adapter are still being connected.";
     }
@@ -388,6 +423,76 @@
             statusMessage = "Directory record saved to your existing People directory. The complete document text is stored in Notes.";
         }
         catch (Exception ex) { statusMessage = $"Could not save the directory record: {ex.Message}"; }
+        finally { saving = false; }
+    }
+
+    private async Task SaveMedicalAsync()
+    {
+        var tab = ActiveTab;
+        if (!DateOnly.TryParse(tab.MedicalDate, out var recordedDate))
+        {
+            statusMessage = "Choose a valid medical record date.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(tab.MedicalTest) && string.IsNullOrWhiteSpace(tab.Description))
+        {
+            statusMessage = "Enter a test, visit or procedure, or add notes before saving.";
+            return;
+        }
+        saving = true;
+        try
+        {
+            var record = new MedicalRecord
+            {
+                Id = tab.SavedMedicalId ?? Guid.NewGuid().ToString("N"),
+                RecordedDate = recordedDate,
+                RecordType = tab.MedicalRecordType,
+                ClinicalCategory = string.IsNullOrWhiteSpace(tab.MedicalCategory) ? "General" : tab.MedicalCategory.Trim(),
+                DoctorOrFacility = tab.MedicalProvider.Trim(),
+                TestName = tab.MedicalTest.Trim(),
+                Value = tab.MedicalValue.Trim(),
+                Unit = tab.MedicalUnit.Trim(),
+                ReferenceRange = tab.MedicalReferenceRange.Trim(),
+                Notes = tab.Description,
+                FamilyMemberName = "YOU"
+            };
+            if (string.IsNullOrWhiteSpace(tab.SavedMedicalId))
+            {
+                var monthRecords = await PersonalRecords.GetMedicalMonthAsync(recordedDate.Year, recordedDate.Month);
+                monthRecords.Add(record);
+                await PersonalRecords.SaveMedicalMonthAsync(recordedDate.Year, recordedDate.Month, monthRecords);
+            }
+            else
+            {
+                if (!DateOnly.TryParse(tab.SavedMedicalDate, out var previousDate))
+                    throw new IOException("The saved medical record date is unavailable. Reopen the record before editing.");
+                var previousMonth = await PersonalRecords.GetMedicalMonthAsync(previousDate.Year, previousDate.Month);
+                var previous = previousMonth.FirstOrDefault(x => x.Id == tab.SavedMedicalId)
+                    ?? throw new IOException("The saved medical record could not be found in its original month.");
+                record.FamilyMemberId = previous.FamilyMemberId;
+                record.FamilyMemberName = previous.FamilyMemberName;
+                record.PastedReportText = previous.PastedReportText;
+                if (previousDate.Year != recordedDate.Year || previousDate.Month != recordedDate.Month)
+                {
+                    previousMonth.RemoveAll(x => x.Id == record.Id);
+                    await PersonalRecords.SaveMedicalMonthAsync(previousDate.Year, previousDate.Month, previousMonth);
+                    var destinationMonth = await PersonalRecords.GetMedicalMonthAsync(recordedDate.Year, recordedDate.Month);
+                    destinationMonth.Add(record);
+                    await PersonalRecords.SaveMedicalMonthAsync(recordedDate.Year, recordedDate.Month, destinationMonth);
+                }
+                else
+                {
+                    var index = previousMonth.FindIndex(x => x.Id == record.Id);
+                    previousMonth[index] = record;
+                    await PersonalRecords.SaveMedicalMonthAsync(recordedDate.Year, recordedDate.Month, previousMonth);
+                }
+            }
+            tab.SavedMedicalId = record.Id;
+            tab.SavedMedicalDate = recordedDate.ToString("yyyy-MM-dd");
+            tab.Name = string.IsNullOrWhiteSpace(tab.MedicalTest) ? "Medical record" : tab.MedicalTest.Trim();
+            statusMessage = "Medical record saved to your existing Health / MedicalRecords collection. The full document text is stored in Notes.";
+        }
+        catch (Exception ex) { statusMessage = $"Could not save the medical record: {ex.Message}"; }
         finally { saving = false; }
     }
 
@@ -528,6 +633,11 @@
     private async Task SaveAsync()
     {
         if (saving || !CanSaveSelectedModule) return;
+        if (SelectedModule == "Medical Records")
+        {
+            await SaveMedicalAsync();
+            return;
+        }
         if (SelectedModule == "Finance")
         {
             await SaveFinanceAsync();
