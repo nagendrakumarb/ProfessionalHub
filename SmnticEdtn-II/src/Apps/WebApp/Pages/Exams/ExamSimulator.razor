@@ -750,49 +750,68 @@
     {
         try
         {
-            var themeTask = Store.GetSettingAsync("theme");
-            var nameTask = Store.GetSettingAsync(ProfileSetting("name"));
-            var emailTask = Store.GetSettingAsync(ProfileSetting("email"));
-            var phoneTask = Store.GetSettingAsync(ProfileSetting("phone"));
-            var addressTask = Store.GetSettingAsync(ProfileSetting("address"));
-            var photoTask = Store.GetSettingAsync(ProfileSetting("photo"));
-            var reminderTask = Store.GetSettingAsync(ProfileSetting("exam-reminder-minutes"));
-            var scheduleTestModeTask = Store.GetSettingAsync("exam-scheduling-test-mode");
-
-            await Task.WhenAll(themeTask, nameTask, emailTask, phoneTask, addressTask, photoTask, reminderTask, scheduleTestModeTask);
+            // Candidate settings share one YAML file. Reading it once avoids several
+            // simultaneous browser-file loads that were blocking the first Practice click.
+            var settings = await Store.GetSettingsAsync(
+                "theme",
+                ProfileSetting("name"),
+                ProfileSetting("email"),
+                ProfileSetting("phone"),
+                ProfileSetting("address"),
+                ProfileSetting("photo"),
+                ProfileSetting("exam-reminder-minutes"),
+                ProfileSetting("exam-scheduling-test-mode"));
             if (disposed) return;
 
-            darkMode = await themeTask == "dark";
-            profileName = await nameTask ?? "";
-            profileEmail = await emailTask ?? "";
-            profilePhone = await phoneTask ?? "";
-            profileAddress = await addressTask ?? "";
-            profilePhotoDataUrl = await photoTask ?? "";
+            darkMode = settings.GetValueOrDefault("theme") == "dark";
+            profileName = settings.GetValueOrDefault(ProfileSetting("name")) ?? "";
+            profileEmail = settings.GetValueOrDefault(ProfileSetting("email")) ?? "";
+            profilePhone = settings.GetValueOrDefault(ProfileSetting("phone")) ?? "";
+            profileAddress = settings.GetValueOrDefault(ProfileSetting("address")) ?? "";
+            profilePhotoDataUrl = settings.GetValueOrDefault(ProfileSetting("photo")) ?? "";
 
             // Older profile records may have been saved before profiles became
-            // account-scoped. Recover those local values once, then migrate them
-            // into the signed-in account's scope so the gate sees the same profile.
+            // account-scoped. Recover those local values in one read, then migrate them.
             if (!string.Equals(candidateProfileScope, "local", StringComparison.Ordinal))
             {
-                var legacyNameTask = string.IsNullOrWhiteSpace(profileName) ? Store.GetSettingAsync("candidate-profile:local:name") : Task.FromResult<string?>(null);
-                var legacyEmailTask = string.IsNullOrWhiteSpace(profileEmail) ? Store.GetSettingAsync("candidate-profile:local:email") : Task.FromResult<string?>(null);
-                var legacyPhoneTask = string.IsNullOrWhiteSpace(profilePhone) ? Store.GetSettingAsync("candidate-profile:local:phone") : Task.FromResult<string?>(null);
-                var legacyAddressTask = string.IsNullOrWhiteSpace(profileAddress) ? Store.GetSettingAsync("candidate-profile:local:address") : Task.FromResult<string?>(null);
-                var legacyPhotoTask = string.IsNullOrWhiteSpace(profilePhotoDataUrl) ? Store.GetSettingAsync("candidate-profile:local:photo") : Task.FromResult<string?>(null);
-                await Task.WhenAll(legacyNameTask, legacyEmailTask, legacyPhoneTask, legacyAddressTask, legacyPhotoTask);
-
+                var legacySettings = await Store.GetSettingsAsync(
+                    "candidate-profile:local:name",
+                    "candidate-profile:local:email",
+                    "candidate-profile:local:phone",
+                    "candidate-profile:local:address",
+                    "candidate-profile:local:photo");
                 var migrated = false;
-                if (string.IsNullOrWhiteSpace(profileName) && !string.IsNullOrWhiteSpace(await legacyNameTask)) { profileName = await legacyNameTask ?? ""; migrated = true; }
-                if (string.IsNullOrWhiteSpace(profileEmail) && !string.IsNullOrWhiteSpace(await legacyEmailTask)) { profileEmail = await legacyEmailTask ?? ""; migrated = true; }
-                if (string.IsNullOrWhiteSpace(profilePhone) && !string.IsNullOrWhiteSpace(await legacyPhoneTask)) { profilePhone = await legacyPhoneTask ?? ""; migrated = true; }
-                if (string.IsNullOrWhiteSpace(profileAddress) && !string.IsNullOrWhiteSpace(await legacyAddressTask)) { profileAddress = await legacyAddressTask ?? ""; migrated = true; }
-                if (string.IsNullOrWhiteSpace(profilePhotoDataUrl) && !string.IsNullOrWhiteSpace(await legacyPhotoTask)) { profilePhotoDataUrl = await legacyPhotoTask ?? ""; migrated = true; }
+                if (string.IsNullOrWhiteSpace(profileName) && !string.IsNullOrWhiteSpace(legacySettings.GetValueOrDefault("candidate-profile:local:name")))
+                {
+                    profileName = legacySettings.GetValueOrDefault("candidate-profile:local:name") ?? "";
+                    migrated = true;
+                }
+                if (string.IsNullOrWhiteSpace(profileEmail) && !string.IsNullOrWhiteSpace(legacySettings.GetValueOrDefault("candidate-profile:local:email")))
+                {
+                    profileEmail = legacySettings.GetValueOrDefault("candidate-profile:local:email") ?? "";
+                    migrated = true;
+                }
+                if (string.IsNullOrWhiteSpace(profilePhone) && !string.IsNullOrWhiteSpace(legacySettings.GetValueOrDefault("candidate-profile:local:phone")))
+                {
+                    profilePhone = legacySettings.GetValueOrDefault("candidate-profile:local:phone") ?? "";
+                    migrated = true;
+                }
+                if (string.IsNullOrWhiteSpace(profileAddress) && !string.IsNullOrWhiteSpace(legacySettings.GetValueOrDefault("candidate-profile:local:address")))
+                {
+                    profileAddress = legacySettings.GetValueOrDefault("candidate-profile:local:address") ?? "";
+                    migrated = true;
+                }
+                if (string.IsNullOrWhiteSpace(profilePhotoDataUrl) && !string.IsNullOrWhiteSpace(legacySettings.GetValueOrDefault("candidate-profile:local:photo")))
+                {
+                    profilePhotoDataUrl = legacySettings.GetValueOrDefault("candidate-profile:local:photo") ?? "";
+                    migrated = true;
+                }
                 if (migrated) await SaveCandidateProfileSettingsAsync();
             }
 
-            if (int.TryParse(await reminderTask, out var savedInterval))
+            if (int.TryParse(settings.GetValueOrDefault(ProfileSetting("exam-reminder-minutes")), out var savedInterval))
                 reminderIntervalMinutes = Math.Clamp(savedInterval, 15, 1440);
-            examSchedulingTestMode = await scheduleTestModeTask == "true";
+            examSchedulingTestMode = settings.GetValueOrDefault(ProfileSetting("exam-scheduling-test-mode")) == "true";
 
             await PrefillCandidateProfileFromSignInAsync();
             candidateName = profileName;
