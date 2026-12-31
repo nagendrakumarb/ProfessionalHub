@@ -408,9 +408,16 @@
 
     public override async ValueTask DisposeAsync()
     {
-        try { await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach", auditSentinel); } catch { }
-        pagingBridge?.Dispose();
-        await autoSave.FlushAsync();
+        if (!disposed)
+        {
+            disposed = true;
+            autoSave.StatusChanged -= OnAutoSaveStatusChanged;
+            try { await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach", auditSentinel); } catch { }
+            pagingBridge?.Dispose();
+            await autoSave.FlushAsync();
+            autoSave.Dispose();
+            base.Dispose();
+        }
         await base.DisposeAsync();
     }
     private static bool SupportedFile(string n)=>new[]{".jpg",".jpeg",".png",".webp",".txt",".md",".csv",".pdf",".doc",".docx"}.Contains(Path.GetExtension(n),StringComparer.OrdinalIgnoreCase);
