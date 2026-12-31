@@ -113,7 +113,7 @@
             <div class="ph-notepad-unavailable"><strong>@SelectedModule mapping is not enabled yet.</strong><p>Your document remains in this tab. No data will be sent to another module until its field mapping and save adapter are connected.</p></div>
         }
         <footer class="ph-notepad-footer">
-            <span>Document text is retained in full as the module Description.</span>
+            <span>The complete text is saved to @DocumentTextDestination.</span>
             <button type="button" class="ph-config-primary" @onclick="SaveAsync" disabled="@(saving || !CanSaveSelectedModule)">@(saving ? "Saving…" : SaveButtonLabel)</button>
         </footer>
     </section>
@@ -192,7 +192,8 @@
     private string statusMessage = "";
     private bool ready, directoryReady, captureReady, financeReady, medicalReady, loading = true, saving;
     private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Finance" => financeReady, "Medical Records" => medicalReady, _ => false };
-    private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Finance" => "Save transaction", "Medical Records" => "Save medical record", _ => "Save reminder" };
+    private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Finance" => "Save transaction", "Medical Records" => "Save medical record", "Reminders" => "Save reminder", _ => "Mapping in progress" };
+    private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Finance" => "Notes", "Medical Records" => "Notes", "Reminders" => "Body", _ => "the module's matching text field" };
     private EditorTab ActiveTab => tabs.First(x => x.Id == activeTabId);
 
     protected override async Task OnInitializedAsync()
@@ -528,7 +529,7 @@
                 Merchant = tab.FinanceMerchant.Trim(),
                 Reference = tab.FinanceReference.Trim(),
                 Notes = tab.Description,
-                Source = "Notepad"
+                Source = "Manual"
             };
             if (string.IsNullOrWhiteSpace(tab.SavedFinanceId))
             {
