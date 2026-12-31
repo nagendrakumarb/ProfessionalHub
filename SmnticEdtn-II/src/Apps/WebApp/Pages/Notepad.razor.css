@@ -36,3 +36,24 @@
  .ph-notepad-module-item .module-icon{font-size:1.45rem}
 }
 @media(prefers-reduced-motion:reduce){.ph-notepad-module-item{transition:none}}
+
+/* Floating Notepad++ module workspace with taskbar window management. */
+.ph-notepad{position:relative;min-height:calc(100vh - 5rem)}
+.ph-notepad-desktop-hint{position:fixed;left:50%;top:48%;transform:translate(-50%,-50%);display:flex;flex-direction:column;gap:.45rem;align-items:center;text-align:center;color:#617586;pointer-events:none;padding:1rem;max-width:34rem}
+.ph-notepad-desktop-hint strong{font-size:1.1rem;color:#385365}
+.ph-notepad-window{position:fixed;z-index:900;left:50%;top:50%;transform:translate(-50%,-50%);width:min(1040px,82vw);height:min(760px,78vh);min-width:min(360px,calc(100vw - 1rem));min-height:300px;max-width:calc(100vw - 1rem);max-height:calc(100vh - 6rem);display:flex;flex-direction:column;resize:both;overflow:hidden;background:#fff;border:1px solid #8297a5;border-radius:9px;box-shadow:0 22px 70px rgba(16,34,48,.32)}
+.ph-notepad-window.maximized{left:.35rem;top:.35rem;transform:none;width:calc(100vw - .7rem);height:calc(100vh - 5.5rem);max-width:none;max-height:none;resize:none}
+.ph-notepad-window-titlebar{flex:0 0 42px;display:flex;align-items:center;justify-content:space-between;padding:0 .45rem 0 .85rem;background:linear-gradient(180deg,#f7fafc,#e7edf2);border-bottom:1px solid #c4d0d8;user-select:none}
+.ph-notepad-window-caption{display:flex;align-items:center;gap:.6rem;color:#2b4557;font-size:.86rem}
+.ph-notepad-window-caption .window-app-mark{display:inline-grid;place-items:center;width:25px;height:25px;border-radius:6px;background:#dce9f3;font-size:1.1rem}
+.ph-notepad-window-actions{display:flex;align-items:center;gap:.2rem}
+.ph-notepad-window-actions button{width:38px;height:30px;border:0;border-radius:4px;background:transparent;color:#344e60;font-size:1.1rem;line-height:1}
+.ph-notepad-window-actions button:hover{background:#d9e3e9}
+.ph-notepad-window-actions .window-close:hover{background:#d94a4a;color:#fff}
+.ph-notepad-window>.ph-notepad-editor-shell{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;border:0;border-radius:0;box-shadow:none}
+.ph-notepad-window .ph-notepad-editor-shell>.ph-notepad-toolbar{flex:0 0 auto}
+.ph-notepad-window .ph-notepad-editor-shell>.ph-notepad-document,.ph-notepad-window .ph-notepad-editor-shell>.ph-notepad-unavailable{flex:1;overflow:auto}
+.ph-notepad-window .ph-notepad-footer{flex:0 0 auto}
+.ph-notepad-module-item.window-open::before{content:"";position:absolute;left:19px;right:19px;bottom:2px;height:2px;border-radius:2px;background:#8b9aa5}
+.ph-notepad-module-item.active.window-open::before{display:none}
+@media(max-width:700px){.ph-notepad-window{left:.35rem;top:.35rem;transform:none;width:calc(100vw - .7rem);height:calc(100vh - 5.5rem);min-width:0;min-height:260px;resize:none}.ph-notepad-window.maximized{left:.2rem;top:.2rem;width:calc(100vw - .4rem);height:calc(100vh - 5.2rem)}}
