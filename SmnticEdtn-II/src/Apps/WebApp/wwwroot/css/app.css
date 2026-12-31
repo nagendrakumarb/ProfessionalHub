@@ -7728,3 +7728,70 @@ body .ph-progress-dialog .ph-progress-brand-text small {
     max-width: 100% !important;
     overflow-wrap: anywhere !important;
 }
+
+
+/* Non-blocking application-wide progress: show activity without freezing the
+   current screen or preventing the user from continuing to work. */
+body .ph-progress-mask {
+    position: fixed !important;
+    inset: 96px 0 auto 0 !important;
+    z-index: 30000 !important;
+    display: flex !important;
+    align-items: flex-start !important;
+    justify-content: center !important;
+    padding: 8px 12px !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    pointer-events: none !important;
+    overscroll-behavior: auto !important;
+}
+body .ph-progress-dialog {
+    position: relative !important;
+    display: inline-flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: .65rem !important;
+    width: max-content !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-width: min(92vw, 520px) !important;
+    margin: 0 auto !important;
+    padding: .65rem 1rem !important;
+    border: 1px solid var(--ph-border, #cbd5e1) !important;
+    border-radius: 999px !important;
+    background: var(--ph-surface, #fff) !important;
+    color: var(--ph-text, #172b4d) !important;
+    box-shadow: 0 6px 22px rgba(15, 35, 50, .16) !important;
+    text-align: left !important;
+    pointer-events: none !important;
+    overflow: visible !important;
+}
+body .ph-progress-dialog .ph-progress-brand-lockup,
+body .ph-progress-dialog > span:last-child,
+body .ph-progress-dialog .ph-progress-track,
+body .ph-progress-dialog > small {
+    display: none !important;
+}
+body .ph-progress-dialog .ph-action-spinner {
+    display: inline-block !important;
+    width: 1rem !important;
+    height: 1rem !important;
+    min-width: 1rem !important;
+    min-height: 1rem !important;
+    flex: 0 0 1rem !important;
+}
+body .ph-progress-dialog .ph-progress-message,
+body .ph-progress-dialog strong {
+    display: inline !important;
+    margin: 0 !important;
+    font-size: .82rem !important;
+    line-height: 1.35 !important;
+    font-weight: 700 !important;
+    color: var(--ph-text, #172b4d) !important;
+    text-align: left !important;
+}
+@media (max-width: 600px) {
+    body .ph-progress-mask { inset-block-start: 76px !important; }
+    body .ph-progress-dialog { max-width: calc(100vw - 1rem) !important; }
+}
