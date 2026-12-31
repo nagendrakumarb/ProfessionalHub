@@ -70,10 +70,10 @@
         </div>
         <div class="ph-notepad-modulebar" aria-label="Automatic field mapping">
             <strong class="mapping-caption">Map typed lines:</strong>
-            <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Auto")" @onchange="() => SetMappingMode("Auto")" /> Auto</label>
-            <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Description")" @onchange="() => SetMappingMode("Description")" /> Description</label>
-            <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Title")" @onchange="() => SetMappingMode("Title")" /> Title</label>
-            <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Details")" @onchange="() => SetMappingMode("Details")" /> Details / Notes</label>
+            <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Auto")" @onchange='() => SetMappingMode("Auto")' /> Auto</label>
+            <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Description")" @onchange='() => SetMappingMode("Description")' /> Description</label>
+            <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Title")" @onchange='() => SetMappingMode("Title")' /> Title</label>
+            <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Details")" @onchange='() => SetMappingMode("Details")' /> Details / Notes</label>
             <span class="ph-notepad-module-hint">Auto places free text in the selected module’s natural description or notes field. Module-specific controls remain available below.</span>
         </div>
         <div class="ph-notepad-toolbar">
