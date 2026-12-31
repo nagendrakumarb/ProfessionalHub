@@ -526,7 +526,7 @@
             });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
-        catch (Exception ex) when (disposed && (ex is InvalidOperationException or ObjectDisposedException)) { }
+        catch (Exception ex) when (disposed && ex is InvalidOperationException) { }
     }
 
     private void DismissFeedback()
