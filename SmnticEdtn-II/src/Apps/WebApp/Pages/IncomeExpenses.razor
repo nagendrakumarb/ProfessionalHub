@@ -179,6 +179,7 @@
     private static readonly string[] Categories = ["D-Mart supermarket", "Apollo pharmacy", "Medwin pharmacy", "Medical shop", "Retail shop", "Hardware shop", "Stationery", "Puja items", "Water tank can", "Lower tank cleaning", "Upper tank cleaning", "Bakery - samosa", "Bakery - curry puff", "Bakery - ice cream cone", "Vegetables", "Tea and snacks", "Pocket money", "Weekend/outside tiffin", "Car petrol", "Bike petrol", "Car service", "Bike service", "PhonePe", "Bank statement", "Electricity bill", "Water bill", "Municipal tax", "Home electrical repair", "Miscellaneous purchase/repair"];
     private static readonly string[] ContributorTones = ["teal", "blue", "violet", "amber", "rose", "green"];
     private bool ready, busy, failed, loading = true, sourceMapped, sourcePermission, useExcelTemplateForImports;
+    private bool disposed;
     private int FinanceTabIndex { get; set; }
     private int FinanceSpreadsheetTabIndex { get; set; }
     private string currentUserName = "Your account";
@@ -555,7 +556,7 @@
             && string.Equals(saved.Merchant, incoming.Merchant, StringComparison.OrdinalIgnoreCase));
     }
 
-    private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
+    private void OnAutoSaveStatusChanged(string status) { if (!disposed) _ = InvokeAsync(StateHasChanged); }
     private Task OnFinanceWorkbookChanged(Workbook _) { autoSave.Queue(SaveFinanceGridAsync); return Task.CompletedTask; }
 
     private async Task SaveTaskCenterFinanceAsync(Workbook workbook)
@@ -564,7 +565,12 @@
         await SaveFinanceGridAsync();
         FinanceTabIndex = 1; FinanceSpreadsheetTabIndex = 1;
     }
-    public override void Dispose(){autoSave.StatusChanged-=OnAutoSaveStatusChanged;autoSave.Dispose();
+    public override void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        autoSave.StatusChanged -= OnAutoSaveStatusChanged;
+        autoSave.Dispose();
         base.Dispose();
     }
 
