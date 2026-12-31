@@ -228,8 +228,8 @@
                     <input class="notepad-prose" placeholder="on…" @bind="ActiveTab.Prose[1]" @bind:event="oninput" />
                     <input class="inline-date" type="date" aria-label="Transaction date" value="@ActiveTab.FinanceDate" @onchange="e => ActiveTab.FinanceDate = e.Value?.ToString() ?? string.Empty" />
                     <input class="notepad-prose" placeholder="under…" @bind="ActiveTab.Prose[2]" @bind:event="oninput" />
-                    <input class="inline-text" maxlength="100" list="notepad-finance-categories" placeholder="category…" @bind="ActiveTab.FinanceCategory" @bind:event="oninput" />
-                    <datalist id="notepad-finance-categories"><option>Food & groceries</option><option>Transport</option><option>Utilities</option><option>Medical</option><option>Salary</option><option>Business</option><option>Miscellaneous</option></datalist>
+                    <input class="inline-text" maxlength="100" list="notepad-finance-categories-@entryLine.Id" placeholder="category…" @bind="ActiveTab.FinanceCategory" @bind:event="oninput" />
+                    <datalist id="notepad-finance-categories-@entryLine.Id"><option>Food & groceries</option><option>Transport</option><option>Utilities</option><option>Medical</option><option>Salary</option><option>Business</option><option>Miscellaneous</option></datalist>
                 </p>
                 <p class="ph-notepad-sentence">
                     <input class="notepad-prose" placeholder="for…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
@@ -271,7 +271,7 @@
             @for (var lineIndex = 0; lineIndex < ActiveTab.GetEntryLines(SelectedModule).Count; lineIndex++)
             {
                 var entryLine = ActiveTab.GetEntryLines(SelectedModule)[lineIndex];
-                <article class="entry-line-record @(entryLine.Collapsed ? "collapsed" : "")">
+                <article class="entry-line-record @(entryLine.Collapsed ? "collapsed" : "")" @key="entryLine.Id">
                     <header class="entry-line-record-header">
                         <span class="entry-line-number">@(lineIndex + 2)</span>
                         <strong>@EntryRecordSummary(entryLine.Record, entryLine.Text)</strong>
@@ -632,7 +632,8 @@
         var values = new[]
         {
             record.Title, record.DirectoryName, record.PaymentDescription,
-            record.StockName, record.MedicalTest, record.FinanceMerchant,
+            record.PaymentCounterparty, record.StockName, record.MedicalTest,
+            record.MedicalProvider, record.FinanceMerchant, record.FinanceAmount,
             record.CaptureValue, record.CommunicationSenderName,
             freeText
         };
@@ -650,16 +651,9 @@
 
     private string GetEntryNarrative(string module)
     {
-        var lines = ActiveTab.GetEntryLines(module)
-            .Where(x => !string.IsNullOrWhiteSpace(x.Text))
-            .ToArray();
-        var prose = ActiveTab.GetProse(module)
+        return string.Join(Environment.NewLine, ActiveTab.GetProse(module)
             .Where(x => !string.IsNullOrWhiteSpace(x))
-            .Select(x => x.Trim());
-        var descriptionLines = lines
-            .Where(x => x.MappingMode != "Title")
-            .Select(x => x.Text.Trim());
-        return string.Join(Environment.NewLine, prose.Concat(descriptionLines));
+            .Select(x => x.Trim()));
     }
 
     private void ApplyTitleMappedLines(string module)
@@ -1523,7 +1517,6 @@
     private async Task SaveCurrentEntryAsync()
     {
         if (saving || !CanSaveSelectedModule) return;
-        ApplyTitleMappedLines(SelectedModule);
         var narrative = GetEntryNarrative(SelectedModule);
         ActiveTab.Description = narrative;
         if (SelectedModule == "Communications")
