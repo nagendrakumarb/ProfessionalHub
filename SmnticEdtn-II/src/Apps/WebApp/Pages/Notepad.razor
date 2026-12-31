@@ -553,19 +553,38 @@
 
     private bool HasModuleContent(string module)
     {
+        // Inspect every editable field, not just the obvious title/value fields.
+        // This is used by tab/window close guards, so omitting a field here could
+        // silently discard a partially completed record.
         var tab = ActiveTab;
         var prose = tab.GetProse(module);
         var hasProse = prose.Any(x => !string.IsNullOrWhiteSpace(x));
+        static bool Has(params string?[] values) => values.Any(x => !string.IsNullOrWhiteSpace(x));
+
         return module switch
         {
-            "Reminders" => hasProse || !string.IsNullOrWhiteSpace(tab.Title) || !string.IsNullOrWhiteSpace(tab.DueDate),
-            "Directory" => hasProse || !string.IsNullOrWhiteSpace(tab.DirectoryName) || !string.IsNullOrWhiteSpace(tab.DirectoryRelationship) || !string.IsNullOrWhiteSpace(tab.DirectoryMobile) || !string.IsNullOrWhiteSpace(tab.DirectoryWhatsApp) || !string.IsNullOrWhiteSpace(tab.DirectoryEmail) || !string.IsNullOrWhiteSpace(tab.DirectoryBirthday) || !string.IsNullOrWhiteSpace(tab.DirectoryAddress),
-            "Communications" => hasProse || !string.IsNullOrWhiteSpace(tab.CommunicationSenderName) || !string.IsNullOrWhiteSpace(tab.CommunicationLinkedInUrl),
-            "Payments" => hasProse || !string.IsNullOrWhiteSpace(tab.PaymentDescription) || !string.IsNullOrWhiteSpace(tab.PaymentCounterparty) || !string.IsNullOrWhiteSpace(tab.PaymentExpectedAmount) || !string.IsNullOrWhiteSpace(tab.PaymentUpiId) || !string.IsNullOrWhiteSpace(tab.PaymentCheckoutUrl),
-            "Household Stock" => hasProse || !string.IsNullOrWhiteSpace(tab.StockName),
-            "Medical Records" => hasProse || !string.IsNullOrWhiteSpace(tab.MedicalProvider) || !string.IsNullOrWhiteSpace(tab.MedicalTest) || !string.IsNullOrWhiteSpace(tab.MedicalValue),
-            "Income & Expenditure" => hasProse || !string.IsNullOrWhiteSpace(tab.FinanceAmount) || !string.IsNullOrWhiteSpace(tab.FinanceMerchant) || !string.IsNullOrWhiteSpace(tab.FinanceReference),
-            "Quick Capture" => hasProse || !string.IsNullOrWhiteSpace(tab.CaptureValue),
+            "Reminders" => hasProse || Has(tab.Title, tab.DueDate)
+                || (Has(tab.DueDate) && tab.DueTime != "09:00")
+                || (Has(tab.Title, tab.DueDate) && tab.Repeat != "once"),
+            "Directory" => hasProse || Has(tab.DirectoryName, tab.DirectoryRelationship,
+                tab.DirectoryMobile, tab.DirectoryWhatsApp, tab.DirectoryEmail,
+                tab.DirectoryBirthday, tab.DirectoryAddress),
+            "Communications" => hasProse || Has(tab.CommunicationSenderName, tab.CommunicationLinkedInUrl),
+            "Payments" => hasProse || Has(tab.PaymentDescription, tab.PaymentCounterparty,
+                tab.PaymentExpectedAmount, tab.PaymentUpiId, tab.PaymentCheckoutUrl),
+            "Household Stock" => hasProse || Has(tab.StockName, tab.StockCustomType)
+                || tab.StockQuantity != "1" || tab.StockThreshold != "1"
+                || tab.StockDailyUseRate != "0" || tab.StockSupplierLeadDays != "0"
+                || tab.StockCategory != "Groceries & Staples" || tab.StockUnit != "items"
+                || tab.StockPersonName != "YOU",
+            "Medical Records" => hasProse || Has(tab.MedicalProvider, tab.MedicalTest,
+                tab.MedicalValue, tab.MedicalUnit, tab.MedicalReferenceRange)
+                || tab.MedicalRecordType != "Doctor visit" || tab.MedicalCategory != "General",
+            "Income & Expenditure" => hasProse || Has(tab.FinanceAmount, tab.FinanceMerchant,
+                tab.FinanceReference) || tab.FinanceType != "Expense"
+                || tab.FinanceCategory != "Miscellaneous",
+            "Quick Capture" => hasProse || Has(tab.CaptureValue)
+                || tab.CaptureKey != "Custom",
             _ => hasProse
         };
     }
