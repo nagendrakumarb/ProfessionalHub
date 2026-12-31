@@ -5,6 +5,7 @@
 @inject IJSRuntime JS
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,StickyReminderSchedule> ReminderCreateHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,StickyReminderSchedule> ReminderHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,DirectoryPerson> DirectoryHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,DirectoryPerson> DirectoryCreateHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,QuickCaptureItem> CaptureHome
@@ -123,6 +124,7 @@
         public string DueDate { get; set; } = "";
         public string DueTime { get; set; } = "09:00";
         public string Repeat { get; set; } = "once";
+        public string? SavedReminderId { get; set; }
         public string SelectedModule { get; set; } = "";
         public string DirectoryName { get; set; } = "";
         public string DirectoryEntityType { get; set; } = "Person";
@@ -215,6 +217,7 @@
             tab.DueDate = "";
             tab.DueTime = "09:00";
             tab.Repeat = "once";
+            tab.SavedReminderId = null;
             tab.SelectedModule = "";
             tab.DirectoryName = "";
             tab.DirectoryEntityType = "Person";
@@ -277,6 +280,7 @@
         activeModule = moduleWindows.Keys.LastOrDefault();
         if (activeModule is not null && moduleWindows[activeModule].Minimized)
             moduleWindows[activeModule].Minimized = false;
+        ActiveTab.SelectedModule = activeModule ?? "";
     }
 
     private async Task SaveDirectoryAsync()
@@ -455,19 +459,44 @@
                 "monthly" => "0 9 1 * *",
                 _ => "0 9 * * *"
             };
-            var reminder = new StickyReminderSchedule
+            if (string.IsNullOrWhiteSpace(ActiveTab.SavedReminderId))
             {
-                Title = ActiveTab.Title.Trim(),
-                Body = ActiveTab.Description,
-                IsScheduled = scheduled.HasValue,
-                ScheduledAtLocal = scheduled,
-                RepeatMode = repeat,
-                Cron = cron,
-                StartDate = scheduled.HasValue ? DateOnly.FromDateTime(scheduled.Value) : DateOnly.FromDateTime(DateTime.Today),
-                Color = "yellow"
-            };
-            var created = await ReminderCreateHome.CreateAsync(reminder);
-            if (!created.Success) throw new IOException("The reminder could not be created in the selected data source.");
+                var reminder = new StickyReminderSchedule
+                {
+                    Title = ActiveTab.Title.Trim(),
+                    Body = ActiveTab.Description,
+                    IsScheduled = scheduled.HasValue,
+                    ScheduledAtLocal = scheduled,
+                    RepeatMode = repeat,
+                    Cron = cron,
+                    StartDate = scheduled.HasValue ? DateOnly.FromDateTime(scheduled.Value) : DateOnly.FromDateTime(DateTime.Today),
+                    Color = "yellow"
+                };
+                var created = await ReminderCreateHome.CreateAsync(reminder);
+                if (!created.Success) throw new IOException("The reminder could not be created in the selected data source.");
+                ActiveTab.SavedReminderId = reminder.Id;
+            }
+            else
+            {
+                var lease = await ReminderHome.CheckoutAsync(ActiveTab.SavedReminderId, "Notepad reminder editor");
+                try
+                {
+                    var reminder = lease.WorkingCopy;
+                    reminder.Title = ActiveTab.Title.Trim();
+                    reminder.Body = ActiveTab.Description;
+                    reminder.IsScheduled = scheduled.HasValue;
+                    reminder.ScheduledAtLocal = scheduled;
+                    reminder.RepeatMode = repeat;
+                    reminder.Cron = cron;
+                    reminder.StartDate = scheduled.HasValue ? DateOnly.FromDateTime(scheduled.Value) : DateOnly.FromDateTime(DateTime.Today);
+                    var returned = await ReminderHome.ReturnAsync(lease, reminder);
+                    if (!returned.Success) throw new IOException("This reminder changed elsewhere. Reload it before saving again.");
+                }
+                finally
+                {
+                    if (!lease.IsReleased) await ReminderHome.ReleaseWithoutChangesAsync(lease);
+                }
+            }
             statusMessage = "Reminder saved. The complete document text is stored in Description, and the selected date/time/repeat values are stored in their reminder fields.";
             ActiveTab.Name = string.IsNullOrWhiteSpace(ActiveTab.Title) ? "Saved reminder" : ActiveTab.Title.Trim();
         }
