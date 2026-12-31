@@ -1286,12 +1286,14 @@
 
             try
             {
-                // Coalesce with a Save-button operation already in progress.
-                await SaveAsync();
+                // Wait only for a save already started by the Save button.
+                // Do not initiate a save against a stale/empty tab selection here.
+                if (activeSaveTask is { IsCompleted: false })
+                    await activeSaveTask;
+
                 if (!string.IsNullOrWhiteSpace(statusMessage)
                     && (statusMessage.Contains("could not", StringComparison.OrdinalIgnoreCase)
-                        || statusMessage.Contains("remains open", StringComparison.OrdinalIgnoreCase)
-                        || statusMessage.Contains("not available", StringComparison.OrdinalIgnoreCase)))
+                        || statusMessage.Contains("remains open", StringComparison.OrdinalIgnoreCase)))
                     return;
 
                 await PersistNotepadDraftsAsync();
