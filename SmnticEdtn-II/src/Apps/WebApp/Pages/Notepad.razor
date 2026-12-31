@@ -19,6 +19,9 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,CommunicationSettings> CommunicationHome
 @inject JobApplicationStore JobApplications
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,ProfessionalHub.Services.VaultRecord> VaultHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,ProfessionalHub.Services.VaultRecord> VaultCreateHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<ProfessionalHub.Services.DirectoryPerson> VaultPeopleCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,CommunicationSettings> CommunicationCreateHome
 
 <PageTitle>Intelligent Notepad | Professional Hub</PageTitle>
@@ -257,6 +260,29 @@
                 </p>
             </div>
         }
+        else if (SelectedModule == "Personal Vault")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <span>Keep a record of</span>
+                    <input class="inline-text" maxlength="200" placeholder="record name…" @bind="ActiveTab.VaultName" @bind:event="oninput" />
+                    <span>under</span>
+                    <input class="inline-text" maxlength="100" list="notepad-vault-categories" placeholder="category…" @bind="ActiveTab.VaultCategory" @bind:event="oninput" />
+                    <datalist id="notepad-vault-categories"><option>Identity & Personal</option><option>Education & Career</option><option>Financial, Income & Tax</option><option>Utility & Household Bills</option><option>Vehicles & Transit</option><option>Appliances, Electronics & Warranties</option><option>Credentials & Access Security</option><option>Insurance</option><option>Health & Medical</option><option>Subscriptions & Licenses</option><option>Other</option></datalist>
+                </p>
+                <p class="ph-notepad-sentence">
+                    <span>Belongs to</span>
+                    <input class="inline-text" maxlength="120" list="notepad-vault-people" placeholder="YOU or person's name…" @bind="ActiveTab.VaultPersonName" @bind:event="oninput" />
+                    <datalist id="notepad-vault-people"><option>YOU</option>@foreach (var person in vaultPeople) { <option>@person.Name</option> }</datalist>
+                    <span>Maturity</span><input class="inline-date" type="date" aria-label="Maturity date" @bind="ActiveTab.VaultMaturityDate" />
+                    <span>Expiry</span><input class="inline-date" type="date" aria-label="Expiry date" @bind="ActiveTab.VaultExpiryDate" />
+                    <span>Renewal</span><input class="inline-date" type="date" aria-label="Renewal date" @bind="ActiveTab.VaultRenewalDate" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <textarea class="entry-line-text" rows="3" placeholder="Record details and notes… Standard details are stored as entered. Use the Personal Vault workspace for passphrase-protected details and proof attachments." @bind="ActiveTab.VaultDetails" @bind:event="oninput"></textarea>
+                </p>
+            </div>
+        }
         else if (SelectedModule == "Applied Jobs")
         {
             <div class="ph-notepad-document prose-document">
@@ -487,6 +513,22 @@
                 </p>
             </div>
         }
+        else if (entryLine.Record.SelectedModule == "Personal Vault")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="inline-text" maxlength="200" placeholder="record name…" @bind="entryLine.Record.VaultName" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="100" list="notepad-vault-categories" placeholder="category…" @bind="entryLine.Record.VaultCategory" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="120" list="notepad-vault-people" placeholder="YOU or person…" @bind="entryLine.Record.VaultPersonName" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <span>Maturity</span><input class="inline-date" type="date" aria-label="Maturity date" @bind="entryLine.Record.VaultMaturityDate" />
+                    <span>Expiry</span><input class="inline-date" type="date" aria-label="Expiry date" @bind="entryLine.Record.VaultExpiryDate" />
+                    <span>Renewal</span><input class="inline-date" type="date" aria-label="Renewal date" @bind="entryLine.Record.VaultRenewalDate" />
+                    <textarea class="entry-line-text" rows="3" placeholder="record details and notes…" @bind="entryLine.Record.VaultDetails" @bind:event="oninput"></textarea>
+                </p>
+            </div>
+        }
         else if (entryLine.Record.SelectedModule == "Applied Jobs")
         {
             <div class="ph-notepad-document prose-document">
@@ -631,6 +673,14 @@
         public string JobSource { get; set; } = "Notepad";
         public string JobDescription { get; set; } = "";
         public string JobStatus { get; set; } = "Applied";
+        public string VaultRecordId { get; set; } = "";
+        public string VaultName { get; set; } = "";
+        public string VaultCategory { get; set; } = "Identity & Personal";
+        public string VaultPersonName { get; set; } = "YOU";
+        public string VaultDetails { get; set; } = "";
+        public string VaultMaturityDate { get; set; } = "";
+        public string VaultExpiryDate { get; set; } = "";
+        public string VaultRenewalDate { get; set; } = "";
     }
 
     private static readonly string[] Modules = ["Resume Analysis", "Career & Documents", "Applied Jobs", "Exam Suite", "Income & Expenditure", "Payments", "Medical Records", "Household Stock", "Directory", "Personal Vault", "Task Center", "Quick Capture", "Reminders", "Reminder History", "Communications", "Exception Reports", "Insights", "Settings", "Scheduler", "Personal Workspace"];
@@ -642,12 +692,13 @@
     private EditorTab? activeEntryOverride;
     private string SelectedModule => ActiveTab.SelectedModule;
     private string statusMessage = "";
-    private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, jobsReady, loading = true, saving;
-    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, "Communications" => communicationsReady, "Applied Jobs" => jobsReady, _ => false };
+    private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, jobsReady, vaultReady, loading = true, saving;
+    private List<ProfessionalHub.Services.DirectoryPerson> vaultPeople = [];
+    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, "Communications" => communicationsReady, "Applied Jobs" => jobsReady, "Personal Vault" => vaultReady, _ => false };
     private string SaveButtonLabel => ActiveTab.GetEntryLines(SelectedModule).Any(x => !string.IsNullOrWhiteSpace(x.Text) || HasModuleRecordContent(x.Record, SelectedModule))
         ? "Save all records"
-        : SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Payments" => "Save payment setup", "Communications" => "Save communication settings", "Reminders" => "Save reminder", "Applied Jobs" => "Save application", _ => "Mapping in progress" };
-    private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Household Stock" => "Context", "Payments" => "Notes", "Communications" => "Signature", "Reminders" => "Body", "Applied Jobs" => "the saved application record", _ => "the module's matching text field" };
+        : SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Payments" => "Save payment setup", "Communications" => "Save communication settings", "Reminders" => "Save reminder", "Applied Jobs" => "Save application", "Personal Vault" => "Save vault record", _ => "Mapping in progress" };
+    private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Household Stock" => "Context", "Payments" => "Notes", "Communications" => "Signature", "Reminders" => "Body", "Applied Jobs" => "the saved application record", "Personal Vault" => "Vault record details", _ => "the module's matching text field" };
     private EditorTab ActiveTab => activeEntryOverride ?? tabs.First(x => x.Id == activeTabId);
     private void SetMappingMode(string mode)
     {
@@ -754,9 +805,19 @@
                 medicalReady = config.Features.GetValueOrDefault("Doctor visits and medical reports");
                 stockReady = config.Features.GetValueOrDefault("Household stock and low-stock reminders");
                 communicationsReady = config.Features.GetValueOrDefault("Communications and publishing");
+                vaultReady = directoryReady;
             }
         }
         catch { ready = false; }
+        try
+        {
+            if (vaultReady)
+            {
+                var peoplePage = await VaultPeopleCatalog.ReadPageAsync(0, 100);
+                vaultPeople = peoplePage.Items.ToList();
+            }
+        }
+        catch { vaultPeople = []; }
         try
         {
             var jobState = await JobApplications.GetStateAsync();
@@ -797,7 +858,7 @@
         var supportedModules = new HashSet<string>(StringComparer.Ordinal)
         {
             "Reminders", "Directory", "Communications", "Payments",
-            "Household Stock", "Medical Records", "Income & Expenditure", "Quick Capture", "Applied Jobs"
+            "Household Stock", "Medical Records", "Income & Expenditure", "Quick Capture", "Applied Jobs", "Personal Vault"
         };
 
         try
@@ -1000,6 +1061,8 @@
                 tab.MedicalValue, tab.MedicalUnit, tab.MedicalReferenceRange)
                 || tab.MedicalRecordType != "Doctor visit" || tab.MedicalCategory != "General",
             "Applied Jobs" => Has(tab.JobTitle, tab.JobCompany, tab.JobLocation, tab.JobUrl, tab.JobDescription),
+            "Personal Vault" => Has(tab.VaultName, tab.VaultDetails, tab.VaultMaturityDate, tab.VaultExpiryDate, tab.VaultRenewalDate)
+                || tab.VaultCategory != "Identity & Personal" || tab.VaultPersonName != "YOU",
             "Income & Expenditure" => hasProse || Has(tab.FinanceAmount, tab.FinanceMerchant,
                 tab.FinanceReference) || tab.FinanceType != "Expense"
                 || tab.FinanceCategory != "Miscellaneous",
@@ -1029,6 +1092,96 @@
         if (activeModule is not null && moduleWindows[activeModule].Minimized)
             moduleWindows[activeModule].Minimized = false;
         ActiveTab.SelectedModule = activeModule ?? "";
+    }
+
+    private async Task SaveVaultRecordAsync()
+    {
+        var tab = ActiveTab;
+        if (string.IsNullOrWhiteSpace(tab.VaultName))
+        {
+            statusMessage = "Enter a name for the vault record before saving.";
+            return;
+        }
+        if (tab.VaultCategory.Length > 100 || tab.VaultPersonName.Length > 120)
+        {
+            statusMessage = "The category or person name is too long.";
+            return;
+        }
+        DateOnly? ParseDate(string value, string label)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            if (DateOnly.TryParse(value, out var parsed)) return parsed;
+            throw new FormatException($"Enter a valid {label} date.");
+        }
+        saving = true;
+        ProfessionalHub.CanonicalWorkspace.CheckoutLease<string, ProfessionalHub.Services.VaultRecord>? lease = null;
+        try
+        {
+            var maturity = ParseDate(tab.VaultMaturityDate, "maturity");
+            var expiry = ParseDate(tab.VaultExpiryDate, "expiry");
+            var renewal = ParseDate(tab.VaultRenewalDate, "renewal");
+            var personName = string.IsNullOrWhiteSpace(tab.VaultPersonName) ? "YOU" : tab.VaultPersonName.Trim();
+            var isSelf = personName.Equals("YOU", StringComparison.OrdinalIgnoreCase);
+            var person = isSelf ? null : vaultPeople.FirstOrDefault(x => x.Name.Equals(personName, StringComparison.OrdinalIgnoreCase));
+            if (!isSelf && person is null)
+            {
+                statusMessage = $"'{personName}' is not in your Directory. Add the person there first, or choose YOU.";
+                return;
+            }
+            ProfessionalHub.Services.VaultRecord record;
+            if (!string.IsNullOrWhiteSpace(tab.VaultRecordId))
+            {
+                lease = await VaultHome.CheckoutAsync(tab.VaultRecordId, "Notepad");
+                record = lease.WorkingCopy;
+                if (record.ProtectDetails)
+                {
+                    statusMessage = "This record has protected details. Open Personal Vault to edit it with the vault passphrase.";
+                    await VaultHome.ReleaseWithoutChangesAsync(lease);
+                    lease = null;
+                    return;
+                }
+                record.Name = tab.VaultName.Trim();
+                record.Category = string.IsNullOrWhiteSpace(tab.VaultCategory) ? "Other" : tab.VaultCategory.Trim();
+                record.PersonId = person?.Id ?? "";
+                record.PersonName = isSelf ? "YOU" : person!.Name;
+                record.Details = string.Join(Environment.NewLine, new[] { tab.VaultDetails.Trim(), tab.Description.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                record.MaturityDate = maturity;
+                record.ExpiryDate = expiry;
+                record.RenewalDate = renewal;
+                record.UpdatedUtc = DateTimeOffset.UtcNow;
+                var returned = await VaultHome.ReturnAsync(lease, record);
+                lease = null;
+                if (!returned.Success) throw new InvalidOperationException("The vault record changed elsewhere. Reopen it before saving.");
+            }
+            else
+            {
+                record = new ProfessionalHub.Services.VaultRecord
+                {
+                    Name = tab.VaultName.Trim(),
+                    Category = string.IsNullOrWhiteSpace(tab.VaultCategory) ? "Other" : tab.VaultCategory.Trim(),
+                    PersonId = person?.Id ?? "",
+                    PersonName = isSelf ? "YOU" : person!.Name,
+                    Details = string.Join(Environment.NewLine, new[] { tab.VaultDetails.Trim(), tab.Description.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x))),
+                    MaturityDate = maturity,
+                    ExpiryDate = expiry,
+                    RenewalDate = renewal
+                };
+                var created = await VaultCreateHome.CreateAsync(record);
+                if (!created.Success) throw new IOException("The selected data source could not create the vault record.");
+                tab.VaultRecordId = record.Id;
+            }
+            tab.Name = tab.VaultName.Trim();
+            statusMessage = $"Vault record '{tab.VaultName.Trim()}' saved.";
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Could not save the vault record: {ex.Message}";
+        }
+        finally
+        {
+            if (lease is not null) try { await VaultHome.ReleaseWithoutChangesAsync(lease); } catch { }
+            saving = false;
+        }
     }
 
     private async Task SaveAppliedJobAsync()
@@ -1600,6 +1753,7 @@
                 "Income & Expenditure" when string.IsNullOrWhiteSpace(record.FinanceMerchant) => Set(() => record.FinanceMerchant = title),
                 "Quick Capture" when string.IsNullOrWhiteSpace(record.CaptureValue) => Set(() => record.CaptureValue = title),
                 "Applied Jobs" when string.IsNullOrWhiteSpace(record.JobTitle) => Set(() => record.JobTitle = title),
+                "Personal Vault" when string.IsNullOrWhiteSpace(record.VaultName) => Set(() => record.VaultName = title),
                 _ => false
             };
             if (!assigned) AppendMappedNarrative(record, module, title);
@@ -1716,6 +1870,18 @@
                     case "notes": case "description": AppendMappedNarrative(record, module, value); return true;
                 }
                 break;
+            case "Personal Vault":
+                switch (key)
+                {
+                    case "name": case "title": case "record": record.VaultName = value; return true;
+                    case "category": case "type": record.VaultCategory = value; return true;
+                    case "person": case "owner": case "belongs": record.VaultPersonName = value; return true;
+                    case "details": case "description": case "notes": record.VaultDetails = value; return true;
+                    case "maturity": case "maturitydate": record.VaultMaturityDate = value; return true;
+                    case "expiry": case "expirydate": case "expires": record.VaultExpiryDate = value; return true;
+                    case "renewal": case "renewaldate": record.VaultRenewalDate = value; return true;
+                }
+                break;
             case "Applied Jobs":
                 switch (key)
                 {
@@ -1786,6 +1952,11 @@
         if (saving || !CanSaveSelectedModule) return;
         var narrative = GetEntryNarrative(SelectedModule);
         ActiveTab.Description = narrative;
+        if (SelectedModule == "Personal Vault")
+        {
+            await SaveVaultRecordAsync();
+            return;
+        }
         if (SelectedModule == "Applied Jobs")
         {
             await SaveAppliedJobAsync();
