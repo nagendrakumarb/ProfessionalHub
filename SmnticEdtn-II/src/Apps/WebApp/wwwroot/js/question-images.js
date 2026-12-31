@@ -19,7 +19,7 @@ export function createObjectUrls(sources) {
     else if (typeof sources === "object" && ("bytes" in sources || "Bytes" in sources))
         items = [sources];
     else if (typeof sources === "object")
-        items = Object.keys(sources).filter(key => /^(0|[1-9]\\d*)$/.test(key)).sort((a, b) => Number(a) - Number(b)).map(key => sources[key]);
+        items = Object.keys(sources).filter(key => { const value = Number(key); return Number.isSafeInteger(value) && value >= 0 && String(value) === key; }).sort((a, b) => Number(a) - Number(b)).map(key => sources[key]);
     else throw new TypeError("Question image sources must be an array or array-like collection.");
 
     return items.map(item => {
