@@ -19,22 +19,37 @@ window.professionalHub.sessionFolder = {
     canonicalDrivePageTokens: new Map(),
     canonicalLocalMetadataCache: new Map(),
     canonicalChangeChannel: null,
+    canonicalChangeListeners: new Map(),
 
     ensureCanonicalChangeChannel() {
         if (this.canonicalChangeChannel || typeof BroadcastChannel === "undefined") return;
         try {
             const channel = new BroadcastChannel("professionalhub-canonical-changes");
-            channel.onmessage = event => {
-                const relativePath = String(event.data?.relativePath || "");
-                const parts = relativePath.split("/").filter(Boolean);
-                if (parts.length < 2) return;
-                const prefix = parts.slice(0, 2).join("/");
-                this.canonicalLocalMetadataCache.delete(prefix);
-                for (const key of this.canonicalDrivePageTokens.keys())
-                    if (key.startsWith(`${prefix}|`)) this.canonicalDrivePageTokens.delete(key);
-            };
+            channel.onmessage = event => this.dispatchCanonicalChange(String(event.data?.relativePath || ""));
             this.canonicalChangeChannel = channel;
         } catch { /* Cross-tab cache notifications are an optimization, not a storage dependency. */ }
+    },
+
+    dispatchCanonicalChange(relativePath) {
+        const parts = String(relativePath || "").split("/").filter(Boolean);
+        if (parts.length < 2) return;
+        const prefix = parts.slice(0, 2).join("/");
+        this.canonicalLocalMetadataCache.delete(prefix);
+        for (const key of this.canonicalDrivePageTokens.keys())
+            if (key.startsWith(`${prefix}|`)) this.canonicalDrivePageTokens.delete(key);
+        for (const [subscriptionId, listener] of this.canonicalChangeListeners)
+            listener.invokeMethodAsync("OnCanonicalChanged", relativePath).catch(() => this.canonicalChangeListeners.delete(subscriptionId));
+    },
+
+    subscribeCanonicalChanges(listener) {
+        this.ensureCanonicalChangeChannel();
+        const subscriptionId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
+        this.canonicalChangeListeners.set(subscriptionId, listener);
+        return subscriptionId;
+    },
+
+    unsubscribeCanonicalChanges(subscriptionId) {
+        return this.canonicalChangeListeners.delete(String(subscriptionId || ""));
     },
 
     focusGoogleDriveButton() {
@@ -871,8 +886,8 @@ window.professionalHub.sessionFolder = {
         const parts = String(relativePath || "").split("/").filter(Boolean);
         if (parts.length < 2) return;
         const prefix = parts.slice(0, 2).join("/");
-        this.canonicalLocalMetadataCache.delete(prefix);
         this.ensureCanonicalChangeChannel();
+        this.dispatchCanonicalChange(relativePath);
         try { this.canonicalChangeChannel?.postMessage({ relativePath }); } catch { }
         // Drive page tokens encode the sort order at the time they were fetched.
         // A write can move a record to the newest page, so discard every token

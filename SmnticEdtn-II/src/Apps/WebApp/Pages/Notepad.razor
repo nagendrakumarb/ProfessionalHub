@@ -55,6 +55,12 @@
         <header class="ph-notepad-titlebar">
             <div><span class="oes-eyebrow">PROFESSIONALHUB · INTELLIGENT EDITOR</span><h1>Notepad</h1><p>A familiar tabbed writing space with real module controls embedded in your document.</p></div>
         </header>
+        @if (tabs.Count == 0)
+        {
+            <section class="ph-notepad-desktop-hint" role="status"><strong>No open documents</strong><span>The saved reminder is in Reminders. Start a new document when you need another entry.</span><button type="button" class="ph-config-primary" @onclick="NewTab">＋ New document</button></section>
+        }
+        else
+        {
         <nav class="ph-notepad-tabs" aria-label="Open documents">
             @foreach (var tab in tabs)
             {
@@ -641,6 +647,7 @@
             }
         </footer>
     </section>
+        }
     </section>
     }
     @if (SelectedModule == "Reminders" && !ready && !loading)
@@ -770,6 +777,7 @@
 
     private static readonly string[] Modules = ["Resume Analysis", "Career & Documents", "Applied Jobs", "Exam Suite", "Income & Expenditure", "Payments", "Medical Records", "Household Stock", "Directory", "Personal Vault", "Task Center", "Quick Capture", "Reminders", "Reminder History", "Communications", "Exception Reports", "Insights", "Settings", "Scheduler", "Personal Workspace"];
     private readonly List<EditorTab> tabs = [new EditorTab()];
+    private readonly EditorTab emptyTab = new();
     private Guid activeTabId;
     private sealed class ModuleWindowState { public bool Minimized { get; set; } public bool Maximized { get; set; } }
     private readonly Dictionary<string, ModuleWindowState> moduleWindows = new(StringComparer.Ordinal);
@@ -778,6 +786,7 @@
     private string SelectedModule => ActiveTab.SelectedModule;
     private string statusMessage = "";
     private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, jobsReady, vaultReady, careerReady, loading = true, saving;
+    private bool saveOperationInProgress;
     private bool disposed;
     private List<ProfessionalHub.CanonicalWorkspace.CareerDocument> careerDocuments = ProfessionalHub.CanonicalWorkspace.CareerDocumentCatalog.EmptyData().ToList();
     private List<ProfessionalHub.Services.DirectoryPerson> vaultPeople = [];
@@ -786,7 +795,7 @@
         ? "Save all records"
         : SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Payments" => "Save payment setup", "Communications" => "Save communication settings", "Reminders" => "Save reminder", "Applied Jobs" => "Save application", "Personal Vault" => "Save vault record", "Career & Documents" => "Save career document", _ => "Mapping in progress" };
     private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Household Stock" => "Context", "Payments" => "Notes", "Communications" => "Signature", "Reminders" => "Body", "Applied Jobs" => "the saved application record", "Personal Vault" => "Vault record details", _ => "the module's matching text field" };
-    private EditorTab ActiveTab => activeEntryOverride ?? tabs.First(x => x.Id == activeTabId);
+    private EditorTab ActiveTab => activeEntryOverride ?? tabs.FirstOrDefault(x => x.Id == activeTabId) ?? emptyTab;
     private void SetMappingMode(string mode)
     {
         if (mode is not ("Auto" or "Description" or "Title" or "Details")) return;
@@ -1019,21 +1028,13 @@
         }
 
         var index = tabs.FindIndex(x => x.Id == id);
-        if (tabs.Count == 1)
+        tabs.RemoveAt(index);
+        if (tabs.Count == 0)
         {
-            var replacementTab = new EditorTab
-            {
-                Name = "Untitled",
-                SelectedModule = activeModule ?? "",
-                WorkingMonth = tab.WorkingMonth
-            };
-            tabs[index] = replacementTab;
-            activeTabId = replacementTab.Id;
-            statusMessage = "All mapped entries were saved. The document is now clear.";
+            activeTabId = Guid.Empty;
+            statusMessage = "All mapped entries were saved and the document was closed.";
             return;
         }
-
-        tabs.RemoveAt(index);
         if (activeTabId == id || !tabs.Any(x => x.Id == activeTabId))
         {
             activeTabId = tabs[Math.Min(index, tabs.Count - 1)].Id;
@@ -1194,6 +1195,12 @@
     private async Task CloseActiveWindowAsync()
     {
         if (activeModule is null) return;
+        if (tabs.Count == 0)
+        {
+            moduleWindows.Remove(activeModule);
+            activeModule = null;
+            return;
+        }
         var closingModule = activeModule;
 
         // The focused window is the save destination. Do not rely on the tab's
@@ -1204,6 +1211,7 @@
 
         if (HasModuleContent(closingModule) && CanSaveSelectedModule)
         {
+            statusMessage = "";
             await SaveAsync();
             if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
             {
@@ -1217,10 +1225,9 @@
         }
 
         moduleWindows.Remove(closingModule);
-        activeModule = moduleWindows.Keys.LastOrDefault();
-        if (activeModule is not null && moduleWindows[activeModule].Minimized)
-            moduleWindows[activeModule].Minimized = false;
-        document.SelectedModule = activeModule ?? "";
+        // Leave the desktop visible instead of promoting another editor after close.
+        activeModule = null;
+        document.SelectedModule = "";
     }
 
     private Task LoadCareerDocumentTextAsync(EditorTab tab)
@@ -2155,12 +2162,13 @@
 
     private async Task SaveAsync()
     {
-        if (saving || !CanSaveSelectedModule) return;
+        if (saving || saveOperationInProgress || !CanSaveSelectedModule) return;
         var document = tabs.First(x => x.Id == activeTabId);
         var module = document.SelectedModule;
         var entries = new List<(EditorTab Record, EntryLine? Line)> { (document, null) };
         entries.AddRange(document.GetEntryLines(module).Select(line => (line.Record, (EntryLine?)line)));
         var saved = 0;
+        saveOperationInProgress = true;
         try
         {
             foreach (var (record, line) in entries)
@@ -2185,8 +2193,8 @@
         finally
         {
             activeEntryOverride = null;
+            saveOperationInProgress = false;
         }
-
         statusMessage = saved == 0
             ? "There are no populated records to save."
             : $"{saved} {module} record{(saved == 1 ? "" : "s")} saved to the existing module storage.";
@@ -2278,9 +2286,15 @@
                 _ => "0 9 * * *"
             };
             if (string.IsNullOrWhiteSpace(ActiveTab.SavedReminderId))
+                ActiveTab.SavedReminderId = Guid.NewGuid().ToString("N");
+            if (string.IsNullOrWhiteSpace(ActiveTab.SavedReminderId)) throw new InvalidOperationException("A stable reminder ID could not be assigned.");
+            var reminderId = ActiveTab.SavedReminderId;
+            var existingReminder = await ReminderHome.LocateAsync(reminderId);
+            if (existingReminder is null)
             {
                 var reminder = new StickyReminderSchedule
                 {
+                    Id = reminderId,
                     Title = ActiveTab.Title.Trim(),
                     Body = ActiveTab.Description,
                     IsScheduled = scheduled.HasValue,
@@ -2291,12 +2305,15 @@
                     Color = "yellow"
                 };
                 var created = await ReminderCreateHome.CreateAsync(reminder);
-                if (!created.Success) throw new IOException("The reminder could not be created in the selected data source.");
-                ActiveTab.SavedReminderId = reminder.Id;
+                if (!created.Success)
+                {
+                    existingReminder = await ReminderHome.LocateAsync(reminderId);
+                    if (existingReminder is null) throw new IOException("The reminder could not be created in the selected data source.");
+                }
             }
-            else
+            if (existingReminder is not null)
             {
-                var lease = await ReminderHome.CheckoutAsync(ActiveTab.SavedReminderId, "Notepad reminder editor");
+                var lease = await ReminderHome.CheckoutAsync(reminderId, "Notepad reminder editor");
                 try
                 {
                     var reminder = lease.WorkingCopy;
@@ -2315,7 +2332,7 @@
                     if (!lease.IsReleased) await ReminderHome.ReleaseWithoutChangesAsync(lease);
                 }
             }
-            var persistedReminder = await ReminderHome.LocateAsync(ActiveTab.SavedReminderId);
+            var persistedReminder = await ReminderHome.LocateAsync(reminderId);
             if (persistedReminder is null
                 || !string.Equals(persistedReminder.Title, ActiveTab.Title.Trim(), StringComparison.Ordinal)
                 || !string.Equals(persistedReminder.Body, ActiveTab.Description, StringComparison.Ordinal))

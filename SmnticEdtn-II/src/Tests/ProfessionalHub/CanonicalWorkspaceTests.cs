@@ -39,6 +39,32 @@ public class CanonicalWorkspaceTests(ITestOutputHelper output)
         output.WriteLine($"Direct lookup benchmark: {iterations} lookups across 500 shelf records; average {timer.Elapsed.TotalMilliseconds/iterations:F4} ms per lookup (in-memory storage provider).");
     }
 
+    [Fact]
+    public async Task StableReminderIdRetryCreatesOneRecordAndCollectionReadReturnsIt()
+    {
+        var storage = new MemoryCanonicalStorage();
+        var session = new SessionYamlStore(new FeatureEnabledJsRuntime());
+        var home = new CanonicalShelfHome<StickyReminderSchedule>(
+            storage, Yaml, session, "Reminders", "Sticky", "sticky-reminders.yaml", note => note.Id);
+        var reminder = new StickyReminderSchedule { Id = "stable-notepad-reminder", Title = "Pay the bill", Body = "Tomorrow" };
+
+        var firstSave = await home.CreateAsync(reminder);
+        var retriedSave = await home.CreateAsync(new StickyReminderSchedule
+        {
+            Id = reminder.Id, Title = reminder.Title, Body = reminder.Body
+        });
+        var readBack = await home.LocateAsync(reminder.Id);
+        var collection = await home.ReadPageAsync(0, 50);
+
+        Assert.True(firstSave.Success);
+        Assert.False(retriedSave.Success);
+        Assert.True(retriedSave.ConflictDetected);
+        Assert.NotNull(readBack);
+        Assert.Single(collection.Items);
+        Assert.Equal(reminder.Id, collection.Items[0].Id);
+        Assert.Equal(readBack.Title, collection.Items[0].Title);
+        Assert.Equal(readBack.Body, collection.Items[0].Body);
+    }
     [Fact] public async Task PersistentCanonicalHomeUsesOneYamlFilePerEntityAndReturnsWithVersionCheck()
     {
         var storage=new MemoryCanonicalStorage();var home=new CanonicalYamlHome<string,CareerDocument>(storage,Yaml,k=>CanonicalRecordPath.Build("Career","Documents",k),x=>x.Key);
@@ -399,6 +425,18 @@ public class CanonicalWorkspaceTests(ITestOutputHelper output)
         public string EntityFolder { get; init; } = string.Empty;
         public DateTimeOffset LastModifiedUtc { get; init; }
         public string? VersionToken { get; init; }
+    }
+    private sealed class FeatureEnabledJsRuntime : IJSRuntime
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+            => InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+        {
+            if (identifier != "professionalHub.sessionFolder.isFeatureEnabled" || typeof(TValue) != typeof(bool))
+                throw new NotSupportedException($"Unexpected JavaScript call: {identifier}");
+            return ValueTask.FromResult((TValue)(object)true);
+        }
     }
     private sealed class MemoryCanonicalStorage : ICanonicalPagedStorageProvider
     {
