@@ -236,7 +236,57 @@
     [JSInvokable]
     public async Task OnCanonicalChanged(string relativePath)
     {
-        if (disposed || !relativePath.StartsWith("Reminders/Sticky/", StringComparison.OrdinalIgnoreCase)) return;
+        if (disposed || string.IsNullOrWhiteSpace(relativePath)) return;
+
+        var normalizedPath = relativePath.Replace('\\', '/');
+        if (!normalizedPath.StartsWith("Reminders/Sticky/", StringComparison.OrdinalIgnoreCase)) return;
+
+        // A new reminder may not sort onto the currently loaded first page.
+        // Resolve the changed entity by its canonical ID and merge it directly,
+        // rather than relying only on a page-zero refresh.
+        var fileName = normalizedPath.Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
+        if (!string.IsNullOrWhiteSpace(fileName) && fileName.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase))
+        {
+            var reminderId = fileName[..^5];
+            try
+            {
+                var persisted = await ReminderHome.LocateAsync(reminderId, lifetimeCts.Token);
+                await InvokeAsync(() =>
+                {
+                    if (disposed) return;
+                    var index = notes.FindIndex(note => string.Equals(note.Id, reminderId, StringComparison.Ordinal));
+                    if (persisted is null)
+                    {
+                        if (index >= 0) notes.RemoveAt(index);
+                        activeEdits.Remove(reminderId);
+                        persistedSnapshots.Remove(reminderId);
+                        return;
+                    }
+
+                    persistedSnapshots[reminderId] = System.Text.Json.JsonSerializer.Serialize(persisted);
+                    if (activeEdits.TryGetValue(reminderId, out var lease))
+                    {
+                        if (index >= 0) notes[index] = lease.WorkingCopy;
+                        else notes.Insert(0, lease.WorkingCopy);
+                    }
+                    else if (index >= 0)
+                    {
+                        notes[index] = persisted;
+                    }
+                    else
+                    {
+                        notes.Insert(0, persisted);
+                    }
+                });
+            }
+            catch (OperationCanceledException) when (lifetimeCts.IsCancellationRequested) { }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Could not load changed reminder {ReminderId} from canonical storage.", reminderId);
+                if (!disposed) message = "A reminder was saved, but this screen could not load it. Use Refresh to retry.";
+            }
+        }
+
         await InvokeAsync(RefreshCanonicalPageAsync);
     }
 
