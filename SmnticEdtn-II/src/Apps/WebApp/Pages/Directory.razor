@@ -54,7 +54,7 @@
     private static readonly string[] DirectoryHeaders = ["Name", "Entity type", "Relationship", "Mobile", "WhatsApp", "Email", "Birthday", "Address", "Notes", "Record ID (keep unchanged)"];
     private Workbook directoryWorkbook = new();
     private List<StoredGalleryPhoto> photos = [];
-    private bool ready, loading = true;
+    private bool ready, loading = true, disposed;
     private readonly SpreadsheetAutoSaveCoordinator autoSave = new();
     private string readinessMessage = "";
     private string message = "", photoPersonId = "", photoLabel = "", galleryOwner = "gallery";
@@ -126,7 +126,7 @@
         catch { message="Could not load the next directory page. Try again."; }
         finally { loadingMorePeople=false; }
     }
-    private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
+    private void OnAutoSaveStatusChanged(string status) { if (!disposed) _ = InvokeAsync(StateHasChanged); }
     private Task OnWorkbookChanged(Workbook _) { autoSave.Queue(() => SaveDirectorySheetAsync()); return Task.CompletedTask; }
     private void BuildDirectoryWorkbook(){directoryWorkbook=new Workbook();var sheet=directoryWorkbook.AddSheet("People",Math.Max(120,people.Count+20),10);var headers=new[]{"Name","Entity type","Relationship","Mobile","WhatsApp","Email","Birthday","Address","Notes","Record ID (keep unchanged)"};for(var c=0;c<headers.Length;c++)sheet.Cells[0,c].Value=headers[c];for(var i=0;i<people.Count;i++){var p=people[i];var r=i+1;sheet.Cells[r,0].Value=p.Name;sheet.Cells[r,1].Value=p.EntityType;sheet.Cells[r,2].Value=p.Relationship;sheet.Cells[r,3].Value=p.Mobile;sheet.Cells[r,4].Value=p.WhatsApp;sheet.Cells[r,5].Value=p.Email;sheet.Cells[r,6].Value=p.Birthday?.ToDateTime(TimeOnly.MinValue);sheet.Cells[r,7].Value=p.Address;sheet.Cells[r,8].Value=p.Notes;sheet.Cells[r,9].Value=p.Id;}SpreadsheetWorkbookSetup.SetDateColumn(sheet,6);SpreadsheetWorkbookSetup.SetDropdownColumn(sheet,1,["Family Member","Contributor","Business Partner","Friend","Person","Organization","Employer","School","Doctor","Pharmacy","Other"],"Choose an entity type or enter a custom value.");SpreadsheetWorkbookSetup.SetDropdownColumn(sheet,2,["Self","Spouse","Child","Parent","Sibling","Grandparent","Relative","Friend","Colleague","Client","Other"],"Choose a relationship or enter a custom value.");}
     private async Task SaveDirectorySheetAsync(bool preserveMissing=false)
@@ -245,7 +245,12 @@
         BuildDirectoryWorkbook();
         message="Imported directory records saved individually.";
     }
-    public override void Dispose(){autoSave.StatusChanged-=OnAutoSaveStatusChanged;autoSave.Dispose();
+    public override void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        autoSave.StatusChanged -= OnAutoSaveStatusChanged;
+        autoSave.Dispose();
         base.Dispose();
     }
 
