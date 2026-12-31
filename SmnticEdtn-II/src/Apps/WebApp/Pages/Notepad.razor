@@ -1288,13 +1288,14 @@
             {
                 // Wait only for a save already started by the Save button.
                 // Do not initiate a save against a stale/empty tab selection here.
-                if (activeSaveTask is { IsCompleted: false })
-                    await activeSaveTask;
-
-                if (!string.IsNullOrWhiteSpace(statusMessage)
-                    && (statusMessage.Contains("could not", StringComparison.OrdinalIgnoreCase)
-                        || statusMessage.Contains("remains open", StringComparison.OrdinalIgnoreCase)))
-                    return;
+                var pendingSave = activeSaveTask;
+                if (pendingSave is { IsCompleted: false })
+                {
+                    await pendingSave;
+                    if (statusMessage.Contains("could not", StringComparison.OrdinalIgnoreCase)
+                        || statusMessage.Contains("remains open", StringComparison.OrdinalIgnoreCase))
+                        return;
+                }
 
                 await PersistNotepadDraftsAsync();
             }
