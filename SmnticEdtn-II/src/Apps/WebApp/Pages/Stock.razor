@@ -114,9 +114,10 @@
         try
         {
             var page=await StockCatalog.ReadPageAsync(stockOffset,StockPageSize);
+            var knownIds = items.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
             foreach(var item in page.Items)
             {
-                if(items.Any(x=>x.Id==item.Id))continue;
+                if(!knownIds.Add(item.Id))continue;
                 items.Add(item);
                 persistedSnapshots[item.Id]=System.Text.Json.JsonSerializer.Serialize(item);
             }
@@ -247,7 +248,9 @@
     private async Task SaveTaskCenterStockAsync(Workbook workbook)
     {
         var existing = items.ToList(); inventoryWorkbook = workbook; await SaveInventorySheetAsync();
-        var imported = items; items = existing.Where(old => !imported.Any(row => row.Id == old.Id)).Concat(imported).ToList();
+        var imported = items;
+        var importedIds = imported.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
+        items = existing.Where(old => !importedIds.Contains(old.Id)).Concat(imported).ToList();
         await PersistAsync(false); BuildInventoryWorkbook(); SetMessage("Imported stock records saved to your selected data source.");
     }
     public override void Dispose()
