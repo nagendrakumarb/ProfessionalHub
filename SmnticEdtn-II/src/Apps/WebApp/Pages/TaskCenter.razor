@@ -66,34 +66,43 @@
 
 @code {
     private readonly List<TaskItem> tasks = [];
+    private readonly CancellationTokenSource lifetime = new();
     private DotNetObjectReference<TaskCenter>? bridge;
     private bool loading, hasMore, refreshPending, scrollObserverAttached;
-    private int pageSize = 30; private int? total;
+    private int pageSize = 30;
+    private int? total;
     private bool disposed;
+    private Task? initializationTask;
 
     protected override Task OnInitializedAsync()
     {
-        // Render the Task Center shell and loading state before reading task records.
         loading = true;
         return Task.CompletedTask;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (disposed) return;
         if (firstRender)
         {
             bridge = DotNetObjectReference.Create(this);
             try { await JS.InvokeVoidAsync("professionalHub.tasks.attach", bridge); }
-            catch { await Toasts.WarningAsync("Live task updates are unavailable. You can still refresh the task list manually."); }
-            _ = InitializeTasksAsync();
+            catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException)
+            {
+                if (!disposed) await Toasts.WarningAsync("Live task updates are unavailable. You can still refresh the task list manually.");
+            }
+            if (!disposed) initializationTask = InitializeTasksAsync();
         }
 
-        // The sentinel is rendered only after the first page arrives. Attach once
-        // it exists; avoid re-registering the same observer on every component render.
         if (bridge is not null && hasMore && !scrollObserverAttached && !disposed)
         {
-            try { scrollObserverAttached = await JS.InvokeAsync<bool>("professionalHub.tasks.attachScrollLoader", bridge); }
-            catch { /* The visible Load more button remains available as a fallback. */ }
+            try
+            {
+                scrollObserverAttached = await JS.InvokeAsync<bool>(
+                    "professionalHub.tasks.attachScrollLoader", lifetime.Token, bridge);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException) { }
         }
     }
 
@@ -101,19 +110,26 @@
     {
         try
         {
-            pageSize = await JS.InvokeAsync<int>("professionalHub.tasks.pageSize");
-            loading = false;
+            var configuredPageSize = await JS.InvokeAsync<int>("professionalHub.tasks.pageSize", lifetime.Token);
+            if (disposed) return;
+            pageSize = configuredPageSize is 10 or 20 or 30 or 50 ? configuredPageSize : 30;
             await LoadPageAsync(0, true);
         }
-        catch { loading = false; await Toasts.ErrorAsync("Task Center could not load your tasks. Refresh the page and try again."); }
-        await InvokeAsync(StateHasChanged);
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception) when (!disposed)
+        {
+            await Toasts.ErrorAsync("Task Center could not load your tasks. Refresh the page and try again.");
+        }
+        finally
+        {
+            if (!disposed) await InvokeAsync(StateHasChanged);
+        }
     }
 
     [JSInvokable]
     public Task OnTasksChanged() => InvokeAsync(async () =>
     {
         if (disposed) return;
-        // Coalesce bursts from import progress/state events into one page refresh.
         if (loading) { refreshPending = true; return; }
         await LoadPageAsync(0, true);
         if (!disposed) StateHasChanged();
@@ -122,12 +138,13 @@
     [JSInvokable]
     public Task OnLoadMoreRequested() => InvokeAsync(async () =>
     {
+        if (disposed) return;
         if (!loading && hasMore) await LoadMoreAsync();
-        StateHasChanged();
+        if (!disposed) StateHasChanged();
     });
 
-    private async Task RefreshAsync() => await LoadPageAsync(0, true);
-    private async Task LoadMoreAsync() => await LoadPageAsync(tasks.Count, false);
+    private Task RefreshAsync() => LoadPageAsync(0, true);
+    private Task LoadMoreAsync() => LoadPageAsync(tasks.Count, false);
 
     private async Task LoadPageAsync(int offset, bool replace)
     {
@@ -136,44 +153,71 @@
         loading = true;
         try
         {
-            var page = await JS.InvokeAsync<TaskPage>("professionalHub.tasks.listPage", offset, pageSize);
+            var page = await JS.InvokeAsync<TaskPage>(
+                "professionalHub.tasks.listPage", lifetime.Token, offset, pageSize);
+            if (disposed || lifetime.IsCancellationRequested) return;
+
+            var existing = replace
+                ? new HashSet<string>(StringComparer.Ordinal)
+                : tasks.Select(item => item.id).ToHashSet(StringComparer.Ordinal);
             if (replace) tasks.Clear();
-            if (page.items is not null) tasks.AddRange(page.items);
-            total = page.total; hasMore = page.hasMore;
+            if (page.items is not null)
+            {
+                foreach (var item in page.items)
+                    if (!string.IsNullOrWhiteSpace(item.id) && existing.Add(item.id))
+                        tasks.Add(item);
+            }
+            total = page.total;
+            hasMore = page.hasMore;
         }
-        catch { await Toasts.ErrorAsync("Could not refresh your tasks. Try again."); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception) when (!disposed)
+        {
+            await Toasts.ErrorAsync("Could not refresh your tasks. Try again.");
+        }
         finally
         {
             loading = false;
-            if (refreshPending && !disposed) { refreshPending = false; await LoadPageAsync(0, true); }
+            if (refreshPending && !disposed && !lifetime.IsCancellationRequested)
+            {
+                refreshPending = false;
+                await LoadPageAsync(0, true);
+            }
+            if (!disposed) await InvokeAsync(StateHasChanged);
         }
     }
 
     private async Task ChangePageSize(ChangeEventArgs args)
     {
-        if (!int.TryParse(args.Value?.ToString(), out var value)) return;
-        try { pageSize = await JS.InvokeAsync<int>("professionalHub.tasks.setPageSize", value); await LoadPageAsync(0, true); }
-        catch { await Toasts.ErrorAsync("Could not change the number of tasks shown. Try again."); }
+        if (disposed || !int.TryParse(args.Value?.ToString(), out var value) || value is not (10 or 20 or 30 or 50)) return;
+        try
+        {
+            pageSize = await JS.InvokeAsync<int>("professionalHub.tasks.setPageSize", lifetime.Token, value);
+            await LoadPageAsync(0, true);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception) when (!disposed) { await Toasts.ErrorAsync("Could not change the number of tasks shown. Try again."); }
     }
 
     private async Task ClearHistoryAsync()
     {
-        if (loading) return;
-        if (!await JS.InvokeAsync<bool>("confirm", "Clear task history? Queued, pending and running tasks will be kept; other retained task entries will be removed."))
-            return;
+        if (disposed || loading) return;
+        if (!await JS.InvokeAsync<bool>("confirm", lifetime.Token, "Clear task history? Queued, pending and running tasks will be kept; other retained task entries will be removed.")) return;
 
         try
         {
             loading = true;
-            var result = await JS.InvokeAsync<ClearHistoryResult>("professionalHub.tasks.clearHistory");
+            var result = await JS.InvokeAsync<ClearHistoryResult>("professionalHub.tasks.clearHistory", lifetime.Token);
+            if (disposed) return;
             var deletedCount = result?.Deleted ?? 0;
             await Toasts.SuccessAsync(deletedCount == 0
                 ? "Task history is already clear. Active tasks were kept."
                 : $"{deletedCount} task history entr{(deletedCount == 1 ? "y" : "ies")} cleared. Active tasks were kept.");
         }
-        catch { await Toasts.ErrorAsync("Could not clear task history. Try again."); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception) when (!disposed) { await Toasts.ErrorAsync("Could not clear task history. Try again."); }
         finally { loading = false; }
-        await LoadPageAsync(0, true);
+        if (!disposed) await LoadPageAsync(0, true);
     }
 
     private async Task ShowResult(TaskItem task)
@@ -207,43 +251,43 @@
             await Toasts.WarningAsync("This task's source feature is not available as a direct link. Use the application menu to reopen the relevant workflow.");
             return;
         }
-
         Navigation.NavigateTo(destination);
     }
 
     private static string ProgressWidth(int value) => $"{Math.Clamp(value, 0, 100)}%";
-
     private static string StatusClass(string status) => status.ToLowerInvariant() switch
     {
         "running" => "running", "completed" => "completed", "failed" => "failed", "interrupted" => "interrupted", _ => "other"
     };
-
     private static string FormatDate(string? value) => DateTimeOffset.TryParse(value, out var date) ? date.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") : "—";
 
     public async ValueTask DisposeAsync()
     {
+        if (disposed) return;
         disposed = true;
+        lifetime.Cancel();
+        try { if (initializationTask is not null) await initializationTask; }
+        catch (OperationCanceledException) { }
         try
         {
             await JS.InvokeVoidAsync("professionalHub.tasks.detachScrollLoader");
             await JS.InvokeVoidAsync("professionalHub.tasks.detach");
         }
-        catch (JSDisconnectedException) { }
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException or InvalidOperationException) { }
         bridge?.Dispose();
+        lifetime.Dispose();
     }
 
     private sealed class ClearHistoryResult
     {
         [System.Text.Json.Serialization.JsonPropertyName("deleted")] public int Deleted { get; set; }
     }
-
     private sealed class TaskPage
     {
         [System.Text.Json.Serialization.JsonPropertyName("items")] public List<TaskItem>? items { get; set; }
         [System.Text.Json.Serialization.JsonPropertyName("total")] public int? total { get; set; }
         [System.Text.Json.Serialization.JsonPropertyName("hasMore")] public bool hasMore { get; set; }
     }
-
     private sealed class TaskItem
     {
         [System.Text.Json.Serialization.JsonPropertyName("id")] public string id { get; set; } = "";
