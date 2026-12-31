@@ -282,7 +282,7 @@
             await JS.InvokeVoidAsync("professionalHub.tasks.detachScrollLoader");
             await JS.InvokeVoidAsync("professionalHub.tasks.detach");
         }
-        catch (Exception ex) when (ex is JSDisconnectedException or JSException or InvalidOperationException) { }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException) { }
         bridge?.Dispose();
         lifetime.Dispose();
     }
