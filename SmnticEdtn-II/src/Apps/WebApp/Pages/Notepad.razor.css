@@ -78,3 +78,40 @@
 /* The complete module taskbar remains scrollable as the module set grows. */
 .ph-notepad-module-dock{justify-content:flex-start;scrollbar-width:thin}
 .ph-notepad-module-item{flex:0 0 48px}
+
+/* True free-flow Notepad canvas: prose is typed around native inline module tokens. */
+.ph-notepad-window .ph-notepad-titlebar{display:none}
+.ph-notepad-window .ph-notepad-editor-shell{background:#fff;overflow:auto}
+.ph-notepad-window .ph-notepad-toolbar{background:#fafbfc;color:#84919a;border-bottom:1px solid #edf0f2}
+.ph-notepad-document.prose-document{min-height:100%;padding:2rem 2.4rem 3rem;font:1.02rem/2.8 ui-monospace,Consolas,"Courier New",monospace;color:#263b49;white-space:normal}
+.ph-notepad-sentence{display:block;margin:0 0 1.35rem;line-height:3.2;max-width:100%;overflow-wrap:anywhere}
+.ph-notepad-sentence>span{display:inline;color:#526674}
+.ph-notepad-sentence input,.ph-notepad-sentence select{display:inline-block;vertical-align:baseline;margin:0 .18rem .2rem}
+.ph-notepad-sentence .notepad-prose{
+  width:clamp(8rem,16vw,20rem);min-width:7ch;max-width:min(38vw,34rem);
+  field-sizing:content;border:0;border-bottom:1px dotted #d4dce1;border-radius:0;
+  outline:0;background:transparent;padding:.12rem .08rem;color:#263b49;
+  font:inherit;line-height:1.65;box-shadow:none;
+}
+.ph-notepad-sentence .notepad-prose::placeholder{color:#a5b0b7;font-style:italic;opacity:1}
+.ph-notepad-sentence .notepad-prose:hover{border-bottom-color:#8fa4b1;background:#fbfcfd}
+.ph-notepad-sentence .notepad-prose:focus{border-bottom:1px solid #1686d9;background:#f8fbfd;outline:0}
+.ph-notepad-sentence .inline-text,.ph-notepad-sentence .inline-date,.ph-notepad-sentence .inline-time,.ph-notepad-sentence .inline-select{
+  width:auto;min-width:5.5rem;max-width:min(42vw,22rem);flex:0 1 auto;
+  border:0;border-bottom:1px solid #aabac3;border-radius:0;background:transparent;
+  box-shadow:none;padding:.12rem .28rem;color:#173c50;font:inherit;line-height:1.65;
+}
+.ph-notepad-sentence .inline-text{field-sizing:content;min-width:6ch}
+.ph-notepad-sentence .inline-text::placeholder{color:#9aa9b2;font-style:italic}
+.ph-notepad-sentence .inline-date,.ph-notepad-sentence .inline-time{min-width:9.5rem}
+.ph-notepad-sentence .inline-select{min-width:7rem;max-width:15rem;cursor:pointer}
+.ph-notepad-sentence .inline-text:hover,.ph-notepad-sentence .inline-date:hover,.ph-notepad-sentence .inline-time:hover,.ph-notepad-sentence .inline-select:hover{background:#f6f9fb;border-bottom-color:#7e9aaa}
+.ph-notepad-sentence .inline-text:focus,.ph-notepad-sentence .inline-date:focus,.ph-notepad-sentence .inline-time:focus,.ph-notepad-sentence .inline-select:focus{outline:0;background:#f4f9fc;border-bottom:2px solid #1686d9}
+.ph-notepad-inline-note{display:none}
+.ph-notepad-footer{background:#fbfcfd}
+@media(max-width:700px){
+ .ph-notepad-document.prose-document{padding:1.2rem .9rem;font-size:.94rem}
+ .ph-notepad-sentence{line-height:3.1;margin-bottom:1rem}
+ .ph-notepad-sentence .notepad-prose{width:clamp(7rem,40vw,15rem);max-width:75vw}
+ .ph-notepad-sentence .inline-text{max-width:80vw}
+}
