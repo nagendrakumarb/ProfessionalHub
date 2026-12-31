@@ -87,7 +87,7 @@
         {
             bridge = DotNetObjectReference.Create(this);
             try { await JS.InvokeVoidAsync("professionalHub.tasks.attach", bridge); }
-            catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException)
+            catch (Exception ex) when (ex is JSException or InvalidOperationException)
             {
                 if (!disposed) await Toasts.WarningAsync("Live task updates are unavailable. You can still refresh the task list manually.");
             }
@@ -102,7 +102,7 @@
                     "professionalHub.tasks.attachScrollLoader", lifetime.Token, bridge);
             }
             catch (OperationCanceledException) { }
-            catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException) { }
+            catch (Exception ex) when (ex is JSException or InvalidOperationException) { }
         }
     }
 
