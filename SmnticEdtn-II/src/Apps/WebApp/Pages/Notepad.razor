@@ -15,6 +15,8 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,HouseholdStockItem> StockHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,HouseholdStockItem> StockCreateHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,CommunicationSettings> CommunicationHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,CommunicationSettings> CommunicationCreateHome
 
 <PageTitle>Intelligent Notepad | Professional Hub</PageTitle>
 <main class="ph-notepad">
@@ -79,6 +81,15 @@
                 <div class="ph-notepad-line"><span class="line-no">5</span><span class="line-prompt">Birthday</span><input class="inline-date" type="date" aria-label="Birthday" value="@ActiveTab.DirectoryBirthday" @onchange="e => ActiveTab.DirectoryBirthday = e.Value?.ToString() ?? string.Empty" /></div>
                 <div class="ph-notepad-line"><span class="line-no">6</span><span class="line-prompt">Address</span><input class="inline-text" maxlength="500" placeholder="Address…" @bind="ActiveTab.DirectoryAddress" @bind:event="oninput" /></div>
                 <div class="ph-notepad-line description-line"><span class="line-no">7</span><span class="line-prompt">Notes</span><textarea class="inline-description" placeholder="Write freely. The complete text is saved to the Directory Notes field…" @bind="ActiveTab.Description" @bind:event="oninput" rows="7"></textarea></div>
+            </div>
+        }
+        else if (SelectedModule == "Communications")
+        {
+            <div class="ph-notepad-document">
+                <div class="ph-notepad-line"><span class="line-no">1</span><span class="line-prompt">Sender name</span><input class="inline-text" maxlength="120" placeholder="Your display name…" @bind="ActiveTab.CommunicationSenderName" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line"><span class="line-no">2</span><span class="line-prompt">LinkedIn profile</span><input class="inline-text" type="url" maxlength="500" placeholder="https://www.linkedin.com/in/…" @bind="ActiveTab.CommunicationLinkedInUrl" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line description-line"><span class="line-no">3</span><span class="line-prompt">Email signature</span><textarea class="inline-description" placeholder="Your name, role and contact details…" @bind="ActiveTab.Description" @bind:event="oninput" rows="6"></textarea></div>
+                <p class="ph-notepad-inline-note">These values update your existing Communications settings. Email sending and LinkedIn publishing remain in the Communications workspace.</p>
             </div>
         }
         else if (SelectedModule == "Payments")
@@ -216,6 +227,8 @@
         public string PaymentUpiId { get; set; } = "";
         public string PaymentCheckoutUrl { get; set; } = "";
         public string? SavedPaymentId { get; set; }
+        public string CommunicationSenderName { get; set; } = "";
+        public string CommunicationLinkedInUrl { get; set; } = "";
         public string SelectedModule { get; set; } = "";
         public string DirectoryName { get; set; } = "";
         public string DirectoryEntityType { get; set; } = "Person";
@@ -240,10 +253,10 @@
     private string? activeModule;
     private string SelectedModule => ActiveTab.SelectedModule;
     private string statusMessage = "";
-    private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, loading = true, saving;
-    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, _ => false };
-    private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Payments" => "Save payment setup", "Reminders" => "Save reminder", _ => "Mapping in progress" };
-    private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Household Stock" => "Context", "Payments" => "Notes", "Reminders" => "Body", _ => "the module's matching text field" };
+    private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, loading = true, saving;
+    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, "Communications" => communicationsReady, _ => false };
+    private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Payments" => "Save payment setup", "Communications" => "Save communication settings", "Reminders" => "Save reminder", _ => "Mapping in progress" };
+    private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Household Stock" => "Context", "Payments" => "Notes", "Communications" => "Signature", "Reminders" => "Body", _ => "the module's matching text field" };
     private EditorTab ActiveTab => tabs.First(x => x.Id == activeTabId);
 
     protected override async Task OnInitializedAsync()
@@ -261,6 +274,7 @@
                 financeReady = config.Features.GetValueOrDefault("Income and expenditure");
                 medicalReady = config.Features.GetValueOrDefault("Doctor visits and medical reports");
                 stockReady = config.Features.GetValueOrDefault("Household stock and low-stock reminders");
+                communicationsReady = config.Features.GetValueOrDefault("Communications and publishing");
             }
         }
         catch { ready = false; }
@@ -315,6 +329,8 @@
             || !string.IsNullOrWhiteSpace(tab.PaymentExpectedAmount)
             || !string.IsNullOrWhiteSpace(tab.PaymentUpiId)
             || !string.IsNullOrWhiteSpace(tab.PaymentCheckoutUrl)
+            || !string.IsNullOrWhiteSpace(tab.CommunicationSenderName)
+            || !string.IsNullOrWhiteSpace(tab.CommunicationLinkedInUrl)
             || !string.IsNullOrWhiteSpace(tab.StockCustomType)
             || tab.StockQuantity != "1"
             || tab.StockThreshold != "1"
@@ -384,6 +400,8 @@
             tab.PaymentUpiId = "";
             tab.PaymentCheckoutUrl = "";
             tab.SavedPaymentId = null;
+            tab.CommunicationSenderName = "";
+            tab.CommunicationLinkedInUrl = "";
             tab.Name = "Untitled";
             statusMessage = "The document was cleared.";
             return;
@@ -432,7 +450,7 @@
         window.Minimized = false;
         activeModule = module;
         ActiveTab.SelectedModule = module;
-        statusMessage = module is "Reminders" or "Directory" or "Quick Capture" or "Income & Expenditure" or "Medical Records" or "Household Stock" or "Payments"
+        statusMessage = module is "Reminders" or "Directory" or "Quick Capture" or "Income & Expenditure" or "Medical Records" or "Household Stock" or "Payments" or "Communications"
             ? ""
             : $"'{module}' is open. Its module mapping and save adapter are still being connected.";
     }
@@ -534,6 +552,61 @@
         }
         catch (Exception ex) { statusMessage = $"Could not save the directory record: {ex.Message}"; }
         finally { saving = false; }
+    }
+
+    private async Task SaveCommunicationsAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(ActiveTab.CommunicationLinkedInUrl)
+            && (!Uri.TryCreate(ActiveTab.CommunicationLinkedInUrl, UriKind.Absolute, out var profile) || profile.Scheme != Uri.UriSchemeHttps || !profile.Host.EndsWith("linkedin.com", StringComparison.OrdinalIgnoreCase)))
+        {
+            statusMessage = "Enter a valid HTTPS LinkedIn profile URL.";
+            return;
+        }
+        saving = true;
+        try
+        {
+            var existing = await CommunicationHome.LocateAsync("current");
+            if (existing is null)
+            {
+                var settings = new CommunicationSettings
+                {
+                    SenderName = ActiveTab.CommunicationSenderName.Trim(),
+                    Signature = ActiveTab.Description,
+                    LinkedInProfileUrl = ActiveTab.CommunicationLinkedInUrl.Trim()
+                };
+                var created = await CommunicationCreateHome.CreateAsync(settings);
+                if (!created.Success && !created.ConflictDetected)
+                    throw new IOException("Communications settings could not be created in the selected Data Source.");
+                if (created.ConflictDetected)
+                    await UpdateCommunicationsAsync();
+            }
+            else
+            {
+                await UpdateCommunicationsAsync();
+            }
+            ActiveTab.Name = string.IsNullOrWhiteSpace(ActiveTab.CommunicationSenderName) ? "Communications" : ActiveTab.CommunicationSenderName.Trim();
+            statusMessage = "Communications settings saved to your existing settings record. The complete document text is stored as your email signature.";
+        }
+        catch (Exception ex) { statusMessage = $"Could not save Communications settings: {ex.Message}"; }
+        finally { saving = false; }
+    }
+
+    private async Task UpdateCommunicationsAsync()
+    {
+        var lease = await CommunicationHome.CheckoutAsync("current", "Notepad communications editor");
+        try
+        {
+            var settings = lease.WorkingCopy;
+            settings.SenderName = ActiveTab.CommunicationSenderName.Trim();
+            settings.Signature = ActiveTab.Description;
+            settings.LinkedInProfileUrl = ActiveTab.CommunicationLinkedInUrl.Trim();
+            var returned = await CommunicationHome.ReturnAsync(lease, settings);
+            if (!returned.Success) throw new IOException("Communications settings changed elsewhere. Reload them before saving again.");
+        }
+        finally
+        {
+            if (!lease.IsReleased) await CommunicationHome.ReleaseWithoutChangesAsync(lease);
+        }
     }
 
     private async Task SavePaymentAsync()
@@ -909,6 +982,11 @@
     private async Task SaveAsync()
     {
         if (saving || !CanSaveSelectedModule) return;
+        if (SelectedModule == "Communications")
+        {
+            await SaveCommunicationsAsync();
+            return;
+        }
         if (SelectedModule == "Payments")
         {
             await SavePaymentAsync();
