@@ -194,17 +194,37 @@ window.professionalHub.googleDrive = (() => {
 
         async renewAccessSilently() {
             if (this.accessToken && Date.now() < this.expiresAt - 60000) return true;
+            if (this.renewalTask) return this.renewalTask;
+            if (!this.clientId || !this.signedInSubject) {
+                this.lastAuthorizationError = "Google Drive needs a user-initiated reconnect.";
+                return false;
+            }
 
-            // Google Identity Services' browser token model requires a user
-            // gesture for each new access token, including after an earlier
-            // consent. A background request from startup cannot reliably renew
-            // an expired token on a static GitHub Pages app.
-            this.accessToken = null;
-            this.expiresAt = 0;
-            this.accountSubject = null;
-            this.clearSessionToken();
-            this.lastAuthorizationError = "Google Drive needs a user-initiated reconnect.";
-            return false;
+            // First try Google's account-selection-free authorization path.
+            // When the existing Google session and prior consent permit it,
+            // this restores Drive without requiring the user to press Reconnect.
+            // Browsers/Google may reject a background popup or require consent;
+            // in that case preserve the existing fallback button.
+            this.renewalTask = (async () => {
+                try {
+                    const token = await this.requestToken(
+                        this.clientId,
+                        "",
+                        this.signedInEmail || this.signedInSubject);
+                    await this.applyToken(token, this.signedInSubject, this.signedInEmail);
+                    return true;
+                } catch (error) {
+                    this.accessToken = null;
+                    this.expiresAt = 0;
+                    this.accountSubject = null;
+                    this.clearSessionToken();
+                    this.lastAuthorizationError = error?.message || "Google Drive needs a user-initiated reconnect.";
+                    return false;
+                } finally {
+                    this.renewalTask = null;
+                }
+            })();
+            return this.renewalTask;
         },
 
         async restore(clientId, signedInSubject, folderId, signedInEmail = "") {
