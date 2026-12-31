@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        Closed += (_, _) => (DataContext as MainWindowViewModel)?.Dispose();
         ExitItem.Click += (_, _) => Close();
         MainMenu.IsVisible = !OperatingSystem.IsMacOS();
 
