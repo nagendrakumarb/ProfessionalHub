@@ -12,6 +12,9 @@
 @inject FinanceBalanceReminderService FinanceBalanceReminders
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,QuickCaptureItem> CaptureHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,QuickCaptureItem> CaptureCreateHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,HouseholdStockItem> StockHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,HouseholdStockItem> StockCreateHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
 
 <PageTitle>Intelligent Notepad | Professional Hub</PageTitle>
 <main class="ph-notepad">
@@ -76,6 +79,17 @@
                 <div class="ph-notepad-line"><span class="line-no">5</span><span class="line-prompt">Birthday</span><input class="inline-date" type="date" aria-label="Birthday" value="@ActiveTab.DirectoryBirthday" @onchange="e => ActiveTab.DirectoryBirthday = e.Value?.ToString() ?? string.Empty" /></div>
                 <div class="ph-notepad-line"><span class="line-no">6</span><span class="line-prompt">Address</span><input class="inline-text" maxlength="500" placeholder="Address…" @bind="ActiveTab.DirectoryAddress" @bind:event="oninput" /></div>
                 <div class="ph-notepad-line description-line"><span class="line-no">7</span><span class="line-prompt">Notes</span><textarea class="inline-description" placeholder="Write freely. The complete text is saved to the Directory Notes field…" @bind="ActiveTab.Description" @bind:event="oninput" rows="7"></textarea></div>
+            </div>
+        }
+        else if (SelectedModule == "Household Stock")
+        {
+            <div class="ph-notepad-document">
+                <div class="ph-notepad-line"><span class="line-no">1</span><span class="line-prompt">Item</span><input class="inline-text" maxlength="160" placeholder="What do you keep in stock?" @bind="ActiveTab.StockName" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line"><span class="line-no">2</span><span class="line-prompt">Stock type</span><select class="inline-select" @bind="ActiveTab.StockCategory"><option>Medicines</option><option>Rice Bags & Grains</option><option>Groceries & Staples</option><option>Household & Utility Supplies</option><option>Vehicle & Appliance Consumables</option><option>Custom Type</option></select><input class="inline-text" maxlength="100" placeholder="Custom type…" @bind="ActiveTab.StockCustomType" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line"><span class="line-no">3</span><span class="line-prompt">Quantity</span><input class="inline-text" type="number" min="0" step="0.01" @bind="ActiveTab.StockQuantity" @bind:event="oninput" /><span class="line-prompt">Unit</span><select class="inline-select" @bind="ActiveTab.StockUnit"><option>piece</option><option>pack</option><option>box</option><option>bottle</option><option>can</option><option>kg</option><option>g</option><option>litre</option><option>ml</option><option>bag</option><option>dozen</option><option>other</option></select></div>
+                <div class="ph-notepad-line"><span class="line-no">4</span><span class="line-prompt">Low-stock threshold</span><input class="inline-text" type="number" min="0" step="0.01" @bind="ActiveTab.StockThreshold" @bind:event="oninput" /><span class="line-prompt">Daily use</span><input class="inline-text" type="number" min="0" step="0.01" @bind="ActiveTab.StockDailyUseRate" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line"><span class="line-no">5</span><span class="line-prompt">Supplier lead days</span><input class="inline-text" type="number" min="0" step="1" @bind="ActiveTab.StockSupplierLeadDays" @bind:event="oninput" /><span class="line-prompt">For</span><input class="inline-text" maxlength="100" placeholder="YOU or person's name" @bind="ActiveTab.StockPersonName" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line description-line"><span class="line-no">6</span><span class="line-prompt">Notes</span><textarea class="inline-description" placeholder="Location, supplier, context or usage notes…" @bind="ActiveTab.Description" @bind:event="oninput" rows="5"></textarea></div>
             </div>
         }
         else if (SelectedModule == "Medical Records")
@@ -166,6 +180,16 @@
         public string MedicalReferenceRange { get; set; } = "";
         public string? SavedMedicalId { get; set; }
         public string? SavedMedicalDate { get; set; }
+        public string StockName { get; set; } = "";
+        public string StockCategory { get; set; } = "Groceries & Staples";
+        public string StockCustomType { get; set; } = "";
+        public string StockQuantity { get; set; } = "1";
+        public string StockUnit { get; set; } = "items";
+        public string StockThreshold { get; set; } = "1";
+        public string StockDailyUseRate { get; set; } = "0";
+        public string StockSupplierLeadDays { get; set; } = "0";
+        public string StockPersonName { get; set; } = "YOU";
+        public string? SavedStockId { get; set; }
         public string SelectedModule { get; set; } = "";
         public string DirectoryName { get; set; } = "";
         public string DirectoryEntityType { get; set; } = "Person";
@@ -190,9 +214,9 @@
     private string? activeModule;
     private string SelectedModule => ActiveTab.SelectedModule;
     private string statusMessage = "";
-    private bool ready, directoryReady, captureReady, financeReady, medicalReady, loading = true, saving;
-    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, _ => false };
-    private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Reminders" => "Save reminder", _ => "Mapping in progress" };
+    private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, loading = true, saving;
+    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, _ => false };
+    private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Reminders" => "Save reminder", _ => "Mapping in progress" };
     private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Reminders" => "Body", _ => "the module's matching text field" };
     private EditorTab ActiveTab => tabs.First(x => x.Id == activeTabId);
 
@@ -210,6 +234,7 @@
                 captureReady = config.Features.GetValueOrDefault("Running notes and quick capture");
                 financeReady = config.Features.GetValueOrDefault("Income and expenditure");
                 medicalReady = config.Features.GetValueOrDefault("Doctor visits and medical reports");
+                stockReady = config.Features.GetValueOrDefault("Household stock and low-stock reminders");
             }
         }
         catch { ready = false; }
@@ -258,6 +283,12 @@
             || !string.IsNullOrWhiteSpace(tab.MedicalProvider)
             || !string.IsNullOrWhiteSpace(tab.MedicalTest)
             || !string.IsNullOrWhiteSpace(tab.MedicalValue)
+            || !string.IsNullOrWhiteSpace(tab.StockName)
+            || !string.IsNullOrWhiteSpace(tab.StockCustomType)
+            || tab.StockQuantity != "1"
+            || tab.StockThreshold != "1"
+            || tab.StockDailyUseRate != "0"
+            || tab.StockSupplierLeadDays != "0"
             || tab.MedicalRecordType != "Doctor visit"
             || tab.MedicalCategory != "General"
             || tab.Repeat != "once";
@@ -304,6 +335,16 @@
             tab.MedicalReferenceRange = "";
             tab.SavedMedicalId = null;
             tab.SavedMedicalDate = null;
+            tab.StockName = "";
+            tab.StockCategory = "Groceries & Staples";
+            tab.StockCustomType = "";
+            tab.StockQuantity = "1";
+            tab.StockUnit = "items";
+            tab.StockThreshold = "1";
+            tab.StockDailyUseRate = "0";
+            tab.StockSupplierLeadDays = "0";
+            tab.StockPersonName = "YOU";
+            tab.SavedStockId = null;
             tab.Name = "Untitled";
             statusMessage = "The document was cleared.";
             return;
@@ -352,7 +393,7 @@
         window.Minimized = false;
         activeModule = module;
         ActiveTab.SelectedModule = module;
-        statusMessage = module is "Reminders" or "Directory" or "Quick Capture" or "Income & Expenditure" or "Medical Records"
+        statusMessage = module is "Reminders" or "Directory" or "Quick Capture" or "Income & Expenditure" or "Medical Records" or "Household Stock"
             ? ""
             : $"'{module}' is open. Its module mapping and save adapter are still being connected.";
     }
@@ -454,6 +495,91 @@
         }
         catch (Exception ex) { statusMessage = $"Could not save the directory record: {ex.Message}"; }
         finally { saving = false; }
+    }
+
+    private async Task SaveStockAsync()
+    {
+        var tab = ActiveTab;
+        if (string.IsNullOrWhiteSpace(tab.StockName))
+        {
+            statusMessage = "Enter an item name before saving.";
+            return;
+        }
+        if (!decimal.TryParse(tab.StockQuantity, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var quantity) || quantity < 0
+            || !decimal.TryParse(tab.StockThreshold, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var threshold) || threshold < 0
+            || !decimal.TryParse(tab.StockDailyUseRate, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var dailyUse) || dailyUse < 0
+            || !int.TryParse(tab.StockSupplierLeadDays, out var leadDays) || leadDays < 0)
+        {
+            statusMessage = "Enter valid non-negative quantity, threshold, daily use and supplier lead-day values.";
+            return;
+        }
+        if (tab.StockCategory == "Custom Type" && string.IsNullOrWhiteSpace(tab.StockCustomType))
+        {
+            statusMessage = "Enter a custom stock type.";
+            return;
+        }
+        saving = true;
+        try
+        {
+            HouseholdStockItem item;
+            if (string.IsNullOrWhiteSpace(tab.SavedStockId))
+            {
+                item = new HouseholdStockItem { Name = tab.StockName.Trim() };
+            }
+            else
+            {
+                var lease = await StockHome.CheckoutAsync(tab.SavedStockId, "Notepad stock editor");
+                try
+                {
+                    item = lease.WorkingCopy;
+                    ApplyStockValues(item, tab, quantity, threshold, dailyUse, leadDays);
+                    var returned = await StockHome.ReturnAsync(lease, item);
+                    if (!returned.Success) throw new IOException("This stock item changed elsewhere. Reload it before saving again.");
+                }
+                finally
+                {
+                    if (!lease.IsReleased) await StockHome.ReleaseWithoutChangesAsync(lease);
+                }
+            }
+            if (string.IsNullOrWhiteSpace(tab.SavedStockId))
+            {
+                ApplyStockValues(item, tab, quantity, threshold, dailyUse, leadDays);
+                var created = await StockCreateHome.CreateAsync(item);
+                if (!created.Success) throw new IOException("The stock item could not be saved to the selected Data Source.");
+                tab.SavedStockId = item.Id;
+            }
+            var allStock = await StockCatalog.ReadAllPagesAsync();
+            await JS.InvokeVoidAsync("professionalHub.reminders.setInventory", allStock.Select(x => new
+            {
+                id = x.Id, name = x.Name, category = x.Category, quantity = x.Quantity, unit = x.Unit,
+                lowStockThreshold = x.LowStockThreshold, dailyUseRate = x.DailyUseRate, supplierLeadDays = x.SupplierLeadDays,
+                personName = x.PersonName, alertState = x.AlertState, snoozedUntilUtc = x.SnoozedUntilUtc?.ToString("O"),
+                updatedUtc = x.UpdatedUtc.ToString("O")
+            }).ToArray());
+            tab.Name = tab.StockName.Trim();
+            statusMessage = "Stock item saved to your existing Household Stock inventory. The complete document text is stored in Notes.";
+        }
+        catch (Exception ex) { statusMessage = $"Could not save the stock item: {ex.Message}"; }
+        finally { saving = false; }
+    }
+
+    private static void ApplyStockValues(HouseholdStockItem item, EditorTab tab, decimal quantity, decimal threshold, decimal dailyUse, int leadDays)
+    {
+        item.Name = tab.StockName.Trim();
+        item.Category = tab.StockCategory;
+        item.CustomType = tab.StockCategory == "Custom Type" ? tab.StockCustomType.Trim() : "";
+        item.Quantity = quantity;
+        item.Unit = tab.StockUnit;
+        item.LowStockThreshold = threshold;
+        item.DailyUseRate = dailyUse;
+        item.SupplierLeadDays = leadDays;
+        item.PersonName = string.IsNullOrWhiteSpace(tab.StockPersonName) ? "YOU" : tab.StockPersonName.Trim();
+        item.Context = tab.Description;
+        item.UpdatedUtc = DateTimeOffset.UtcNow;
+        var low = item.Quantity <= item.LowStockThreshold
+            || item.DailyUseRate > 0 && item.Quantity - item.DailyUseRate * item.SupplierLeadDays <= item.LowStockThreshold;
+        if (!low) { item.AlertState = ""; item.SnoozedUntilUtc = null; }
+        else if (item.AlertState is "" or "dismissed") { item.AlertState = "active"; item.SnoozedUntilUtc = null; }
     }
 
     private async Task SaveMedicalAsync()
@@ -665,6 +791,11 @@
     private async Task SaveAsync()
     {
         if (saving || !CanSaveSelectedModule) return;
+        if (SelectedModule == "Household Stock")
+        {
+            await SaveStockAsync();
+            return;
+        }
         if (SelectedModule == "Medical Records")
         {
             await SaveMedicalAsync();
