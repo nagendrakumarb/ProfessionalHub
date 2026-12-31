@@ -123,7 +123,12 @@
         if (activeTabId == id) activeTabId = tabs[Math.Max(0, index - 1)].Id;
     }
 
-    private static string ModuleIcon(string module) => module switch\n    {\n        "Applications" => "▣", "Career" => "◈", "Resume" => "▤", "Tasks" => "☑", "Reminders" => "◷", "Scheduler" => "▦", "Personal Workspace" => "⌂", "Documents" => "▧", "Exams" => "✎", _ => "•"\n    };\n\n    private void SelectModule(string module)
+    private static string ModuleIcon(string module) => module switch
+    {
+        "Applications" => "▣", "Career" => "◈", "Resume" => "▤", "Tasks" => "☑", "Reminders" => "◷", "Scheduler" => "▦", "Personal Workspace" => "⌂", "Documents" => "▧", "Exams" => "✎", _ => "•"
+    };
+
+    private void SelectModule(string module)
     {
         SelectedModule = module;
         statusMessage = module == "Reminders" ? "" : $"The {module} destination is selected, but its existing record adapter has not been connected yet. Your text remains safe in this tab.";
