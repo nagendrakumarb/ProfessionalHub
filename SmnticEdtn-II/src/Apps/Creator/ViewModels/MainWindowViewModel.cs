@@ -21,6 +21,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private readonly string _previewPath = Path.Combine(Path.GetTempPath(), $"oes-preview-{Environment.ProcessId}.oef");
     private readonly WorkspaceViewModel _workspace;
     private readonly StartViewModel _start;
+    private readonly Action<IReadOnlyList<OpenExamSuite.Creator.Engine.Models.ValidationProblem>> _problemsChangedHandler;
     private DispatcherTimer? _autosave;
     private string? _untitledKey;
     private bool _initialized;
@@ -39,11 +40,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
         _workspace = new WorkspaceViewModel(shell, pythonImport);
         _start = new StartViewModel(shell, this);
+        _problemsChangedHandler = _ => OnPropertyChanged(nameof(HasProblems));
         _currentScreen = _start;
         _title = Strings.Get("AppName");
 
         _shell.Document.Changed += OnDocumentChanged;
-        _shell.Document.ProblemsChanged += OnProblemsChanged;
+        _shell.Document.ProblemsChanged += _problemsChangedHandler;
         _shell.Document.Opened += OnDocumentOpened;
         _theme.Changed += OnThemeChanged;
     }
@@ -617,8 +619,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         if (!_disposed) Autosave();
     }
 
-    private void OnProblemsChanged(IReadOnlyList<ValidationProblem> _) => OnPropertyChanged(nameof(HasProblems));
-
     private void Autosave()
     {
         // Do not recreate recovery files for a clean exam or after the user
@@ -639,7 +639,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         }
 
         _shell.Document.Changed -= OnDocumentChanged;
-        _shell.Document.ProblemsChanged -= OnProblemsChanged;
+        _shell.Document.ProblemsChanged -= _problemsChangedHandler;
         _shell.Document.Opened -= OnDocumentOpened;
         _theme.Changed -= OnThemeChanged;
         _workspace.Dispose();
