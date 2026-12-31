@@ -209,6 +209,7 @@
     [JSInvokable]
     public async Task OnStickyBodyInput(string noteId, string body)
     {
+        if (disposed) return;
         var current = notes.FirstOrDefault(x => x.Id == noteId);
         if (current is null || body.Length > 6000) return;
         await BeginEditAsync(current);
@@ -253,7 +254,7 @@
     }
     private async Task BeginEditAsync(StickyReminderSchedule note)
     {
-        if (activeEdits.ContainsKey(note.Id) || !persistedSnapshots.ContainsKey(note.Id)) return;
+        if (disposed || activeEdits.ContainsKey(note.Id) || !persistedSnapshots.ContainsKey(note.Id)) return;
         var lease = await BorrowAsync(ReminderHome, note.Id, "Reminders");
         activeEdits[note.Id] = lease;
         var index = notes.FindIndex(x => x.Id == note.Id);
@@ -271,7 +272,7 @@
     {
         try { await Task.Delay(650, token.Token); await PersistAsync(); }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Logger.LogError(ex, "Could not autosave sticky note {NoteId}.", note.Id); await InvokeAsync(() => message = "Could not save this note. Check Data Source access and try again."); }
+        catch (Exception ex) { Logger.LogError(ex, "Could not autosave sticky note {NoteId}.", note.Id); if (!disposed) await InvokeAsync(() => message = "Could not save this note. Check Data Source access and try again."); }
         finally { if (pendingSaves.GetValueOrDefault(note.Id) == token) pendingSaves.Remove(note.Id); token.Dispose(); }
     }
     private async Task SaveNoteAsync(StickyReminderSchedule note) { note.Title = note.Title.Trim(); if (pendingSaves.Remove(note.Id, out var pending)) { pending.Cancel(); pending.Dispose(); } await PersistAsync(); }
@@ -333,9 +334,12 @@
                 persistedSnapshots.Remove(removedId);
                 canonicalVersions.Remove(removedId);
             }
-            try { await ConfigureAsync(); }
-            catch (Exception ex) { Logger.LogWarning(ex, "Sticky notes saved, but the browser reminder scheduler could not be refreshed."); }
-            _ = TryShowMemoryCueAsync();
+            if (!disposed)
+            {
+                try { await ConfigureAsync(); }
+                catch (Exception ex) { Logger.LogWarning(ex, "Sticky notes saved, but the browser reminder scheduler could not be refreshed."); }
+                _ = TryShowMemoryCueAsync();
+            }
             return true;
         }
         catch (Exception ex)
@@ -431,12 +435,39 @@
     private static string CronDescription(string cron) => cron switch { "0 9 * * *" => "Daily at 9:00 AM", "0 9 * * 1-5" => "Weekdays at 9:00 AM", "0 9 * * 1" => "Weekly on Monday at 9:00 AM", "0 9 1 * *" => "Monthly on day 1 at 9:00 AM", _ => "Custom recurring schedule" };
     private async Task InsertListAsync(string id, bool numbered) => await JS.InvokeVoidAsync("professionalHub.stickyNotes.insertList", "body-" + id, numbered);
     private async Task InsertDateLinkAsync(string id) => await JS.InvokeVoidAsync("professionalHub.stickyNotes.insertDateTime", "body-" + id);
-    public override void Dispose(){disposed=true;
+    public override void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
         bodyBridge?.Dispose();
-        foreach(var pending in pendingSaves.Values){pending.Cancel();pending.Dispose();}
-        foreach(var lease in activeEdits.Values) lease.Dispose();
-        activeEdits.Clear();
+
+        // Debounced edits are user data. Cancel their delays, then perform one
+        // serialized collection save before releasing edit leases. This avoids
+        // silently dropping the last keystrokes when the user changes modules.
+        var hadPendingEdits = pendingSaves.Count > 0;
+        foreach (var pending in pendingSaves.Values)
+            pending.Cancel();
+
+        if (hadPendingEdits)
+            _ = FlushPendingEditsAndReleaseLeasesAsync();
+        else
+            ReleaseRemainingEditLeases();
+
         base.Dispose();
+    }
+
+    private async Task FlushPendingEditsAndReleaseLeasesAsync()
+    {
+        try { await PersistAsync(); }
+        catch (Exception ex) { Logger.LogError(ex, "Could not flush reminder edits during navigation."); }
+        finally { ReleaseRemainingEditLeases(); }
+    }
+
+    private void ReleaseRemainingEditLeases()
+    {
+        foreach (var lease in activeEdits.Values)
+            lease.Dispose();
+        activeEdits.Clear();
     }
 
 }
