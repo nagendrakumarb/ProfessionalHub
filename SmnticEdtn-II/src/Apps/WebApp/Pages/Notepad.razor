@@ -1,4 +1,5 @@
 @page "/notepad"
+@implements IDisposable
 @inherits CanonicalComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
@@ -679,6 +680,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        Navigation.LocationChanged += HandleNotepadLocationChanged;
         activeTabId = tabs[0].Id;
         var currentUri = Navigation.ToAbsoluteUri(Navigation.Uri);
         var requestedModule = currentUri.Query.TrimStart('?')
@@ -854,6 +856,31 @@
             _ => null
         };
         if (route is not null) Navigation.NavigateTo(route);
+    }
+
+    private void HandleNotepadLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
+    {
+        var uri = Navigation.ToAbsoluteUri(args.Location);
+        var requestedModule = uri.Query.TrimStart('?')
+            .Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.Split('=', 2))
+            .Where(parts => parts.Length == 2 && Uri.UnescapeDataString(parts[0]).Equals("module", StringComparison.OrdinalIgnoreCase))
+            .Select(parts => Uri.UnescapeDataString(parts[1].Replace("+", " ")))
+            .FirstOrDefault();
+
+        if (string.IsNullOrWhiteSpace(requestedModule) || !Modules.Contains(requestedModule, StringComparer.Ordinal))
+            return;
+
+        _ = InvokeAsync(() =>
+        {
+            SelectModule(requestedModule);
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= HandleNotepadLocationChanged;
     }
 
     private void SelectModule(string module)
