@@ -64,91 +64,177 @@
         </div>
         @if (SelectedModule == "Reminders")
         {
-            <div class="ph-notepad-document">
-                <div class="ph-notepad-line"><span class="line-no">1</span><span class="line-prompt">Reminder title</span><input class="inline-text" maxlength="100" placeholder="Enter a short reminder title…" @bind="ActiveTab.Title" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line description-line"><span class="line-no">2</span><span class="line-prompt">Description</span><textarea class="inline-description" placeholder="Write freely here. Everything you type is preserved as the reminder description…" @bind="ActiveTab.Description" @bind:event="oninput" rows="9"></textarea></div>
-                <div class="ph-notepad-line"><span class="line-no">3</span><span class="line-prompt">Remind me on</span><input class="inline-date" type="date" aria-label="Reminder date" value="@ActiveTab.DueDate" @onchange="e => ActiveTab.DueDate = e.Value?.ToString() ?? string.Empty" /><span class="line-prompt">at</span><input class="inline-time" type="time" aria-label="Reminder time" value="@ActiveTab.DueTime" @onchange="e => ActiveTab.DueTime = e.Value?.ToString() ?? string.Empty" /></div>
-                <div class="ph-notepad-line"><span class="line-no">4</span><span class="line-prompt">Repeat</span><select class="inline-select" @bind="ActiveTab.Repeat"><option value="once">One time</option><option value="daily">Every day</option><option value="weekdays">Weekdays</option><option value="weekly">Every week</option><option value="monthly">Every month</option></select></div>
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="Type your opening words…" @bind="ActiveTab.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="100" placeholder="reminder title…" @bind="ActiveTab.Title" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Type what this reminder is about…" @bind="ActiveTab.Prose[1]" @bind:event="oninput" />
+                    <span>Remind me</span>
+                    <input class="inline-date" type="date" aria-label="Reminder date" value="@ActiveTab.DueDate" @onchange="e => ActiveTab.DueDate = e.Value?.ToString() ?? string.Empty" />
+                    <span>at</span>
+                    <input class="inline-time" type="time" aria-label="Reminder time" value="@ActiveTab.DueTime" @onchange="e => ActiveTab.DueTime = e.Value?.ToString() ?? string.Empty" />
+                    <input class="notepad-prose" placeholder="Type text after the time…" @bind="ActiveTab.Prose[2]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="ActiveTab.Repeat"><option value="once">once</option><option value="daily">every day</option><option value="weekdays">weekdays</option><option value="weekly">every week</option><option value="monthly">every month</option></select>
+                    <input class="notepad-prose" placeholder="Continue typing here…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
+                </p>
             </div>
         }
         else if (SelectedModule == "Directory")
         {
-            <div class="ph-notepad-document">
-                <div class="ph-notepad-line"><span class="line-no">1</span><span class="line-prompt">Name</span><input class="inline-text" maxlength="160" placeholder="Person or organisation name…" @bind="ActiveTab.DirectoryName" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line"><span class="line-no">2</span><span class="line-prompt">Type</span><select class="inline-select" @bind="ActiveTab.DirectoryEntityType"><option>Family Member</option><option>Contributor</option><option>Business Partner</option><option>Friend</option><option>Person</option><option>Organization</option><option>Employer</option><option>School</option><option>Doctor</option><option>Pharmacy</option><option>Other</option></select><span class="line-prompt">Relationship</span><input class="inline-text" maxlength="80" placeholder="e.g. colleague" @bind="ActiveTab.DirectoryRelationship" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line"><span class="line-no">3</span><span class="line-prompt">Mobile</span><input class="inline-text" type="tel" maxlength="40" placeholder="Phone number…" @bind="ActiveTab.DirectoryMobile" @bind:event="oninput" /><span class="line-prompt">WhatsApp</span><input class="inline-text" type="tel" maxlength="40" placeholder="WhatsApp number…" @bind="ActiveTab.DirectoryWhatsApp" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line"><span class="line-no">4</span><span class="line-prompt">Email</span><input class="inline-text" type="email" maxlength="254" placeholder="name@example.com" @bind="ActiveTab.DirectoryEmail" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line"><span class="line-no">5</span><span class="line-prompt">Birthday</span><input class="inline-date" type="date" aria-label="Birthday" value="@ActiveTab.DirectoryBirthday" @onchange="e => ActiveTab.DirectoryBirthday = e.Value?.ToString() ?? string.Empty" /></div>
-                <div class="ph-notepad-line"><span class="line-no">6</span><span class="line-prompt">Address</span><input class="inline-text" maxlength="500" placeholder="Address…" @bind="ActiveTab.DirectoryAddress" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line description-line"><span class="line-no">7</span><span class="line-prompt">Notes</span><textarea class="inline-description" placeholder="Write freely. The complete text is saved to the Directory Notes field…" @bind="ActiveTab.Description" @bind:event="oninput" rows="7"></textarea></div>
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I want to save…" @bind="ActiveTab.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="name…" @bind="ActiveTab.DirectoryName" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="who is my…" @bind="ActiveTab.Prose[1]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="ActiveTab.DirectoryEntityType"><option>Family Member</option><option>Contributor</option><option>Business Partner</option><option>Friend</option><option>Person</option><option>Organization</option><option>Employer</option><option>School</option><option>Doctor</option><option>Pharmacy</option><option>Other</option></select>
+                    <input class="notepad-prose" placeholder="and our relationship is…" @bind="ActiveTab.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="80" placeholder="relationship…" @bind="ActiveTab.DirectoryRelationship" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="You can reach them on…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
+                    <input class="inline-text" type="tel" maxlength="40" placeholder="mobile…" @bind="ActiveTab.DirectoryMobile" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="or WhatsApp…" @bind="ActiveTab.Prose[4]" @bind:event="oninput" />
+                    <input class="inline-text" type="tel" maxlength="40" placeholder="WhatsApp…" @bind="ActiveTab.DirectoryWhatsApp" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="and email them at…" @bind="ActiveTab.Prose[5]" @bind:event="oninput" />
+                    <input class="inline-text" type="email" maxlength="254" placeholder="email…" @bind="ActiveTab.DirectoryEmail" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="Their birthday is…" @bind="ActiveTab.Prose[6]" @bind:event="oninput" />
+                    <input class="inline-date" type="date" aria-label="Birthday" value="@ActiveTab.DirectoryBirthday" @onchange="e => ActiveTab.DirectoryBirthday = e.Value?.ToString() ?? string.Empty" />
+                    <input class="notepad-prose" placeholder="and they live at…" @bind="ActiveTab.Prose[7]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="500" placeholder="address…" @bind="ActiveTab.DirectoryAddress" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Add any other details…" @bind="ActiveTab.Prose[8]" @bind:event="oninput" />
+                </p>
             </div>
         }
         else if (SelectedModule == "Communications")
         {
-            <div class="ph-notepad-document">
-                <div class="ph-notepad-line"><span class="line-no">1</span><span class="line-prompt">Sender name</span><input class="inline-text" maxlength="120" placeholder="Your display name…" @bind="ActiveTab.CommunicationSenderName" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line"><span class="line-no">2</span><span class="line-prompt">LinkedIn profile</span><input class="inline-text" type="url" maxlength="500" placeholder="https://www.linkedin.com/in/…" @bind="ActiveTab.CommunicationLinkedInUrl" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line description-line"><span class="line-no">3</span><span class="line-prompt">Email signature</span><textarea class="inline-description" placeholder="Your name, role and contact details…" @bind="ActiveTab.Description" @bind:event="oninput" rows="6"></textarea></div>
-                <p class="ph-notepad-inline-note">These values update your existing Communications settings. Email sending and LinkedIn publishing remain in the Communications workspace.</p>
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="My display name is…" @bind="ActiveTab.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="120" placeholder="your name…" @bind="ActiveTab.CommunicationSenderName" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="and my LinkedIn profile is…" @bind="ActiveTab.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-text" type="url" maxlength="500" placeholder="profile URL…" @bind="ActiveTab.CommunicationLinkedInUrl" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="Use this signature when I write…" @bind="ActiveTab.Prose[2]" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Type your signature wording…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
+                </p>
             </div>
         }
         else if (SelectedModule == "Payments")
         {
-            <div class="ph-notepad-document">
-                <div class="ph-notepad-line"><span class="line-no">1</span><span class="line-prompt">Payment for</span><input class="inline-text" maxlength="180" placeholder="What is this payment for?" @bind="ActiveTab.PaymentDescription" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line"><span class="line-no">2</span><span class="line-prompt">Counterparty</span><input class="inline-text" maxlength="160" placeholder="Person or organisation…" @bind="ActiveTab.PaymentCounterparty" @bind:event="oninput" /><span class="line-prompt">Direction</span><select class="inline-select" @bind="ActiveTab.PaymentDirection"><option value="Outgoing">I will pay</option><option value="Incoming">I will receive</option></select></div>
-                <div class="ph-notepad-line"><span class="line-no">3</span><span class="line-prompt">Expected amount (INR)</span><input class="inline-text" type="number" min="0" step="0.01" placeholder="0.00" @bind="ActiveTab.PaymentExpectedAmount" @bind:event="oninput" /><span class="line-prompt">Mode</span><select class="inline-select" @bind="ActiveTab.PaymentMode"><option>UPI · PhonePe</option><option>UPI · Google Pay</option><option>UPI · Other app</option><option>Net Banking</option><option>Credit Card</option><option>Debit Card</option><option>Razorpay</option></select></div>
-                @if (ActiveTab.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase))
-                {
-                    <div class="ph-notepad-line"><span class="line-no">4</span><span class="line-prompt">Payee UPI ID</span><input class="inline-text" maxlength="256" placeholder="name@bank" @bind="ActiveTab.PaymentUpiId" @bind:event="oninput" /></div>
-                }
-                else
-                {
-                    <div class="ph-notepad-line"><span class="line-no">4</span><span class="line-prompt">Hosted checkout URL</span><input class="inline-text" type="url" maxlength="1000" placeholder="https://…" @bind="ActiveTab.PaymentCheckoutUrl" @bind:event="oninput" /></div>
-                }
-                <div class="ph-notepad-line description-line"><span class="line-no">5</span><span class="line-prompt">Notes</span><textarea class="inline-description" placeholder="Payment context or instructions…" @bind="ActiveTab.Description" @bind:event="oninput" rows="5"></textarea></div>
-                <p class="ph-notepad-inline-note">Saving creates a pending payment setup. Open Payments to resume it and record the actual result after the bank or payment app confirms it.</p>
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I need to…" @bind="ActiveTab.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="180" placeholder="payment purpose…" @bind="ActiveTab.PaymentDescription" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="pay / receive from…" @bind="ActiveTab.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="person or organisation…" @bind="ActiveTab.PaymentCounterparty" @bind:event="oninput" />
+                    <select class="inline-select" @bind="ActiveTab.PaymentDirection"><option value="Outgoing">I will pay</option><option value="Incoming">I will receive</option></select>
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="The expected amount is…" @bind="ActiveTab.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="0.01" placeholder="amount…" @bind="ActiveTab.PaymentExpectedAmount" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="using…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="ActiveTab.PaymentMode"><option>UPI · PhonePe</option><option>UPI · Google Pay</option><option>UPI · Other app</option><option>Net Banking</option><option>Credit Card</option><option>Debit Card</option><option>Razorpay</option></select>
+                    @if (ActiveTab.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase))
+                    {
+                        <input class="notepad-prose" placeholder="send it to…" @bind="ActiveTab.Prose[4]" @bind:event="oninput" />
+                        <input class="inline-text" maxlength="256" placeholder="UPI ID…" @bind="ActiveTab.PaymentUpiId" @bind:event="oninput" />
+                    }
+                    else
+                    {
+                        <input class="notepad-prose" placeholder="complete payment at…" @bind="ActiveTab.Prose[4]" @bind:event="oninput" />
+                        <input class="inline-text" type="url" maxlength="1000" placeholder="secure checkout URL…" @bind="ActiveTab.PaymentCheckoutUrl" @bind:event="oninput" />
+                    }
+                    <input class="notepad-prose" placeholder="Add any final instructions…" @bind="ActiveTab.Prose[5]" @bind:event="oninput" />
+                </p>
             </div>
         }
         else if (SelectedModule == "Household Stock")
         {
-            <div class="ph-notepad-document">
-                <div class="ph-notepad-line"><span class="line-no">1</span><span class="line-prompt">Item</span><input class="inline-text" maxlength="160" placeholder="What do you keep in stock?" @bind="ActiveTab.StockName" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line"><span class="line-no">2</span><span class="line-prompt">Stock type</span><select class="inline-select" @bind="ActiveTab.StockCategory"><option>Medicines</option><option>Rice Bags & Grains</option><option>Groceries & Staples</option><option>Household & Utility Supplies</option><option>Vehicle & Appliance Consumables</option><option>Custom Type</option></select><input class="inline-text" maxlength="100" placeholder="Custom type…" @bind="ActiveTab.StockCustomType" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line"><span class="line-no">3</span><span class="line-prompt">Quantity</span><input class="inline-text" type="number" min="0" step="0.01" @bind="ActiveTab.StockQuantity" @bind:event="oninput" /><span class="line-prompt">Unit</span><select class="inline-select" @bind="ActiveTab.StockUnit"><option>piece</option><option>pack</option><option>box</option><option>bottle</option><option>can</option><option>kg</option><option>g</option><option>litre</option><option>ml</option><option>bag</option><option>dozen</option><option>other</option></select></div>
-                <div class="ph-notepad-line"><span class="line-no">4</span><span class="line-prompt">Low-stock threshold</span><input class="inline-text" type="number" min="0" step="0.01" @bind="ActiveTab.StockThreshold" @bind:event="oninput" /><span class="line-prompt">Daily use</span><input class="inline-text" type="number" min="0" step="0.01" @bind="ActiveTab.StockDailyUseRate" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line"><span class="line-no">5</span><span class="line-prompt">Supplier lead days</span><input class="inline-text" type="number" min="0" step="1" @bind="ActiveTab.StockSupplierLeadDays" @bind:event="oninput" /><span class="line-prompt">For</span><input class="inline-text" maxlength="100" placeholder="YOU or person's name" @bind="ActiveTab.StockPersonName" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line description-line"><span class="line-no">6</span><span class="line-prompt">Notes</span><textarea class="inline-description" placeholder="Location, supplier, context or usage notes…" @bind="ActiveTab.Description" @bind:event="oninput" rows="5"></textarea></div>
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I have…" @bind="ActiveTab.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="item name…" @bind="ActiveTab.StockName" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="which belongs to…" @bind="ActiveTab.Prose[1]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="ActiveTab.StockCategory"><option>Medicines</option><option>Rice Bags & Grains</option><option>Groceries & Staples</option><option>Household & Utility Supplies</option><option>Vehicle & Appliance Consumables</option><option>Custom Type</option></select>
+                    @if (ActiveTab.StockCategory == "Custom Type")
+                    {
+                        <input class="inline-text" maxlength="100" placeholder="custom type…" @bind="ActiveTab.StockCustomType" @bind:event="oninput" />
+                    }
+                    <input class="notepad-prose" placeholder="and the quantity is…" @bind="ActiveTab.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="0.01" aria-label="Quantity" @bind="ActiveTab.StockQuantity" @bind:event="oninput" />
+                    <select class="inline-select" @bind="ActiveTab.StockUnit"><option>piece</option><option>pack</option><option>box</option><option>bottle</option><option>can</option><option>kg</option><option>g</option><option>litre</option><option>ml</option><option>bag</option><option>dozen</option><option>other</option></select>
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="Please remind me when it reaches…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="0.01" aria-label="Low stock threshold" @bind="ActiveTab.StockThreshold" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="I use this much every day…" @bind="ActiveTab.Prose[4]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="0.01" aria-label="Daily use" @bind="ActiveTab.StockDailyUseRate" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="supplier takes this many days…" @bind="ActiveTab.Prose[5]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="1" aria-label="Supplier lead days" @bind="ActiveTab.StockSupplierLeadDays" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="This stock is for…" @bind="ActiveTab.Prose[6]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="100" placeholder="person / household…" @bind="ActiveTab.StockPersonName" @bind:event="oninput" />
+                </p>
             </div>
         }
         else if (SelectedModule == "Medical Records")
         {
-            <div class="ph-notepad-document">
-                <div class="ph-notepad-line"><span class="line-no">1</span><span class="line-prompt">Date</span><input class="inline-date" type="date" value="@ActiveTab.MedicalDate" @onchange="e => ActiveTab.MedicalDate = e.Value?.ToString() ?? string.Empty" /><span class="line-prompt">Record type</span><select class="inline-select" @bind="ActiveTab.MedicalRecordType"><option>Doctor visit</option><option>Lab result</option><option>Prescription</option><option>Vaccination</option><option>Procedure</option><option>Other</option></select></div>
-                <div class="ph-notepad-line"><span class="line-no">2</span><span class="line-prompt">Clinical category</span><input class="inline-text" maxlength="100" placeholder="e.g. General, Cardiology…" @bind="ActiveTab.MedicalCategory" @bind:event="oninput" /><span class="line-prompt">Doctor / facility</span><input class="inline-text" maxlength="160" placeholder="Provider or hospital…" @bind="ActiveTab.MedicalProvider" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line"><span class="line-no">3</span><span class="line-prompt">Test / visit</span><input class="inline-text" maxlength="160" placeholder="Test, visit or procedure…" @bind="ActiveTab.MedicalTest" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line"><span class="line-no">4</span><span class="line-prompt">Result</span><input class="inline-text" maxlength="160" placeholder="Result or observation…" @bind="ActiveTab.MedicalValue" @bind:event="oninput" /><span class="line-prompt">Unit</span><input class="inline-text" maxlength="40" placeholder="mg/dL, mmHg…" @bind="ActiveTab.MedicalUnit" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line"><span class="line-no">5</span><span class="line-prompt">Reference range</span><input class="inline-text" maxlength="100" placeholder="Reference range, if supplied…" @bind="ActiveTab.MedicalReferenceRange" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line description-line"><span class="line-no">6</span><span class="line-prompt">Notes</span><textarea class="inline-description" placeholder="Full visit notes, report context or additional observations…" @bind="ActiveTab.Description" @bind:event="oninput" rows="7"></textarea></div>
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="On…" @bind="ActiveTab.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-date" type="date" aria-label="Medical record date" value="@ActiveTab.MedicalDate" @onchange="e => ActiveTab.MedicalDate = e.Value?.ToString() ?? string.Empty" />
+                    <select class="inline-select" @bind="ActiveTab.MedicalRecordType"><option>Doctor visit</option><option>Lab result</option><option>Prescription</option><option>Vaccination</option><option>Procedure</option><option>Other</option></select>
+                    <input class="notepad-prose" placeholder="I visited / recorded…" @bind="ActiveTab.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="doctor, facility or test…" @bind="ActiveTab.MedicalProvider" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="The test or visit was…" @bind="ActiveTab.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="test / visit / procedure…" @bind="ActiveTab.MedicalTest" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="and the result was…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="result…" @bind="ActiveTab.MedicalValue" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="40" placeholder="unit…" @bind="ActiveTab.MedicalUnit" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="reference range…" @bind="ActiveTab.Prose[4]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="100" placeholder="range…" @bind="ActiveTab.MedicalReferenceRange" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Any additional context…" @bind="ActiveTab.Prose[5]" @bind:event="oninput" />
+                </p>
             </div>
         }
         else if (SelectedModule == "Income & Expenditure")
         {
-            <div class="ph-notepad-document">
-                <div class="ph-notepad-line"><span class="line-no">1</span><span class="line-prompt">Transaction</span><select class="inline-select" @bind="ActiveTab.FinanceType"><option>Expense</option><option>Income</option></select><span class="line-prompt">Date</span><input class="inline-date" type="date" value="@ActiveTab.FinanceDate" @onchange="e => ActiveTab.FinanceDate = e.Value?.ToString() ?? string.Empty" /></div>
-                <div class="ph-notepad-line"><span class="line-no">2</span><span class="line-prompt">Category</span><input class="inline-text" maxlength="100" list="notepad-finance-categories" placeholder="e.g. Groceries, Salary, Utilities…" @bind="ActiveTab.FinanceCategory" @bind:event="oninput" /><datalist id="notepad-finance-categories"><option>Food & groceries</option><option>Transport</option><option>Utilities</option><option>Medical</option><option>Salary</option><option>Business</option><option>Miscellaneous</option></datalist></div>
-                <div class="ph-notepad-line"><span class="line-no">3</span><span class="line-prompt">Amount (INR)</span><input class="inline-text" type="number" min="0.01" step="0.01" placeholder="0.00" @bind="ActiveTab.FinanceAmount" @bind:event="oninput" /><span class="line-prompt">Merchant / person</span><input class="inline-text" maxlength="160" placeholder="Who paid or received?" @bind="ActiveTab.FinanceMerchant" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line"><span class="line-no">4</span><span class="line-prompt">Reference</span><input class="inline-text" maxlength="160" placeholder="Receipt, UPI or transaction reference…" @bind="ActiveTab.FinanceReference" @bind:event="oninput" /></div>
-                <div class="ph-notepad-line description-line"><span class="line-no">5</span><span class="line-prompt">Notes</span><textarea class="inline-description" placeholder="Add the full transaction description or context…" @bind="ActiveTab.Description" @bind:event="oninput" rows="6"></textarea></div>
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I recorded a…" @bind="ActiveTab.Prose[0]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="ActiveTab.FinanceType"><option>Expense</option><option>Income</option></select>
+                    <input class="notepad-prose" placeholder="on…" @bind="ActiveTab.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-date" type="date" aria-label="Transaction date" value="@ActiveTab.FinanceDate" @onchange="e => ActiveTab.FinanceDate = e.Value?.ToString() ?? string.Empty" />
+                    <input class="notepad-prose" placeholder="under…" @bind="ActiveTab.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="100" list="notepad-finance-categories" placeholder="category…" @bind="ActiveTab.FinanceCategory" @bind:event="oninput" />
+                    <datalist id="notepad-finance-categories"><option>Food & groceries</option><option>Transport</option><option>Utilities</option><option>Medical</option><option>Salary</option><option>Business</option><option>Miscellaneous</option></datalist>
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="for…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0.01" step="0.01" placeholder="amount…" @bind="ActiveTab.FinanceAmount" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="paid to / received from…" @bind="ActiveTab.Prose[4]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="merchant or person…" @bind="ActiveTab.FinanceMerchant" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="receipt or reference…" @bind="ActiveTab.Prose[5]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="reference…" @bind="ActiveTab.FinanceReference" @bind:event="oninput" />
+                </p>
             </div>
         }
         else if (SelectedModule == "Quick Capture")
         {
-            <div class="ph-notepad-document">
-                <div class="ph-notepad-line"><span class="line-no">1</span><span class="line-prompt">Capture type</span><select class="inline-select" @bind="ActiveTab.CaptureKey"><option>Courier waybill</option><option>Apollo OTP</option><option>Gas booking OTP</option><option>Order reference</option><option>Account reference</option><option>Custom</option></select></div>
-                <div class="ph-notepad-line"><span class="line-no">2</span><span class="line-prompt">Captured on</span><input class="inline-date" type="date" aria-label="Capture date" value="@ActiveTab.CaptureDate" @onchange="e => ActiveTab.CaptureDate = e.Value?.ToString() ?? string.Empty" /></div>
-                <div class="ph-notepad-line description-line"><span class="line-no">3</span><span class="line-prompt">Value / notes</span><textarea class="inline-description" placeholder="Paste the reference text or short-lived note here…" @bind="ActiveTab.CaptureValue" @bind:event="oninput" rows="7"></textarea></div>
-                <p class="ph-notepad-inline-note">Quick Capture can contain sensitive references such as OTPs. Save only what you need and delete it when no longer required.</p>
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I want to capture…" @bind="ActiveTab.Prose[0]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="ActiveTab.CaptureKey"><option>Courier waybill</option><option>Apollo OTP</option><option>Gas booking OTP</option><option>Order reference</option><option>Account reference</option><option>Custom</option></select>
+                    <input class="notepad-prose" placeholder="and the value is…" @bind="ActiveTab.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="4000" placeholder="type or paste the value…" @bind="ActiveTab.CaptureValue" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="captured on…" @bind="ActiveTab.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-date" type="date" aria-label="Capture date" value="@ActiveTab.CaptureDate" @onchange="e => ActiveTab.CaptureDate = e.Value?.ToString() ?? string.Empty" />
+                    <input class="notepad-prose" placeholder="Add your own surrounding words…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
+                </p>
             </div>
         }
         else
@@ -229,6 +315,15 @@
         public string? SavedPaymentId { get; set; }
         public string CommunicationSenderName { get; set; } = "";
         public string CommunicationLinkedInUrl { get; set; } = "";
+        private readonly Dictionary<string, string[]> proseByModule = new(StringComparer.Ordinal);
+        public string[] Prose => GetProse(SelectedModule);
+        private string[] GetProse(string module)
+        {
+            module = string.IsNullOrWhiteSpace(module) ? "General" : module;
+            if (!proseByModule.TryGetValue(module, out var fragments))
+                proseByModule[module] = fragments = new string[32];
+            return fragments;
+        }
         public string SelectedModule { get; set; } = "";
         public string DirectoryName { get; set; } = "";
         public string DirectoryEntityType { get; set; } = "Person";
@@ -982,6 +1077,10 @@
     private async Task SaveAsync()
     {
         if (saving || !CanSaveSelectedModule) return;
+        var narrative = string.Join(" ", ActiveTab.Prose.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()));
+        ActiveTab.Description = narrative;
+        if (SelectedModule == "Quick Capture")
+            ActiveTab.CaptureValue = string.Join(" ", new[] { ActiveTab.CaptureValue, narrative }.Where(x => !string.IsNullOrWhiteSpace(x)));
         if (SelectedModule == "Communications")
         {
             await SaveCommunicationsAsync();
