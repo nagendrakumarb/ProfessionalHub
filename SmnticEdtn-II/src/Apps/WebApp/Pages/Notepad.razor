@@ -68,6 +68,14 @@
             </div>
             <span class="period-help">Destination period · entered dates remain record data</span>
         </div>
+        <div class="ph-notepad-modulebar" aria-label="Automatic field mapping">
+            <strong class="mapping-caption">Map typed lines:</strong>
+            <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Auto")" @onchange="() => SetMappingMode("Auto")" /> Auto</label>
+            <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Description")" @onchange="() => SetMappingMode("Description")" /> Description</label>
+            <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Title")" @onchange="() => SetMappingMode("Title")" /> Title</label>
+            <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Details")" @onchange="() => SetMappingMode("Details")" /> Details / Notes</label>
+            <span class="ph-notepad-module-hint">Auto places free text in the selected module’s natural description or notes field. Module-specific controls remain available below.</span>
+        </div>
         <div class="ph-notepad-toolbar">
             <span>● @ActiveTab.Name</span><span>Plain text + embedded fields</span><span>@(ActiveTab.Description.Length) characters</span>
         </div>
@@ -250,6 +258,32 @@
         {
             <div class="ph-notepad-unavailable"><strong>@SelectedModule mapping is not enabled yet.</strong><p>Your document remains in this tab. No data will be sent to another module until its field mapping and save adapter are connected.</p></div>
         }
+        <section class="ph-notepad-entry-lines" aria-label="Additional document lines">
+            <header class="entry-lines-heading">
+                <span>Free-flow lines</span>
+                <button type="button" class="entry-line-add" @onclick="AddEntryLine">＋ Add line</button>
+            </header>
+            @for (var lineIndex = 0; lineIndex < ActiveTab.GetEntryLines(SelectedModule).Count; lineIndex++)
+            {
+                var line = ActiveTab.GetEntryLines(SelectedModule)[lineIndex];
+                <div class="entry-line @(line.Collapsed ? "collapsed" : "")">
+                    <span class="entry-line-number">@(lineIndex + 1)</span>
+                    @if (line.Collapsed)
+                    {
+                        <button type="button" class="entry-line-preview" @onclick="() => ToggleEntryLine(line)">@(string.IsNullOrWhiteSpace(line.Text) ? "Empty line — expand to type" : line.Text)</button>
+                    }
+                    else
+                    {
+                        <textarea class="entry-line-text" rows="1" placeholder="Continue typing naturally here…"
+                                  @bind="line.Text" @bind:event="oninput"></textarea>
+                    }
+                    <span class="entry-line-map">@line.MappingMode</span>
+                    <button type="button" title="@(line.Collapsed ? "Expand line" : "Collapse line")" aria-label="@(line.Collapsed ? "Expand line" : "Collapse line")" @onclick="() => ToggleEntryLine(line)">@(line.Collapsed ? "▢" : "—")</button>
+                    <button type="button" class="entry-line-remove" title="Remove line" aria-label="Remove line" @onclick="() => RemoveEntryLine(line.Id)">×</button>
+                </div>
+            }
+            <p class="entry-lines-help">Lines are retained in this document and included in the selected module’s description / notes when saved. Empty lines are ignored.</p>
+        </section>
         <footer class="ph-notepad-footer">
             <span>The complete text is saved to @DocumentTextDestination.</span>
             <button type="button" class="ph-config-primary" @onclick="SaveAsync" disabled="@(saving || !CanSaveSelectedModule)">@(saving ? "Saving…" : SaveButtonLabel)</button>
@@ -276,8 +310,25 @@
 </main>
 
 @code {
+    private sealed class EntryLine
+    {
+        public Guid Id { get; } = Guid.NewGuid();
+        public string Text { get; set; } = "";
+        public string MappingMode { get; set; } = "Auto";
+        public bool Collapsed { get; set; }
+    }
+
     private sealed class EditorTab
     {
+        private readonly Dictionary<string, List<EntryLine>> entryLinesByModule = new(StringComparer.Ordinal);
+        public string MappingMode { get; set; } = "Auto";
+        public List<EntryLine> GetEntryLines(string module)
+        {
+            module = string.IsNullOrWhiteSpace(module) ? "General" : module;
+            if (!entryLinesByModule.TryGetValue(module, out var lines))
+                entryLinesByModule[module] = lines = new List<EntryLine>();
+            return lines;
+        }
         public Guid Id { get; } = Guid.NewGuid();
         // Workbook-like destination context, independent of dates entered in records.
         public DateOnly WorkingMonth { get; set; } = new(DateTime.Today.Year, DateTime.Today.Month, 1);
@@ -366,6 +417,58 @@
     private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Payments" => "Save payment setup", "Communications" => "Save communication settings", "Reminders" => "Save reminder", _ => "Mapping in progress" };
     private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Household Stock" => "Context", "Payments" => "Notes", "Communications" => "Signature", "Reminders" => "Body", _ => "the module's matching text field" };
     private EditorTab ActiveTab => tabs.First(x => x.Id == activeTabId);
+    private void SetMappingMode(string mode)
+    {
+        if (mode is not ("Auto" or "Description" or "Title" or "Details")) return;
+        ActiveTab.MappingMode = mode;
+    }
+
+    private void AddEntryLine()
+    {
+        var lines = ActiveTab.GetEntryLines(SelectedModule);
+        lines.Add(new EntryLine { MappingMode = ActiveTab.MappingMode });
+    }
+
+    private void ToggleEntryLine(EntryLine line) => line.Collapsed = !line.Collapsed;
+
+    private void RemoveEntryLine(Guid id)
+    {
+        var lines = ActiveTab.GetEntryLines(SelectedModule);
+        lines.RemoveAll(x => x.Id == id);
+    }
+
+    private string GetEntryNarrative(string module)
+    {
+        var lines = ActiveTab.GetEntryLines(module)
+            .Where(x => !string.IsNullOrWhiteSpace(x.Text))
+            .ToArray();
+        var prose = ActiveTab.GetProse(module)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x.Trim());
+        var descriptionLines = lines
+            .Where(x => x.MappingMode != "Title")
+            .Select(x => x.Text.Trim());
+        return string.Join(Environment.NewLine, prose.Concat(descriptionLines));
+    }
+
+    private void ApplyTitleMappedLines(string module)
+    {
+        var titleText = string.Join(" ", ActiveTab.GetEntryLines(module)
+            .Where(x => x.MappingMode == "Title" && !string.IsNullOrWhiteSpace(x.Text))
+            .Select(x => x.Text.Trim()));
+        if (string.IsNullOrWhiteSpace(titleText)) return;
+        switch (module)
+        {
+            case "Reminders": if (string.IsNullOrWhiteSpace(ActiveTab.Title)) ActiveTab.Title = titleText; break;
+            case "Directory": if (string.IsNullOrWhiteSpace(ActiveTab.DirectoryName)) ActiveTab.DirectoryName = titleText; break;
+            case "Payments": if (string.IsNullOrWhiteSpace(ActiveTab.PaymentDescription)) ActiveTab.PaymentDescription = titleText; break;
+            case "Household Stock": if (string.IsNullOrWhiteSpace(ActiveTab.StockName)) ActiveTab.StockName = titleText; break;
+            case "Medical Records": if (string.IsNullOrWhiteSpace(ActiveTab.MedicalTest)) ActiveTab.MedicalTest = titleText; break;
+            case "Income & Expenditure": if (string.IsNullOrWhiteSpace(ActiveTab.FinanceMerchant)) ActiveTab.FinanceMerchant = titleText; break;
+            case "Quick Capture": if (string.IsNullOrWhiteSpace(ActiveTab.CaptureValue)) ActiveTab.CaptureValue = titleText; break;
+        }
+    }
+
     private void ShiftWorkingMonth(int offset)
     {
         var month = ActiveTab.WorkingMonth.AddMonths(offset);
@@ -562,33 +665,34 @@
         var tab = ActiveTab;
         var prose = tab.GetProse(module);
         var hasProse = prose.Any(x => !string.IsNullOrWhiteSpace(x));
+        var hasEntryLines = tab.GetEntryLines(module).Any(x => !string.IsNullOrWhiteSpace(x.Text));
         static bool Has(params string?[] values) => values.Any(x => !string.IsNullOrWhiteSpace(x));
 
         return module switch
         {
-            "Reminders" => hasProse || Has(tab.Title, tab.DueDate)
+            "Reminders" => hasProse || hasEntryLines || Has(tab.Title, tab.DueDate)
                 || (Has(tab.DueDate) && tab.DueTime != "09:00")
                 || (Has(tab.Title, tab.DueDate) && tab.Repeat != "once"),
-            "Directory" => hasProse || Has(tab.DirectoryName, tab.DirectoryRelationship,
+            "Directory" => hasProse || hasEntryLines || Has(tab.DirectoryName, tab.DirectoryRelationship,
                 tab.DirectoryMobile, tab.DirectoryWhatsApp, tab.DirectoryEmail,
                 tab.DirectoryBirthday, tab.DirectoryAddress),
-            "Communications" => hasProse || Has(tab.CommunicationSenderName, tab.CommunicationLinkedInUrl),
-            "Payments" => hasProse || Has(tab.PaymentDescription, tab.PaymentCounterparty,
+            "Communications" => hasProse || hasEntryLines || Has(tab.CommunicationSenderName, tab.CommunicationLinkedInUrl),
+            "Payments" => hasProse || hasEntryLines || Has(tab.PaymentDescription, tab.PaymentCounterparty,
                 tab.PaymentExpectedAmount, tab.PaymentUpiId, tab.PaymentCheckoutUrl),
-            "Household Stock" => hasProse || Has(tab.StockName, tab.StockCustomType)
+            "Household Stock" => hasProse || hasEntryLines || Has(tab.StockName, tab.StockCustomType)
                 || tab.StockQuantity != "1" || tab.StockThreshold != "1"
                 || tab.StockDailyUseRate != "0" || tab.StockSupplierLeadDays != "0"
                 || tab.StockCategory != "Groceries & Staples" || tab.StockUnit != "items"
                 || tab.StockPersonName != "YOU",
-            "Medical Records" => hasProse || Has(tab.MedicalProvider, tab.MedicalTest,
+            "Medical Records" => hasProse || hasEntryLines || Has(tab.MedicalProvider, tab.MedicalTest,
                 tab.MedicalValue, tab.MedicalUnit, tab.MedicalReferenceRange)
                 || tab.MedicalRecordType != "Doctor visit" || tab.MedicalCategory != "General",
-            "Income & Expenditure" => hasProse || Has(tab.FinanceAmount, tab.FinanceMerchant,
+            "Income & Expenditure" => hasProse || hasEntryLines || Has(tab.FinanceAmount, tab.FinanceMerchant,
                 tab.FinanceReference) || tab.FinanceType != "Expense"
                 || tab.FinanceCategory != "Miscellaneous",
-            "Quick Capture" => hasProse || Has(tab.CaptureValue)
+            "Quick Capture" => hasProse || hasEntryLines || Has(tab.CaptureValue)
                 || tab.CaptureKey != "Custom",
-            _ => hasProse
+            _ => hasProse || hasEntryLines
         };
     }
 
@@ -1128,7 +1232,8 @@
     private async Task SaveAsync()
     {
         if (saving || !CanSaveSelectedModule) return;
-        var narrative = string.Join(" ", ActiveTab.Prose.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()));
+        ApplyTitleMappedLines(SelectedModule);
+        var narrative = GetEntryNarrative(SelectedModule);
         ActiveTab.Description = narrative;
         if (SelectedModule == "Communications")
         {
