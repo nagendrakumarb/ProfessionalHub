@@ -114,7 +114,6 @@
 @code {
     private DotNetObjectReference<MainLayout>? schedulerRef;
     private readonly CancellationTokenSource backgroundServicesCts = new();
-    private Task? backgroundServicesTask;
     private int backgroundServicesStarted;
     private bool taskbarAutoHide = false;
     private void ToggleTaskbarAutoHide() => taskbarAutoHide = !taskbarAutoHide;
@@ -186,7 +185,7 @@
         // The layout can render again during authentication/navigation updates.
         // Start the global scheduler bootstrap exactly once for this layout instance.
         if (Interlocked.Exchange(ref backgroundServicesStarted, 1) == 0)
-            backgroundServicesTask = InitializeBackgroundServicesAsync(backgroundServicesCts.Token);
+            _ = InitializeBackgroundServicesAsync(backgroundServicesCts.Token);
     }
 
     private async Task InitializeBackgroundServicesAsync(CancellationToken cancellationToken)
