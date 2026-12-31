@@ -406,7 +406,7 @@
         base.Dispose();
     }
 
-    public async ValueTask DisposeAsync()
+    public override async ValueTask DisposeAsync()
     {
         try { await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach", auditSentinel); } catch { }
         pagingBridge?.Dispose();
