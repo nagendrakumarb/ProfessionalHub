@@ -115,6 +115,7 @@
     private DotNetObjectReference<MainLayout>? schedulerRef;
     private readonly CancellationTokenSource backgroundServicesCts = new();
     private int backgroundServicesStarted;
+    private bool disposed;
     private bool taskbarAutoHide = false;
     private void ToggleTaskbarAutoHide() => taskbarAutoHide = !taskbarAutoHide;
     private void OpenNotepadModule(string module) => Navigation.NavigateTo($"/notepad?module={Uri.EscapeDataString(module)}");
@@ -236,21 +237,32 @@
         }
     }
 
-    private void OnProgressChanged() => _ = InvokeAsync(StateHasChanged);
+    private void OnProgressChanged()
+    {
+        if (!disposed) _ = InvokeAsync(StateHasChanged);
+    }
 
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
     {
+        if (disposed) return;
         var previous = lastNavigationUri;
         lastNavigationUri = args.Location;
-        _ = JS.InvokeVoidAsync("professionalHub.navigation.recordCurrent");
+        _ = RecordNavigationAsync();
         // Storage status can only be changed on the storage settings screen. Avoid
         // issuing a YAML/IndexedDB status read on every ordinary menu navigation.
         if (!IsStorageSettingsLocation(previous) && !IsStorageSettingsLocation(args.Location)) return;
         _ = InvokeAsync(async () =>
         {
+            if (disposed) return;
             await RefreshDriveAuthorizationStatusAsync();
-            StateHasChanged();
+            if (!disposed) StateHasChanged();
         });
+    }
+
+    private async Task RecordNavigationAsync()
+    {
+        try { if (!disposed) await JS.InvokeVoidAsync("professionalHub.navigation.recordCurrent"); }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException) { }
     }
 
     private static bool IsStorageSettingsLocation(string uri)
@@ -261,11 +273,13 @@
 
     private void OnAuthenticationStateChanged(Task<AuthenticationState> authenticationStateTask)
     {
+        if (disposed) return;
         _ = InvokeAsync(async () =>
         {
             try
             {
                 var authenticationState = await authenticationStateTask;
+                if (disposed) return;
                 if (authenticationState.User.Identity?.IsAuthenticated != true)
                 {
                     // A saved Drive mapping is not a reason to show a reconnect
@@ -281,8 +295,11 @@
             }
             catch
             {
-                driveAuthorizationNeeded = false;
-                StateHasChanged();
+                if (!disposed)
+                {
+                    driveAuthorizationNeeded = false;
+                    StateHasChanged();
+                }
             }
         });
     }
@@ -299,6 +316,7 @@
             }
 
             var status = await YamlStore.StatusAsync();
+            if (disposed) return;
             // A delayed Drive authorization callback can arrive after the user
             // has switched to Local Folder. Only a currently selected Drive
             // mapping is allowed to raise the global reconnect notice.
@@ -458,6 +476,8 @@
 
     public void Dispose()
     {
+        if (disposed) return;
+        disposed = true;
         backgroundServicesCts.Cancel();
         Progress.Changed -= OnProgressChanged;
         AuthState.AuthenticationStateChanged -= OnAuthenticationStateChanged;
