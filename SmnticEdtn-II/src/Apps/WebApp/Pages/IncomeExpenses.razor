@@ -524,17 +524,37 @@
             foreach (var group in valid.GroupBy(x => (x.TransactionDate.Year, x.TransactionDate.Month)))
             {
                 var records = await Records.GetFinanceMonthAsync(group.Key.Year, group.Key.Month);
+                var recordIndexes = new Dictionary<string, int>(StringComparer.Ordinal);
+                var duplicateKeys = new HashSet<(DateOnly Date, string Type, decimal Amount, string Reference, string Merchant)>();
+                for (var i = 0; i < records.Count; i++)
+                {
+                    recordIndexes.TryAdd(records[i].Id, i);
+                    if (!string.IsNullOrWhiteSpace(records[i].Reference))
+                        duplicateKeys.Add(FinanceDuplicateKey(records[i]));
+                }
+
                 foreach (var record in group)
                 {
-                    var index = records.FindIndex(x => x.Id == record.Id);
-                    if (index >= 0)
+                    if (recordIndexes.TryGetValue(record.Id, out var index))
                     {
                         var old = records[index];
+                        if (!string.IsNullOrWhiteSpace(old.Reference))
+                            duplicateKeys.Remove(FinanceDuplicateKey(old));
                         record.BillItems = old.BillItems; record.BillPrintedTotal = old.BillPrintedTotal; record.Contributions = old.Contributions; record.PastedSourceText = old.PastedSourceText; record.CreatedUtc = old.CreatedUtc;
                         records[index] = record;
+                        if (!string.IsNullOrWhiteSpace(record.Reference))
+                            duplicateKeys.Add(FinanceDuplicateKey(record));
                     }
-                    else if (IsDuplicateImportedFinanceRecord(records, record)) duplicateCount++;
-                    else records.Add(record);
+                    else if (!string.IsNullOrWhiteSpace(record.Reference)
+                        && !duplicateKeys.Add(FinanceDuplicateKey(record)))
+                    {
+                        duplicateCount++;
+                    }
+                    else
+                    {
+                        recordIndexes[record.Id] = records.Count;
+                        records.Add(record);
+                    }
                 }
                 await Records.SaveFinanceMonthAsync(group.Key.Year, group.Key.Month, records);
                 await SyncBalanceRemindersAsync(records, group.Key.Year, group.Key.Month);
@@ -545,15 +565,11 @@
         catch { throw new IOException("Could not save the spreadsheet rows. Your entries remain in the grid so you can retry."); }
     }
 
-    private static bool IsDuplicateImportedFinanceRecord(IReadOnlyCollection<FinanceRecord> existing, FinanceRecord incoming)
+    private static (DateOnly Date, string Type, decimal Amount, string Reference, string Merchant) FinanceDuplicateKey(FinanceRecord record)
     {
-        if (string.IsNullOrWhiteSpace(incoming.Reference)) return false;
-        return existing.Any(saved =>
-            saved.TransactionDate == incoming.TransactionDate
-            && saved.Type.Equals(incoming.Type, StringComparison.OrdinalIgnoreCase)
-            && saved.Amount == incoming.Amount
-            && string.Equals(saved.Reference, incoming.Reference, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(saved.Merchant, incoming.Merchant, StringComparison.OrdinalIgnoreCase));
+        static string Normalize(string? value) => (value ?? string.Empty).Trim().ToUpperInvariant();
+        return (record.TransactionDate, Normalize(record.Type), record.Amount,
+            Normalize(record.Reference), Normalize(record.Merchant));
     }
 
     private void OnAutoSaveStatusChanged(string status) { if (!disposed) _ = InvokeAsync(StateHasChanged); }
