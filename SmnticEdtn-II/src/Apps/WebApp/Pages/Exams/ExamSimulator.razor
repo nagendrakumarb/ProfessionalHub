@@ -1013,11 +1013,15 @@
 
     private async Task LoadLibraryAsync()
     {
-        loadingUserExamLibrary = true;
+        // Keep the already-rendered published/library cards visible while the local
+        // canonical shelf is hydrated. Clearing the collection and switching the whole
+        // library into a loading state made Back to exam library look frozen until every
+        // locally saved OEF had been read and parsed.
+        var hasVisibleLibraryCards = exams.Count > 0;
+        loadingUserExamLibrary = !hasVisibleLibraryCards;
         userExamLoadCompleted = 0;
         userExamLoadTotal = 0;
         userExamLoadStage = "Opening your saved exam shelf…";
-        exams.Clear();
         if (!disposed) await InvokeAsync(StateHasChanged);
         await Task.Yield();
 
@@ -1082,6 +1086,10 @@
                 foreach (var entry in parsed)
                 {
                     if (entry.Exam is null) continue;
+                    // A published card may already be visible when the local shelf
+                    // finishes. Merge by storage identity instead of duplicating it.
+                    if (exams.Any(existing => string.Equals(existing.Stored.Id, entry.Stored.Id, StringComparison.Ordinal)))
+                        continue;
                     exams.Add(new ExamCardModel(entry.Stored, entry.Exam));
                 }
                 userExamLoadCompleted = Math.Min(userExamLoadTotal, offset + Math.Min(offsetInPage + batch.Length, page.Items.Count));
