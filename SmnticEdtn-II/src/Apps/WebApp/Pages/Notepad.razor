@@ -1757,7 +1757,12 @@
                     if (!lease.IsReleased) await ReminderHome.ReleaseWithoutChangesAsync(lease);
                 }
             }
-            statusMessage = "Reminder saved. The complete document text is stored in Description, and the selected date/time/repeat values are stored in their reminder fields.";
+            var persistedReminder = await ReminderHome.LocateAsync(ActiveTab.SavedReminderId);
+            if (persistedReminder is null
+                || !string.Equals(persistedReminder.Title, ActiveTab.Title.Trim(), StringComparison.Ordinal)
+                || !string.Equals(persistedReminder.Body, ActiveTab.Description, StringComparison.Ordinal))
+                throw new IOException("The reminder write completed, but its saved record could not be verified. It may not appear in Reminders yet; please retry after checking the selected data source.");
+            statusMessage = "Reminder saved and verified in Reminders. The complete document text and schedule are stored.";
             ActiveTab.Name = string.IsNullOrWhiteSpace(ActiveTab.Title) ? "Saved reminder" : ActiveTab.Title.Trim();
         }
         catch (Exception ex) { statusMessage = $"Could not save the reminder: {ex.Message}"; }
