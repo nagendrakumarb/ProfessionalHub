@@ -1,0 +1,188 @@
+@page "/notepad"
+@inherits CanonicalComponentBase
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inject SessionYamlStore YamlStore
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,StickyReminderSchedule> ReminderCreateHome
+
+<PageTitle>Intelligent Notepad | Professional Hub</PageTitle>
+<main class="ph-notepad">
+    <header class="ph-notepad-titlebar">
+        <div><span class="oes-eyebrow">PROFESSIONALHUB · INTELLIGENT EDITOR</span><h1>Notepad</h1><p>A familiar tabbed writing space with real module controls embedded in your document.</p></div>
+        <button class="ph-config-primary" type="button" @onclick="NewTab">＋ New tab</button>
+    </header>
+
+    <nav class="ph-notepad-tabs" aria-label="Open documents">
+        @foreach (var tab in tabs)
+        {
+            <div class="ph-notepad-tab @(tab.Id == activeTabId ? "active" : "")">
+                <button type="button" @onclick="() => Activate(tab.Id)" aria-current="@(tab.Id == activeTabId ? "page" : null)">@tab.Name</button>
+                <button type="button" class="close-tab" aria-label="@($"Close {tab.Name}")" @onclick="() => CloseTab(tab.Id)">×</button>
+            </div>
+        }
+    </nav>
+
+    <section class="ph-notepad-modulebar" aria-label="Choose destination module">
+        <strong>MAP TO:</strong>
+        @foreach (var module in Modules)
+        {
+            <label class="ph-notepad-radio @(module != "Reminders" ? "not-ready" : "")">
+                <input type="radio" name="notepad-module" value="@module" checked="@(SelectedModule == module)" @onchange="() => SelectModule(module)" />
+                <span>@module</span>
+            </label>
+        }
+        <span class="ph-notepad-module-hint">Choose the destination explicitly. Auto-detection is not used.</span>
+    </section>
+
+    @if (!string.IsNullOrWhiteSpace(statusMessage))
+    {
+        <p class="ph-notepad-status" role="status">@statusMessage</p>
+    }
+
+    <section class="ph-notepad-editor-shell" aria-label="Document editor">
+        <div class="ph-notepad-toolbar">
+            <span>● @ActiveTab.Name</span><span>Plain text + embedded fields</span><span>@(ActiveTab.Description.Length) characters</span>
+        </div>
+        @if (SelectedModule == "Reminders")
+        {
+            <div class="ph-notepad-document">
+                <div class="ph-notepad-line"><span class="line-no">1</span><span class="line-prompt">Reminder title</span><input class="inline-text" maxlength="100" placeholder="Enter a short reminder title…" @bind="ActiveTab.Title" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line description-line"><span class="line-no">2</span><span class="line-prompt">Description</span><textarea class="inline-description" placeholder="Write freely here. Everything you type is preserved as the reminder description…" @bind="ActiveTab.Description" @bind:event="oninput" rows="9"></textarea></div>
+                <div class="ph-notepad-line"><span class="line-no">3</span><span class="line-prompt">Remind me on</span><input class="inline-date" type="date" aria-label="Reminder date" @bind="ActiveTab.DueDate" /><span class="line-prompt">at</span><input class="inline-time" type="time" aria-label="Reminder time" @bind="ActiveTab.DueTime" /></div>
+                <div class="ph-notepad-line"><span class="line-no">4</span><span class="line-prompt">Repeat</span><select class="inline-select" @bind="ActiveTab.Repeat"><option value="once">One time</option><option value="daily">Every day</option><option value="weekdays">Weekdays</option><option value="weekly">Every week</option><option value="monthly">Every month</option></select></div>
+            </div>
+        }
+        else
+        {
+            <div class="ph-notepad-unavailable"><strong>@SelectedModule mapping is not enabled yet.</strong><p>Your document remains in this tab. No data will be sent to another module until its field mapping and save adapter are connected.</p></div>
+        }
+        <footer class="ph-notepad-footer">
+            <span>Document text is retained in full as the module Description.</span>
+            <button type="button" class="ph-config-primary" @onclick="SaveAsync" disabled="@(saving || SelectedModule != "Reminders" || !ready)">@(saving ? "Saving…" : "Save reminder")</button>
+        </footer>
+    </section>
+    @if (!ready && !loading)
+    {
+        <p class="ph-notepad-status" role="alert">Reminders are unavailable. Sign in, select a Data Source and enable Reminders in Settings.</p>
+    }
+    @if (loading) { <p class="ph-notepad-status" role="status">Checking your data source…</p> }
+</main>
+
+@code {
+    private sealed class EditorTab
+    {
+        public Guid Id { get; } = Guid.NewGuid();
+        public string Name { get; set; } = "Untitled";
+        public string Title { get; set; } = "";
+        public string Description { get; set; } = "";
+        public string DueDate { get; set; } = "";
+        public string DueTime { get; set; } = "09:00";
+        public string Repeat { get; set; } = "once";
+    }
+
+    private static readonly string[] Modules = ["Applications", "Career", "Resume", "Tasks", "Reminders", "Scheduler", "Personal Workspace", "Documents", "Exams"];
+    private readonly List<EditorTab> tabs = [new EditorTab()];
+    private Guid activeTabId;
+    private string SelectedModule = "Reminders";
+    private string statusMessage = "";
+    private bool ready, loading = true, saving;
+    private EditorTab ActiveTab => tabs.First(x => x.Id == activeTabId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        activeTabId = tabs[0].Id;
+        try
+        {
+            var status = await YamlStore.StatusAsync();
+            if (status.Mapped && status.PermissionGranted)
+            {
+                var config = UserStorageConfiguration.WithDefaults(await StorageConfigurationHome.LocateAsync("current"));
+                ready = config.Features.GetValueOrDefault("Sticky notes and reminders");
+            }
+        }
+        catch { ready = false; }
+        finally { loading = false; }
+    }
+
+    private void NewTab()
+    {
+        var tab = new EditorTab { Name = $"Untitled {tabs.Count + 1}" };
+        tabs.Add(tab);
+        activeTabId = tab.Id;
+        statusMessage = "";
+    }
+
+    private void Activate(Guid id) { if (tabs.Any(x => x.Id == id)) activeTabId = id; }
+
+    private void CloseTab(Guid id)
+    {
+        if (tabs.Count == 1) { tabs[0].Title = ""; tabs[0].Description = ""; tabs[0].DueDate = ""; tabs[0].DueTime = "09:00"; tabs[0].Repeat = "once"; return; }
+        var index = tabs.FindIndex(x => x.Id == id);
+        if (index < 0) return;
+        tabs.RemoveAt(index);
+        if (activeTabId == id) activeTabId = tabs[Math.Max(0, index - 1)].Id;
+    }
+
+    private void SelectModule(string module)
+    {
+        SelectedModule = module;
+        statusMessage = module == "Reminders" ? "" : $"The {module} destination is selected, but its existing record adapter has not been connected yet. Your text remains safe in this tab.";
+    }
+
+    private async Task SaveAsync()
+    {
+        if (saving || !ready || SelectedModule != "Reminders") return;
+        if (string.IsNullOrWhiteSpace(ActiveTab.Title) && string.IsNullOrWhiteSpace(ActiveTab.Description))
+        {
+            statusMessage = "Enter a reminder title or description before saving.";
+            return;
+        }
+
+        DateTime? scheduled = null;
+        if (!string.IsNullOrWhiteSpace(ActiveTab.DueDate))
+        {
+            if (!DateOnly.TryParse(ActiveTab.DueDate, out var date) || !TimeOnly.TryParse(ActiveTab.DueTime, out var time))
+            {
+                statusMessage = "Choose a valid reminder date and time.";
+                return;
+            }
+            scheduled = date.ToDateTime(time);
+        }
+
+        saving = true;
+        try
+        {
+            var repeat = ActiveTab.Repeat;
+            var cron = repeat switch
+            {
+                "daily" => "0 9 * * *",
+                "weekdays" => "0 9 * * 1-5",
+                "weekly" => "0 9 * * 1",
+                "monthly" => "0 9 1 * *",
+                _ => "0 9 * * *"
+            };
+            var reminder = new StickyReminderSchedule
+            {
+                Title = ActiveTab.Title.Trim(),
+                Body = ActiveTab.Description,
+                IsScheduled = scheduled.HasValue,
+                ScheduledAtLocal = scheduled,
+                RepeatMode = repeat,
+                Cron = cron,
+                StartDate = scheduled.HasValue ? DateOnly.FromDateTime(scheduled.Value) : DateOnly.FromDateTime(DateTime.Today),
+                Color = "yellow"
+            };
+            var created = await ReminderCreateHome.CreateAsync(reminder);
+            if (!created.Success) throw new IOException("The reminder could not be created in the selected data source.");
+            statusMessage = "Reminder saved. The complete document text is stored in Description, and the selected date/time/repeat values are stored in their reminder fields.";
+            ActiveTab.Name = string.IsNullOrWhiteSpace(ActiveTab.Title) ? "Saved reminder" : ActiveTab.Title.Trim();
+            ActiveTab.Title = "";
+            ActiveTab.Description = "";
+            ActiveTab.DueDate = "";
+            ActiveTab.DueTime = "09:00";
+            ActiveTab.Repeat = "once";
+        }
+        catch (Exception ex) { statusMessage = $"Could not save the reminder: {ex.Message}"; }
+        finally { saving = false; }
+    }
+}
