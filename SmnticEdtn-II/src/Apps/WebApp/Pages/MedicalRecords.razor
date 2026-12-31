@@ -575,9 +575,10 @@
         var priorRows=spreadsheetRows.Where(x=>!string.IsNullOrWhiteSpace(x.Id)).ToDictionary(x=>x.Id,StringComparer.Ordinal);
         spreadsheetRows=ReadMedicalWorkbook();
         var valid = spreadsheetRows.Where(r => !string.IsNullOrWhiteSpace(r.TestName) || !string.IsNullOrWhiteSpace(r.DoctorOrFacility) || !string.IsNullOrWhiteSpace(r.Notes) || !string.IsNullOrWhiteSpace(r.Value)).ToList();
+        var validIds = valid.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
         try
         {
-            foreach(var cleared in spreadsheetRows.Where(x=>!valid.Any(v=>v.Id==x.Id)))if(priorRows.TryGetValue(cleared.Id,out var old)){var monthRecords=await Records.GetMedicalMonthAsync(old.RecordedDate.Year,old.RecordedDate.Month);monthRecords.RemoveAll(x=>x.Id==old.Id);await Records.SaveMedicalMonthAsync(old.RecordedDate.Year,old.RecordedDate.Month,monthRecords);}
+            foreach(var cleared in spreadsheetRows.Where(x=>!validIds.Contains(x.Id)))if(priorRows.TryGetValue(cleared.Id,out var old)){var monthRecords=await Records.GetMedicalMonthAsync(old.RecordedDate.Year,old.RecordedDate.Month);monthRecords.RemoveAll(x=>x.Id==old.Id);await Records.SaveMedicalMonthAsync(old.RecordedDate.Year,old.RecordedDate.Month,monthRecords);}
             foreach (var row in valid) UpdateMedicalMemberName(row);
             var duplicateCount = 0;
             foreach (var group in valid.GroupBy(r => (r.RecordedDate.Year, r.RecordedDate.Month)))
