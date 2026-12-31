@@ -124,10 +124,10 @@
             await LoadPageAsync(0, true);
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        catch (Exception) when (!disposed)
+        catch (Exception)
         {
             loading = false;
-            await Toasts.ErrorAsync("Task Center could not load your tasks. Refresh the page and try again.");
+            if (!disposed) await Toasts.ErrorAsync("Task Center could not load your tasks. Refresh the page and try again.");
         }
         finally
         {
@@ -180,9 +180,9 @@
             hasMore = page.hasMore;
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        catch (Exception) when (!disposed)
+        catch (Exception)
         {
-            await Toasts.ErrorAsync("Could not refresh your tasks. Try again.");
+            if (!disposed) await Toasts.ErrorAsync("Could not refresh your tasks. Try again.");
         }
         finally
         {
@@ -205,7 +205,7 @@
             await LoadPageAsync(0, true);
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        catch (Exception) when (!disposed) { await Toasts.ErrorAsync("Could not change the number of tasks shown. Try again."); }
+        catch (Exception) { if (!disposed) await Toasts.ErrorAsync("Could not change the number of tasks shown. Try again."); }
     }
 
     private async Task ClearHistoryAsync()
@@ -224,7 +224,7 @@
                 : $"{deletedCount} task history entr{(deletedCount == 1 ? "y" : "ies")} cleared. Active tasks were kept.");
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        catch (Exception) when (!disposed) { await Toasts.ErrorAsync("Could not clear task history. Try again."); }
+        catch (Exception) { if (!disposed) await Toasts.ErrorAsync("Could not clear task history. Try again."); }
         finally { loading = false; }
         if (!disposed) await LoadPageAsync(0, true);
     }
@@ -282,7 +282,7 @@
             await JS.InvokeVoidAsync("professionalHub.tasks.detachScrollLoader");
             await JS.InvokeVoidAsync("professionalHub.tasks.detach");
         }
-        catch (Exception ex) when (ex is JSException or InvalidOperationException) { }
+        catch { }
         bridge?.Dispose();
         lifetime.Dispose();
     }
