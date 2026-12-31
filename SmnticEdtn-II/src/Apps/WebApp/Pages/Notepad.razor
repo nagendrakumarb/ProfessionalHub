@@ -727,7 +727,7 @@
             record.Title, record.DirectoryName, record.PaymentDescription,
             record.PaymentCounterparty, record.StockName, record.MedicalTest,
             record.MedicalProvider, record.FinanceMerchant, record.FinanceAmount,
-            record.CaptureValue, record.CommunicationSenderName,
+            record.CaptureValue, record.CommunicationSenderName, record.VaultName,
             freeText
         };
         var summary = values.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
@@ -764,6 +764,7 @@
             case "Medical Records": if (string.IsNullOrWhiteSpace(ActiveTab.MedicalTest)) ActiveTab.MedicalTest = titleText; break;
             case "Income & Expenditure": if (string.IsNullOrWhiteSpace(ActiveTab.FinanceMerchant)) ActiveTab.FinanceMerchant = titleText; break;
             case "Quick Capture": if (string.IsNullOrWhiteSpace(ActiveTab.CaptureValue)) ActiveTab.CaptureValue = titleText; break;
+            case "Personal Vault": if (string.IsNullOrWhiteSpace(ActiveTab.VaultName)) ActiveTab.VaultName = titleText; break;
         }
     }
 
