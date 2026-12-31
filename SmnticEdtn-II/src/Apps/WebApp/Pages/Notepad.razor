@@ -448,6 +448,9 @@
                     return;
                 }
 
+                // Clear any earlier success message so a validation failure or
+                // early return cannot be mistaken for a successful save.
+                statusMessage = "";
                 await SaveAsync();
                 if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
                 {
