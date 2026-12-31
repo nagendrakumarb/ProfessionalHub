@@ -952,7 +952,10 @@ window.professionalHub.sessionFolder = {
         // index once, then fetch and parse only the YAML files in the requested page.
         // Writes through this session invalidate the index immediately.
         let metadata = this.canonicalLocalMetadataCache.get(prefix);
-        if (!metadata || metadata.expiresAt <= Date.now()) {
+        // A fresh first-page request is a workspace entry/return boundary. Always
+        // rescan lightweight file metadata so records created by another module or
+        // another tab appear immediately; subsequent pages reuse this same snapshot.
+        if (start === 0 || !metadata || metadata.expiresAt <= Date.now()) {
             const entries = [];
             for await (const [name, entry] of directory.entries()) {
                 if (entry.kind === "directory" || !name.toLowerCase().endsWith(".yaml")) continue;
