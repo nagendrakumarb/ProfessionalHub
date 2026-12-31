@@ -81,6 +81,24 @@
                 <div class="ph-notepad-line description-line"><span class="line-no">7</span><span class="line-prompt">Notes</span><textarea class="inline-description" placeholder="Write freely. The complete text is saved to the Directory Notes field…" @bind="ActiveTab.Description" @bind:event="oninput" rows="7"></textarea></div>
             </div>
         }
+        else if (SelectedModule == "Payments")
+        {
+            <div class="ph-notepad-document">
+                <div class="ph-notepad-line"><span class="line-no">1</span><span class="line-prompt">Payment for</span><input class="inline-text" maxlength="180" placeholder="What is this payment for?" @bind="ActiveTab.PaymentDescription" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line"><span class="line-no">2</span><span class="line-prompt">Counterparty</span><input class="inline-text" maxlength="160" placeholder="Person or organisation…" @bind="ActiveTab.PaymentCounterparty" @bind:event="oninput" /><span class="line-prompt">Direction</span><select class="inline-select" @bind="ActiveTab.PaymentDirection"><option value="Outgoing">I will pay</option><option value="Incoming">I will receive</option></select></div>
+                <div class="ph-notepad-line"><span class="line-no">3</span><span class="line-prompt">Expected amount (INR)</span><input class="inline-text" type="number" min="0" step="0.01" placeholder="0.00" @bind="ActiveTab.PaymentExpectedAmount" @bind:event="oninput" /><span class="line-prompt">Mode</span><select class="inline-select" @bind="ActiveTab.PaymentMode"><option>UPI · PhonePe</option><option>UPI · Google Pay</option><option>UPI · Other app</option><option>Net Banking</option><option>Credit Card</option><option>Debit Card</option><option>Razorpay</option></select></div>
+                @if (ActiveTab.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase))
+                {
+                    <div class="ph-notepad-line"><span class="line-no">4</span><span class="line-prompt">Payee UPI ID</span><input class="inline-text" maxlength="256" placeholder="name@bank" @bind="ActiveTab.PaymentUpiId" @bind:event="oninput" /></div>
+                }
+                else
+                {
+                    <div class="ph-notepad-line"><span class="line-no">4</span><span class="line-prompt">Hosted checkout URL</span><input class="inline-text" type="url" maxlength="1000" placeholder="https://…" @bind="ActiveTab.PaymentCheckoutUrl" @bind:event="oninput" /></div>
+                }
+                <div class="ph-notepad-line description-line"><span class="line-no">5</span><span class="line-prompt">Notes</span><textarea class="inline-description" placeholder="Payment context or instructions…" @bind="ActiveTab.Description" @bind:event="oninput" rows="5"></textarea></div>
+                <p class="ph-notepad-inline-note">Saving creates a pending payment setup. Open Payments to resume it and record the actual result after the bank or payment app confirms it.</p>
+            </div>
+        }
         else if (SelectedModule == "Household Stock")
         {
             <div class="ph-notepad-document">
@@ -190,6 +208,14 @@
         public string StockSupplierLeadDays { get; set; } = "0";
         public string StockPersonName { get; set; } = "YOU";
         public string? SavedStockId { get; set; }
+        public string PaymentDescription { get; set; } = "";
+        public string PaymentCounterparty { get; set; } = "";
+        public string PaymentDirection { get; set; } = "Outgoing";
+        public string PaymentExpectedAmount { get; set; } = "";
+        public string PaymentMode { get; set; } = "UPI · PhonePe";
+        public string PaymentUpiId { get; set; } = "";
+        public string PaymentCheckoutUrl { get; set; } = "";
+        public string? SavedPaymentId { get; set; }
         public string SelectedModule { get; set; } = "";
         public string DirectoryName { get; set; } = "";
         public string DirectoryEntityType { get; set; } = "Person";
@@ -216,7 +242,7 @@
     private string statusMessage = "";
     private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, loading = true, saving;
     private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, _ => false };
-    private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Reminders" => "Save reminder", _ => "Mapping in progress" };
+    private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Payments" => "Save payment setup", "Reminders" => "Save reminder", _ => "Mapping in progress" };
     private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Household Stock" => "Context", "Reminders" => "Body", _ => "the module's matching text field" };
     private EditorTab ActiveTab => tabs.First(x => x.Id == activeTabId);
 
@@ -284,6 +310,11 @@
             || !string.IsNullOrWhiteSpace(tab.MedicalTest)
             || !string.IsNullOrWhiteSpace(tab.MedicalValue)
             || !string.IsNullOrWhiteSpace(tab.StockName)
+            || !string.IsNullOrWhiteSpace(tab.PaymentDescription)
+            || !string.IsNullOrWhiteSpace(tab.PaymentCounterparty)
+            || !string.IsNullOrWhiteSpace(tab.PaymentExpectedAmount)
+            || !string.IsNullOrWhiteSpace(tab.PaymentUpiId)
+            || !string.IsNullOrWhiteSpace(tab.PaymentCheckoutUrl)
             || !string.IsNullOrWhiteSpace(tab.StockCustomType)
             || tab.StockQuantity != "1"
             || tab.StockThreshold != "1"
@@ -345,6 +376,14 @@
             tab.StockSupplierLeadDays = "0";
             tab.StockPersonName = "YOU";
             tab.SavedStockId = null;
+            tab.PaymentDescription = "";
+            tab.PaymentCounterparty = "";
+            tab.PaymentDirection = "Outgoing";
+            tab.PaymentExpectedAmount = "";
+            tab.PaymentMode = "UPI · PhonePe";
+            tab.PaymentUpiId = "";
+            tab.PaymentCheckoutUrl = "";
+            tab.SavedPaymentId = null;
             tab.Name = "Untitled";
             statusMessage = "The document was cleared.";
             return;
@@ -494,6 +533,78 @@
             statusMessage = "Directory record saved to your existing People directory. The complete document text is stored in Notes.";
         }
         catch (Exception ex) { statusMessage = $"Could not save the directory record: {ex.Message}"; }
+        finally { saving = false; }
+    }
+
+    private async Task SavePaymentAsync()
+    {
+        var tab = ActiveTab;
+        if (string.IsNullOrWhiteSpace(tab.PaymentDescription) || string.IsNullOrWhiteSpace(tab.PaymentCounterparty))
+        {
+            statusMessage = "Enter what the payment is for and the counterparty.";
+            return;
+        }
+        if (!decimal.TryParse(tab.PaymentExpectedAmount, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var expectedAmount) || expectedAmount < 0)
+        {
+            statusMessage = "Enter a valid expected amount (zero or greater).";
+            return;
+        }
+        if (tab.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase)
+            && !System.Text.RegularExpressions.Regex.IsMatch(tab.PaymentUpiId, @"^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$"))
+        {
+            statusMessage = "Enter a valid payee UPI ID.";
+            return;
+        }
+        if (!tab.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(tab.PaymentCheckoutUrl)
+            && (!Uri.TryCreate(tab.PaymentCheckoutUrl, UriKind.Absolute, out var checkout) || checkout.Scheme != Uri.UriSchemeHttps))
+        {
+            statusMessage = "Hosted checkout links must use HTTPS.";
+            return;
+        }
+        saving = true;
+        try
+        {
+            var settlements = await PersonalRecords.GetPaymentSettlementsAsync();
+            PaymentSettlement settlement;
+            if (string.IsNullOrWhiteSpace(tab.SavedPaymentId))
+            {
+                settlement = new PaymentSettlement
+                {
+                    SourceModule = "Notepad",
+                    Description = tab.PaymentDescription.Trim(),
+                    CounterpartyName = tab.PaymentCounterparty.Trim(),
+                    Direction = tab.PaymentDirection,
+                    ExpectedAmount = expectedAmount,
+                    PaymentMode = tab.PaymentMode,
+                    PayeeUpiId = tab.PaymentUpiId.Trim(),
+                    HostedCheckoutUrl = tab.PaymentCheckoutUrl.Trim(),
+                    Notes = tab.Description,
+                    ResultStatus = "Pending"
+                };
+                settlements.Add(settlement);
+            }
+            else
+            {
+                settlement = settlements.FirstOrDefault(x => x.Id == tab.SavedPaymentId)
+                    ?? throw new IOException("The pending payment setup could not be found.");
+                if (!string.Equals(settlement.ResultStatus, "Pending", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("This payment already has a submitted result. Create a new tab for another payment.");
+                settlement.Description = tab.PaymentDescription.Trim();
+                settlement.CounterpartyName = tab.PaymentCounterparty.Trim();
+                settlement.Direction = tab.PaymentDirection;
+                settlement.ExpectedAmount = expectedAmount;
+                settlement.PaymentMode = tab.PaymentMode;
+                settlement.PayeeUpiId = tab.PaymentUpiId.Trim();
+                settlement.HostedCheckoutUrl = tab.PaymentCheckoutUrl.Trim();
+                settlement.Notes = tab.Description;
+            }
+            await PersonalRecords.SavePaymentSettlementsAsync(settlements);
+            tab.SavedPaymentId = settlement.Id;
+            tab.Name = tab.PaymentDescription.Trim();
+            statusMessage = $"Pending payment setup saved to Payments (record {settlement.Id}). Resume it in the Payments module to submit the confirmed result.";
+        }
+        catch (Exception ex) { statusMessage = $"Could not save the payment setup: {ex.Message}"; }
         finally { saving = false; }
     }
 
@@ -795,6 +906,11 @@
     private async Task SaveAsync()
     {
         if (saving || !CanSaveSelectedModule) return;
+        if (SelectedModule == "Payments")
+        {
+            await SavePaymentAsync();
+            return;
+        }
         if (SelectedModule == "Household Stock")
         {
             await SaveStockAsync();
