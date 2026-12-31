@@ -49,7 +49,7 @@
             <div class="ph-notepad-window-actions">
                 <button type="button" title="Minimize" aria-label="Minimize window" @onclick="MinimizeActiveWindow">—</button>
                 <button type="button" title="@(activeWindow.Maximized ? "Restore down" : "Maximize")" aria-label="@(activeWindow.Maximized ? "Restore down" : "Maximize")" @onclick="ToggleMaximizeActiveWindow">@(activeWindow.Maximized ? "❐" : "□")</button>
-                <button type="button" class="window-close" title="Close" aria-label="Close window" @onclick="CloseActiveWindowAsync">×</button>
+                <button type="button" class="window-close" title="Close" aria-label="Close window" @onclick="CloseActiveWindowAsync" disabled="@closingWindow">×</button>
             </div>
         </header>
         <header class="ph-notepad-titlebar">
@@ -647,7 +647,7 @@
             }
             else
             {
-                <button type="button" class="ph-config-primary" @onclick="SaveAsync" disabled="@(saving || loading || tabs.Count == 0)">@(saving ? "Saving…" : SaveButtonLabel)</button>
+                <button type="button" class="ph-config-primary" @onclick="SaveAsync" disabled="@(saving || saveOperationInProgress || closingWindow || loading || tabs.Count == 0)">@(saving || saveOperationInProgress ? "Saving…" : SaveButtonLabel)</button>
             }
         </footer>
     </section>
@@ -804,6 +804,7 @@
     private string statusMessage = "";
     private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, jobsReady, vaultReady, careerReady, loading = true, saving;
     private bool saveOperationInProgress;
+    private bool closingWindow;
     private bool disposed;
     private Task? activeSaveTask;
     private bool draftStorageReady;
@@ -1271,50 +1272,63 @@
 
     private async Task CloseActiveWindowAsync()
     {
-        if (activeModule is null) return;
-        if (tabs.Count == 0)
-        {
-            moduleWindows.Remove(activeModule);
-            activeModule = null;
-            return;
-        }
-        var closingModule = activeModule;
-
+        if (activeModule is null || closingWindow) return;
+        closingWindow = true;
         try
         {
-            await PersistNotepadDraftsAsync();
-        }
-        catch (Exception ex)
-        {
-            statusMessage = $"The window stays open because the Notepad draft could not be saved: {ex.Message}";
-            return;
-        }
-
-        // The focused window is the save destination. Do not rely on the tab's
-        // previously selected module: another module window may have changed it.
-        var document = ActiveTab;
-        var previousSelectedModule = document.SelectedModule;
-        document.SelectedModule = closingModule;
-
-        if (HasModuleContent(closingModule) && CanSaveSelectedModule)
-        {
-            statusMessage = "";
-            await SaveAsync();
-            if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
+            if (tabs.Count == 0)
             {
-                document.SelectedModule = previousSelectedModule;
-                return; // Keep the editor open when validation or persistence fails.
+                moduleWindows.Remove(activeModule);
+                activeModule = null;
+                return;
             }
-        }
-        else if (HasModuleContent(closingModule))
-        {
-            statusMessage = $"Your {closingModule} text remains in this document tab. Its destination adapter is not connected yet, so nothing was discarded.";
-        }
+            var closingModule = activeModule;
 
-        moduleWindows.Remove(closingModule);
-        // Leave the desktop visible instead of promoting another editor after close.
-        activeModule = null;
-        document.SelectedModule = "";
+            try
+            {
+                // Coalesce with a Save-button operation already in progress.
+                await SaveAsync();
+                if (!string.IsNullOrWhiteSpace(statusMessage)
+                    && (statusMessage.Contains("could not", StringComparison.OrdinalIgnoreCase)
+                        || statusMessage.Contains("remains open", StringComparison.OrdinalIgnoreCase)
+                        || statusMessage.Contains("not available", StringComparison.OrdinalIgnoreCase)))
+                    return;
+
+                await PersistNotepadDraftsAsync();
+            }
+            catch (Exception ex)
+            {
+                statusMessage = $"The window stays open because its Notepad draft could not be saved: {ex.Message}";
+                return;
+            }
+
+            var document = ActiveTab;
+            var previousSelectedModule = document.SelectedModule;
+            document.SelectedModule = closingModule;
+
+            if (HasModuleContent(closingModule) && CanSaveSelectedModule)
+            {
+                statusMessage = "";
+                await SaveAsync();
+                if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
+                {
+                    document.SelectedModule = previousSelectedModule;
+                    return;
+                }
+            }
+            else if (HasModuleContent(closingModule))
+            {
+                statusMessage = $"Your {closingModule} text remains in this document tab. Its destination adapter is not connected yet, so nothing was discarded.";
+            }
+
+            moduleWindows.Remove(closingModule);
+            activeModule = null;
+            document.SelectedModule = "";
+        }
+        finally
+        {
+            closingWindow = false;
+        }
     }
 
     private Task LoadCareerDocumentTextAsync(EditorTab tab)
@@ -2311,6 +2325,11 @@
                 savedModuleSnapshots[snapshotKey] = ModuleRecordSnapshot(record, line);
                 saved++;
             }
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Could not save the {module} entry: {ex.Message}";
+            return;
         }
         finally
         {
