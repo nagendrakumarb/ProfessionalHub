@@ -778,6 +778,7 @@
     private string SelectedModule => ActiveTab.SelectedModule;
     private string statusMessage = "";
     private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, jobsReady, vaultReady, careerReady, loading = true, saving;
+    private bool disposed;
     private List<ProfessionalHub.CanonicalWorkspace.CareerDocument> careerDocuments = ProfessionalHub.CanonicalWorkspace.CareerDocumentCatalog.EmptyData().ToList();
     private List<ProfessionalHub.Services.DirectoryPerson> vaultPeople = [];
     private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, "Communications" => communicationsReady, "Applied Jobs" => jobsReady, "Personal Vault" => vaultReady, "Career & Documents" => careerReady, _ => false };
@@ -883,9 +884,11 @@
         try
         {
             var status = await YamlStore.StatusAsync();
+            if (disposed) return;
             if (status.Mapped && status.PermissionGranted)
             {
                 var config = UserStorageConfiguration.WithDefaults(await StorageConfigurationHome.LocateAsync("current"));
+                if (disposed) return;
                 ready = config.Features.GetValueOrDefault("Sticky notes and reminders");
                 directoryReady = config.Features.GetValueOrDefault("People directory and personal vault");
                 captureReady = config.Features.GetValueOrDefault("Running notes and quick capture");
@@ -903,9 +906,11 @@
             if (careerReady)
             {
                 var savedCareerKeys = await CareerDocuments.ListKeysAsync();
+                if (disposed) return;
                 foreach (var document in careerDocuments.Where(x => savedCareerKeys.Contains(x.Key)).ToArray())
                 {
                     var stored = await CareerDocumentHome.LocateAsync(document.Key);
+                    if (disposed) return;
                     if (stored is not null)
                     {
                         var index = careerDocuments.FindIndex(x => x.Key == document.Key);
@@ -920,6 +925,7 @@
             if (vaultReady)
             {
                 var peoplePage = await VaultPeopleCatalog.ReadPageAsync(0, 100);
+                if (disposed) return;
                 vaultPeople = peoplePage.Items.ToList();
             }
         }
@@ -927,6 +933,7 @@
         try
         {
             var jobState = await JobApplications.GetStateAsync();
+            if (disposed) return;
             jobsReady = jobState.Configured && jobState.PermissionGranted;
         }
         catch { jobsReady = false; }
@@ -1083,6 +1090,7 @@
 
     private void HandleNotepadLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
     {
+        if (disposed) return;
         var uri = Navigation.ToAbsoluteUri(args.Location);
         var requestedModule = uri.Query.TrimStart('?')
             .Split('&', StringSplitOptions.RemoveEmptyEntries)
@@ -1096,6 +1104,7 @@
 
         _ = InvokeAsync(() =>
         {
+            if (disposed) return;
             SelectModule(requestedModule);
             StateHasChanged();
         });
@@ -1103,6 +1112,8 @@
 
     public void Dispose()
     {
+        if (disposed) return;
+        disposed = true;
         Navigation.LocationChanged -= HandleNotepadLocationChanged;
     }
 
