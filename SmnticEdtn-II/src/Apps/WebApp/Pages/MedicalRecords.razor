@@ -936,7 +936,16 @@
     }
     public override async ValueTask DisposeAsync()
     {
-        await Task.WhenAll(prescriptionAutoSave.FlushAsync(), medicalAutoSave.FlushAsync());
+        if (!disposed)
+        {
+            disposed = true;
+            prescriptionAutoSave.StatusChanged -= OnAutoSaveStatusChanged;
+            medicalAutoSave.StatusChanged -= OnAutoSaveStatusChanged;
+            await Task.WhenAll(prescriptionAutoSave.FlushAsync(), medicalAutoSave.FlushAsync());
+            prescriptionAutoSave.Dispose();
+            medicalAutoSave.Dispose();
+            base.Dispose();
+        }
         await base.DisposeAsync();
     }
 
