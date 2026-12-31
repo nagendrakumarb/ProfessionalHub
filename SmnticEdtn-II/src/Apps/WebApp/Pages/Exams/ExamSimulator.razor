@@ -486,7 +486,6 @@
     private readonly List<int> _questionNavigatorItems = [];
     private readonly Dictionary<Question, string> _sectionTitleByQuestion = new(ReferenceEqualityComparer.Instance);
     private int _answeredCount;
-    private long _navigatorRevision;
     private readonly HashSet<int> _flagged = [];
     private readonly HashSet<int> _checkedQuestions = [];
     private readonly HashSet<int> _lockedQuestions = [];
@@ -2793,8 +2792,7 @@
         if (wasAnswered != isAnswered)
         {
             _answeredCount += isAnswered ? 1 : -1;
-            _navigatorRevision++;
-        }
+            }
         _ = SaveAttemptDraftAsync();
     }
     private void ToggleFlag()
