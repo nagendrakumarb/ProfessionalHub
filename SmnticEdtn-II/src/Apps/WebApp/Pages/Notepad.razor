@@ -788,6 +788,7 @@
         public int Version { get; set; } = 1;
         public List<EditorTab> Tabs { get; set; } = [];
         public Guid ActiveTabId { get; set; }
+        public Dictionary<string, string> SavedModuleSnapshots { get; set; } = new(StringComparer.Ordinal);
     }
 
     private static readonly string[] Modules = ["Resume Analysis", "Career & Documents", "Applied Jobs", "Exam Suite", "Income & Expenditure", "Payments", "Medical Records", "Household Stock", "Directory", "Personal Vault", "Task Center", "Quick Capture", "Reminders", "Reminder History", "Communications", "Exception Reports", "Insights", "Settings", "Scheduler", "Personal Workspace"];
@@ -804,9 +805,11 @@
     private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, jobsReady, vaultReady, careerReady, loading = true, saving;
     private bool saveOperationInProgress;
     private bool disposed;
+    private Task? activeSaveTask;
     private bool draftStorageReady;
     private string? lastPersistedDraftSnapshot;
     private string draftAutosaveMessage = "";
+    private readonly Dictionary<string, string> savedModuleSnapshots = new(StringComparer.Ordinal);
     private readonly System.Threading.SemaphoreSlim draftPersistenceGate = new(1, 1);
     private readonly CancellationTokenSource draftAutosaveCancellation = new();
     private List<ProfessionalHub.CanonicalWorkspace.CareerDocument> careerDocuments = ProfessionalHub.CanonicalWorkspace.CareerDocumentCatalog.EmptyData().ToList();
@@ -920,6 +923,9 @@
                 tabs.Clear();
                 tabs.AddRange(savedDrafts.Tabs.Where(tab => tab is not null));
                 if (tabs.Count == 0) tabs.Add(new EditorTab());
+                savedModuleSnapshots.Clear();
+                foreach (var (key, snapshot) in savedDrafts.SavedModuleSnapshots)
+                    savedModuleSnapshots[key] = snapshot;
                 activeTabId = tabs.Any(tab => tab.Id == savedDrafts.ActiveTabId)
                     ? savedDrafts.ActiveTabId
                     : tabs[0].Id;
@@ -2237,7 +2243,14 @@
         return false;
     }
 
-    private async Task SaveAsync()
+    private Task SaveAsync()
+    {
+        if (activeSaveTask is { IsCompleted: false }) return activeSaveTask;
+        activeSaveTask = SaveCoreAsync();
+        return activeSaveTask;
+    }
+
+    private async Task SaveCoreAsync()
     {
         if (saving || saveOperationInProgress || tabs.Count == 0) return;
         var document = tabs.First(x => x.Id == activeTabId);
@@ -2263,6 +2276,7 @@
         var entries = new List<(EditorTab Record, EntryLine? Line)> { (document, null) };
         entries.AddRange(document.GetEntryLines(module).Select(line => (line.Record, (EntryLine?)line)));
         var saved = 0;
+        var alreadyCurrent = 0;
         try
         {
             foreach (var (record, line) in entries)
@@ -2273,6 +2287,15 @@
 
                 record.SelectedModule = module;
                 record.WorkingMonth = document.WorkingMonth;
+                var snapshotKey = ModuleSnapshotKey(document, line, module);
+                var currentSnapshot = ModuleRecordSnapshot(record, line);
+                if (savedModuleSnapshots.TryGetValue(snapshotKey, out var previouslySaved)
+                    && string.Equals(previouslySaved, currentSnapshot, StringComparison.Ordinal))
+                {
+                    alreadyCurrent++;
+                    continue;
+                }
+
                 if (line is not null && !string.IsNullOrWhiteSpace(line.Text))
                     ApplyFreeTextMapping(record, module, line.Text, line.MappingMode);
 
@@ -2281,6 +2304,7 @@
                 await SaveCurrentEntryAsync();
                 if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
                     return;
+                savedModuleSnapshots[snapshotKey] = ModuleRecordSnapshot(record, line);
                 saved++;
             }
         }
@@ -2289,9 +2313,20 @@
             activeEntryOverride = null;
             saveOperationInProgress = false;
         }
-        statusMessage = saved == 0
+        try
+        {
+            await PersistNotepadDraftsAsync();
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Module save completed, but its Notepad save checkpoint could not be stored: {ex.Message}";
+            return;
+        }
+        statusMessage = saved == 0 && alreadyCurrent == 0
             ? "Notepad draft saved. There are no populated module records to save."
-            : $"Notepad draft saved. {saved} {module} record{(saved == 1 ? "" : "s")} saved to the existing module storage.";
+            : saved == 0
+                ? $"Notepad draft saved. The {module} record was already saved; no duplicate module write was made."
+                : $"Notepad draft saved. {saved} {module} record{(saved == 1 ? "" : "s")} saved; {alreadyCurrent} unchanged record{(alreadyCurrent == 1 ? " was" : "s were")} skipped.";
     }
 
     private async Task PersistNotepadDraftsAsync()
@@ -2302,7 +2337,8 @@
         {
             Version = 1,
             Tabs = tabs.ToList(),
-            ActiveTabId = activeTabId
+            ActiveTabId = activeTabId,
+            SavedModuleSnapshots = new Dictionary<string, string>(savedModuleSnapshots, StringComparer.Ordinal)
         };
         var snapshotJson = System.Text.Json.JsonSerializer.Serialize(snapshot);
         await draftPersistenceGate.WaitAsync();
@@ -2311,13 +2347,24 @@
             if (string.Equals(lastPersistedDraftSnapshot, snapshotJson, StringComparison.Ordinal)) return;
             await YamlStore.WriteAsync(NotepadDraftFileName, snapshot);
             lastPersistedDraftSnapshot = snapshotJson;
-            draftAutosaveMessage = "Notepad draft saved to your selected user data source.";
+            draftAutosaveMessage = "Notepad draft autosaved. This is separate from saving its module record.";
         }
         finally
         {
             draftPersistenceGate.Release();
         }
     }
+
+    private static string ModuleSnapshotKey(EditorTab document, EntryLine? line, string module)
+        => $"{document.Id:N}:{(line is null ? "main" : line.Id.ToString("N"))}:{module}";
+
+    private static string ModuleRecordSnapshot(EditorTab record, EntryLine? line)
+        => System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Record = record,
+            LineText = line?.Text,
+            LineMappingMode = line?.MappingMode
+        });
 
     private async Task AutosaveNotepadDraftsAsync(CancellationToken cancellationToken)
     {
@@ -2349,6 +2396,7 @@
         if (saving || !CanSaveSelectedModule) return;
         var narrative = GetEntryNarrative(SelectedModule);
         ActiveTab.Description = narrative;
+        statusMessage = $"Saving {SelectedModule} record to its workspace…";
         if (SelectedModule == "Career & Documents")
         {
             await SaveCareerDocumentAsync();
@@ -2418,6 +2466,7 @@
         }
 
         saving = true;
+        statusMessage = "Saving reminder to the Reminders workspace…";
         try
         {
             var repeat = ActiveTab.Repeat;

@@ -133,6 +133,10 @@
         bodyBridge = DotNetObjectReference.Create(this);
         try { canonicalChangeSubscription = await JS.InvokeAsync<string>("professionalHub.sessionFolder.subscribeCanonicalChanges", bodyBridge); }
         catch (Exception ex) { Logger.LogDebug(ex, "Cross-tab reminder refresh notifications are unavailable."); }
+        // The first page was read during initialization, before this listener
+        // existed. Refresh once after subscribing so a Notepad save that finished
+        // in that interval cannot be missed by the Reminders screen.
+        await RefreshCanonicalPageAsync();
         try { await JS.InvokeVoidAsync("professionalHub.stickyNotes.attach", bodyBridge); }
         catch (Exception ex) { Logger.LogWarning(ex, "Sticky note editing could not attach its browser input handlers."); message = "The reminders loaded, but rich text editing is unavailable. Refresh the page and try again."; }
         try { notificationsEnabled = await JS.InvokeAsync<string>("professionalHub.reminders.permissionStatus") == "granted"; }
@@ -233,48 +237,51 @@
     public async Task OnCanonicalChanged(string relativePath)
     {
         if (disposed || !relativePath.StartsWith("Reminders/Sticky/", StringComparison.OrdinalIgnoreCase)) return;
-        await InvokeAsync(async () =>
+        await InvokeAsync(RefreshCanonicalPageAsync);
+    }
+
+    private async Task RefreshCanonicalPageAsync()
+    {
+        if (disposed || !ready) return;
+        var acquired = false;
+        try
         {
-            var acquired = false;
-            try
+            await canonicalRefreshGate.WaitAsync(lifetimeCts.Token);
+            acquired = true;
+            if (disposed) return;
+            var current = notes.ToList();
+            var page = await ReminderCatalog.ReadPageAsync(0, ReminderPageSize, lifetimeCts.Token);
+            var refreshedIds = page.Items.Select(note => note.Id).ToHashSet(StringComparer.Ordinal);
+            var refreshed = new List<StickyReminderSchedule>(page.Items.Count + current.Count);
+            foreach (var persisted in page.Items)
             {
-                await canonicalRefreshGate.WaitAsync(lifetimeCts.Token);
-                acquired = true;
-                if (disposed) return;
-                var current = notes.ToList();
-                var page = await ReminderCatalog.ReadPageAsync(0, ReminderPageSize, lifetimeCts.Token);
-                var refreshedIds = page.Items.Select(note => note.Id).ToHashSet(StringComparer.Ordinal);
-                var refreshed = new List<StickyReminderSchedule>(page.Items.Count + current.Count);
-                foreach (var persisted in page.Items)
+                if (activeEdits.TryGetValue(persisted.Id, out var lease))
                 {
-                    if (activeEdits.TryGetValue(persisted.Id, out var lease))
-                    {
-                        refreshed.Add(lease.WorkingCopy);
-                        continue;
-                    }
-                    refreshed.Add(persisted);
-                    persistedSnapshots[persisted.Id] = System.Text.Json.JsonSerializer.Serialize(persisted);
+                    refreshed.Add(lease.WorkingCopy);
+                    continue;
                 }
-                // Keep older loaded pages and unsaved local notes while refreshing the
-                // first page to reveal records saved from Notepad or another tab.
-                refreshed.AddRange(current.Where(note => !refreshedIds.Contains(note.Id)));
-                notes = refreshed;
-                reminderOffset = Math.Max(reminderOffset, page.Items.Count);
-                reminderHasMore = page.HasMore || current.Count > page.Items.Count;
-                foreach (var pair in page.Versions) canonicalVersions[pair.Key] = pair.Value;
-                try { await ConfigureAsync(); }
-                catch (Exception ex) { Logger.LogWarning(ex, "Reminders refreshed, but browser scheduling could not be updated."); }
-                message = "Reminders refreshed from the selected data source.";
-                await InvokeAsync(StateHasChanged);
+                refreshed.Add(persisted);
+                persistedSnapshots[persisted.Id] = System.Text.Json.JsonSerializer.Serialize(persisted);
             }
-            catch (OperationCanceledException) when (lifetimeCts.IsCancellationRequested) { }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "Could not refresh reminders after a canonical storage change.");
-                if (!disposed) message = "A reminder changed, but this screen could not refresh. Reload Reminders to see the latest saved data.";
-            }
-            finally { if (acquired) canonicalRefreshGate.Release(); }
-        });
+            // Keep older loaded pages and unsaved local notes while refreshing the
+            // first page to reveal records saved from Notepad or another tab.
+            refreshed.AddRange(current.Where(note => !refreshedIds.Contains(note.Id)));
+            notes = refreshed;
+            reminderOffset = Math.Max(reminderOffset, page.Items.Count);
+            reminderHasMore = page.HasMore || current.Count > page.Items.Count;
+            foreach (var pair in page.Versions) canonicalVersions[pair.Key] = pair.Value;
+            try { await ConfigureAsync(); }
+            catch (Exception ex) { Logger.LogWarning(ex, "Reminders refreshed, but browser scheduling could not be updated."); }
+            message = "Reminders refreshed from the selected data source.";
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException) when (lifetimeCts.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not refresh reminders after a canonical storage change.");
+            if (!disposed) message = "A reminder changed, but this screen could not refresh. Reload Reminders to see the latest saved data.";
+        }
+        finally { if (acquired) canonicalRefreshGate.Release(); }
     }
     private async Task RefreshReminderAsync(string reminderId)
     {
