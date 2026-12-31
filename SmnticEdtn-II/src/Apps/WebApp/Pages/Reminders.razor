@@ -136,32 +136,55 @@
     }
     private async Task LoadRemainingRemindersAsync()
     {
-        if(loadingRemainingReminders||!reminderHasMore)return;
-        loadingRemainingReminders=true;
+        if (loadingRemainingReminders || !reminderHasMore || disposed) return;
+        loadingRemainingReminders = true;
         try
         {
-            while(reminderHasMore&&!disposed)
+            // Keep each UI turn bounded: reminder shelves can be large, and an
+            // uninterrupted read/merge/render loop starves typing and navigation.
+            var knownIds = notes.Select(note => note.Id).ToHashSet(StringComparer.Ordinal);
+            var pagesThisTurn = 0;
+            while (reminderHasMore && !disposed)
             {
-                var page=await ReminderCatalog.ReadPageAsync(reminderOffset,ReminderPageSize);
-                foreach(var note in page.Items)
+                var page = await ReminderCatalog.ReadPageAsync(reminderOffset, ReminderPageSize);
+                if (disposed) return;
+
+                foreach (var note in page.Items)
                 {
-                    if(notes.Any(x=>x.Id==note.Id))continue;
+                    if (!knownIds.Add(note.Id)) continue;
                     notes.Add(note);
-                    persistedSnapshots[note.Id]=System.Text.Json.JsonSerializer.Serialize(note);
+                    persistedSnapshots[note.Id] = System.Text.Json.JsonSerializer.Serialize(note);
                 }
-                foreach(var pair in page.Versions)canonicalVersions[pair.Key]=pair.Value;
-                reminderOffset+=page.Items.Count;
-                reminderHasMore=page.HasMore;
-                await InvokeAsync(StateHasChanged);
+
+                foreach (var pair in page.Versions)
+                    canonicalVersions[pair.Key] = pair.Value;
+
+                reminderOffset += page.Items.Count;
+                reminderHasMore = page.HasMore;
+                pagesThisTurn++;
+
+                if (pagesThisTurn >= 2 && reminderHasMore)
+                {
+                    await InvokeAsync(StateHasChanged);
+                    await Task.Delay(80);
+                    pagesThisTurn = 0;
+                }
             }
-            if(!disposed)
+
+            if (!disposed)
             {
                 await ConfigureAsync();
                 await InvokeAsync(StateHasChanged);
             }
         }
-        catch(Exception ex){Logger.LogWarning(ex,"Remaining reminders could not be loaded in the background.");}
-        finally{loadingRemainingReminders=false;}
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Remaining reminders could not be loaded in the background.");
+        }
+        finally
+        {
+            loadingRemainingReminders = false;
+        }
     }
 
     private async Task TryShowMemoryCueAsync()
