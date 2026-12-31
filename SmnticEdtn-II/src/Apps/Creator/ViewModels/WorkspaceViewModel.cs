@@ -910,6 +910,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase, IDisposable
         // Stop work at its next safe processing boundary. The import's own
         // finally block owns and disposes this token source.
         _importCancellation?.Cancel();
+        _taskCenter?.Close();
         _taskCenter = null;
     }
 
