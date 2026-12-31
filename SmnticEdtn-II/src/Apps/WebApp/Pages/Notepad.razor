@@ -241,7 +241,7 @@
     private string SelectedModule => ActiveTab.SelectedModule;
     private string statusMessage = "";
     private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, loading = true, saving;
-    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, _ => false };
+    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, _ => false };
     private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Payments" => "Save payment setup", "Reminders" => "Save reminder", _ => "Mapping in progress" };
     private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Household Stock" => "Context", "Payments" => "Notes", "Reminders" => "Body", _ => "the module's matching text field" };
     private EditorTab ActiveTab => tabs.First(x => x.Id == activeTabId);
@@ -432,7 +432,7 @@
         window.Minimized = false;
         activeModule = module;
         ActiveTab.SelectedModule = module;
-        statusMessage = module is "Reminders" or "Directory" or "Quick Capture" or "Income & Expenditure" or "Medical Records" or "Household Stock"
+        statusMessage = module is "Reminders" or "Directory" or "Quick Capture" or "Income & Expenditure" or "Medical Records" or "Household Stock" or "Payments"
             ? ""
             : $"'{module}' is open. Its module mapping and save adapter are still being connected.";
     }
