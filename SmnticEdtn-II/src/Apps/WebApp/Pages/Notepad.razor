@@ -589,6 +589,18 @@
                 </p>
             </div>
         }
+        else if (entryLine.Record.SelectedModule == "Career & Documents")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <select class="inline-select" @bind="entryLine.Record.CareerDocumentKey">
+                        <option value="">Choose a document type…</option>
+                        @foreach (var document in careerDocuments) { <option value="@document.Key">@document.Title · @document.Category</option> }
+                    </select>
+                </p>
+                <p class="ph-notepad-sentence"><textarea class="entry-line-text" rows="6" placeholder="Document text…" @bind="entryLine.Record.CareerDocumentText" @bind:event="oninput"></textarea></p>
+            </div>
+        }
         else if (entryLine.Record.SelectedModule == "Applied Jobs")
         {
             <div class="ph-notepad-document prose-document">
@@ -801,7 +813,7 @@
             record.Title, record.DirectoryName, record.PaymentDescription,
             record.PaymentCounterparty, record.StockName, record.MedicalTest,
             record.MedicalProvider, record.FinanceMerchant, record.FinanceAmount,
-            record.CaptureValue, record.CommunicationSenderName, record.VaultName,
+            record.CaptureValue, record.CommunicationSenderName, record.VaultName, record.CareerDocumentText,
             freeText
         };
         var summary = values.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
@@ -838,6 +850,7 @@
             case "Medical Records": if (string.IsNullOrWhiteSpace(ActiveTab.MedicalTest)) ActiveTab.MedicalTest = titleText; break;
             case "Income & Expenditure": if (string.IsNullOrWhiteSpace(ActiveTab.FinanceMerchant)) ActiveTab.FinanceMerchant = titleText; break;
             case "Quick Capture": if (string.IsNullOrWhiteSpace(ActiveTab.CaptureValue)) ActiveTab.CaptureValue = titleText; break;
+            case "Career & Documents": if (string.IsNullOrWhiteSpace(ActiveTab.CareerDocumentText)) ActiveTab.CareerDocumentText = titleText; break;
             case "Personal Vault": if (string.IsNullOrWhiteSpace(ActiveTab.VaultName)) ActiveTab.VaultName = titleText; break;
         }
     }
@@ -1103,7 +1116,7 @@
         window.Minimized = false;
         activeModule = module;
         ActiveTab.SelectedModule = module;
-        statusMessage = module is "Resume Analysis" or "Reminders" or "Directory" or "Quick Capture" or "Income & Expenditure" or "Medical Records" or "Household Stock" or "Payments" or "Communications" or "Applied Jobs" or "Personal Vault"
+        statusMessage = module is "Resume Analysis" or "Career & Documents" or "Reminders" or "Directory" or "Quick Capture" or "Income & Expenditure" or "Medical Records" or "Household Stock" or "Payments" or "Communications" or "Applied Jobs" or "Personal Vault"
             ? ""
             : $"'{module}' is open. Its module mapping and save adapter are still being connected.";
     }
@@ -1213,7 +1226,11 @@
                 Text = tab.CareerDocumentText.Trim(),
                 LastModifiedUtc = DateTimeOffset.UtcNow
             };
-            var returned = await CareerDocumentHome.ReturnAsync(lease, updated);
+            var canonicalRecord = updated with
+            {
+                FileContentBase64 = string.IsNullOrWhiteSpace(updated.AttachmentPath) ? updated.FileContentBase64 : null
+            };
+            var returned = await CareerDocumentHome.ReturnAsync(lease, canonicalRecord);
             if (!lease.IsReleased) await CareerDocumentHome.ReleaseWithoutChangesAsync(lease);
             lease = null;
             if (!returned.Success) throw new InvalidOperationException("The career document changed elsewhere. Reopen it before saving.");
@@ -2056,6 +2073,13 @@
                     case "merchant": case "person": case "paidto": case "receivedfrom": record.FinanceMerchant = value; return true;
                     case "reference": case "receipt": record.FinanceReference = value; return true;
                     case "notes": case "description": AppendMappedNarrative(record, module, value); return true;
+                }
+                break;
+            case "Career & Documents":
+                switch (key)
+                {
+                    case "text": case "content": case "document": case "notes": case "description":
+                        record.CareerDocumentText = value; return true;
                 }
                 break;
             case "Personal Vault":
