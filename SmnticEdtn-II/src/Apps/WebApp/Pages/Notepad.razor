@@ -400,6 +400,7 @@
         if (tab is null) return;
         var hasContent = !string.IsNullOrWhiteSpace(tab.Title)
             || !string.IsNullOrWhiteSpace(tab.Description)
+            || tab.Prose.Any(x => !string.IsNullOrWhiteSpace(x))
             || !string.IsNullOrWhiteSpace(tab.DueDate)
             || !string.IsNullOrWhiteSpace(tab.DirectoryName)
             || tab.DirectoryEntityType != "Person"
