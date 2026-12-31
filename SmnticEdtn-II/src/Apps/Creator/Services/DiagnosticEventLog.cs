@@ -64,7 +64,10 @@ internal sealed class DiagnosticEventLog
         lock (_gate)
         {
             var previous = _tail;
-            var snapshot = Task.Run(() => ReadAfterAsync(previous));
+            // The file read is asynchronous I/O; wrapping it in Task.Run only
+            // consumes a thread-pool thread and adds scheduling overhead.
+            // Keep it in the ordered tail so the snapshot includes all prior appends.
+            var snapshot = ReadAfterAsync(previous);
             _tail = snapshot;
             return snapshot;
         }
@@ -80,7 +83,7 @@ internal sealed class DiagnosticEventLog
         {
             if (File.Exists(LogPath))
             {
-                foreach (var line in File.ReadLines(LogPath))
+                await foreach (var line in File.ReadLinesAsync(LogPath).ConfigureAwait(false))
                 {
                     if (string.IsNullOrWhiteSpace(line)) continue;
                     try
