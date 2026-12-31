@@ -470,6 +470,7 @@
     private bool examSchedulingTestMode;
     private string? activeExamCueId;
     private bool examCueClaimed, disposed, publishedSyncStarted, initializationStarted, libraryReady;
+    private readonly CancellationTokenSource lifetimeCts = new();
     private int examInteractionDepth;
     private readonly object interactionSignalGate = new();
     private TaskCompletionSource interactionStateChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -858,11 +859,11 @@
             examCueClaimed = true;
             var cue = await JS.InvokeAsync<MemoryCueClaim?>("professionalHub.reminderHistory.claimCue", candidates, "exam-schedule");
             if (cue is null || disposed) return;
-            await Task.Delay(Math.Clamp(cue.DelayMs, 1000, 2000));
+            await Task.Delay(Math.Clamp(cue.DelayMs, 1000, 2000), lifetimeCts.Token);
             if (disposed || screen != Screen.Library) return;
             activeExamCueId = cue.Id;
             await InvokeAsync(StateHasChanged);
-            await Task.Delay(2200);
+            await Task.Delay(2200, lifetimeCts.Token);
             if (!disposed && activeExamCueId == cue.Id) { activeExamCueId = null; await InvokeAsync(StateHasChanged); }
         }
         catch (Exception ex) { Logger.LogDebug(ex, "The quiet exam schedule memory cue could not be shown."); }
@@ -1082,6 +1083,7 @@
                 : $"Reading saved exam cards ({userExamLoadCompleted:N0} of {userExamLoadTotal:N0})…";
             if (!disposed) await InvokeAsync(StateHasChanged);
             var page = await Store.GetExamsPageAsync(offset, pageSize);
+            if (disposed || lifetimeCts.IsCancellationRequested) break;
             userExamLoadTotal = page.Total ?? Math.Max(offset + page.Items.Count, offset + page.Items.Count + (page.HasMore ? pageSize : 0));
             if (page.Items.Count == 0)
                 break;
@@ -1122,6 +1124,7 @@
                         return (Stored: stored, Exam: (Exam?)null);
                     }
                 }));
+                if (disposed || lifetimeCts.IsCancellationRequested) break;
 
                 foreach (var entry in parsed)
                 {
@@ -1177,7 +1180,7 @@
 
     private async Task HydrateExamLibraryInBackgroundStagesAsync()
     {
-        static Task IdleGap() => Task.Delay(300);
+        Task IdleGap() => Task.Delay(300, lifetimeCts.Token);
 
         // The published catalogue contains only lightweight metadata and is the source
         // of the visible exam cards. Fetch it first; never make those cards wait for a
@@ -1188,7 +1191,7 @@
         // Give the candidate a clear interaction window after the published cards
         // appear. Local canonical shelf reads/parsing must not compete with opening
         // Practice or the schedule editor.
-        await Task.Delay(1200);
+        await Task.Delay(1200, lifetimeCts.Token);
         await WaitForExamInteractionAsync();
         if (disposed) return;
         await LoadUserExamLibraryInBackgroundAsync();
@@ -3323,6 +3326,7 @@
     public void Dispose()
     {
         disposed = true;
+        lifetimeCts.Cancel();
         SignalInteractionStateChanged();
         attemptDraftDebounce?.Cancel();
         StopTimer();
