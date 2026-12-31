@@ -934,6 +934,12 @@
         spreadsheetRows = [];
         await SaveMedicalGridAsync(); BuildMedicalWorkbook(); message = "Imported medical records saved to your selected data source.";
     }
+    public override async ValueTask DisposeAsync()
+    {
+        await Task.WhenAll(prescriptionAutoSave.FlushAsync(), medicalAutoSave.FlushAsync());
+        await base.DisposeAsync();
+    }
+
     public override void Dispose()
     {
         if (disposed) return;
