@@ -8,6 +8,8 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,StickyReminderSchedule> ReminderHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,DirectoryPerson> DirectoryHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,DirectoryPerson> DirectoryCreateHome
+@inject PersonalRecordsService PersonalRecords
+@inject FinanceBalanceReminderService FinanceBalanceReminders
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,QuickCaptureItem> CaptureHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,QuickCaptureItem> CaptureCreateHome
 
@@ -76,6 +78,16 @@
                 <div class="ph-notepad-line description-line"><span class="line-no">7</span><span class="line-prompt">Notes</span><textarea class="inline-description" placeholder="Write freely. The complete text is saved to the Directory Notes field…" @bind="ActiveTab.Description" @bind:event="oninput" rows="7"></textarea></div>
             </div>
         }
+        else if (SelectedModule == "Finance")
+        {
+            <div class="ph-notepad-document">
+                <div class="ph-notepad-line"><span class="line-no">1</span><span class="line-prompt">Transaction</span><select class="inline-select" @bind="ActiveTab.FinanceType"><option>Expense</option><option>Income</option></select><span class="line-prompt">Date</span><input class="inline-date" type="date" value="@ActiveTab.FinanceDate" @onchange="e => ActiveTab.FinanceDate = e.Value?.ToString() ?? string.Empty" /></div>
+                <div class="ph-notepad-line"><span class="line-no">2</span><span class="line-prompt">Category</span><input class="inline-text" maxlength="100" list="notepad-finance-categories" placeholder="e.g. Groceries, Salary, Utilities…" @bind="ActiveTab.FinanceCategory" @bind:event="oninput" /><datalist id="notepad-finance-categories"><option>Food & groceries</option><option>Transport</option><option>Utilities</option><option>Medical</option><option>Salary</option><option>Business</option><option>Miscellaneous</option></datalist></div>
+                <div class="ph-notepad-line"><span class="line-no">3</span><span class="line-prompt">Amount (INR)</span><input class="inline-text" type="number" min="0.01" step="0.01" placeholder="0.00" @bind="ActiveTab.FinanceAmount" @bind:event="oninput" /><span class="line-prompt">Merchant / person</span><input class="inline-text" maxlength="160" placeholder="Who paid or received?" @bind="ActiveTab.FinanceMerchant" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line"><span class="line-no">4</span><span class="line-prompt">Reference</span><input class="inline-text" maxlength="160" placeholder="Receipt, UPI or transaction reference…" @bind="ActiveTab.FinanceReference" @bind:event="oninput" /></div>
+                <div class="ph-notepad-line description-line"><span class="line-no">5</span><span class="line-prompt">Notes</span><textarea class="inline-description" placeholder="Add the full transaction description or context…" @bind="ActiveTab.Description" @bind:event="oninput" rows="6"></textarea></div>
+            </div>
+        }
         else if (SelectedModule == "Quick Capture")
         {
             <div class="ph-notepad-document">
@@ -96,7 +108,7 @@
     </section>
     </section>
     }
-    @if (!ready && !loading)
+    @if (SelectedModule == "Reminders" && !ready && !loading)
     {
         <p class="ph-notepad-status" role="alert">Reminders are unavailable. Sign in, select a Data Source and enable Reminders in Settings.</p>
     }
@@ -125,6 +137,14 @@
         public string DueTime { get; set; } = "09:00";
         public string Repeat { get; set; } = "once";
         public string? SavedReminderId { get; set; }
+        public string FinanceDate { get; set; } = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+        public string FinanceType { get; set; } = "Expense";
+        public string FinanceCategory { get; set; } = "Miscellaneous";
+        public string FinanceAmount { get; set; } = "";
+        public string FinanceMerchant { get; set; } = "";
+        public string FinanceReference { get; set; } = "";
+        public string? SavedFinanceId { get; set; }
+        public string? SavedFinanceDate { get; set; }
         public string SelectedModule { get; set; } = "";
         public string DirectoryName { get; set; } = "";
         public string DirectoryEntityType { get; set; } = "Person";
@@ -141,7 +161,7 @@
         public string? SavedCaptureId { get; set; }
     }
 
-    private static readonly string[] Modules = ["Applications", "Career", "Resume", "Tasks", "Reminders", "Scheduler", "Personal Workspace", "Quick Capture", "Directory", "Documents", "Exams"];
+    private static readonly string[] Modules = ["Applications", "Career", "Resume", "Tasks", "Reminders", "Scheduler", "Personal Workspace", "Finance", "Quick Capture", "Directory", "Documents", "Exams"];
     private readonly List<EditorTab> tabs = [new EditorTab()];
     private Guid activeTabId;
     private sealed class ModuleWindowState { public bool Minimized { get; set; } public bool Maximized { get; set; } }
@@ -149,9 +169,9 @@
     private string? activeModule;
     private string SelectedModule => ActiveTab.SelectedModule;
     private string statusMessage = "";
-    private bool ready, directoryReady, captureReady, loading = true, saving;
-    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, _ => false };
-    private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", _ => "Save reminder" };
+    private bool ready, directoryReady, captureReady, financeReady, loading = true, saving;
+    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Finance" => financeReady, _ => false };
+    private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Finance" => "Save transaction", _ => "Save reminder" };
     private EditorTab ActiveTab => tabs.First(x => x.Id == activeTabId);
 
     protected override async Task OnInitializedAsync()
@@ -166,6 +186,7 @@
                 ready = config.Features.GetValueOrDefault("Sticky notes and reminders");
                 directoryReady = config.Features.GetValueOrDefault("People directory and personal vault");
                 captureReady = config.Features.GetValueOrDefault("Running notes and quick capture");
+                financeReady = config.Features.GetValueOrDefault("Income and expenditure");
             }
         }
         catch { ready = false; }
@@ -205,7 +226,9 @@
             || !string.IsNullOrWhiteSpace(tab.DirectoryBirthday)
             || !string.IsNullOrWhiteSpace(tab.DirectoryAddress)
             || !string.IsNullOrWhiteSpace(tab.CaptureValue)
-            || !string.IsNullOrWhiteSpace(tab.CaptureDate)
+            || tab.CaptureKey != "Custom"
+            || !string.IsNullOrWhiteSpace(tab.FinanceAmount)
+            || !string.IsNullOrWhiteSpace(tab.FinanceMerchant)
             || tab.Repeat != "once";
         if (hasContent && !await JS.InvokeAsync<bool>("confirm", $"Close '{tab.Name}' and discard its unsaved content?"))
             return;
@@ -232,6 +255,14 @@
             tab.CaptureValue = "";
             tab.CaptureDate = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
             tab.SavedCaptureId = null;
+            tab.FinanceDate = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+            tab.FinanceType = "Expense";
+            tab.FinanceCategory = "Miscellaneous";
+            tab.FinanceAmount = "";
+            tab.FinanceMerchant = "";
+            tab.FinanceReference = "";
+            tab.SavedFinanceId = null;
+            tab.SavedFinanceDate = null;
             tab.Name = "Untitled";
             statusMessage = "The document was cleared.";
             return;
@@ -243,7 +274,7 @@
 
     private static string ModuleIcon(string module) => module switch
     {
-        "Applications" => "▣", "Career" => "◈", "Resume" => "▤", "Tasks" => "☑", "Reminders" => "◷", "Scheduler" => "▦", "Personal Workspace" => "⌂", "Directory" => "♙", "Quick Capture" => "⌕", "Documents" => "▧", "Exams" => "✎", _ => "•"
+        "Applications" => "▣", "Career" => "◈", "Resume" => "▤", "Tasks" => "☑", "Reminders" => "◷", "Scheduler" => "▦", "Personal Workspace" => "⌂", "Directory" => "♙", "Finance" => "₹", "Quick Capture" => "⌕", "Documents" => "▧", "Exams" => "✎", _ => "•"
     };
 
     private void SelectModule(string module)
@@ -256,7 +287,7 @@
         window.Minimized = false;
         activeModule = module;
         ActiveTab.SelectedModule = module;
-        statusMessage = module is "Reminders" or "Directory" or "Quick Capture"
+        statusMessage = module is "Reminders" or "Directory" or "Quick Capture" or "Finance"
             ? ""
             : $"'{module}' is open. Its module mapping and save adapter are still being connected.";
     }
@@ -360,6 +391,84 @@
         finally { saving = false; }
     }
 
+    private async Task SaveFinanceAsync()
+    {
+        var tab = ActiveTab;
+        if (!DateOnly.TryParse(tab.FinanceDate, out var transactionDate))
+        {
+            statusMessage = "Choose a valid transaction date.";
+            return;
+        }
+        if (!decimal.TryParse(tab.FinanceAmount, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var amount) || amount <= 0)
+        {
+            statusMessage = "Enter an amount greater than zero.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(tab.FinanceCategory))
+        {
+            statusMessage = "Enter a transaction category.";
+            return;
+        }
+        saving = true;
+        try
+        {
+            var contributors = await PersonalRecords.GetFinanceContributorsAsync();
+            var record = new FinanceRecord
+            {
+                Id = tab.SavedFinanceId ?? Guid.NewGuid().ToString("N"),
+                TransactionDate = transactionDate,
+                Type = tab.FinanceType,
+                Category = tab.FinanceCategory.Trim(),
+                Amount = amount,
+                Merchant = tab.FinanceMerchant.Trim(),
+                Reference = tab.FinanceReference.Trim(),
+                Notes = tab.Description,
+                Source = "Notepad"
+            };
+            if (string.IsNullOrWhiteSpace(tab.SavedFinanceId))
+            {
+                var monthRecords = await PersonalRecords.GetFinanceMonthAsync(transactionDate.Year, transactionDate.Month);
+                monthRecords.Add(record);
+                await PersonalRecords.SaveFinanceMonthAsync(transactionDate.Year, transactionDate.Month, monthRecords);
+            }
+            else
+            {
+                if (!DateOnly.TryParse(tab.SavedFinanceDate, out var previousDate))
+                    throw new IOException("The saved transaction date is unavailable. Reopen the transaction before editing.");
+                var previousMonth = await PersonalRecords.GetFinanceMonthAsync(previousDate.Year, previousDate.Month);
+                var previous = previousMonth.FirstOrDefault(x => x.Id == tab.SavedFinanceId)
+                    ?? throw new IOException("The saved transaction could not be found in its original month.");
+                record.Contributions = previous.Contributions;
+                record.BillItems = previous.BillItems;
+                record.BillPrintedTotal = previous.BillPrintedTotal;
+                record.PastedSourceText = previous.PastedSourceText;
+                if (previousDate.Year != transactionDate.Year || previousDate.Month != transactionDate.Month)
+                {
+                    previousMonth.RemoveAll(x => x.Id == record.Id);
+                    await PersonalRecords.SaveFinanceMonthAsync(previousDate.Year, previousDate.Month, previousMonth);
+                    var destinationMonth = await PersonalRecords.GetFinanceMonthAsync(transactionDate.Year, transactionDate.Month);
+                    destinationMonth.Add(record);
+                    await PersonalRecords.SaveFinanceMonthAsync(transactionDate.Year, transactionDate.Month, destinationMonth);
+                    await FinanceBalanceReminders.SyncMonthAsync(previousMonth, contributors, previousDate.Year, previousDate.Month);
+                }
+                else
+                {
+                    var index = previousMonth.FindIndex(x => x.Id == record.Id);
+                    previousMonth[index] = record;
+                    await PersonalRecords.SaveFinanceMonthAsync(transactionDate.Year, transactionDate.Month, previousMonth);
+                }
+            }
+            var savedMonth = await PersonalRecords.GetFinanceMonthAsync(transactionDate.Year, transactionDate.Month);
+            await FinanceBalanceReminders.SyncMonthAsync(savedMonth, contributors, transactionDate.Year, transactionDate.Month);
+            tab.SavedFinanceId = record.Id;
+            tab.SavedFinanceDate = transactionDate.ToString("yyyy-MM-dd");
+            tab.Name = string.IsNullOrWhiteSpace(tab.FinanceMerchant) ? $"{tab.FinanceType} · {amount:N2}" : tab.FinanceMerchant.Trim();
+            statusMessage = "Transaction saved to your existing Finance ledger. The full document text is stored in Notes.";
+        }
+        catch (Exception ex) { statusMessage = $"Could not save the transaction: {ex.Message}"; }
+        finally { saving = false; }
+    }
+
     private async Task SaveCaptureAsync()
     {
         var tab = ActiveTab;
@@ -419,6 +528,11 @@
     private async Task SaveAsync()
     {
         if (saving || !CanSaveSelectedModule) return;
+        if (SelectedModule == "Finance")
+        {
+            await SaveFinanceAsync();
+            return;
+        }
         if (SelectedModule == "Quick Capture")
         {
             await SaveCaptureAsync();
