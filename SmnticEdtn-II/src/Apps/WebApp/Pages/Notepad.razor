@@ -330,7 +330,7 @@
         public string CommunicationLinkedInUrl { get; set; } = "";
         private readonly Dictionary<string, string[]> proseByModule = new(StringComparer.Ordinal);
         public string[] Prose => GetProse(SelectedModule);
-        private string[] GetProse(string module)
+        public string[] GetProse(string module)
         {
             module = string.IsNullOrWhiteSpace(module) ? "General" : module;
             if (!proseByModule.TryGetValue(module, out var fragments))
