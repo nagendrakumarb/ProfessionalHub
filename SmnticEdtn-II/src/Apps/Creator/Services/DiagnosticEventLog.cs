@@ -102,6 +102,7 @@ internal sealed class DiagnosticEventLog
 
     private async Task<DiagnosticSnapshotSummary> WriteEventsAfterAsync(Task previous, Utf8JsonWriter writer)
     {
+        await Task.Yield();
         await previous.ConfigureAwait(false);
         var errors = new List<string>(_errors);
         int eventCount = 0, captured = 0, missing = 0, serializationFailed = 0;
@@ -185,6 +186,7 @@ internal sealed class DiagnosticEventLog
 
     private async Task<DiagnosticSnapshot> ReadAfterAsync(Task previous)
     {
+        await Task.Yield();
         await previous.ConfigureAwait(false);
         var events = new List<JsonElement>();
         var errors = new List<string>(_errors);
