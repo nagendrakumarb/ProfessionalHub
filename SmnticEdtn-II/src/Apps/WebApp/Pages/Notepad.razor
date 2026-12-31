@@ -2,6 +2,7 @@
 @inherits CanonicalComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
+@inject IJSRuntime JS
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,StickyReminderSchedule> ReminderCreateHome
 
@@ -17,7 +18,7 @@
         {
             <div class="ph-notepad-tab @(tab.Id == activeTabId ? "active" : "")">
                 <button type="button" @onclick="() => Activate(tab.Id)" aria-current="@(tab.Id == activeTabId ? "page" : null)">@tab.Name</button>
-                <button type="button" class="close-tab" aria-label="@($"Close {tab.Name}")" @onclick="() => CloseTab(tab.Id)">×</button>
+                <button type="button" class="close-tab" aria-label="@($"Close {tab.Name}")" @onclick="() => CloseTabAsync(tab.Id)">×</button>
             </div>
         }
     </nav>
@@ -78,12 +79,13 @@
         public string DueDate { get; set; } = "";
         public string DueTime { get; set; } = "09:00";
         public string Repeat { get; set; } = "once";
+        public string SelectedModule { get; set; } = "";
     }
 
     private static readonly string[] Modules = ["Applications", "Career", "Resume", "Tasks", "Reminders", "Scheduler", "Personal Workspace", "Documents", "Exams"];
     private readonly List<EditorTab> tabs = [new EditorTab()];
     private Guid activeTabId;
-    private string SelectedModule = "Applications";
+    private string SelectedModule => ActiveTab.SelectedModule;
     private string statusMessage = "";
     private bool ready, loading = true, saving;
     private EditorTab ActiveTab => tabs.First(x => x.Id == activeTabId);
@@ -114,13 +116,32 @@
 
     private void Activate(Guid id) { if (tabs.Any(x => x.Id == id)) activeTabId = id; }
 
-    private void CloseTab(Guid id)
+    private async Task CloseTabAsync(Guid id)
     {
-        if (tabs.Count == 1) { tabs[0].Title = ""; tabs[0].Description = ""; tabs[0].DueDate = ""; tabs[0].DueTime = "09:00"; tabs[0].Repeat = "once"; return; }
+        var tab = tabs.FirstOrDefault(x => x.Id == id);
+        if (tab is null) return;
+        var hasContent = !string.IsNullOrWhiteSpace(tab.Title)
+            || !string.IsNullOrWhiteSpace(tab.Description)
+            || !string.IsNullOrWhiteSpace(tab.DueDate)
+            || tab.Repeat != "once";
+        if (hasContent && !await JS.InvokeAsync<bool>("confirm", $"Close '{tab.Name}' and discard its unsaved content?"))
+            return;
+
+        if (tabs.Count == 1)
+        {
+            tab.Title = "";
+            tab.Description = "";
+            tab.DueDate = "";
+            tab.DueTime = "09:00";
+            tab.Repeat = "once";
+            tab.SelectedModule = "";
+            tab.Name = "Untitled";
+            statusMessage = "The document was cleared.";
+            return;
+        }
         var index = tabs.FindIndex(x => x.Id == id);
-        if (index < 0) return;
         tabs.RemoveAt(index);
-        if (activeTabId == id) activeTabId = tabs[Math.Max(0, index - 1)].Id;
+        if (activeTabId == id) activeTabId = tabs[Math.Min(index, tabs.Count - 1)].Id;
     }
 
     private static string ModuleIcon(string module) => module switch
@@ -130,8 +151,10 @@
 
     private void SelectModule(string module)
     {
-        SelectedModule = module;
-        statusMessage = module == "Reminders" ? "" : $"The {module} destination is selected, but its existing record adapter has not been connected yet. Your text remains safe in this tab.";
+        ActiveTab.SelectedModule = module;
+        statusMessage = module == "Reminders"
+            ? ""
+            : $"'{module}' is selected for this tab. Its existing save adapter is not connected yet; no record will be written.";
     }
 
     private async Task SaveAsync()
