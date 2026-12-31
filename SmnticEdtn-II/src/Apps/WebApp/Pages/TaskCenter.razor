@@ -104,6 +104,13 @@
             catch (OperationCanceledException) { }
             catch (Exception ex) when (ex is JSException or InvalidOperationException) { }
         }
+
+        if (bridge is not null && !hasMore && scrollObserverAttached && !disposed)
+        {
+            try { await JS.InvokeVoidAsync("professionalHub.tasks.detachScrollLoader"); }
+            catch (Exception ex) when (ex is JSException or InvalidOperationException) { }
+            scrollObserverAttached = false;
+        }
     }
 
     private async Task InitializeTasksAsync()
