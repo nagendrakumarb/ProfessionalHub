@@ -48,7 +48,7 @@
             <div class="ph-notepad-document">
                 <div class="ph-notepad-line"><span class="line-no">1</span><span class="line-prompt">Reminder title</span><input class="inline-text" maxlength="100" placeholder="Enter a short reminder title…" @bind="ActiveTab.Title" @bind:event="oninput" /></div>
                 <div class="ph-notepad-line description-line"><span class="line-no">2</span><span class="line-prompt">Description</span><textarea class="inline-description" placeholder="Write freely here. Everything you type is preserved as the reminder description…" @bind="ActiveTab.Description" @bind:event="oninput" rows="9"></textarea></div>
-                <div class="ph-notepad-line"><span class="line-no">3</span><span class="line-prompt">Remind me on</span><input class="inline-date" type="date" aria-label="Reminder date" @bind="ActiveTab.DueDate" /><span class="line-prompt">at</span><input class="inline-time" type="time" aria-label="Reminder time" @bind="ActiveTab.DueTime" /></div>
+                <div class="ph-notepad-line"><span class="line-no">3</span><span class="line-prompt">Remind me on</span><input class="inline-date" type="date" aria-label="Reminder date" value="@ActiveTab.DueDate" @onchange="e => ActiveTab.DueDate = e.Value?.ToString() ?? string.Empty" /><span class="line-prompt">at</span><input class="inline-time" type="time" aria-label="Reminder time" value="@ActiveTab.DueTime" @onchange="e => ActiveTab.DueTime = e.Value?.ToString() ?? string.Empty" /></div>
                 <div class="ph-notepad-line"><span class="line-no">4</span><span class="line-prompt">Repeat</span><select class="inline-select" @bind="ActiveTab.Repeat"><option value="once">One time</option><option value="daily">Every day</option><option value="weekdays">Weekdays</option><option value="weekly">Every week</option><option value="monthly">Every month</option></select></div>
             </div>
         }
@@ -176,11 +176,6 @@
             if (!created.Success) throw new IOException("The reminder could not be created in the selected data source.");
             statusMessage = "Reminder saved. The complete document text is stored in Description, and the selected date/time/repeat values are stored in their reminder fields.";
             ActiveTab.Name = string.IsNullOrWhiteSpace(ActiveTab.Title) ? "Saved reminder" : ActiveTab.Title.Trim();
-            ActiveTab.Title = "";
-            ActiveTab.Description = "";
-            ActiveTab.DueDate = "";
-            ActiveTab.DueTime = "09:00";
-            ActiveTab.Repeat = "once";
         }
         catch (Exception ex) { statusMessage = $"Could not save the reminder: {ex.Message}"; }
         finally { saving = false; }
