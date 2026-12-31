@@ -88,7 +88,9 @@
             _ = InitializeTasksAsync();
         }
 
-        if (bridge is not null)
+        // The sentinel is rendered only after the first page arrives. Attach once
+        // it exists; avoid re-registering the same observer on every component render.
+        if (bridge is not null && hasMore && !scrollObserverAttached && !disposed)
         {
             try { scrollObserverAttached = await JS.InvokeAsync<bool>("professionalHub.tasks.attachScrollLoader", bridge); }
             catch { /* The visible Load more button remains available as a fallback. */ }
@@ -108,7 +110,14 @@
     }
 
     [JSInvokable]
-    public Task OnTasksChanged() => InvokeAsync(async () => { await LoadPageAsync(0, true); StateHasChanged(); });
+    public Task OnTasksChanged() => InvokeAsync(async () =>
+    {
+        if (disposed) return;
+        // Coalesce bursts from import progress/state events into one page refresh.
+        if (loading) { refreshPending = true; return; }
+        await LoadPageAsync(0, true);
+        if (!disposed) StateHasChanged();
+    });
 
     [JSInvokable]
     public Task OnLoadMoreRequested() => InvokeAsync(async () =>
