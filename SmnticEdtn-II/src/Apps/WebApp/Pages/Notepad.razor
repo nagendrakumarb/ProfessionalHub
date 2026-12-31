@@ -269,7 +269,7 @@
             <div class="ph-notepad-document prose-document">
                 <p class="ph-notepad-sentence">
                     <span>Update my</span>
-                    <select class="inline-select" @bind="ActiveTab.CareerDocumentKey">
+                    <select class="inline-select" @bind="ActiveTab.CareerDocumentKey" @bind:after="() => LoadCareerDocumentTextAsync(ActiveTab)">
                         <option value="">Choose a document type…</option>
                         @foreach (var document in careerDocuments)
                         {
@@ -593,7 +593,7 @@
         {
             <div class="ph-notepad-document prose-document">
                 <p class="ph-notepad-sentence">
-                    <select class="inline-select" @bind="entryLine.Record.CareerDocumentKey">
+                    <select class="inline-select" @bind="entryLine.Record.CareerDocumentKey" @bind:after="() => LoadCareerDocumentTextAsync(entryLine.Record)">
                         <option value="">Choose a document type…</option>
                         @foreach (var document in careerDocuments) { <option value="@document.Key">@document.Title · @document.Category</option> }
                     </select>
@@ -1199,6 +1199,17 @@
         if (activeModule is not null && moduleWindows[activeModule].Minimized)
             moduleWindows[activeModule].Minimized = false;
         ActiveTab.SelectedModule = activeModule ?? "";
+    }
+
+    private Task LoadCareerDocumentTextAsync(EditorTab tab)
+    {
+        var document = careerDocuments.FirstOrDefault(x => x.Key == tab.CareerDocumentKey);
+        if (document is not null)
+        {
+            tab.CareerDocumentText = document.Text;
+            tab.Name = document.Title;
+        }
+        return Task.CompletedTask;
     }
 
     private async Task SaveCareerDocumentAsync()
