@@ -18,25 +18,35 @@ internal sealed class DiagnosticEventLog
             "OpenExamSuite", "Creator", "Diagnostics", $"raw-extraction-{Guid.NewGuid():N}.jsonl");
     }
 
-    public void Clear()
+    public Task ClearAsync()
     {
-        Task pending;
-        lock (_gate) pending = _tail;
-        pending.GetAwaiter().GetResult();
         lock (_gate)
         {
-            try
-            {
-                if (File.Exists(LogPath))
-                    File.Delete(LogPath);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                _errors.Add($"Diagnostic reset failed: {ex.GetType().Name}: {ex.Message}");
-            }
-            _errors.Clear();
-            _tail = Task.CompletedTask;
+            // Place the clear operation in the same ordered chain as appends and
+            // snapshots. Later events cannot be deleted by an earlier reset.
+            var clear = ClearAfterAsync(_tail);
+            _tail = clear;
+            return clear;
         }
+    }
+
+    private async Task ClearAfterAsync(Task previous)
+    {
+        await previous.ConfigureAwait(false);
+        try
+        {
+            if (File.Exists(LogPath))
+                File.Delete(LogPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            lock (_gate)
+                _errors.Add($"Diagnostic reset failed: {ex.GetType().Name}: {ex.Message}");
+            return;
+        }
+
+        lock (_gate)
+            _errors.Clear();
     }
 
     public void Append(string? json)
