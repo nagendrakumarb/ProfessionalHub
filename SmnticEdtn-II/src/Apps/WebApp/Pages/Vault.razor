@@ -105,6 +105,7 @@
     private readonly Dictionary<string,string?> canonicalRecordVersions=new(StringComparer.Ordinal);
     private readonly Dictionary<string,string> persistedRecordSnapshots=new(StringComparer.Ordinal);
     private readonly SpreadsheetAutoSaveCoordinator autoSave=new();
+    private bool disposed;
     private readonly Dictionary<string,string> revealed=[];
     private readonly Dictionary<string,string?> reminderStateVersions=new(StringComparer.Ordinal);
     private string message="",passphrase="",proofLabel="",proofTargetId="",search="",categoryFilter="",personFilter="",auditSearch="",auditCategory="",auditPerson="",auditAction="",integrityMessage="Not checked",storageOwnerId="local";
@@ -309,7 +310,7 @@
         }
         if(rebuildWorkbook)BuildVaultWorkbook();
     }
-    private void OnAutoSaveStatusChanged(string status) => _ = InvokeAsync(StateHasChanged);
+    private void OnAutoSaveStatusChanged(string status) { if (!disposed) _ = InvokeAsync(StateHasChanged); }
     private Task OnVaultWorkbookChanged(Workbook _) { autoSave.Queue(SaveVaultSheetAsync); return Task.CompletedTask; }
     private static VaultRecord Clone(VaultRecord r)=>new(){Id=r.Id,Name=r.Name,Category=r.Category,PersonId=r.PersonId,PersonName=r.PersonName,Details=r.Details,ProtectDetails=r.ProtectDetails,EncryptedSecret=r.EncryptedSecret,SecretIv=r.SecretIv,SecretSalt=r.SecretSalt,MaturityDate=r.MaturityDate,ExpiryDate=r.ExpiryDate,RenewalDate=r.RenewalDate,Proofs=r.Proofs.ToList(),CreatedUtc=r.CreatedUtc,UpdatedUtc=r.UpdatedUtc};
     private string ProofOwner(string recordId)=>$"{storageOwnerId}:{recordId}";
@@ -391,13 +392,26 @@
         var existing = records.ToList(); vaultWorkbook = workbook; message = ""; await SaveVaultSheetAsync();
         if (message.StartsWith("Unlock the vault", StringComparison.Ordinal) || message.StartsWith("Could not encrypt", StringComparison.Ordinal))
             throw new InvalidOperationException(message);
-        var imported = records; records = existing.Where(old => !imported.Any(row => row.Id == old.Id)).Concat(imported).ToList();
+        var imported = records;
+        var importedIds = imported.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
+        records = existing.Where(old => !importedIds.Contains(old.Id)).Concat(imported).ToList();
         await SaveRecordsAsync(false); BuildVaultWorkbook(); message = "Imported vault records saved to your selected data source.";
     }
-    public override void Dispose(){autoSave.StatusChanged-=OnAutoSaveStatusChanged;autoSave.Dispose();
+    public override void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        autoSave.StatusChanged -= OnAutoSaveStatusChanged;
+        autoSave.Dispose();
         base.Dispose();
     }
-    public async ValueTask DisposeAsync(){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",auditSentinel);}catch{}pagingBridge?.Dispose();Dispose();}
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach", auditSentinel); } catch { }
+        pagingBridge?.Dispose();
+        await base.DisposeAsync();
+    }
     private static bool SupportedFile(string n)=>new[]{".jpg",".jpeg",".png",".webp",".txt",".md",".csv",".pdf",".doc",".docx"}.Contains(Path.GetExtension(n),StringComparer.OrdinalIgnoreCase);
     private static string MimeFor(string n)=>Path.GetExtension(n).ToLowerInvariant() switch{".jpg" or ".jpeg"=>"image/jpeg",".png"=>"image/png",".webp"=>"image/webp",".txt"=>"text/plain",".md"=>"text/markdown",".csv"=>"text/csv",".pdf"=>"application/pdf",".doc"=>"application/msword",".docx"=>"application/vnd.openxmlformats-officedocument.wordprocessingml.document",_=>"application/octet-stream"};
     private static string FormatSize(long n)=>n<1024?$"{n} B":n<1048576?$"{n/1024d:0.#} KB":$"{n/1048576d:0.#} MB";
