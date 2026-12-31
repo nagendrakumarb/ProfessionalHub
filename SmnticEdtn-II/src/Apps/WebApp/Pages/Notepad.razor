@@ -89,7 +89,7 @@
                 <div class="ph-notepad-line description-line"><span class="line-no">6</span><span class="line-prompt">Notes</span><textarea class="inline-description" placeholder="Full visit notes, report context or additional observations…" @bind="ActiveTab.Description" @bind:event="oninput" rows="7"></textarea></div>
             </div>
         }
-        else if (SelectedModule == "Finance")
+        else if (SelectedModule == "Income & Expenditure")
         {
             <div class="ph-notepad-document">
                 <div class="ph-notepad-line"><span class="line-no">1</span><span class="line-prompt">Transaction</span><select class="inline-select" @bind="ActiveTab.FinanceType"><option>Expense</option><option>Income</option></select><span class="line-prompt">Date</span><input class="inline-date" type="date" value="@ActiveTab.FinanceDate" @onchange="e => ActiveTab.FinanceDate = e.Value?.ToString() ?? string.Empty" /></div>
@@ -182,7 +182,7 @@
         public string? SavedCaptureId { get; set; }
     }
 
-    private static readonly string[] Modules = ["Applications", "Career", "Resume", "Tasks", "Reminders", "Scheduler", "Personal Workspace", "Finance", "Medical Records", "Quick Capture", "Directory", "Documents", "Exams"];
+    private static readonly string[] Modules = ["Resume Analysis", "Career & Documents", "Applied Jobs", "Exam Suite", "Income & Expenditure", "Payments", "Medical Records", "Household Stock", "Directory", "Personal Vault", "Task Center", "Quick Capture", "Reminders", "Reminder History", "Communications", "Exception Reports", "Insights", "Settings", "Scheduler", "Personal Workspace"];
     private readonly List<EditorTab> tabs = [new EditorTab()];
     private Guid activeTabId;
     private sealed class ModuleWindowState { public bool Minimized { get; set; } public bool Maximized { get; set; } }
@@ -191,9 +191,9 @@
     private string SelectedModule => ActiveTab.SelectedModule;
     private string statusMessage = "";
     private bool ready, directoryReady, captureReady, financeReady, medicalReady, loading = true, saving;
-    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Finance" => financeReady, "Medical Records" => medicalReady, _ => false };
-    private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Finance" => "Save transaction", "Medical Records" => "Save medical record", "Reminders" => "Save reminder", _ => "Mapping in progress" };
-    private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Finance" => "Notes", "Medical Records" => "Notes", "Reminders" => "Body", _ => "the module's matching text field" };
+    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, _ => false };
+    private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Reminders" => "Save reminder", _ => "Mapping in progress" };
+    private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Reminders" => "Body", _ => "the module's matching text field" };
     private EditorTab ActiveTab => tabs.First(x => x.Id == activeTabId);
 
     protected override async Task OnInitializedAsync()
@@ -319,7 +319,27 @@
 
     private static string ModuleIcon(string module) => module switch
     {
-        "Applications" => "▣", "Career" => "◈", "Resume" => "▤", "Tasks" => "☑", "Reminders" => "◷", "Scheduler" => "▦", "Personal Workspace" => "⌂", "Directory" => "♙", "Finance" => "₹", "Medical Records" => "✚", "Quick Capture" => "⌕", "Documents" => "▧", "Exams" => "✎", _ => "•"
+        "Resume Analysis" => "▤",
+        "Career & Documents" => "◈",
+        "Applied Jobs" => "▣",
+        "Exam Suite" => "✎",
+        "Income & Expenditure" => "₹",
+        "Payments" => "⇄",
+        "Medical Records" => "✚",
+        "Household Stock" => "▦",
+        "Directory" => "♙",
+        "Personal Vault" => "▣",
+        "Task Center" => "☑",
+        "Quick Capture" => "⌕",
+        "Reminders" => "◷",
+        "Reminder History" => "◴",
+        "Communications" => "✉",
+        "Exception Reports" => "⚑",
+        "Insights" => "▥",
+        "Settings" => "⚙",
+        "Scheduler" => "▦",
+        "Personal Workspace" => "⌂",
+        _ => "•"
     };
 
     private void SelectModule(string module)
@@ -332,7 +352,7 @@
         window.Minimized = false;
         activeModule = module;
         ActiveTab.SelectedModule = module;
-        statusMessage = module is "Reminders" or "Directory" or "Quick Capture" or "Finance" or "Medical Records"
+        statusMessage = module is "Reminders" or "Directory" or "Quick Capture" or "Income & Expenditure" or "Medical Records"
             ? ""
             : $"'{module}' is open. Its module mapping and save adapter are still being connected.";
     }
@@ -650,7 +670,7 @@
             await SaveMedicalAsync();
             return;
         }
-        if (SelectedModule == "Finance")
+        if (SelectedModule == "Income & Expenditure")
         {
             await SaveFinanceAsync();
             return;
