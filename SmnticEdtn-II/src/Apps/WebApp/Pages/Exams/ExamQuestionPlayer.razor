@@ -45,11 +45,7 @@
                 <div class="oes-feedback @(DisplayCorrect ? "good" : "bad")"><strong>@(DisplayCorrect ? "Correct answer" : "Not quite — review the correct answer")</strong>@if (!string.IsNullOrWhiteSpace(DisplayQuestion.Explanation)) { <p>@DisplayQuestion.Explanation</p> }</div>
             }
             <div class="oes-question-actions"><button class="oes-button oes-secondary" @onclick="ToggleFlag">@(Flagged.Contains(_displayIndex) ? "⚑ Flagged" : "⚐ Flag for review")</button>@if (PracticeMode && !CheckedQuestions.Contains(_displayIndex)) { <button class="oes-button oes-outline" @onclick="CheckAnswer" disabled="@(DisplayAnswers.Count == 0)">Check answer</button> }</div>
-        </section><aside class="oes-navigator"><div class="oes-nav-heading"><strong>Question navigator</strong><small>@_displayAnsweredCount answered · @Flagged.Count flagged</small></div><div class="oes-question-grid">
-            <Virtualize Items="@NavigatorItems" Context="index" ItemSize="41" OverscanCount="10">
-                <button @key="index" class="@(index == _displayIndex ? "current" : "") @(IsAnswered(index) ? "answered" : "") @(Flagged.Contains(index) ? "flagged" : "")" @onclick="() => NavigateToQuestion(index)">@(index + 1)</button>
-            </Virtualize>
-        </div><div class="oes-legend"><span><i class="current"></i>Current</span><span><i class="answered"></i>Answered</span><span><i class="flagged"></i>Flagged</span><span><i></i>Unanswered</span></div><button class="oes-button oes-primary oes-full" @onclick="OnOpenReview">Review &amp; submit →</button></aside></div>
+        </section><ExamQuestionNavigator Revision="@NavigatorRevision" CurrentIndex="@_displayIndex" AnsweredCount="@_displayAnsweredCount" NavigatorItems="@NavigatorItems" Answers="@Answers" Flagged="@Flagged" OnNavigate="NavigateToQuestion" OnOpenReview="OnOpenReview" /></div>
         <footer class="oes-player-footer"><button class="oes-button oes-secondary" @onclick="() => NavigateToQuestion(_displayIndex - 1)" disabled="@(_displayIndex == 0)">← Previous</button><span>Question @(_displayIndex + 1) of @Questions.Count</span><button class="oes-button oes-secondary" @onclick="() => NavigateToQuestion(_displayIndex + 1)" disabled="@(_displayIndex == QuestionCount - 1)">Next →</button></footer>
     }
 </main>
@@ -83,6 +79,7 @@
 
     private int _displayIndex;
     private int _displayAnsweredCount;
+    private long NavigatorRevision;
     private global::OpenExamSuite.Shared.Question DisplayQuestion => Questions[_displayIndex];
     private HashSet<char> DisplayAnswers => _displayIndex >= 0 && _displayIndex < Answers.Count ? Answers[_displayIndex] : EmptyAnswers;
     private static readonly HashSet<char> EmptyAnswers = [];
@@ -90,7 +87,7 @@
     private string DisplaySectionTitle => SectionTitleByQuestion.GetValueOrDefault(DisplayQuestion, "");
     private double DisplayProgressPercent => Questions.Count == 0 ? 0 : _displayAnsweredCount * 100d / Questions.Count;
     private bool DisplayCorrect => DisplayQuestion.IsMultipleChoice
-        ? DisplayAnswers.Order().SequenceEqual((DisplayQuestion.Answers ?? []).Order())
+        ? DisplayAnswers.SetEquals(DisplayQuestion.Answers ?? [])
         : DisplayAnswers.Count == 1 && DisplayAnswers.Contains(DisplayQuestion.Answer);
 
     protected override void OnParametersSet()
@@ -107,6 +104,7 @@
     {
         if (Questions.Count == 0) return;
         _displayIndex = Math.Clamp(index, 0, Questions.Count - 1);
+        NavigatorRevision++;
         OnNavigate(_displayIndex);
     }
     private void AnswerChanged(char letter, ChangeEventArgs args)
@@ -114,9 +112,13 @@
         var wasAnswered = DisplayAnswers.Count > 0;
         OnAnswerChanged((letter, args));
         var isAnswered = DisplayAnswers.Count > 0;
-        if (wasAnswered != isAnswered) _displayAnsweredCount += isAnswered ? 1 : -1;
+        if (wasAnswered != isAnswered)
+        {
+            _displayAnsweredCount += isAnswered ? 1 : -1;
+            NavigatorRevision++;
+        }
     }
-    private void ToggleFlag() => OnToggleFlag();
+    private void ToggleFlag() { OnToggleFlag(); NavigatorRevision++; }
     private void CheckAnswer() => OnCheckAnswer();
     private static bool IsCorrectOption(global::OpenExamSuite.Shared.Question question, char letter) =>
         question.IsMultipleChoice ? question.Answers.Contains(letter) : question.Answer == letter;
