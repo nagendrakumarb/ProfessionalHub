@@ -79,8 +79,44 @@
     </span>
 </footer>
 
+<AuthorizeView>
+    <Authorized>
+        <nav class="ph-app-taskbar @(taskbarAutoHide ? "autohide" : "pinned")" aria-label="ProfessionalHub application taskbar">
+            <div class="ph-app-taskbar-peek" aria-hidden="true"></div>
+            <div class="ph-app-taskbar-items">
+                <a href="/dashboard" class="ph-app-taskbar-item" title="Dashboard" aria-label="Dashboard"><span>⌂</span></a>
+                <a href="/resume-analysis" class="ph-app-taskbar-item" title="Resume Analysis" aria-label="Resume Analysis"><span>▤</span></a>
+                <a href="/career-workspace" class="ph-app-taskbar-item" title="Career &amp; Documents" aria-label="Career and Documents"><span>◈</span></a>
+                <a href="/applications" class="ph-app-taskbar-item" title="Applied Jobs" aria-label="Applied Jobs"><span>▣</span></a>
+                <a href="/exams" class="ph-app-taskbar-item" title="Exam Suite" aria-label="Exam Suite"><span>✎</span></a>
+                <a href="/income-expenses" class="ph-app-taskbar-item" title="Income &amp; Expenditure" aria-label="Income and Expenditure"><span>₹</span></a>
+                <a href="/payments" class="ph-app-taskbar-item" title="Payments" aria-label="Payments"><span>⇄</span></a>
+                <a href="/medical-records" class="ph-app-taskbar-item" title="Medical Records" aria-label="Medical Records"><span>✚</span></a>
+                <a href="/stock" class="ph-app-taskbar-item" title="Household Stock" aria-label="Household Stock"><span>▦</span></a>
+                <a href="/directory" class="ph-app-taskbar-item" title="Directory" aria-label="Directory"><span>♙</span></a>
+                <a href="/vault" class="ph-app-taskbar-item" title="Personal Vault" aria-label="Personal Vault"><span>▣</span></a>
+                <a href="/task-center" class="ph-app-taskbar-item" title="Task Center" aria-label="Task Center"><span>☑</span></a>
+                <a href="/quick-capture" class="ph-app-taskbar-item" title="Quick Capture" aria-label="Quick Capture"><span>⌕</span></a>
+                <a href="/reminders" class="ph-app-taskbar-item" title="Reminders" aria-label="Reminders"><span>◷</span></a>
+                <a href="/reminder-history" class="ph-app-taskbar-item" title="Reminder History" aria-label="Reminder History"><span>◴</span></a>
+                <a href="/communications" class="ph-app-taskbar-item" title="Communications" aria-label="Communications"><span>✉</span></a>
+                <a href="/exception-reports" class="ph-app-taskbar-item" title="Exception Reports" aria-label="Exception Reports"><span>⚑</span></a>
+                <a href="/insights" class="ph-app-taskbar-item" title="Insights" aria-label="Insights"><span>▥</span></a>
+                <a href="/settings?tab=general" class="ph-app-taskbar-item" title="Settings" aria-label="Settings"><span>⚙</span></a>
+                <a href="/scheduler" class="ph-app-taskbar-item" title="Scheduler" aria-label="Scheduler"><span>▦</span></a>
+                <a href="/workspace" class="ph-app-taskbar-item" title="Personal Workspace" aria-label="Personal Workspace"><span>⌂</span></a>
+                <a href="/notepad" class="ph-app-taskbar-item" title="Intelligent Notepad" aria-label="Intelligent Notepad"><span>▤</span></a>
+                <button type="button" class="ph-app-taskbar-autohide" @onclick="ToggleTaskbarAutoHide" aria-pressed="@taskbarAutoHide" title="Toggle taskbar auto-hide">@(taskbarAutoHide ? "Pin" : "Auto-hide")</button>
+            </div>
+        </nav>
+    </Authorized>
+</AuthorizeView>
+
+
 @code {
     private DotNetObjectReference<MainLayout>? schedulerRef;
+    private bool taskbarAutoHide = true;
+    private void ToggleTaskbarAutoHide() => taskbarAutoHide = !taskbarAutoHide;
     private bool driveAuthorizationNeeded;
     private bool reconnectingDrive;
     private string driveReconnectAction = "dialog";
