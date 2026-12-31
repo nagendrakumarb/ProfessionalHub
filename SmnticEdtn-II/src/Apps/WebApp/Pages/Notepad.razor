@@ -484,18 +484,7 @@
         <p class="ph-notepad-status" role="alert">Reminders are unavailable. Sign in, select a Data Source and enable Reminders in Settings.</p>
     }
     @if (loading) { <p class="ph-notepad-status" role="status">Checking your data source…</p> }
-    <nav class="ph-notepad-module-dock" aria-label="ProfessionalHub modules">
-        <span class="dock-caption">MODULES</span>
-        @foreach (var module in Modules)
-        {
-            var windowOpen = moduleWindows.ContainsKey(module);
-            <button type="button" class="ph-notepad-module-item @(activeModule == module ? "active" : "") @(windowOpen ? "window-open" : "")" aria-pressed="@(activeModule == module)" title="@("Open or restore " + module + " editor")" @onclick="() => SelectModule(module)">
-                <span class="module-icon" aria-hidden="true">@ModuleIcon(module)</span>
-                <span class="module-label">@module</span>
-            </button>
-        }
-    </nav>
-</main>
+    </main>
 
 @code {
     private sealed class EntryLine
