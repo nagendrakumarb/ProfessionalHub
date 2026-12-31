@@ -617,11 +617,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         if (!_disposed) Autosave();
     }
 
-    private void OnProblemsChanged() => OnPropertyChanged(nameof(HasProblems));
+    private void OnProblemsChanged(IReadOnlyList<ValidationProblem> _) => OnPropertyChanged(nameof(HasProblems));
 
     private void Autosave()
     {
-        if (_disposed && _closingWithoutSave) return;
+        // Do not recreate recovery files for a clean exam or after the user
+        // explicitly chose to discard unsaved changes.
+        if (_closingWithoutSave || !_shell.Document.IsDirty) return;
         RecoveryCatalog.Write(_shell.Document, RecoveryKey(), FilePath);
     }
 
