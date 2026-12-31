@@ -1023,7 +1023,7 @@
     private async Task CloseTabAsync(Guid id)
     {
         var tab = tabs.FirstOrDefault(x => x.Id == id);
-        if (tab is null || saving) return;
+        if (tab is null || saving || saveOperationInProgress || closingWindow) return;
 
         // A document can contain entries for several modules. Save every populated,
         // supported destination before closing the document rather than saving only
