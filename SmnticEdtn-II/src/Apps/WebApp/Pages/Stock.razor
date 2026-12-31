@@ -253,6 +253,12 @@
         items = existing.Where(old => !importedIds.Contains(old.Id)).Concat(imported).ToList();
         await PersistAsync(false); BuildInventoryWorkbook(); SetMessage("Imported stock records saved to your selected data source.");
     }
+    public override async ValueTask DisposeAsync()
+    {
+        await autoSave.FlushAsync();
+        await base.DisposeAsync();
+    }
+
     public override void Dispose()
     {
         if (disposed) return;
