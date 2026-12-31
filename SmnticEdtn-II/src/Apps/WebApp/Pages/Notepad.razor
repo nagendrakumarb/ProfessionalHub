@@ -24,6 +24,8 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<ProfessionalHub.Services.DirectoryPerson> VaultPeopleCatalog
 @inject ProfessionalHub.Services.ResumeParserService ResumeParser
 @inject ProfessionalHub.Services.AtsCompatibilityService AtsCompatibility
+@inject ProfessionalHub.Services.ICareerDocumentCatalog CareerDocuments
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,ProfessionalHub.Services.CareerDocument> CareerDocumentHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,CommunicationSettings> CommunicationCreateHome
 
 <PageTitle>Intelligent Notepad | Professional Hub</PageTitle>
@@ -260,6 +262,33 @@
                     <input class="inline-date" type="date" aria-label="Capture date" value="@ActiveTab.CaptureDate" @onchange="e => ActiveTab.CaptureDate = e.Value?.ToString() ?? string.Empty" />
                     <input class="notepad-prose" placeholder="Add your own surrounding words…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
                 </p>
+            </div>
+        }
+        else if (SelectedModule == "Career & Documents")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <span>Update my</span>
+                    <select class="inline-select" @bind="ActiveTab.CareerDocumentKey">
+                        <option value="">Choose a document type…</option>
+                        @foreach (var document in careerDocuments)
+                        {
+                            <option value="@document.Key">@document.Title · @document.Category</option>
+                        }
+                    </select>
+                    <span>record.</span>
+                </p>
+                <p class="ph-notepad-sentence">
+                    <textarea class="entry-line-text" rows="14" placeholder="Type or paste the searchable document text here. The original uploaded file and its attachment remain unchanged." @bind="ActiveTab.CareerDocumentText" @bind:event="oninput"></textarea>
+                </p>
+                @if (!string.IsNullOrWhiteSpace(ActiveTab.CareerDocumentKey))
+                {
+                    var selectedCareerDocument = careerDocuments.FirstOrDefault(x => x.Key == ActiveTab.CareerDocumentKey);
+                    if (selectedCareerDocument is not null)
+                    {
+                        <p class="ph-notepad-module-hint">Selected record: @selectedCareerDocument.Title · @selectedCareerDocument.Category. Use Career &amp; Documents workspace to upload, preview, or replace original attachments.</p>
+                    }
+                }
             </div>
         }
         else if (SelectedModule == "Resume Analysis")
@@ -723,6 +752,8 @@
         public string ResumeAnalysisFileName { get; set; } = "";
         public string ResumeAnalysisStatus { get; set; } = "";
         public ProfessionalHub.Models.AtsResult? ResumeAnalysisResult { get; set; }
+        public string CareerDocumentKey { get; set; } = "";
+        public string CareerDocumentText { get; set; } = "";
     }
 
     private static readonly string[] Modules = ["Resume Analysis", "Career & Documents", "Applied Jobs", "Exam Suite", "Income & Expenditure", "Payments", "Medical Records", "Household Stock", "Directory", "Personal Vault", "Task Center", "Quick Capture", "Reminders", "Reminder History", "Communications", "Exception Reports", "Insights", "Settings", "Scheduler", "Personal Workspace"];
@@ -734,12 +765,13 @@
     private EditorTab? activeEntryOverride;
     private string SelectedModule => ActiveTab.SelectedModule;
     private string statusMessage = "";
-    private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, jobsReady, vaultReady, loading = true, saving;
+    private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, jobsReady, vaultReady, careerReady, loading = true, saving;
+    private List<ProfessionalHub.Services.CareerDocument> careerDocuments = ProfessionalHub.Services.CareerDocumentCatalog.EmptyData().ToList();
     private List<ProfessionalHub.Services.DirectoryPerson> vaultPeople = [];
-    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, "Communications" => communicationsReady, "Applied Jobs" => jobsReady, "Personal Vault" => vaultReady, _ => false };
+    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, "Communications" => communicationsReady, "Applied Jobs" => jobsReady, "Personal Vault" => vaultReady, "Career & Documents" => careerReady, _ => false };
     private string SaveButtonLabel => ActiveTab.GetEntryLines(SelectedModule).Any(x => !string.IsNullOrWhiteSpace(x.Text) || HasModuleRecordContent(x.Record, SelectedModule))
         ? "Save all records"
-        : SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Payments" => "Save payment setup", "Communications" => "Save communication settings", "Reminders" => "Save reminder", "Applied Jobs" => "Save application", "Personal Vault" => "Save vault record", _ => "Mapping in progress" };
+        : SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Payments" => "Save payment setup", "Communications" => "Save communication settings", "Reminders" => "Save reminder", "Applied Jobs" => "Save application", "Personal Vault" => "Save vault record", "Career & Documents" => "Save career document", _ => "Mapping in progress" };
     private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Household Stock" => "Context", "Payments" => "Notes", "Communications" => "Signature", "Reminders" => "Body", "Applied Jobs" => "the saved application record", "Personal Vault" => "Vault record details", _ => "the module's matching text field" };
     private EditorTab ActiveTab => activeEntryOverride ?? tabs.First(x => x.Id == activeTabId);
     private void SetMappingMode(string mode)
@@ -848,10 +880,28 @@
                 medicalReady = config.Features.GetValueOrDefault("Doctor visits and medical reports");
                 stockReady = config.Features.GetValueOrDefault("Household stock and low-stock reminders");
                 communicationsReady = config.Features.GetValueOrDefault("Communications and publishing");
+                careerReady = true;
                 vaultReady = directoryReady;
             }
         }
         catch { ready = false; }
+        try
+        {
+            if (careerReady)
+            {
+                var savedCareerKeys = await CareerDocuments.ListKeysAsync();
+                foreach (var document in careerDocuments.Where(x => savedCareerKeys.Contains(x.Key)))
+                {
+                    var stored = await CareerDocumentHome.LocateAsync(document.Key);
+                    if (stored is not null)
+                    {
+                        var index = careerDocuments.FindIndex(x => x.Key == document.Key);
+                        if (index >= 0) careerDocuments[index] = stored;
+                    }
+                }
+            }
+        }
+        catch { careerReady = false; }
         try
         {
             if (vaultReady)
@@ -901,7 +951,7 @@
         var supportedModules = new HashSet<string>(StringComparer.Ordinal)
         {
             "Reminders", "Directory", "Communications", "Payments",
-            "Household Stock", "Medical Records", "Income & Expenditure", "Quick Capture", "Applied Jobs", "Personal Vault"
+            "Household Stock", "Medical Records", "Income & Expenditure", "Quick Capture", "Applied Jobs", "Personal Vault", "Career & Documents"
         };
 
         try
@@ -1106,6 +1156,7 @@
             "Applied Jobs" => Has(tab.JobTitle, tab.JobCompany, tab.JobLocation, tab.JobUrl, tab.JobDescription),
             "Personal Vault" => Has(tab.VaultName, tab.VaultDetails, tab.VaultMaturityDate, tab.VaultExpiryDate, tab.VaultRenewalDate)
                 || tab.VaultCategory != "Identity & Personal" || tab.VaultPersonName != "YOU",
+            "Career & Documents" => Has(tab.CareerDocumentKey, tab.CareerDocumentText),
             "Income & Expenditure" => hasProse || Has(tab.FinanceAmount, tab.FinanceMerchant,
                 tab.FinanceReference) || tab.FinanceType != "Expense"
                 || tab.FinanceCategory != "Miscellaneous",
@@ -1135,6 +1186,51 @@
         if (activeModule is not null && moduleWindows[activeModule].Minimized)
             moduleWindows[activeModule].Minimized = false;
         ActiveTab.SelectedModule = activeModule ?? "";
+    }
+
+    private async Task SaveCareerDocumentAsync()
+    {
+        var tab = ActiveTab;
+        var template = careerDocuments.FirstOrDefault(x => x.Key == tab.CareerDocumentKey);
+        if (template is null)
+        {
+            statusMessage = "Choose a career or identity document type first.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(tab.CareerDocumentText))
+        {
+            statusMessage = "Enter the document text before saving.";
+            return;
+        }
+        saving = true;
+        ProfessionalHub.CanonicalWorkspace.CheckoutLease<string, ProfessionalHub.Services.CareerDocument>? lease = null;
+        try
+        {
+            await CareerDocuments.EnsureAsync(template);
+            lease = await CareerDocumentHome.CheckoutAsync(template.Key, "Notepad");
+            var updated = lease.WorkingCopy with
+            {
+                Text = tab.CareerDocumentText.Trim(),
+                LastModifiedUtc = DateTimeOffset.UtcNow
+            };
+            var returned = await CareerDocumentHome.ReturnAsync(lease, updated);
+            if (!lease.IsReleased) await CareerDocumentHome.ReleaseWithoutChangesAsync(lease);
+            lease = null;
+            if (!returned.Success) throw new InvalidOperationException("The career document changed elsewhere. Reopen it before saving.");
+            var index = careerDocuments.FindIndex(x => x.Key == updated.Key);
+            if (index >= 0) careerDocuments[index] = updated;
+            tab.Name = template.Title;
+            statusMessage = $"{template.Title} saved to Career & Documents.";
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Could not save the career document: {ex.Message}";
+        }
+        finally
+        {
+            if (lease is not null && !lease.IsReleased) try { await CareerDocumentHome.ReleaseWithoutChangesAsync(lease); } catch { }
+            saving = false;
+        }
     }
 
     private async Task AnalyzeResumeFileAsync(InputFileChangeEventArgs args)
@@ -2044,6 +2140,11 @@
         if (saving || !CanSaveSelectedModule) return;
         var narrative = GetEntryNarrative(SelectedModule);
         ActiveTab.Description = narrative;
+        if (SelectedModule == "Career & Documents")
+        {
+            await SaveCareerDocumentAsync();
+            return;
+        }
         if (SelectedModule == "Personal Vault")
         {
             await SaveVaultRecordAsync();
