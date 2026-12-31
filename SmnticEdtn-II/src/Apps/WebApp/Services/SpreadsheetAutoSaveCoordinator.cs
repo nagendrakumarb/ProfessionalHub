@@ -47,16 +47,16 @@ public sealed class SpreadsheetAutoSaveCoordinator : IDisposable
         {
             await Task.Delay(650, source.Token).ConfigureAwait(false);
             await saveGate.WaitAsync(source.Token).ConfigureAwait(false);
-            var shouldRun = false;
-            lock (stateGate)
-            {
-                shouldRun = ReferenceEquals(pending, source);
-                if (shouldRun) pendingSave = null; // The task now owns the save.
-            }
-            if (!shouldRun) return;
-
             try
             {
+                bool shouldRun;
+                lock (stateGate)
+                {
+                    shouldRun = ReferenceEquals(pending, source);
+                    if (shouldRun) pendingSave = null; // The task now owns the save.
+                }
+                if (!shouldRun) return;
+
                 SetStatus("Saving changes…");
                 await save().ConfigureAwait(false);
                 if (version == Volatile.Read(ref generation))
