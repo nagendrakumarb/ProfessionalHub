@@ -196,7 +196,7 @@ public sealed class CanonicalShelfHome<T>(
 public static class CanonicalShelfCatalogExtensions
 {
     /// <summary>Reads a complete catalog as bounded pages for report calculations and explicit full exports.</summary>
-    public static async Task<List<T>> ReadAllPagesAsync<T>(this ICanonicalShelfCatalog<T> catalog, int pageSize = 100, CancellationToken ct = default)
+    public static async Task<List<T>> ReadAllPagesAsync<T>(this ICanonicalShelfCatalog<T> catalog, int pageSize = 10, CancellationToken ct = default)
     {
         var all = new List<T>();
         var offset = 0;
