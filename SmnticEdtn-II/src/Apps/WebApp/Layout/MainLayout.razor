@@ -119,7 +119,15 @@
     private bool disposed;
     private bool taskbarAutoHide = false;
     private void ToggleTaskbarAutoHide() => taskbarAutoHide = !taskbarAutoHide;
-    private void OpenNotepadModule(string module) => Navigation.NavigateTo($"/notepad?module={Uri.EscapeDataString(module)}");
+    private long notepadActivationSequence;
+    private void OpenNotepadModule(string module)
+    {
+        // The taskbar must react even when the requested module is already in the
+        // current URL. A changing activation token raises LocationChanged without
+        // creating another editor tab or another Notepad component.
+        var activation = System.Threading.Interlocked.Increment(ref notepadActivationSequence);
+        Navigation.NavigateTo($"/notepad?module={Uri.EscapeDataString(module)}&activate={activation}");
+    }
 
     private bool driveAuthorizationNeeded;
     private bool reconnectingDrive;
