@@ -3,6 +3,7 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
 @inject IJSRuntime JS
+@inject NavigationManager Navigation
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,StickyReminderSchedule> ReminderCreateHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,StickyReminderSchedule> ReminderHome
@@ -256,12 +257,16 @@
         }
         else
         {
-            <div class="ph-notepad-unavailable"><strong>@SelectedModule mapping is not enabled yet.</strong><p>Your document remains in this tab. No data will be sent to another module until its field mapping and save adapter are connected.</p></div>
+            <div class="ph-notepad-unavailable">
+                <strong>@SelectedModule uses its specialist workspace.</strong>
+                <p>This module has its own workflow, record model and (where applicable) security controls. Open that workspace to create, review or manage its records; Notepad will not write through an unrelated generic adapter.</p>
+                <button type="button" class="ph-config-primary" @onclick="OpenSelectedModule">Open @SelectedModule workspace ↗</button>
+            </div>
         }
         <section class="ph-notepad-entry-lines" aria-label="Additional records">
             <header class="entry-lines-heading">
                 <span>Additional records · @ActiveTab.GetEntryLines(SelectedModule).Count</span>
-                <button type="button" class="entry-line-add" @onclick="AddEntryLine">＋ Add record</button>
+                <button type="button" class="entry-line-add" @onclick="AddEntryLine" disabled="@(SelectedModule == "Communications")" title="@(SelectedModule == "Communications" ? "Communications is a shared settings record." : "Add another independent record")">＋ Add record</button>
             </header>
             @for (var lineIndex = 0; lineIndex < ActiveTab.GetEntryLines(SelectedModule).Count; lineIndex++)
             {
@@ -835,6 +840,27 @@
         "Personal Workspace" => "⌂",
         _ => "•"
     };
+
+    private void OpenSelectedModule()
+    {
+        var route = SelectedModule switch
+        {
+            "Resume Analysis" => "/resume-analysis",
+            "Career & Documents" => "/career-workspace",
+            "Applied Jobs" => "/applications",
+            "Exam Suite" => "/exams",
+            "Personal Vault" => "/vault",
+            "Task Center" => "/task-center",
+            "Reminder History" => "/reminder-history",
+            "Exception Reports" => "/exception-reports",
+            "Insights" => "/insights",
+            "Settings" => "/settings?tab=general",
+            "Scheduler" => "/scheduler",
+            "Personal Workspace" => "/workspace",
+            _ => null
+        };
+        if (route is not null) Navigation.NavigateTo(route);
+    }
 
     private void SelectModule(string module)
     {
