@@ -217,7 +217,7 @@
     private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, loading = true, saving;
     private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, _ => false };
     private string SaveButtonLabel => SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Reminders" => "Save reminder", _ => "Mapping in progress" };
-    private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Reminders" => "Body", _ => "the module's matching text field" };
+    private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Household Stock" => "Context", "Reminders" => "Body", _ => "the module's matching text field" };
     private EditorTab ActiveTab => tabs.First(x => x.Id == activeTabId);
 
     protected override async Task OnInitializedAsync()
@@ -548,14 +548,18 @@
                 if (!created.Success) throw new IOException("The stock item could not be saved to the selected Data Source.");
                 tab.SavedStockId = item.Id;
             }
-            var allStock = await StockCatalog.ReadAllPagesAsync();
-            await JS.InvokeVoidAsync("professionalHub.reminders.setInventory", allStock.Select(x => new
+            try
             {
-                id = x.Id, name = x.Name, category = x.Category, quantity = x.Quantity, unit = x.Unit,
-                lowStockThreshold = x.LowStockThreshold, dailyUseRate = x.DailyUseRate, supplierLeadDays = x.SupplierLeadDays,
-                personName = x.PersonName, alertState = x.AlertState, snoozedUntilUtc = x.SnoozedUntilUtc?.ToString("O"),
-                updatedUtc = x.UpdatedUtc.ToString("O")
-            }).ToArray());
+                var allStock = await StockCatalog.ReadAllPagesAsync();
+                await JS.InvokeVoidAsync("professionalHub.reminders.setInventory", allStock.Select(x => new
+                {
+                    id = x.Id, name = x.Name, category = x.Category, quantity = x.Quantity, unit = x.Unit,
+                    lowStockThreshold = x.LowStockThreshold, dailyUseRate = x.DailyUseRate, supplierLeadDays = x.SupplierLeadDays,
+                    personName = x.PersonName, alertState = x.AlertState, snoozedUntilUtc = x.SnoozedUntilUtc?.ToString("O"),
+                    updatedUtc = x.UpdatedUtc.ToString("O")
+                }).ToArray());
+            }
+            catch { /* The canonical stock record is saved even if browser alerts cannot refresh. */ }
             tab.Name = tab.StockName.Trim();
             statusMessage = "Stock item saved to your existing Household Stock inventory. The complete document text is stored in Notes.";
         }
