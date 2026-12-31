@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -14,7 +16,7 @@ using OpenExamSuite.Shared.Avalonia.ViewModels;
 
 namespace OpenExamSuite.Creator.ViewModels;
 
-public sealed partial class WorkspaceViewModel : ViewModelBase
+public sealed partial class WorkspaceViewModel : ViewModelBase, IDisposable
 {
     private readonly ShellServices _shell;
     private readonly PythonDocumentImportService? _pythonImport;
@@ -23,6 +25,8 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     private CancellationTokenSource? _importCancellation;
     private TaskCenterWindow? _taskCenter;
     private readonly DiagnosticEventLog _diagnosticLog = new();
+    private readonly Dictionary<TaskCenterQuestionItem, PropertyChangedEventHandler> _reviewItemHandlers = new();
+    private bool _disposed;
 
     [ObservableProperty]
     private bool isImporting;
@@ -48,11 +52,8 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     {
         _shell = shell;
         _pythonImport = pythonImport;
-        _reviewSaveTimer.Tick += (_, _) =>
-        {
-            _reviewSaveTimer.Stop();
-            PersistReviewDrafts();
-        };
+        ImportCompletedQuestions.CollectionChanged += OnReviewCollectionChanged;
+        _reviewSaveTimer.Tick += OnReviewSaveTimerTick;
         SearchQuery = string.Empty;
         _shell.Document.Changed += OnDocumentChanged;
         _shell.Document.SelectionChanged += OnSelectionChanged;
@@ -858,7 +859,64 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         // after it was imported; its saved Task Center status must not permanently
         // prevent the user from importing it again.
         SyncReviewImportStatuses();
-        item.PropertyChanged += (_, _) => ScheduleReviewDraftSave();
+        if (_reviewItemHandlers.ContainsKey(item))
+            return;
+
+        PropertyChangedEventHandler handler = (_, _) => ScheduleReviewDraftSave();
+        _reviewItemHandlers[item] = handler;
+        item.PropertyChanged += handler;
+    }
+
+    private void OnReviewCollectionChanged(object? sender, NotifyCollectionChangedEventArgs args)
+    {
+        if (args.OldItems is not null)
+        {
+            foreach (TaskCenterQuestionItem item in args.OldItems)
+                DetachReviewItem(item);
+        }
+
+        // Collection reset (Clear) does not expose OldItems. Remove every stale
+        // observer before a newly loaded review set is attached.
+        if (args.Action == NotifyCollectionChangedAction.Reset)
+        {
+            foreach (var item in _reviewItemHandlers.Keys.ToArray())
+                DetachReviewItem(item);
+        }
+    }
+
+    private void DetachReviewItem(TaskCenterQuestionItem item)
+    {
+        if (_reviewItemHandlers.Remove(item, out var handler))
+            item.PropertyChanged -= handler;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+
+        _reviewSaveTimer.Stop();
+        PersistReviewDrafts();
+        _reviewSaveTimer.Tick -= OnReviewSaveTimerTick;
+        _shell.Document.Changed -= OnDocumentChanged;
+        _shell.Document.SelectionChanged -= OnSelectionChanged;
+        _shell.Document.ProblemsChanged -= OnProblemsChanged;
+        ImportCompletedQuestions.CollectionChanged -= OnReviewCollectionChanged;
+
+        foreach (var pair in _reviewItemHandlers.ToArray())
+            pair.Key.PropertyChanged -= pair.Value;
+        _reviewItemHandlers.Clear();
+
+        // Stop work at its next safe processing boundary. The import's own
+        // finally block owns and disposes this token source.
+        _importCancellation?.Cancel();
+        _taskCenter = null;
+    }
+
+    private void OnReviewSaveTimerTick(object? sender, EventArgs args)
+    {
+        _reviewSaveTimer.Stop();
+        PersistReviewDrafts();
     }
 
     private int SyncReviewImportStatuses()
@@ -897,7 +955,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     private void ScheduleReviewDraftSave()
     {
-        if (string.IsNullOrWhiteSpace(_reviewSourcePath))
+        if (_disposed || string.IsNullOrWhiteSpace(_reviewSourcePath))
             return;
         _reviewSaveTimer.Stop();
         _reviewSaveTimer.Start();
