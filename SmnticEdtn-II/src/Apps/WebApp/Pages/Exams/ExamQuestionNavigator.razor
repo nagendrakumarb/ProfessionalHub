@@ -29,7 +29,7 @@
     [Parameter] public List<int> NavigatorItems { get; set; } = [];
     [Parameter] public List<HashSet<char>> Answers { get; set; } = [];
     [Parameter] public HashSet<int> Flagged { get; set; } = [];
-    [Parameter] public Action<int> OnNavigate { get; set; } = _ => { };
+    [Parameter] public EventCallback<int> OnNavigate { get; set; }
     [Parameter] public EventCallback OnOpenReview { get; set; }
 
     private int _currentIndex;
@@ -50,10 +50,10 @@
     private bool IsAnswered(int index) =>
         index >= 0 && index < Answers.Count && Answers[index].Count > 0;
 
-    private void NavigateToQuestion(int index)
+    private async Task NavigateToQuestion(int index)
     {
         if (NavigatorItems.Count == 0) return;
         _currentIndex = Math.Clamp(index, 0, NavigatorItems.Count - 1);
-        OnNavigate(_currentIndex);
+        await OnNavigate.InvokeAsync(_currentIndex);
     }
 }
