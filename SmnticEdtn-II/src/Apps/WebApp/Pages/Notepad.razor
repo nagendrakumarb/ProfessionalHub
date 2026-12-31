@@ -421,118 +421,82 @@
     private async Task CloseTabAsync(Guid id)
     {
         var tab = tabs.FirstOrDefault(x => x.Id == id);
-        if (tab is null) return;
-        var hasContent = !string.IsNullOrWhiteSpace(tab.Title)
-            || !string.IsNullOrWhiteSpace(tab.Description)
-            || tab.Prose.Any(x => !string.IsNullOrWhiteSpace(x))
-            || !string.IsNullOrWhiteSpace(tab.DueDate)
-            || !string.IsNullOrWhiteSpace(tab.DirectoryName)
-            || tab.DirectoryEntityType != "Person"
-            || !string.IsNullOrWhiteSpace(tab.DirectoryRelationship)
-            || !string.IsNullOrWhiteSpace(tab.DirectoryMobile)
-            || !string.IsNullOrWhiteSpace(tab.DirectoryWhatsApp)
-            || !string.IsNullOrWhiteSpace(tab.DirectoryEmail)
-            || !string.IsNullOrWhiteSpace(tab.DirectoryBirthday)
-            || !string.IsNullOrWhiteSpace(tab.DirectoryAddress)
-            || !string.IsNullOrWhiteSpace(tab.CaptureValue)
-            || tab.CaptureKey != "Custom"
-            || !string.IsNullOrWhiteSpace(tab.FinanceAmount)
-            || !string.IsNullOrWhiteSpace(tab.FinanceMerchant)
-            || tab.FinanceType != "Expense"
-            || tab.FinanceCategory != "Miscellaneous"
-            || !string.IsNullOrWhiteSpace(tab.MedicalProvider)
-            || !string.IsNullOrWhiteSpace(tab.MedicalTest)
-            || !string.IsNullOrWhiteSpace(tab.MedicalValue)
-            || !string.IsNullOrWhiteSpace(tab.StockName)
-            || !string.IsNullOrWhiteSpace(tab.PaymentDescription)
-            || !string.IsNullOrWhiteSpace(tab.PaymentCounterparty)
-            || !string.IsNullOrWhiteSpace(tab.PaymentExpectedAmount)
-            || !string.IsNullOrWhiteSpace(tab.PaymentUpiId)
-            || !string.IsNullOrWhiteSpace(tab.PaymentCheckoutUrl)
-            || !string.IsNullOrWhiteSpace(tab.CommunicationSenderName)
-            || !string.IsNullOrWhiteSpace(tab.CommunicationLinkedInUrl)
-            || !string.IsNullOrWhiteSpace(tab.StockCustomType)
-            || tab.StockQuantity != "1"
-            || tab.StockThreshold != "1"
-            || tab.StockDailyUseRate != "0"
-            || tab.StockSupplierLeadDays != "0"
-            || tab.MedicalRecordType != "Doctor visit"
-            || tab.MedicalCategory != "General"
-            || tab.Repeat != "once";
-        if (hasContent && !await JS.InvokeAsync<bool>("confirm", $"Close '{tab.Name}' and discard its unsaved content?"))
-            return;
+        if (tab is null || saving) return;
 
+        // A document can contain entries for several modules. Save every populated,
+        // supported destination before closing the document rather than saving only
+        // whichever module happens to be selected at the time.
+        var previousActiveTabId = activeTabId;
+        var previousSelectedModule = tab.SelectedModule;
+        var supportedModules = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Reminders", "Directory", "Communications", "Payments",
+            "Household Stock", "Medical Records", "Income & Expenditure", "Quick Capture"
+        };
+
+        try
+        {
+            activeTabId = id;
+            foreach (var module in Modules.Where(supportedModules.Contains))
+            {
+                if (!HasModuleContent(module)) continue;
+
+                tab.SelectedModule = module;
+                if (!CanSaveSelectedModule)
+                {
+                    statusMessage = $"'{module}' contains unsaved information, but its destination is not currently available. The document remains open so nothing is lost.";
+                    return;
+                }
+
+                await SaveAsync();
+                if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
+                {
+                    statusMessage = $"The document remains open because its {module} entry could not be saved. {statusMessage}";
+                    return;
+                }
+            }
+
+            // Do not silently discard text belonging to modules whose adapters are
+            // not implemented yet. Keep the document available until it is mapped
+            // or the user explicitly clears that content.
+            var unmappedModules = Modules
+                .Where(module => !supportedModules.Contains(module) && HasModuleContent(module))
+                .ToArray();
+            if (unmappedModules.Length > 0)
+            {
+                statusMessage = $"The document remains open. These entries still need destination mapping: {string.Join(", ", unmappedModules)}.";
+                return;
+            }
+        }
+        finally
+        {
+            if (tabs.Any(x => x.Id == previousActiveTabId))
+                activeTabId = previousActiveTabId;
+            tab.SelectedModule = previousSelectedModule;
+        }
+
+        var index = tabs.FindIndex(x => x.Id == id);
         if (tabs.Count == 1)
         {
-            tab.Title = "";
-            tab.Description = "";
-            tab.DueDate = "";
-            tab.DueTime = "09:00";
-            tab.Repeat = "once";
-            tab.SavedReminderId = null;
-            tab.SelectedModule = activeModule ?? "";
-            tab.DirectoryName = "";
-            tab.DirectoryEntityType = "Person";
-            tab.DirectoryRelationship = "";
-            tab.DirectoryMobile = "";
-            tab.DirectoryWhatsApp = "";
-            tab.DirectoryEmail = "";
-            tab.DirectoryBirthday = "";
-            tab.DirectoryAddress = "";
-            tab.SavedDirectoryId = null;
-            tab.CaptureKey = "Custom";
-            tab.CaptureValue = "";
-            tab.CaptureDate = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
-            tab.SavedCaptureId = null;
-            tab.FinanceDate = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
-            tab.FinanceType = "Expense";
-            tab.FinanceCategory = "Miscellaneous";
-            tab.FinanceAmount = "";
-            tab.FinanceMerchant = "";
-            tab.FinanceReference = "";
-            tab.SavedFinanceId = null;
-            tab.SavedFinanceDate = null;
-            tab.MedicalDate = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
-            tab.MedicalRecordType = "Doctor visit";
-            tab.MedicalCategory = "General";
-            tab.MedicalProvider = "";
-            tab.MedicalTest = "";
-            tab.MedicalValue = "";
-            tab.MedicalUnit = "";
-            tab.MedicalReferenceRange = "";
-            tab.SavedMedicalId = null;
-            tab.SavedMedicalDate = null;
-            tab.StockName = "";
-            tab.StockCategory = "Groceries & Staples";
-            tab.StockCustomType = "";
-            tab.StockQuantity = "1";
-            tab.StockUnit = "items";
-            tab.StockThreshold = "1";
-            tab.StockDailyUseRate = "0";
-            tab.StockSupplierLeadDays = "0";
-            tab.StockPersonName = "YOU";
-            tab.SavedStockId = null;
-            tab.PaymentDescription = "";
-            tab.PaymentCounterparty = "";
-            tab.PaymentDirection = "Outgoing";
-            tab.PaymentExpectedAmount = "";
-            tab.PaymentMode = "UPI · PhonePe";
-            tab.PaymentUpiId = "";
-            tab.PaymentCheckoutUrl = "";
-            tab.SavedPaymentId = null;
-            tab.CommunicationSenderName = "";
-            tab.CommunicationLinkedInUrl = "";
-            tab.Name = "Untitled";
-            statusMessage = "The document was cleared.";
+            var replacementTab = new EditorTab
+            {
+                Name = "Untitled",
+                SelectedModule = activeModule ?? "",
+                WorkingMonth = tab.WorkingMonth
+            };
+            tabs[index] = replacementTab;
+            activeTabId = replacementTab.Id;
+            statusMessage = "All mapped entries were saved. The document is now clear.";
             return;
         }
-        var index = tabs.FindIndex(x => x.Id == id);
+
         tabs.RemoveAt(index);
-        if (activeTabId == id)
+        if (activeTabId == id || !tabs.Any(x => x.Id == activeTabId))
         {
             activeTabId = tabs[Math.Min(index, tabs.Count - 1)].Id;
             activeModule = string.IsNullOrWhiteSpace(ActiveTab.SelectedModule) ? null : ActiveTab.SelectedModule;
         }
+        statusMessage = "All mapped entries were saved and the document was closed.";
     }
 
     private static string ModuleIcon(string module) => module switch
