@@ -546,67 +546,6 @@ public partial class TaskCenterWindow : Window
     {
         try
         {
-            var diagnostic = await _diagnosticLog.SnapshotAsync();
-            var snapshot = new
-            {
-                schemaVersion = 1,
-                diagnosticRunId = _diagnosticRunId,
-                exportedAtUtc = DateTimeOffset.UtcNow,
-                application = "OpenExamSuite Creator",
-                task = new { running = _lastTaskRunning, status = _lastTaskStatus, detail = _lastTaskDetail, elapsed = _lastElapsed },
-                activity = _activity.Select(entry => new { text = entry.Text, selected = entry.IsSelected }).ToArray(),
-                rawExtractionEventLog = _diagnosticLog.LogPath,
-                rawExtractionEventCount = diagnostic.Events.Length,
-                rawExtractionEvents = diagnostic.Events,
-                rawExtractionIntegrity = new
-                {
-                    capturedPages = diagnostic.CapturedPages,
-                    missingPages = diagnostic.MissingPages,
-                    serializationFailedPages = diagnostic.SerializationFailedPages,
-                    persistenceErrors = diagnostic.Errors
-                },
-                questionCounts = new
-                {
-                    total = _records.Count,
-                    reviewed = _records.Count(x => x.Status == TaskCenterQuestionStatus.Reviewed),
-                    imported = _records.Count(x => x.Status == TaskCenterQuestionStatus.Imported),
-                    requiringReview = _records.Count(x => x.Draft.RequiresHumanReview)
-                },
-                questions = _records.Select(x => new
-                {
-                    ordinal = x.Record.Ordinal,
-                    status = x.Status.ToString(),
-                    representation = x.Record.Representation,
-                    sourceLocation = x.Record.SourceLocation,
-                    boundaryConfidence = x.Record.BoundaryConfidence,
-                    reviewReasons = x.Record.ReviewReasons,
-                    selectedForImport = x.IsSelected,
-                    requiresHumanReview = x.Draft.RequiresHumanReview,
-                    // Raw extraction is kept separate from user-edited review fields.
-                    rawText = x.Record.Text,
-                    rawOptions = x.Record.Options,
-                    rawAnswers = x.Record.Answers,
-                    rawExplanations = x.Record.Explanations,
-                    rawJson = x.Record.RawJson,
-                    rawImages = x.Record.Images.Select(image => new
-                    {
-                        target = image.Target.ToString(),
-                        optionKey = image.OptionKey,
-                        sourcePage = image.SourcePage,
-                        sourceRegion = image.SourceRegion,
-                        byteLength = image.Data.Length,
-                        dataBase64 = Convert.ToBase64String(image.Data)
-                    }).ToArray(),
-                    editedDraft = new
-                    {
-                        text = x.Draft.Text,
-                        options = x.Draft.Options.Select(option => new { key = option.Key, text = option.Text }).ToArray(),
-                        answer = x.Draft.Answer,
-                        explanation = x.Draft.Explanation
-                    },
-                    imageCount = x.Draft.Images.Count
-                }).ToArray()
-            };
             var file = await StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
             {
                 Title = "Export Creator diagnostics",
@@ -615,8 +554,95 @@ public partial class TaskCenterWindow : Window
                 FileTypeChoices = [new Avalonia.Platform.Storage.FilePickerFileType("JSON diagnostics") { Patterns = ["*.json"] }]
             });
             if (file is null) return;
+
             await using var stream = await file.OpenWriteAsync();
-            await JsonSerializer.SerializeAsync(stream, snapshot, new JsonSerializerOptions { WriteIndented = true });
+            using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
+            var options = new JsonSerializerOptions { WriteIndented = true };
+
+            writer.WriteStartObject();
+            writer.WriteNumber("schemaVersion", 1);
+            writer.WriteString("diagnosticRunId", _diagnosticRunId);
+            writer.WriteString("exportedAtUtc", DateTimeOffset.UtcNow);
+            writer.WriteString("application", "OpenExamSuite Creator");
+
+            writer.WritePropertyName("task");
+            JsonSerializer.Serialize(writer, new
+            {
+                running = _lastTaskRunning,
+                status = _lastTaskStatus,
+                detail = _lastTaskDetail,
+                elapsed = _lastElapsed
+            }, options);
+
+            writer.WritePropertyName("activity");
+            JsonSerializer.Serialize(writer, _activity.Select(entry => new
+            {
+                text = entry.Text,
+                selected = entry.IsSelected
+            }), options);
+
+            writer.WriteString("rawExtractionEventLog", _diagnosticLog.LogPath);
+            writer.WritePropertyName("rawExtractionEvents");
+            var diagnostic = await _diagnosticLog.WriteEventsAsync(writer);
+            writer.WriteNumber("rawExtractionEventCount", diagnostic.EventCount);
+
+            writer.WritePropertyName("rawExtractionIntegrity");
+            JsonSerializer.Serialize(writer, new
+            {
+                capturedPages = diagnostic.CapturedPages,
+                missingPages = diagnostic.MissingPages,
+                serializationFailedPages = diagnostic.SerializationFailedPages,
+                persistenceErrors = diagnostic.Errors
+            }, options);
+
+            writer.WritePropertyName("questionCounts");
+            JsonSerializer.Serialize(writer, new
+            {
+                total = _records.Count,
+                reviewed = _records.Count(x => x.Status == TaskCenterQuestionStatus.Reviewed),
+                imported = _records.Count(x => x.Status == TaskCenterQuestionStatus.Imported),
+                requiringReview = _records.Count(x => x.Draft.RequiresHumanReview)
+            }, options);
+
+            writer.WritePropertyName("questions");
+            JsonSerializer.Serialize(writer, _records.Select(x => new
+            {
+                ordinal = x.Record.Ordinal,
+                status = x.Status.ToString(),
+                representation = x.Record.Representation,
+                sourceLocation = x.Record.SourceLocation,
+                boundaryConfidence = x.Record.BoundaryConfidence,
+                reviewReasons = x.Record.ReviewReasons,
+                selectedForImport = x.IsSelected,
+                requiresHumanReview = x.Draft.RequiresHumanReview,
+                // Raw extraction is kept separate from user-edited review fields.
+                rawText = x.Record.Text,
+                rawOptions = x.Record.Options,
+                rawAnswers = x.Record.Answers,
+                rawExplanations = x.Record.Explanations,
+                rawJson = x.Record.RawJson,
+                rawImages = x.Record.Images.Select(image => new
+                {
+                    target = image.Target.ToString(),
+                    optionKey = image.OptionKey,
+                    sourcePage = image.SourcePage,
+                    sourceRegion = image.SourceRegion,
+                    byteLength = image.Data.Length,
+                    dataBase64 = Convert.ToBase64String(image.Data)
+                }),
+                editedDraft = new
+                {
+                    text = x.Draft.Text,
+                    options = x.Draft.Options.Select(option => new { key = option.Key, text = option.Text }),
+                    answer = x.Draft.Answer,
+                    explanation = x.Draft.Explanation
+                },
+                imageCount = x.Draft.Images.Count
+            }), options);
+
+            writer.WriteEndObject();
+            await writer.FlushAsync();
+            await stream.FlushAsync();
             AddActivity($"DIAGNOSTICS EXPORTED: {file.Name} · Run ID {_diagnosticRunId}");
         }
         catch (Exception exception)
