@@ -1,5 +1,5 @@
 @inherits LayoutComponentBase
-@implements IDisposable
+@implements IAsyncDisposable
 @inject NavigationManager Navigation
 @inject IConfiguration Configuration
 @inject AuthenticationStateProvider AuthState
@@ -115,6 +115,7 @@
     private DotNetObjectReference<MainLayout>? schedulerRef;
     private readonly CancellationTokenSource backgroundServicesCts = new();
     private int backgroundServicesStarted;
+    private Task? backgroundServicesTask;
     private bool disposed;
     private bool taskbarAutoHide = false;
     private void ToggleTaskbarAutoHide() => taskbarAutoHide = !taskbarAutoHide;
@@ -186,14 +187,16 @@
         // The layout can render again during authentication/navigation updates.
         // Start the global scheduler bootstrap exactly once for this layout instance.
         if (Interlocked.Exchange(ref backgroundServicesStarted, 1) == 0)
-            _ = InitializeBackgroundServicesAsync(backgroundServicesCts.Token);
+            backgroundServicesTask = InitializeBackgroundServicesAsync(backgroundServicesCts.Token);
     }
 
     private async Task InitializeBackgroundServicesAsync(CancellationToken cancellationToken)
     {
         if (cancellationToken.IsCancellationRequested || disposed) return;
         try { await JS.InvokeVoidAsync("professionalHub.reminders.attachExamReconciler", schedulerRef); } catch { }
+        if (disposed || cancellationToken.IsCancellationRequested) return;
         try { await JS.InvokeVoidAsync("professionalHub.sessionFolder.setAuthorizationBridge", schedulerRef); } catch { }
+        if (disposed || cancellationToken.IsCancellationRequested) return;
         // Give the active route's first data request priority. The reminder
         // reconciler previously competed with page initialization by reading four
         // additional YAML collections immediately after first paint.
@@ -479,7 +482,7 @@
         }
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         if (disposed) return;
         disposed = true;
@@ -487,6 +490,18 @@
         Progress.Changed -= OnProgressChanged;
         AuthState.AuthenticationStateChanged -= OnAuthenticationStateChanged;
         Navigation.LocationChanged -= OnLocationChanged;
+
+        // Wait for the one-time bridge setup/reconciliation task before clearing
+        // its JS references, so a late startup continuation cannot reattach them.
+        try { if (backgroundServicesTask is not null) await backgroundServicesTask; }
+        catch (OperationCanceledException) { }
+
+        try
+        {
+            await JS.InvokeVoidAsync("professionalHub.reminders.attachExamReconciler", (object?)null);
+            await JS.InvokeVoidAsync("professionalHub.sessionFolder.setAuthorizationBridge", (object?)null);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException or InvalidOperationException) { }
         schedulerRef?.Dispose();
         backgroundServicesCts.Dispose();
     }
