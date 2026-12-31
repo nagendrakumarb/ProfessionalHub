@@ -113,11 +113,13 @@
             var configuredPageSize = await JS.InvokeAsync<int>("professionalHub.tasks.pageSize", lifetime.Token);
             if (disposed) return;
             pageSize = configuredPageSize is 10 or 20 or 30 or 50 ? configuredPageSize : 30;
+            loading = false;
             await LoadPageAsync(0, true);
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception) when (!disposed)
         {
+            loading = false;
             await Toasts.ErrorAsync("Task Center could not load your tasks. Refresh the page and try again.");
         }
         finally
