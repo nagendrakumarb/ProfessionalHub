@@ -734,6 +734,9 @@
             // recovery, history and schedules hydrate independently after first paint.
             publishedSyncStarted = true;
             _ = HydrateExamLibraryInBackgroundStagesAsync();
+            // Load the candidate's schedules immediately, independently of the
+            // slower exam shelf, provider, recovery and attempt-history hydration.
+            _ = LoadScheduledExamsImmediatelyAsync();
         }
         catch (Exception ex) { Logger.LogError(ex, "Could not initialize the exam library."); ShowMessage("Could not load the exam library. Check Data Source access in Data Source Settings and try again.", true); }
         finally
@@ -1139,13 +1142,8 @@
         if (disposed) return;
         await RefreshHistoryInBackgroundAsync();
 
-        await WaitForExamInteractionAsync();
-        await IdleGap();
-        if (disposed) return;
-        await ReconcileSchedulesInBackgroundAsync();
-
-        // The local OEF shelf was loaded first so the primary exam list is not delayed
-        // by non-critical history, recovery, or schedule hydration.
+        // Schedules are loaded independently at first paint so they are not queued
+        // behind exam shelf, recovery and history enumeration.
     }
 
     private Task StartOefParserWarmup() => _oefParserWarmupTask ??= WarmOefParserInBackgroundAsync();
@@ -1639,6 +1637,25 @@
     private static bool ReadBool(System.Text.Json.JsonElement item, string name) =>
         item.ValueKind == System.Text.Json.JsonValueKind.Object && item.TryGetProperty(name, out var value)
             && value.ValueKind == System.Text.Json.JsonValueKind.True;
+
+    private async Task LoadScheduledExamsImmediatelyAsync()
+    {
+        try
+        {
+            var schedules = await Store.GetScheduledExamsAsync();
+            if (disposed) return;
+            activeSchedules = schedules.Where(item => item.OwnerId == CurrentOwnerId).ToList();
+            await InvokeAsync(StateHasChanged);
+
+            // Reconciliation may update no-show/interrupted statuses and reminders,
+            // but it must not delay the first display of the saved schedule list.
+            _ = ReconcileSchedulesInBackgroundAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Scheduled examinations could not be loaded during initial hydration.");
+        }
+    }
 
     private async Task ReconcileSchedulesInBackgroundAsync()
     {
