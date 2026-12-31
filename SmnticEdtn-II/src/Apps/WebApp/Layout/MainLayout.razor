@@ -501,7 +501,7 @@
             await JS.InvokeVoidAsync("professionalHub.reminders.attachExamReconciler", (object?)null);
             await JS.InvokeVoidAsync("professionalHub.sessionFolder.setAuthorizationBridge", (object?)null);
         }
-        catch (Exception ex) when (ex is JSDisconnectedException or JSException or InvalidOperationException) { }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException) { }
         schedulerRef?.Dispose();
         backgroundServicesCts.Dispose();
     }
