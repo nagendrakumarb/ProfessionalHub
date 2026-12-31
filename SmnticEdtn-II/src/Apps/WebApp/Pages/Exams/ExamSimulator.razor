@@ -759,8 +759,8 @@
                 ProfileSetting("phone"),
                 ProfileSetting("address"),
                 ProfileSetting("photo"),
-                ProfileSetting("exam-reminder-minutes"),
-                ProfileSetting("exam-scheduling-test-mode"));
+                "exam-reminder-minutes",
+                "exam-scheduling-test-mode");
             if (disposed) return;
 
             darkMode = settings.GetValueOrDefault("theme") == "dark";
@@ -809,9 +809,9 @@
                 if (migrated) await SaveCandidateProfileSettingsAsync();
             }
 
-            if (int.TryParse(settings.GetValueOrDefault(ProfileSetting("exam-reminder-minutes")), out var savedInterval))
+            if (int.TryParse(settings.GetValueOrDefault("exam-reminder-minutes"), out var savedInterval))
                 reminderIntervalMinutes = Math.Clamp(savedInterval, 15, 1440);
-            examSchedulingTestMode = settings.GetValueOrDefault(ProfileSetting("exam-scheduling-test-mode")) == "true";
+            examSchedulingTestMode = settings.GetValueOrDefault("exam-scheduling-test-mode") == "true";
 
             await PrefillCandidateProfileFromSignInAsync();
             candidateName = profileName;
