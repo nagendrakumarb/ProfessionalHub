@@ -583,7 +583,14 @@
     }
     public override async ValueTask DisposeAsync()
     {
-        await autoSave.FlushAsync();
+        if (!disposed)
+        {
+            disposed = true;
+            autoSave.StatusChanged -= OnAutoSaveStatusChanged;
+            await autoSave.FlushAsync();
+            autoSave.Dispose();
+            base.Dispose();
+        }
         await base.DisposeAsync();
     }
 
