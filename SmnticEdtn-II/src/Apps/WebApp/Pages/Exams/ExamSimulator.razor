@@ -171,8 +171,8 @@
             }
             @if (activeSchedules.Count > 0)
             {
-                <details class="oes-recent oes-scheduled-disclosure" style="margin-bottom:1rem">
-                    <summary style="display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.9rem 1.1rem;cursor:pointer">
+                <details class="oes-recent oes-scheduled-disclosure" style="margin:0 0 1.25rem;background:#fff;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 2px 8px rgba(15,23,42,.06);color:#172033;overflow:hidden">
+                    <summary style="display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 1.15rem;cursor:pointer;background:#fff;list-style-position:inside">
                         <span><strong>My scheduled examinations</strong><small style="display:block;opacity:.75">@activeSchedules.Count(x => x.Status == "Scheduled") upcoming · @activeSchedules.Count(x => x.Status is "NoShow" or "Cancelled" or "Completed") past</small></span>
                         <span style="white-space:nowrap">Expand / collapse ▾</span>
                     </summary>
