@@ -903,7 +903,7 @@
             if (careerReady)
             {
                 var savedCareerKeys = await CareerDocuments.ListKeysAsync();
-                foreach (var document in careerDocuments.Where(x => savedCareerKeys.Contains(x.Key)))
+                foreach (var document in careerDocuments.Where(x => savedCareerKeys.Contains(x.Key)).ToArray())
                 {
                     var stored = await CareerDocumentHome.LocateAsync(document.Key);
                     if (stored is not null)
