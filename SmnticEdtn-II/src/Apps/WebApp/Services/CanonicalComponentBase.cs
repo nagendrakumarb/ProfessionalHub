@@ -4,11 +4,12 @@ using ProfessionalHub.CanonicalWorkspace;
 namespace ProfessionalHub.Services;
 
 /// <summary>Blazor base for components that borrow canonical records. Every checkout is registered and released when the component is disposed.</summary>
-public abstract class CanonicalComponentBase : ComponentBase, IDisposable
+public abstract class CanonicalComponentBase : ComponentBase, IDisposable, IAsyncDisposable
 {
     private readonly List<(Guid Id, Func<ValueTask> Release)> releaseActions = [];
     private readonly Dictionary<Guid, Guid> leaseRegistrations = [];
     private bool disposed;
+    private Task? releaseTask;
 
     protected Guid TrackLease(Func<ValueTask> releaseWithoutChanges)
     {
@@ -58,8 +59,17 @@ public abstract class CanonicalComponentBase : ComponentBase, IDisposable
 
         // Lease release is cleanup-only work. Never synchronously block the Blazor
         // renderer while a provider/Data Source performs asynchronous I/O.
-        _ = ReleaseAllAsync();
+        releaseTask = ReleaseAllAsync();
         GC.SuppressFinalize(this);
+    }
+
+    public virtual async ValueTask DisposeAsync()
+    {
+        // Dispatch through the virtual sync hook so derived pages can detach their
+        // own timers/events, then await the canonical lease cleanup started by base.
+        Dispose();
+        if (releaseTask is not null)
+            await releaseTask.ConfigureAwait(false);
     }
 
     private async Task ReleaseAllAsync()
