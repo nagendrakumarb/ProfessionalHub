@@ -471,6 +471,8 @@
     private string? activeExamCueId;
     private bool examCueClaimed, disposed, publishedSyncStarted, initializationStarted, libraryReady;
     private int examInteractionDepth;
+    private readonly object interactionSignalGate = new();
+    private TaskCompletionSource interactionStateChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool scheduleEditorInteractionHeld;
     private string? scheduleEditingId;
     private StoredCertificate? currentCertificate;
@@ -490,7 +492,17 @@
     private readonly HashSet<int> _checkedQuestions = [];
     private readonly HashSet<int> _lockedQuestions = [];
     private HashSet<string> exposedQuestionIds = new(StringComparer.Ordinal);
-    private Screen screen = Screen.Library;
+    private Screen _screen = Screen.Library;
+    private Screen screen
+    {
+        get => _screen;
+        set
+        {
+            if (_screen == value) return;
+            _screen = value;
+            SignalInteractionStateChanged();
+        }
+    }
     private ExamCardModel? currentCard;
     private ExamCardModel? propertiesCard;
     private AttemptResult? result;
@@ -983,18 +995,46 @@
         }
     }
 
-    private void BeginExamInteraction() => Interlocked.Increment(ref examInteractionDepth);
+    private void SignalInteractionStateChanged()
+    {
+        TaskCompletionSource previous;
+        lock (interactionSignalGate)
+        {
+            previous = interactionStateChanged;
+            interactionStateChanged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+        previous.TrySetResult();
+    }
+
+    private void BeginExamInteraction()
+    {
+        Interlocked.Increment(ref examInteractionDepth);
+        SignalInteractionStateChanged();
+    }
 
     private void EndExamInteraction()
     {
-        if (Interlocked.Decrement(ref examInteractionDepth) < 0)
+        var depth = Interlocked.Decrement(ref examInteractionDepth);
+        if (depth < 0)
             Interlocked.Exchange(ref examInteractionDepth, 0);
+        SignalInteractionStateChanged();
     }
 
     private async Task WaitForExamInteractionAsync()
     {
-        while (!disposed && (Volatile.Read(ref examInteractionDepth) > 0 || screen != Screen.Library))
-            await Task.Delay(180);
+        // Park background shelf hydration while the candidate is interacting.
+        // Screen and interaction changes signal this gate; there is no 180ms poll.
+        while (!disposed)
+        {
+            Task changed;
+            lock (interactionSignalGate)
+            {
+                if (Volatile.Read(ref examInteractionDepth) <= 0 && screen == Screen.Library)
+                    return;
+                changed = interactionStateChanged.Task;
+            }
+            await changed;
+        }
     }
 
     private void HoldScheduleEditorInteraction()
@@ -3283,6 +3323,7 @@
     public void Dispose()
     {
         disposed = true;
+        SignalInteractionStateChanged();
         attemptDraftDebounce?.Cancel();
         StopTimer();
         if (questionImageModule is not null)
