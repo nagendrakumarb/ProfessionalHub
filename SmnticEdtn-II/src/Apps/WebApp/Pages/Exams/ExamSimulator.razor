@@ -2798,7 +2798,6 @@
     private void ToggleFlag()
     {
         if (!_flagged.Add(_currentIndex)) _flagged.Remove(_currentIndex);
-        _navigatorRevision++;
         _ = SaveAttemptDraftAsync();
     }
     private void CheckPracticeAnswer()
@@ -2820,7 +2819,6 @@
     {
         if (_questions.Count == 0) return;
         _currentIndex = Math.Clamp(index, 0, _questions.Count - 1);
-        _navigatorRevision++;
         _currentCorrect = IsQuestionCorrect(_currentIndex);
         // Navigation is transient UI state. Persisting it rewrote the complete
         // image-heavy attempt snapshot on every question click.
