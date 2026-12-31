@@ -32,6 +32,8 @@ internal sealed class DiagnosticEventLog
 
     private async Task ClearAfterAsync(Task previous)
     {
+        // Ensure the caller releases _gate before this continuation can reacquire it.
+        await Task.Yield();
         await previous.ConfigureAwait(false);
         try
         {
