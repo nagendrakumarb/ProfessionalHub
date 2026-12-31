@@ -13,7 +13,7 @@
     {
         <section class="oes-paused"><div class="oes-empty-icon">Ⅱ</div><h2>Examination paused</h2><p>Your answers are retained in this session. Resume when you are ready.</p><button class="oes-button oes-primary" @onclick="OnResume">Resume examination</button></section>
     }
-    else if (QuestionCount > 0)
+    else if (Questions.Count > 0)
     {
         <div class="oes-progress-track"><span style="width:@DisplayProgressPercent%"></span></div>
         <div class="oes-player-layout"><section class="oes-question-panel">
@@ -50,7 +50,7 @@
                 <button @key="index" class="@(index == _displayIndex ? "current" : "") @(IsAnswered(index) ? "answered" : "") @(Flagged.Contains(index) ? "flagged" : "")" @onclick="() => NavigateToQuestion(index)">@(index + 1)</button>
             </Virtualize>
         </div><div class="oes-legend"><span><i class="current"></i>Current</span><span><i class="answered"></i>Answered</span><span><i class="flagged"></i>Flagged</span><span><i></i>Unanswered</span></div><button class="oes-button oes-primary oes-full" @onclick="OnOpenReview">Review &amp; submit →</button></aside></div>
-        <footer class="oes-player-footer"><button class="oes-button oes-secondary" @onclick="() => NavigateToQuestion(_displayIndex - 1)" disabled="@(_displayIndex == 0)">← Previous</button><span>Question @(_displayIndex + 1) of @QuestionCount</span><button class="oes-button oes-secondary" @onclick="() => NavigateToQuestion(_displayIndex + 1)" disabled="@(_displayIndex == QuestionCount - 1)">Next →</button></footer>
+        <footer class="oes-player-footer"><button class="oes-button oes-secondary" @onclick="() => NavigateToQuestion(_displayIndex - 1)" disabled="@(_displayIndex == 0)">← Previous</button><span>Question @(_displayIndex + 1) of @Questions.Count</span><button class="oes-button oes-secondary" @onclick="() => NavigateToQuestion(_displayIndex + 1)" disabled="@(_displayIndex == QuestionCount - 1)">Next →</button></footer>
     }
 </main>
 
@@ -84,16 +84,20 @@
     private int _displayIndex;
     private int _displayAnsweredCount;
     private global::OpenExamSuite.Shared.Question DisplayQuestion => Questions[_displayIndex];
-    private HashSet<char> DisplayAnswers => Answers[_displayIndex];
+    private HashSet<char> DisplayAnswers => _displayIndex >= 0 && _displayIndex < Answers.Count ? Answers[_displayIndex] : EmptyAnswers;
+    private static readonly HashSet<char> EmptyAnswers = [];
     private bool DisplayLocked => LockedQuestions.Contains(_displayIndex);
     private string DisplaySectionTitle => SectionTitleByQuestion.GetValueOrDefault(DisplayQuestion, "");
-    private double DisplayProgressPercent => QuestionCount == 0 ? 0 : _displayAnsweredCount * 100d / QuestionCount;
+    private double DisplayProgressPercent => Questions.Count == 0 ? 0 : _displayAnsweredCount * 100d / Questions.Count;
     private bool DisplayCorrect => DisplayQuestion.IsMultipleChoice
         ? DisplayAnswers.Order().SequenceEqual((DisplayQuestion.Answers ?? []).Order())
         : DisplayAnswers.Count == 1 && DisplayAnswers.Contains(DisplayQuestion.Answer);
 
     protected override void OnParametersSet()
     {
+        Questions ??= [];
+        Answers ??= [];
+        while (Answers.Count < Questions.Count) Answers.Add([]);
         _displayIndex = Math.Clamp(CurrentIndex, 0, Math.Max(0, Questions.Count - 1));
         _displayAnsweredCount = AnsweredCount;
     }
