@@ -17,7 +17,7 @@
 <PageTitle>Dashboard | Professional Hub</PageTitle>
 
 <main class="ph-dash">
-    <GlobalProgressDialog Visible="@loading" Message="Loading your dashboard…" Label="Dashboard" />
+    @if (loading) { <div class="ph-dash-loading" role="status" aria-live="polite">Refreshing your latest records in the background…</div> }
     <header class="ph-dash-head">
         <div>
             <div class="oes-eyebrow">YOUR PROGRESS</div>
@@ -181,10 +181,29 @@
             var state = await AuthProvider.GetAuthenticationStateAsync();
             displayName = state.User.FindFirst(ClaimTypes.Name)?.Value ?? "";
             ownerId = BrowserExamStore.OwnerIdFor(state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value);
-            await LoadAsync();
         }
+        catch
+        {
+            storageNote = "Could not load your dashboard identity. Refresh and try again.";
+            loading = false;
+            return;
+        }
+
+        // Render the dashboard shell immediately. Storage permission checks and
+        // YAML collection reads run after first paint so slow local-folder/Drive
+        // access cannot hold the whole route behind a blocking loading dialog.
+        _ = LoadInitialDashboardAsync();
+    }
+
+    private async Task LoadInitialDashboardAsync()
+    {
+        try { await LoadAsync(); }
         catch { storageNote = "Could not load your dashboard data. Check Data Source access in Settings, then try again."; }
-        finally { loading = false; }
+        finally
+        {
+            loading = false;
+            await InvokeAsync(StateHasChanged);
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -213,12 +232,17 @@
         loading = true; notice = null;
         try
         {
-            var storage = await ExamStore.GetStorageStatusAsync();
+            // Both status checks are independent JS-backed reads; overlap them
+            // rather than paying their latency serially on every dashboard visit.
+            var storageTask = ExamStore.GetStorageStatusAsync();
+            var driveStatusTask = YamlStore.StatusAsync().AsTask();
+            await Task.WhenAll(storageTask, driveStatusTask);
+            var storage = await storageTask;
             folderMapped = storage.Mapped;
             appliedJobsAvailable = storage.Persisted;
             try
             {
-                var drive = await YamlStore.StatusAsync();
+                var drive = await driveStatusTask;
                 driveMapped = drive.Mapped && string.Equals(drive.Provider, "google-drive", StringComparison.OrdinalIgnoreCase);
                 drivePermissionGranted = driveMapped && drive.PermissionGranted;
             }
