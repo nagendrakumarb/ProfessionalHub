@@ -492,6 +492,7 @@
 
     private void ShowFeedback(string message, bool isError = false, string? tone = null)
     {
+        if (disposed) return;
         feedbackMessage = message;
         feedbackTone = tone ?? (isError ? "error" : "success");
         feedbackLeaving = false;
@@ -525,7 +526,7 @@
             });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
-        catch (Exception ex) when (disposed && ex is InvalidOperationException or ObjectDisposedException) { }
+        catch (Exception ex) when (disposed && (ex is InvalidOperationException or ObjectDisposedException)) { }
     }
 
     private void DismissFeedback()
