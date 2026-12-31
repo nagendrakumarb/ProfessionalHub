@@ -334,9 +334,9 @@
                     <span>Belongs to</span>
                     <input class="inline-text" maxlength="120" list="notepad-vault-people" placeholder="YOU or person's name…" @bind="ActiveTab.VaultPersonName" @bind:event="oninput" />
                     <datalist id="notepad-vault-people"><option>YOU</option>@foreach (var person in vaultPeople) { <option>@person.Name</option> }</datalist>
-                    <span>Maturity</span><input class="inline-date" type="date" aria-label="Maturity date" @bind="ActiveTab.VaultMaturityDate" />
-                    <span>Expiry</span><input class="inline-date" type="date" aria-label="Expiry date" @bind="ActiveTab.VaultExpiryDate" />
-                    <span>Renewal</span><input class="inline-date" type="date" aria-label="Renewal date" @bind="ActiveTab.VaultRenewalDate" />
+                    <span>Maturity</span><input class="inline-date" type="date" aria-label="Maturity date" value="@ActiveTab.VaultMaturityDate" @onchange="e => ActiveTab.VaultMaturityDate = e.Value?.ToString() ?? string.Empty" />
+                    <span>Expiry</span><input class="inline-date" type="date" aria-label="Expiry date" value="@ActiveTab.VaultExpiryDate" @onchange="e => ActiveTab.VaultExpiryDate = e.Value?.ToString() ?? string.Empty" />
+                    <span>Renewal</span><input class="inline-date" type="date" aria-label="Renewal date" value="@ActiveTab.VaultRenewalDate" @onchange="e => ActiveTab.VaultRenewalDate = e.Value?.ToString() ?? string.Empty" />
                 </p>
                 <p class="ph-notepad-sentence">
                     <textarea class="entry-line-text" rows="3" placeholder="Record details and notes… Standard details are stored as entered. Use the Personal Vault workspace for passphrase-protected details and proof attachments." @bind="ActiveTab.VaultDetails" @bind:event="oninput"></textarea>
@@ -582,9 +582,9 @@
                     <input class="inline-text" maxlength="120" list="notepad-vault-people" placeholder="YOU or person…" @bind="entryLine.Record.VaultPersonName" @bind:event="oninput" />
                 </p>
                 <p class="ph-notepad-sentence">
-                    <span>Maturity</span><input class="inline-date" type="date" aria-label="Maturity date" @bind="entryLine.Record.VaultMaturityDate" />
-                    <span>Expiry</span><input class="inline-date" type="date" aria-label="Expiry date" @bind="entryLine.Record.VaultExpiryDate" />
-                    <span>Renewal</span><input class="inline-date" type="date" aria-label="Renewal date" @bind="entryLine.Record.VaultRenewalDate" />
+                    <span>Maturity</span><input class="inline-date" type="date" aria-label="Maturity date" value="@entryLine.Record.VaultMaturityDate" @onchange="e => entryLine.Record.VaultMaturityDate = e.Value?.ToString() ?? string.Empty" />
+                    <span>Expiry</span><input class="inline-date" type="date" aria-label="Expiry date" value="@entryLine.Record.VaultExpiryDate" @onchange="e => entryLine.Record.VaultExpiryDate = e.Value?.ToString() ?? string.Empty" />
+                    <span>Renewal</span><input class="inline-date" type="date" aria-label="Renewal date" value="@entryLine.Record.VaultRenewalDate" @onchange="e => entryLine.Record.VaultRenewalDate = e.Value?.ToString() ?? string.Empty" />
                     <textarea class="entry-line-text" rows="3" placeholder="record details and notes…" @bind="entryLine.Record.VaultDetails" @bind:event="oninput"></textarea>
                 </p>
             </div>
