@@ -482,7 +482,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase, IDisposable
         // extraction from the local Python engine.
         _canResumeImport = false;
         ImportCompletedQuestions.Clear();
-        _taskCenter?.ResetForFreshRun();
+        if (_taskCenter is not null) await _taskCenter.ResetForFreshRunAsync();
         _pendingImportPath = _reviewSourcePath;
         _pendingImportMode = BulkQuestionImportMode.TemplateMatch;
         _pendingImportForceFreshExtraction = true;
