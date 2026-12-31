@@ -1282,46 +1282,47 @@
                 activeModule = null;
                 return;
             }
+
             var closingModule = activeModule;
+            var document = ActiveTab;
+            var previousSelectedModule = document.SelectedModule;
+            document.SelectedModule = closingModule;
 
             try
             {
-                // Wait only for a save already started by the Save button.
-                // Do not initiate a save against a stale/empty tab selection here.
+                // If an explicit save is already running, wait for that exact
+                // operation. Otherwise save the module before its draft checkpoint.
                 var pendingSave = activeSaveTask;
                 if (pendingSave is { IsCompleted: false })
                 {
                     await pendingSave;
                     if (statusMessage.Contains("could not", StringComparison.OrdinalIgnoreCase)
                         || statusMessage.Contains("remains open", StringComparison.OrdinalIgnoreCase))
+                    {
+                        document.SelectedModule = previousSelectedModule;
                         return;
+                    }
                 }
-
-                await PersistNotepadDraftsAsync();
+                else if (HasModuleContent(closingModule) && CanSaveSelectedModule)
+                {
+                    statusMessage = "";
+                    await SaveAsync();
+                    if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
+                    {
+                        document.SelectedModule = previousSelectedModule;
+                        return;
+                    }
+                }
+                else
+                {
+                    await PersistNotepadDraftsAsync();
+                }
             }
             catch (Exception ex)
             {
-                statusMessage = $"The window stays open because its Notepad draft could not be saved: {ex.Message}";
+                document.SelectedModule = previousSelectedModule;
+                statusMessage = $"The window stays open because its content could not be saved: {ex.Message}";
                 return;
-            }
-
-            var document = ActiveTab;
-            var previousSelectedModule = document.SelectedModule;
-            document.SelectedModule = closingModule;
-
-            if (HasModuleContent(closingModule) && CanSaveSelectedModule)
-            {
-                statusMessage = "";
-                await SaveAsync();
-                if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
-                {
-                    document.SelectedModule = previousSelectedModule;
-                    return;
-                }
-            }
-            else if (HasModuleContent(closingModule))
-            {
-                statusMessage = $"Your {closingModule} text remains in this document tab. Its destination adapter is not connected yet, so nothing was discarded.";
             }
 
             moduleWindows.Remove(closingModule);
@@ -2278,22 +2279,27 @@
         var module = document.SelectedModule;
         saveOperationInProgress = true;
         statusMessage = "";
-        try
-        {
-            await PersistNotepadDraftsAsync();
-        }
-        catch (Exception ex)
-        {
-            statusMessage = $"Could not save this Notepad draft to your selected user data source: {ex.Message}";
-            saveOperationInProgress = false;
-            return;
-        }
         if (!CanSaveSelectedModule)
         {
-            statusMessage = $"Notepad draft saved to your selected user data source. The {module} destination is not available, so no module record was created.";
-            saveOperationInProgress = false;
+            try
+            {
+                await PersistNotepadDraftsAsync();
+                statusMessage = $"Notepad draft saved to your selected user data source. The {module} destination is not available, so no module record was created.";
+            }
+            catch (Exception ex)
+            {
+                statusMessage = $"Could not save this Notepad draft to your selected user data source: {ex.Message}";
+            }
+            finally
+            {
+                saveOperationInProgress = false;
+            }
             return;
         }
+
+        // The selected module record is the primary save. Do not let a slow
+        // recoverable-draft checkpoint prevent a reminder from being created.
+        // The checkpoint is written after the canonical module save below.
         var entries = new List<(EditorTab Record, EntryLine? Line)> { (document, null) };
         entries.AddRange(document.GetEntryLines(module).Select(line => (line.Record, (EntryLine?)line)));
         var saved = 0;
