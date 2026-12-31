@@ -149,6 +149,13 @@
         var hasContent = !string.IsNullOrWhiteSpace(tab.Title)
             || !string.IsNullOrWhiteSpace(tab.Description)
             || !string.IsNullOrWhiteSpace(tab.DueDate)
+            || !string.IsNullOrWhiteSpace(tab.DirectoryName)
+            || !string.IsNullOrWhiteSpace(tab.DirectoryRelationship)
+            || !string.IsNullOrWhiteSpace(tab.DirectoryMobile)
+            || !string.IsNullOrWhiteSpace(tab.DirectoryWhatsApp)
+            || !string.IsNullOrWhiteSpace(tab.DirectoryEmail)
+            || !string.IsNullOrWhiteSpace(tab.DirectoryBirthday)
+            || !string.IsNullOrWhiteSpace(tab.DirectoryAddress)
             || tab.Repeat != "once";
         if (hasContent && !await JS.InvokeAsync<bool>("confirm", $"Close '{tab.Name}' and discard its unsaved content?"))
             return;
@@ -211,7 +218,7 @@
             birthday = parsed;
         }
         if (!string.IsNullOrWhiteSpace(tab.DirectoryEmail)
-            && !System.Text.Text.RegularExpressions.Regex.IsMatch(tab.DirectoryEmail, @"^[^\s@]+@[^\s@]+\.[^\s@]+$"))
+            && !System.Text.RegularExpressions.Regex.IsMatch(tab.DirectoryEmail, @"^[^\s@]+@[^\s@]+\.[^\s@]+$"))
         {
             statusMessage = "Enter a valid email address or leave the email field empty.";
             return;
