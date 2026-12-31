@@ -486,6 +486,7 @@
     private readonly List<int> _questionNavigatorItems = [];
     private readonly Dictionary<Question, string> _sectionTitleByQuestion = new(ReferenceEqualityComparer.Instance);
     private int _answeredCount;
+    private long _navigatorRevision;
     private readonly HashSet<int> _flagged = [];
     private readonly HashSet<int> _checkedQuestions = [];
     private readonly HashSet<int> _lockedQuestions = [];
@@ -2789,12 +2790,17 @@
         if (CurrentQuestion.IsMultipleChoice) { if (selected) CurrentAnswers.Add(letter); else CurrentAnswers.Remove(letter); }
         else { CurrentAnswers.Clear(); if (selected) CurrentAnswers.Add(letter); }
         var isAnswered = CurrentAnswers.Count > 0;
-        if (wasAnswered != isAnswered) _answeredCount += isAnswered ? 1 : -1;
+        if (wasAnswered != isAnswered)
+        {
+            _answeredCount += isAnswered ? 1 : -1;
+            _navigatorRevision++;
+        }
         _ = SaveAttemptDraftAsync();
     }
     private void ToggleFlag()
     {
         if (!_flagged.Add(_currentIndex)) _flagged.Remove(_currentIndex);
+        _navigatorRevision++;
         _ = SaveAttemptDraftAsync();
     }
     private void CheckPracticeAnswer()
@@ -2809,13 +2815,14 @@
     {
         if (index < 0 || index >= _questions.Count || _answers[index].Count == 0) return false;
         var q = _questions[index];
-        return q.IsMultipleChoice ? _answers[index].Order().SequenceEqual((q.Answers ?? []).Order()) : _answers[index].Count == 1 && _answers[index].Contains(q.Answer);
+        return q.IsMultipleChoice ? _answers[index].SetEquals(q.Answers ?? []) : _answers[index].Count == 1 && _answers[index].Contains(q.Answer);
     }
     private bool IsAnswered(int index) => index >= 0 && index < _answers.Count && _answers[index].Count > 0;
     private void GoToQuestion(int index)
     {
         if (_questions.Count == 0) return;
         _currentIndex = Math.Clamp(index, 0, _questions.Count - 1);
+        _navigatorRevision++;
         _currentCorrect = IsQuestionCorrect(_currentIndex);
         // Navigation is transient UI state. Persisting it rewrote the complete
         // image-heavy attempt snapshot on every question click.
