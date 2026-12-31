@@ -22,17 +22,7 @@
         }
     </nav>
 
-    <section class="ph-notepad-modulebar" aria-label="Choose destination module">
-        <strong>MAP TO:</strong>
-        @foreach (var module in Modules)
-        {
-            <label class="ph-notepad-radio @(module != "Reminders" ? "not-ready" : "")">
-                <input type="radio" name="notepad-module" value="@module" checked="@(SelectedModule == module)" @onchange="() => SelectModule(module)" />
-                <span>@module</span>
-            </label>
-        }
-        <span class="ph-notepad-module-hint">Choose the destination explicitly. Auto-detection is not used.</span>
-    </section>
+
 
     @if (!string.IsNullOrWhiteSpace(statusMessage))
     {
@@ -66,6 +56,16 @@
         <p class="ph-notepad-status" role="alert">Reminders are unavailable. Sign in, select a Data Source and enable Reminders in Settings.</p>
     }
     @if (loading) { <p class="ph-notepad-status" role="status">Checking your data source…</p> }
+    <nav class="ph-notepad-module-dock" aria-label="ProfessionalHub modules">
+        <span class="dock-caption">MODULES</span>
+        @foreach (var module in Modules)
+        {
+            <button type="button" class="ph-notepad-module-item @(SelectedModule == module ? "active" : "")" aria-pressed="@(SelectedModule == module)" title="@($"Open {module} editor")" @onclick="() => SelectModule(module)">
+                <span class="module-icon" aria-hidden="true">@ModuleIcon(module)</span>
+                <span class="module-label">@module</span>
+            </button>
+        }
+    </nav>
 </main>
 
 @code {
@@ -83,7 +83,7 @@
     private static readonly string[] Modules = ["Applications", "Career", "Resume", "Tasks", "Reminders", "Scheduler", "Personal Workspace", "Documents", "Exams"];
     private readonly List<EditorTab> tabs = [new EditorTab()];
     private Guid activeTabId;
-    private string SelectedModule = "Reminders";
+    private string SelectedModule = "Applications";
     private string statusMessage = "";
     private bool ready, loading = true, saving;
     private EditorTab ActiveTab => tabs.First(x => x.Id == activeTabId);
@@ -123,7 +123,7 @@
         if (activeTabId == id) activeTabId = tabs[Math.Max(0, index - 1)].Id;
     }
 
-    private void SelectModule(string module)
+    private static string ModuleIcon(string module) => module switch\n    {\n        "Applications" => "▣", "Career" => "◈", "Resume" => "▤", "Tasks" => "☑", "Reminders" => "◷", "Scheduler" => "▦", "Personal Workspace" => "⌂", "Documents" => "▧", "Exams" => "✎", _ => "•"\n    };\n\n    private void SelectModule(string module)
     {
         SelectedModule = module;
         statusMessage = module == "Reminders" ? "" : $"The {module} destination is selected, but its existing record adapter has not been connected yet. Your text remains safe in this tab.";
