@@ -261,18 +261,18 @@
         {
             <div class="ph-notepad-document prose-document">
                 <p class="ph-notepad-sentence">
-                    <input class="notepad-prose" placeholder="I applied for…" @bind="ActiveTab.JobTitle" @bind:event="oninput" />
+                    <span>I applied for</span>
                     <input class="inline-text" maxlength="200" placeholder="job title…" @bind="ActiveTab.JobTitle" @bind:event="oninput" />
-                    <input class="notepad-prose" placeholder="at…" @bind="ActiveTab.JobCompany" @bind:event="oninput" />
+                    <span>at</span>
                     <input class="inline-text" maxlength="160" placeholder="company…" @bind="ActiveTab.JobCompany" @bind:event="oninput" />
-                    <input class="notepad-prose" placeholder="in…" @bind="ActiveTab.JobLocation" @bind:event="oninput" />
+                    <span>in</span>
                     <input class="inline-text" maxlength="160" placeholder="location…" @bind="ActiveTab.JobLocation" @bind:event="oninput" />
                 </p>
                 <p class="ph-notepad-sentence">
-                    <input class="notepad-prose" placeholder="Job posting URL…" @bind="ActiveTab.JobUrl" @bind:event="oninput" />
-                    <input class="inline-text" type="url" maxlength="1000" placeholder="https://…" @bind="ActiveTab.JobUrl" @bind:event="oninput" />
-                    <input class="notepad-prose" placeholder="Posted on…" @bind="ActiveTab.JobPostedAt" @bind:event="oninput" />
-                    <input class="inline-text" maxlength="80" placeholder="posted date…" @bind="ActiveTab.JobPostedAt" @bind:event="oninput" />
+                    <span>Posting</span>
+                    <input class="inline-text" type="url" maxlength="1000" placeholder="job URL…" @bind="ActiveTab.JobUrl" @bind:event="oninput" />
+                    <span>posted</span>
+                    <input class="inline-text" maxlength="80" placeholder="date…" @bind="ActiveTab.JobPostedAt" @bind:event="oninput" />
                     <select class="inline-select" @bind="ActiveTab.JobStatus"><option>Applied</option><option>Completed</option></select>
                     <input class="inline-text" maxlength="120" placeholder="source…" @bind="ActiveTab.JobSource" @bind:event="oninput" />
                 </p>
@@ -646,7 +646,7 @@
     private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, "Communications" => communicationsReady, "Applied Jobs" => jobsReady, _ => false };
     private string SaveButtonLabel => ActiveTab.GetEntryLines(SelectedModule).Any(x => !string.IsNullOrWhiteSpace(x.Text) || HasModuleRecordContent(x.Record, SelectedModule))
         ? "Save all records"
-        : SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Payments" => "Save payment setup", "Communications" => "Save communication settings", "Reminders" => "Save reminder", _ => "Mapping in progress" };
+        : SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Payments" => "Save payment setup", "Communications" => "Save communication settings", "Reminders" => "Save reminder", "Applied Jobs" => "Save application", _ => "Mapping in progress" };
     private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Household Stock" => "Context", "Payments" => "Notes", "Communications" => "Signature", "Reminders" => "Body", "Applied Jobs" => "the saved application record", _ => "the module's matching text field" };
     private EditorTab ActiveTab => activeEntryOverride ?? tabs.First(x => x.Id == activeTabId);
     private void SetMappingMode(string mode)
@@ -949,7 +949,7 @@
         window.Minimized = false;
         activeModule = module;
         ActiveTab.SelectedModule = module;
-        statusMessage = module is "Reminders" or "Directory" or "Quick Capture" or "Income & Expenditure" or "Medical Records" or "Household Stock" or "Payments" or "Communications"
+        statusMessage = module is "Reminders" or "Directory" or "Quick Capture" or "Income & Expenditure" or "Medical Records" or "Household Stock" or "Payments" or "Communications" or "Applied Jobs"
             ? ""
             : $"'{module}' is open. Its module mapping and save adapter are still being connected.";
     }
@@ -1053,7 +1053,7 @@
                 Title: tab.JobTitle.Trim(),
                 Company: tab.JobCompany.Trim(),
                 Location: tab.JobLocation.Trim(),
-                Description: tab.JobDescription.Trim(),
+                Description: string.Join(Environment.NewLine, new[] { tab.JobDescription.Trim(), tab.Description.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x))),
                 Url: tab.JobUrl.Trim(),
                 PostedAt: tab.JobPostedAt.Trim(),
                 Source: string.IsNullOrWhiteSpace(tab.JobSource) ? "Notepad" : tab.JobSource.Trim());
