@@ -170,7 +170,7 @@ main {
 .ph-app-taskbar.autohide:hover,.ph-app-taskbar.autohide:focus-within{transform:translateY(0)}
 .ph-app-taskbar-peek{position:absolute;left:0;right:0;top:-4px;height:4px;cursor:pointer}
 .ph-app-taskbar-items{
-    display:flex;align-items:center;justify-content:flex-start;gap:4px;
+    display:flex;align-items:center;justify-content:center;gap:4px;
     height:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;
     scrollbar-width:thin;scrollbar-color:#9aabb7 transparent;padding:0 2px;
 }
@@ -203,3 +203,10 @@ body:has(.ph-app-taskbar) .page-shell{padding-bottom:3.5rem}
     .ph-app-taskbar-item .taskbar-icon{font-size:1.22rem}
 }
 @media(prefers-reduced-motion:reduce){.ph-app-taskbar{transition:none}}
+
+
+/* Center the complete icon group on wide screens; preserve left-origin scrolling
+   on compact screens where the full taskbar cannot fit in the viewport. */
+@media(max-width:1100px){
+    .ph-app-taskbar-items{justify-content:flex-start}
+}
