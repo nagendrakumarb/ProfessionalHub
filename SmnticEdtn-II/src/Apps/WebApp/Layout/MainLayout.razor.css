@@ -184,3 +184,36 @@ body:has(.ph-app-taskbar) .page-shell{padding-bottom:4.5rem}
     .ph-app-taskbar-items{gap:.12rem}
 }
 @media(prefers-reduced-motion:reduce){.ph-app-taskbar{transition:none}}
+
+
+/* Friendly, colorful launcher tiles with readable names (not cryptic glyphs). */
+.ph-app-taskbar-items{gap:.38rem;align-items:stretch}
+.ph-app-taskbar-item{
+    flex:0 0 76px;width:76px;height:64px;min-height:64px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.18rem;
+    padding:.25rem .18rem;border:1px solid transparent;border-radius:10px;
+    color:#304b5c;text-decoration:none;background:transparent;
+}
+.ph-app-taskbar-item .taskbar-icon{
+    display:grid;place-items:center;width:32px;height:32px;
+    font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;
+    font-size:1.55rem;line-height:1;
+    filter:drop-shadow(0 1px 1px rgba(22,42,58,.12));
+}
+.ph-app-taskbar-item .taskbar-label{
+    display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;
+    color:#435b6a;font-size:.62rem;font-weight:650;line-height:1.15;
+    text-align:center;white-space:nowrap;
+}
+.ph-app-taskbar-item:hover,.ph-app-taskbar-item:focus-visible{
+    background:#fff;border-color:#cbd8df;transform:translateY(-2px);
+    box-shadow:0 3px 10px rgba(27,55,72,.09);outline:none;
+}
+.ph-app-taskbar-item:hover .taskbar-label{color:#126f9d}
+.ph-app-taskbar-item:focus-visible{outline:2px solid #1686d9;outline-offset:2px}
+.ph-app-taskbar-autohide{align-self:center}
+@media(max-width:700px){
+    .ph-app-taskbar-item{flex:0 0 66px;width:66px;height:58px;min-height:58px;gap:.12rem}
+    .ph-app-taskbar-item .taskbar-icon{width:28px;height:28px;font-size:1.35rem}
+    .ph-app-taskbar-item .taskbar-label{font-size:.58rem}
+}
