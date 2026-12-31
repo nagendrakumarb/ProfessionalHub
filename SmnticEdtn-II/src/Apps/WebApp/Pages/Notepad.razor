@@ -334,7 +334,7 @@
             tab.DueTime = "09:00";
             tab.Repeat = "once";
             tab.SavedReminderId = null;
-            tab.SelectedModule = "";
+            tab.SelectedModule = activeModule ?? "";
             tab.DirectoryName = "";
             tab.DirectoryEntityType = "Person";
             tab.DirectoryRelationship = "";
@@ -544,7 +544,9 @@
             statusMessage = "Enter what the payment is for and the counterparty.";
             return;
         }
-        if (!decimal.TryParse(tab.PaymentExpectedAmount, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var expectedAmount) || expectedAmount < 0)
+        var expectedAmount = 0m;
+        if (!string.IsNullOrWhiteSpace(tab.PaymentExpectedAmount)
+            && (!decimal.TryParse(tab.PaymentExpectedAmount, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out expectedAmount) || expectedAmount < 0))
         {
             statusMessage = "Enter a valid expected amount (zero or greater).";
             return;
@@ -747,11 +749,11 @@
                 record.CreatedUtc = previous.CreatedUtc;
                 if (previousDate.Year != recordedDate.Year || previousDate.Month != recordedDate.Month)
                 {
-                    previousMonth.RemoveAll(x => x.Id == record.Id);
-                    await PersonalRecords.SaveMedicalMonthAsync(previousDate.Year, previousDate.Month, previousMonth);
                     var destinationMonth = await PersonalRecords.GetMedicalMonthAsync(recordedDate.Year, recordedDate.Month);
                     destinationMonth.Add(record);
                     await PersonalRecords.SaveMedicalMonthAsync(recordedDate.Year, recordedDate.Month, destinationMonth);
+                    previousMonth.RemoveAll(x => x.Id == record.Id);
+                    await PersonalRecords.SaveMedicalMonthAsync(previousDate.Year, previousDate.Month, previousMonth);
                 }
                 else
                 {
@@ -823,11 +825,11 @@
                 record.CreatedUtc = previous.CreatedUtc;
                 if (previousDate.Year != transactionDate.Year || previousDate.Month != transactionDate.Month)
                 {
-                    previousMonth.RemoveAll(x => x.Id == record.Id);
-                    await PersonalRecords.SaveFinanceMonthAsync(previousDate.Year, previousDate.Month, previousMonth);
                     var destinationMonth = await PersonalRecords.GetFinanceMonthAsync(transactionDate.Year, transactionDate.Month);
                     destinationMonth.Add(record);
                     await PersonalRecords.SaveFinanceMonthAsync(transactionDate.Year, transactionDate.Month, destinationMonth);
+                    previousMonth.RemoveAll(x => x.Id == record.Id);
+                    await PersonalRecords.SaveFinanceMonthAsync(previousDate.Year, previousDate.Month, previousMonth);
                     await FinanceBalanceReminders.SyncMonthAsync(previousMonth, contributors, previousDate.Year, previousDate.Month);
                 }
                 else
