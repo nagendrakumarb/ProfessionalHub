@@ -408,6 +408,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase, IDisposable
 
     private async Task TryReviewCompletedImportRecordsAsync(string sourcePath, string statusMessage)
     {
+        if (_disposed) { PersistReviewDrafts(); return; }
         _canResumeImport = true;
         var records = ImportCompletedQuestions.ToList();
         if (records.Count == 0)
@@ -474,7 +475,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase, IDisposable
 
     private async void ResumeImport()
     {
-        if (IsImporting || string.IsNullOrWhiteSpace(_reviewSourcePath) || !File.Exists(_reviewSourcePath))
+        if (_disposed || IsImporting || string.IsNullOrWhiteSpace(_reviewSourcePath) || !File.Exists(_reviewSourcePath))
             return;
 
         // Explicit force-reprocess: clear both Task Center panes and the in-memory
@@ -550,12 +551,14 @@ public sealed partial class WorkspaceViewModel : ViewModelBase, IDisposable
         if (draft is null)
             return;
 
-        AddTaskActivity($"Record detected: source ordinal {record.Ordinal}; {record.SourceLocation}; review required: {record.RequiresHumanReview}. Added to question review.");
+        if (!_disposed)
+            AddTaskActivity($"Record detected: source ordinal {record.Ordinal}; {record.SourceLocation}; review required: {record.RequiresHumanReview}. Added to question review.");
         var item = new TaskCenterQuestionItem(record.RecordId, record, draft);
         AttachReviewItem(item);
         ImportCompletedQuestions.Add(item);
         SyncReviewImportStatuses();
-        ScheduleReviewDraftSave();
+        if (_disposed) PersistReviewDrafts();
+        else ScheduleReviewDraftSave();
     }
 
 
@@ -859,7 +862,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase, IDisposable
         // after it was imported; its saved Task Center status must not permanently
         // prevent the user from importing it again.
         SyncReviewImportStatuses();
-        if (_reviewItemHandlers.ContainsKey(item))
+        if (_disposed || _reviewItemHandlers.ContainsKey(item))
             return;
 
         PropertyChangedEventHandler handler = (_, _) => ScheduleReviewDraftSave();
@@ -980,6 +983,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase, IDisposable
 
     private void RefreshTaskCenter()
     {
+        if (_disposed) return;
         _taskCenter?.UpdateTask(
             IsImporting, ImportStatus, ImportProgressDetail, ImportElapsed,
             ImportProgressPercent, IsImportProgressIndeterminate,
