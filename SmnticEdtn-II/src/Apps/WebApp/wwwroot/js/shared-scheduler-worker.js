@@ -92,7 +92,15 @@ self.onmessage = event => {
   schedules = Array.isArray(event.data.notes) ? event.data.notes : [];
   const parsed = Date.parse(event.data.lastRunUtc || "");
   lastEvaluated = Number.isFinite(parsed) ? Math.floor(parsed / 60000) * 60000 : Date.now() - 60000;
-  if (timer) clearInterval(timer);
+  if (timer) {
+    clearInterval(timer);
+    timer = null;
+  }
+
+  // Inventory and vault checks are event-driven by their update messages.
+  // Keep the minute timer only while at least one scheduled reminder exists.
   evaluate();
-  timer = setInterval(evaluate, 60000);
+  if (schedules.some(note => note && note.isScheduled)) {
+    timer = setInterval(evaluate, 60000);
+  }
 };
