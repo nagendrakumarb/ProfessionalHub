@@ -8,6 +8,7 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,StickyReminderSchedule> ReminderCreateHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,StickyReminderSchedule> ReminderHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<StickyReminderSchedule> ReminderCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,DirectoryPerson> DirectoryHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,DirectoryPerson> DirectoryCreateHome
 @inject PersonalRecordsService PersonalRecords
@@ -73,10 +74,6 @@
         @if (!string.IsNullOrWhiteSpace(statusMessage))
         {
             <p class="ph-notepad-status" role="status">@statusMessage</p>
-        }
-        @if (!string.IsNullOrWhiteSpace(draftAutosaveMessage))
-        {
-            <p class="ph-notepad-status" role="status">@draftAutosaveMessage</p>
         }
     <section class="ph-notepad-editor-shell" aria-label="Document editor">
         <div class="ph-notepad-contextbar" aria-label="Document destination period">
@@ -640,7 +637,7 @@
             <p class="entry-lines-help">Each additional record has its own module fields and is saved independently to the selected module. Empty records are ignored; collapsing a record never removes its content.</p>
         </section>
         <footer class="ph-notepad-footer">
-                    <span>@(CanSaveSelectedModule ? $"The complete text is saved to {DocumentTextDestination}. A recoverable Notepad draft is saved with it." : "Save this text as a recoverable Notepad draft in your selected user data source.")</span>
+                    <span>@(CanSaveSelectedModule ? $"The complete text is saved to {DocumentTextDestination} in the selected module." : $"The {SelectedModule} module is unavailable. No Notepad-only copy will be saved.")</span>
             @if (SelectedModule == "Resume Analysis")
             {
                 <button type="button" class="ph-config-primary" @onclick="AnalyzePastedResumeAsync" disabled="@(saving || string.IsNullOrWhiteSpace(ActiveTab.ResumeAnalysisText))">@(saving ? "Analyzing…" : "Analyze resume")</button>
@@ -782,17 +779,7 @@
         public string CareerDocumentText { get; set; } = "";
     }
 
-    private sealed class NotepadDraftState
-    {
-        public NotepadDraftState() { }
-        public int Version { get; set; } = 1;
-        public List<EditorTab> Tabs { get; set; } = [];
-        public Guid ActiveTabId { get; set; }
-        public Dictionary<string, string> SavedModuleSnapshots { get; set; } = new(StringComparer.Ordinal);
-    }
-
     private static readonly string[] Modules = ["Resume Analysis", "Career & Documents", "Applied Jobs", "Exam Suite", "Income & Expenditure", "Payments", "Medical Records", "Household Stock", "Directory", "Personal Vault", "Task Center", "Quick Capture", "Reminders", "Reminder History", "Communications", "Exception Reports", "Insights", "Settings", "Scheduler", "Personal Workspace"];
-    private const string NotepadDraftFileName = "notepad-drafts.yaml";
     private readonly List<EditorTab> tabs = [new EditorTab()];
     private readonly EditorTab emptyTab = new();
     private Guid activeTabId;
@@ -807,17 +794,12 @@
     private bool closingWindow;
     private bool disposed;
     private Task? activeSaveTask;
-    private bool draftStorageReady;
-    private string? lastPersistedDraftSnapshot;
-    private string draftAutosaveMessage = "";
     private readonly Dictionary<string, string> savedModuleSnapshots = new(StringComparer.Ordinal);
-    private readonly System.Threading.SemaphoreSlim draftPersistenceGate = new(1, 1);
-    private readonly CancellationTokenSource draftAutosaveCancellation = new();
     private List<ProfessionalHub.CanonicalWorkspace.CareerDocument> careerDocuments = ProfessionalHub.CanonicalWorkspace.CareerDocumentCatalog.EmptyData().ToList();
     private List<ProfessionalHub.Services.DirectoryPerson> vaultPeople = [];
     private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, "Communications" => communicationsReady, "Applied Jobs" => jobsReady, "Personal Vault" => vaultReady, "Career & Documents" => careerReady, _ => false };
     private string SaveButtonLabel => !CanSaveSelectedModule
-        ? "Save Notepad draft"
+        ? "Module unavailable"
         : ActiveTab.GetEntryLines(SelectedModule).Any(x => !string.IsNullOrWhiteSpace(x.Text) || HasModuleRecordContent(x.Record, SelectedModule))
         ? "Save all records"
         : SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Payments" => "Save payment setup", "Communications" => "Save communication settings", "Reminders" => "Save reminder", "Applied Jobs" => "Save application", "Personal Vault" => "Save vault record", "Career & Documents" => "Save career document", _ => "Mapping in progress" };
@@ -915,36 +897,14 @@
             .Where(parts => parts.Length == 2 && Uri.UnescapeDataString(parts[0]).Equals("module", StringComparison.OrdinalIgnoreCase))
             .Select(parts => Uri.UnescapeDataString(parts[1].Replace("+", " ")))
             .FirstOrDefault();
-        try
-        {
-            var savedDrafts = await YamlStore.ReadAsync<NotepadDraftState>(NotepadDraftFileName);
-            if (disposed) return;
-            if (savedDrafts is { Version: 1, Tabs.Count: > 0 })
-            {
-                tabs.Clear();
-                tabs.AddRange(savedDrafts.Tabs.Where(tab => tab is not null));
-                if (tabs.Count == 0) tabs.Add(new EditorTab());
-                savedModuleSnapshots.Clear();
-                foreach (var (key, snapshot) in savedDrafts.SavedModuleSnapshots)
-                    savedModuleSnapshots[key] = snapshot;
-                activeTabId = tabs.Any(tab => tab.Id == savedDrafts.ActiveTabId)
-                    ? savedDrafts.ActiveTabId
-                    : tabs[0].Id;
-                activeModule = string.IsNullOrWhiteSpace(ActiveTab.SelectedModule) ? null : ActiveTab.SelectedModule;
-                statusMessage = "Your saved Notepad drafts were restored from your selected user data source.";
-            }
-        }
-        catch (Exception ex)
-        {
-            statusMessage = $"Could not restore Notepad drafts: {ex.Message}";
-        }
+        // Notepad is an editor surface, not a separate durable record store.
+        // Module-backed records are loaded from their canonical workspace below.
         if (!string.IsNullOrWhiteSpace(requestedModule) && Modules.Contains(requestedModule, StringComparer.Ordinal))
             SelectModule(requestedModule);
         try
         {
             var status = await YamlStore.StatusAsync();
             if (disposed) return;
-            draftStorageReady = status.Mapped && status.PermissionGranted;
             if (status.Mapped && status.PermissionGranted)
             {
                 var config = UserStorageConfiguration.WithDefaults(await StorageConfigurationHome.LocateAsync("current"));
@@ -998,8 +958,47 @@
         }
         catch { jobsReady = false; }
         finally { loading = false; }
-        if (!disposed && draftStorageReady)
-            _ = AutosaveNotepadDraftsAsync(draftAutosaveCancellation.Token);
+        if (!disposed && ready && string.Equals(requestedModule, "Reminders", StringComparison.Ordinal))
+            await LoadCanonicalReminderTabsAsync();
+    }
+
+    private async Task LoadCanonicalReminderTabsAsync()
+    {
+        try
+        {
+            var page = await ReminderCatalog.ReadPageAsync(0, 100);
+            if (disposed) return;
+            var reminders = page.Items.OrderByDescending(item => item.ScheduledAtLocal).ToList();
+            tabs.Clear();
+            foreach (var reminder in reminders)
+            {
+                tabs.Add(new EditorTab
+                {
+                    Name = string.IsNullOrWhiteSpace(reminder.Title) ? "Untitled reminder" : reminder.Title,
+                    SelectedModule = "Reminders",
+                    SavedReminderId = reminder.Id,
+                    Title = reminder.Title ?? "",
+                    Description = reminder.Body ?? "",
+                    DueDate = reminder.ScheduledAtLocal?.ToString("yyyy-MM-dd") ?? "",
+                    DueTime = reminder.ScheduledAtLocal?.ToString("HH:mm") ?? "09:00",
+                    Repeat = reminder.RepeatMode ?? "once"
+                });
+            }
+            if (tabs.Count == 0) tabs.Add(new EditorTab { SelectedModule = "Reminders", Name = "New reminder" });
+            activeTabId = tabs[0].Id;
+            activeModule = "Reminders";
+            statusMessage = reminders.Count == 0
+                ? "No reminders exist in the Reminders workspace. Create a reminder to add its canonical record."
+                : $"{reminders.Count} reminder record{(reminders.Count == 1 ? "" : "s")} loaded from the Reminders workspace.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not load canonical reminders into Notepad.");
+            statusMessage = "Could not load reminders from the Reminders workspace. No separate Notepad copy was restored.";
+            if (tabs.Count == 0) tabs.Add(new EditorTab { SelectedModule = "Reminders" });
+            activeTabId = tabs[0].Id;
+            activeModule = "Reminders";
+        }
     }
 
     private void NewTab()
@@ -1048,26 +1047,9 @@
             }
         }
 
-        // A draft checkpoint is best-effort only. Its failure must not restore
-        // the closed tab or leave the close operation blocked by authorization.
-        if (draftStorageReady && tabs.Count > 0)
-        {
-            try
-            {
-                await PersistNotepadDraftsAsync();
-                statusMessage = "Notepad document closed. Remaining documents were saved as drafts.";
-            }
-            catch (Exception ex)
-            {
-                statusMessage = $"Notepad document closed. Draft sync was unavailable: {ex.Message}";
-            }
-        }
-        else
-        {
-            statusMessage = tabs.Count == 0
-                ? "Notepad document closed."
-                : "Notepad document closed. Remaining documents are available in this session.";
-        }
+        statusMessage = tabs.Count == 0
+            ? "Notepad document closed."
+            : "Notepad document closed. Remaining documents are available in this session.";
     }
 
     private static string ModuleIcon(string module) => module switch
@@ -2226,25 +2208,11 @@
         statusMessage = "";
         if (!CanSaveSelectedModule)
         {
-            try
-            {
-                await PersistNotepadDraftsAsync();
-                statusMessage = $"Notepad draft saved to your selected user data source. The {module} destination is not available, so no module record was created.";
-            }
-            catch (Exception ex)
-            {
-                statusMessage = $"Could not save this Notepad draft to your selected user data source: {ex.Message}";
-            }
-            finally
-            {
-                saveOperationInProgress = false;
-            }
+            statusMessage = $"{module} is unavailable in the selected data source. No record was saved. Connect and authorize the data source, enable the module, and retry.";
+            saveOperationInProgress = false;
             return;
         }
 
-        // The selected module record is the primary save. Do not let a slow
-        // recoverable-draft checkpoint prevent a reminder from being created.
-        // The checkpoint is written after the canonical module save below.
         var entries = new List<(EditorTab Record, EntryLine? Line)> { (document, null) };
         entries.AddRange(document.GetEntryLines(module).Select(line => (line.Record, (EntryLine?)line)));
         var saved = 0;
@@ -2290,46 +2258,11 @@
             activeEntryOverride = null;
             saveOperationInProgress = false;
         }
-        try
-        {
-            await PersistNotepadDraftsAsync();
-        }
-        catch (Exception ex)
-        {
-            statusMessage = $"Module save completed, but its Notepad save checkpoint could not be stored: {ex.Message}";
-            return;
-        }
         statusMessage = saved == 0 && alreadyCurrent == 0
-            ? "Notepad draft saved. There are no populated module records to save."
+            ? $"No {module} records contained data to save."
             : saved == 0
-                ? $"Notepad draft saved. The {module} record was already saved; no duplicate module write was made."
-                : $"Notepad draft saved. {saved} {module} record{(saved == 1 ? "" : "s")} saved; {alreadyCurrent} unchanged record{(alreadyCurrent == 1 ? " was" : "s were")} skipped.";
-    }
-
-    private async Task PersistNotepadDraftsAsync()
-    {
-        if (!draftStorageReady)
-            throw new InvalidOperationException("Connect and authorize your selected data source first.");
-        var snapshot = new NotepadDraftState
-        {
-            Version = 1,
-            Tabs = tabs.ToList(),
-            ActiveTabId = activeTabId,
-            SavedModuleSnapshots = new Dictionary<string, string>(savedModuleSnapshots, StringComparer.Ordinal)
-        };
-        var snapshotJson = System.Text.Json.JsonSerializer.Serialize(snapshot);
-        await draftPersistenceGate.WaitAsync();
-        try
-        {
-            if (string.Equals(lastPersistedDraftSnapshot, snapshotJson, StringComparison.Ordinal)) return;
-            await YamlStore.WriteAsync(NotepadDraftFileName, snapshot);
-            lastPersistedDraftSnapshot = snapshotJson;
-            draftAutosaveMessage = "Notepad draft autosaved. This is separate from saving its module record.";
-        }
-        finally
-        {
-            draftPersistenceGate.Release();
-        }
+                ? $"The {module} record is already saved; no duplicate module write was made."
+                : $"{saved} {module} record{(saved == 1 ? "" : "s")} saved to the module; {alreadyCurrent} unchanged record{(alreadyCurrent == 1 ? " was" : "s were")} skipped.";
     }
 
     private static string ModuleSnapshotKey(EditorTab document, EntryLine? line, string module)
@@ -2342,31 +2275,6 @@
             LineText = line?.Text,
             LineMappingMode = line?.MappingMode
         });
-
-    private async Task AutosaveNotepadDraftsAsync(CancellationToken cancellationToken)
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(1500));
-        try
-        {
-            while (await timer.WaitForNextTickAsync(cancellationToken))
-            {
-                if (disposed || tabs.Count == 0) continue;
-                try
-                {
-                    await PersistNotepadDraftsAsync();
-                }
-                catch (Exception ex)
-                {
-                    draftAutosaveMessage = $"Notepad autosave failed: {ex.Message}";
-                    await InvokeAsync(StateHasChanged);
-                }
-                if (!disposed) await InvokeAsync(StateHasChanged);
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-    }
 
     private async Task SaveCurrentEntryAsync()
     {
