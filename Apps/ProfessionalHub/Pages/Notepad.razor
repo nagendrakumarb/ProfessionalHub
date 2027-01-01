@@ -791,6 +791,7 @@
     private string statusMessage = "";
     private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, jobsReady, vaultReady, careerReady, loading = true, saving;
     private bool saveOperationInProgress;
+    private bool canonicalReminderTabsLoaded;
     private bool closingWindow;
     private bool disposed;
     private Task? activeSaveTask;
@@ -900,7 +901,7 @@
         // Notepad is an editor surface, not a separate durable record store.
         // Module-backed records are loaded from their canonical workspace below.
         if (!string.IsNullOrWhiteSpace(requestedModule) && Modules.Contains(requestedModule, StringComparer.Ordinal))
-            SelectModule(requestedModule);
+            await SelectModuleAsync(requestedModule);
         try
         {
             var status = await YamlStore.StatusAsync();
@@ -969,10 +970,13 @@
             var page = await ReminderCatalog.ReadPageAsync(0, 100);
             if (disposed) return;
             var reminders = page.Items.OrderByDescending(item => item.ScheduledAtLocal).ToList();
-            tabs.Clear();
-            foreach (var reminder in reminders)
+            var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.SavedReminderId))
+                .Select(tab => tab.SavedReminderId!)
+                .ToHashSet(StringComparer.Ordinal);
+            var loadedTabs = new List<EditorTab>();
+            foreach (var reminder in reminders.Where(item => !knownIds.Contains(item.Id)))
             {
-                tabs.Add(new EditorTab
+                var tab = new EditorTab
                 {
                     Name = string.IsNullOrWhiteSpace(reminder.Title) ? "Untitled reminder" : reminder.Title,
                     SelectedModule = "Reminders",
@@ -982,11 +986,14 @@
                     DueDate = reminder.ScheduledAtLocal?.ToString("yyyy-MM-dd") ?? "",
                     DueTime = reminder.ScheduledAtLocal?.ToString("HH:mm") ?? "09:00",
                     Repeat = reminder.RepeatMode ?? "once"
-                });
+                };
+                tabs.Add(tab);
+                loadedTabs.Add(tab);
             }
             if (tabs.Count == 0) tabs.Add(new EditorTab { SelectedModule = "Reminders", Name = "New reminder" });
-            activeTabId = tabs[0].Id;
+            if (loadedTabs.Count > 0) activeTabId = loadedTabs[0].Id;
             activeModule = "Reminders";
+            canonicalReminderTabsLoaded = true;
             statusMessage = reminders.Count == 0
                 ? "No reminders exist in the Reminders workspace. Create a reminder to add its canonical record."
                 : $"{reminders.Count} reminder record{(reminders.Count == 1 ? "" : "s")} loaded from the Reminders workspace.";
@@ -994,9 +1001,9 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Could not load canonical reminders into Notepad.");
+            canonicalReminderTabsLoaded = false;
             statusMessage = "Could not load reminders from the Reminders workspace. No separate Notepad copy was restored.";
             if (tabs.Count == 0) tabs.Add(new EditorTab { SelectedModule = "Reminders" });
-            activeTabId = tabs[0].Id;
             activeModule = "Reminders";
         }
     }
@@ -1116,7 +1123,7 @@
         _ = InvokeAsync(() =>
         {
             if (disposed) return;
-            SelectModule(requestedModule);
+            await SelectModuleAsync(requestedModule);
             StateHasChanged();
         });
     }
@@ -1129,7 +1136,7 @@
         base.Dispose();
     }
 
-    private void SelectModule(string module)
+    private async Task SelectModuleAsync(string module)
     {
         if (!moduleWindows.TryGetValue(module, out var window))
         {
@@ -1142,6 +1149,8 @@
         statusMessage = module is "Resume Analysis" or "Career & Documents" or "Reminders" or "Directory" or "Quick Capture" or "Income & Expenditure" or "Medical Records" or "Household Stock" or "Payments" or "Communications" or "Applied Jobs" or "Personal Vault"
             ? ""
             : $"'{module}' is open. Its module mapping and save adapter are still being connected.";
+        if (string.Equals(module, "Reminders", StringComparison.Ordinal) && ready && !canonicalReminderTabsLoaded)
+            await LoadCanonicalReminderTabsAsync();
     }
 
     private void MinimizeActiveWindow()
