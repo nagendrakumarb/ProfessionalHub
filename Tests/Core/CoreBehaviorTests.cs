@@ -1,4 +1,8 @@
-using OpenExamSuite.Shared; using OpenExamSuite.Core; using Xunit;
+using OpenExamSuite.Shared;
+using OpenExamSuite.Shared.Enums;
+using OpenExamSuite.Shared.Models;
+using OpenExamSuite.Shared.Services;
+
 namespace OpenExamSuite.Core.Tests;
 public sealed class CoreBehaviorTests {
 [Fact] public void ExamEditor_AddsAndRenamesSections(){var editor=new ExamEditor();var exam=new Exam();editor.AddSection(exam,"Before");editor.RenameSection(exam,"Before","After");Assert.Single(exam.Sections);Assert.Equal("After",exam.Sections[0].Title);}
