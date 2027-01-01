@@ -47,6 +47,13 @@
                     ToggleType="Radio" GroupName="ThemeMode" IsChecked="{Binding IsDarkMode, Mode=OneWay}"/>
         </MenuItem>
       </MenuItem>
+      <MenuItem Header="Publishing">
+        <MenuItem Header="Website &amp; publishing settings..." Command="{Binding ManageWebsitePublishingCommand}"/>
+        <MenuItem Header="Manage providers..." Command="{Binding ManageProvidersCommand}"/>
+        <MenuItem Header="Published exams..." Command="{Binding ManagePublishedExamsCommand}"/>
+        <Separator/>
+        <MenuItem Header="Publish current exam..." Command="{Binding PublishExamCommand}"/>
+      </MenuItem>
       <MenuItem Header="{loc:Loc Menu_Help}">
         <MenuItem Header="{loc:Loc Menu_About}" Command="{Binding ShowAboutCommand}"/>
         <MenuItem Header="{loc:Loc Menu_License}" Command="{Binding ShowLicenseCommand}"/>

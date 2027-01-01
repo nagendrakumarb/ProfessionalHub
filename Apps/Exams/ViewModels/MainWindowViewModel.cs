@@ -230,6 +230,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private async Task SaveAsync()
     {
+        if (!HasValidProviderAssignment()) return;
         if (string.IsNullOrEmpty(FilePath))
         {
             await SaveAsAsync();
@@ -242,6 +243,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private async Task SaveAsAsync()
     {
+        if (!HasValidProviderAssignment()) return;
         var path = await _shell.Dialogs.PickSaveFileAsync(
             Strings.Get("Dialog_SaveTitle"),
             _shell.Document.Exam.Properties.Title,
@@ -319,6 +321,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private async Task ExportJsonAsync()
     {
+        if (!HasValidProviderAssignment()) return;
         var path = await _shell.Dialogs.PickSaveFileAsync(
             Strings.Get("Dialog_ExportJsonTitle"),
             _shell.Document.Exam.Properties.Title,
@@ -337,6 +340,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private async Task ExportXmlAsync()
     {
+        if (!HasValidProviderAssignment()) return;
         var path = await _shell.Dialogs.PickSaveFileAsync(
             Strings.Get("Dialog_ExportXmlTitle"),
             _shell.Document.Exam.Properties.Title,
@@ -355,6 +359,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private async Task ExportPdfAsync()
     {
+        if (!HasValidProviderAssignment()) return;
         var path = await _shell.Dialogs.PickSaveFileAsync(
             Strings.Get("Dialog_ExportPdfTitle"),
             _shell.Document.Exam.Properties.Title,
@@ -370,9 +375,61 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             _toasts.ShowWarning(SaveFailure(result));
     }
 
+    [RelayCommand]
+    private async Task ManageWebsitePublishingAsync()
+    {
+        string? temporaryFile = null;
+        if (_shell.Document.HasDocument)
+        {
+            if (!HasValidProviderAssignment()) return;
+            var title = _shell.Document.Exam.Properties.Title;
+            var safe = string.Concat((string.IsNullOrWhiteSpace(title) ? "exam" : title.Trim())
+                .Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
+            var directory = Path.Combine(Path.GetTempPath(), "OpenExamSuite-Publish");
+            Directory.CreateDirectory(directory);
+            temporaryFile = Path.Combine(directory, safe + ".oef");
+            var copy = _shell.Document.WriteCopy(temporaryFile);
+            if (!copy.Success) { _toasts.ShowWarning(SaveFailure(copy)); return; }
+        }
+        try { await _shell.Dialogs.ShowGitHubPublishAsync(temporaryFile); }
+        finally { if (temporaryFile is not null) try { File.Delete(temporaryFile); } catch { } }
+    }
+
+    [RelayCommand]
+    private async Task ManageProvidersAsync() =>
+        await _shell.Dialogs.ShowGitHubPublishAsync(selectedTab: "Providers");
+
+    [RelayCommand]
+    private async Task ManagePublishedExamsAsync() =>
+        await _shell.Dialogs.ShowGitHubPublishAsync(selectedTab: "Published exams");
+
+    [RelayCommand(CanExecute = nameof(CanEditDocument))]
+    private async Task PublishExamAsync()
+    {
+        if (!HasValidProviderAssignment()) return;
+        var provider = new ProviderCatalogService().LoadLocal()
+            .FirstOrDefault(p => string.Equals(p.Id, _shell.Document.Exam.Properties.ProviderId, StringComparison.OrdinalIgnoreCase));
+        if (provider is null || !provider.Enabled || !provider.Published)
+        {
+            _toasts.ShowWarning("The assigned provider is not enabled and published. Publish the provider catalogue before publishing this exam.");
+            return;
+        }
+        var title = _shell.Document.Exam.Properties.Title;
+        var safe = string.Concat((string.IsNullOrWhiteSpace(title) ? "exam" : title.Trim())
+            .Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
+        var directory = Path.Combine(Path.GetTempPath(), "OpenExamSuite-Publish");
+        Directory.CreateDirectory(directory);
+        var file = Path.Combine(directory, safe + ".oef");
+        var result = _shell.Document.WriteCopy(file);
+        if (!result.Success) { _toasts.ShowWarning(SaveFailure(result)); return; }
+        try { await _shell.Dialogs.ShowGitHubPublishAsync(file); }
+        finally { try { File.Delete(file); } catch { } }
+    }
+
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private void TryExam()
     {
+        if (!HasValidProviderAssignment()) return;
         if (!_shell.Simulator.IsInstalled)
         {
             _toasts.ShowWarning(Strings.Get("Toast_NoSimulator"));
@@ -455,6 +512,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     private async Task ExecuteSaveAsync(string path)
     {
+        if (!HasValidProviderAssignment()) return;
         var previousKey = RecoveryKey();
         var result = _shell.Document.Save(path);
         if (result.Success)
@@ -579,6 +637,33 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             return;
 
         CurrentScreen = _workspace;
+    }
+
+    private bool HasValidProviderAssignment()
+    {
+        var providerId = _shell.Document.Exam.Properties.ProviderId;
+        if (string.IsNullOrWhiteSpace(providerId))
+        {
+            NavigateToProviderAssignment();
+            _toasts.ShowWarning("Every exam must have a provider. Select an enabled provider in Exam properties.");
+            return false;
+        }
+        var provider = new ProviderCatalogService().LoadLocal()
+            .FirstOrDefault(p => string.Equals(p.Id, providerId, StringComparison.OrdinalIgnoreCase));
+        if (provider is null || !provider.Enabled)
+        {
+            NavigateToProviderAssignment();
+            _toasts.ShowWarning("The selected provider is unavailable or disabled. Choose an enabled provider in Exam properties.");
+            return false;
+        }
+        return true;
+    }
+
+    private void NavigateToProviderAssignment()
+    {
+        ShowWorkspace();
+        var examNode = _shell.Document.Nodes.Values.FirstOrDefault(node => node.Type == NodeType.Exam);
+        if (examNode is not null) _workspace.SelectNode(examNode.Id);
     }
 
     private bool CanEditDocument() => _shell.Document.HasDocument;

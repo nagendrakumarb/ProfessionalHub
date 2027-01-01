@@ -16,6 +16,8 @@ public enum PromptResult
 
 public sealed class DialogService
 {
+    internal Window? OwnerWindow() => Owner;
+
     private Window? Owner => Application.Current?.ApplicationLifetime
         is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop
         ? desktop.MainWindow
@@ -29,6 +31,14 @@ public sealed class DialogService
 
         var dialog = new UnsavedChangesDialog { Title = title };
         return await dialog.ShowAsync(owner);
+    }
+
+    public async Task ShowGitHubPublishAsync(string? file = null, string? selectedTab = null)
+    {
+        var owner = Owner;
+        if (owner is null) return;
+        var dialog = new GitHubPublishDialog(new GitHubSettingsStore(), new GitHubPublisher(), file, selectedTab);
+        await dialog.ShowDialog(owner);
     }
 
     public async Task ShowAboutAsync()

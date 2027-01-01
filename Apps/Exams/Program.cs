@@ -46,6 +46,16 @@ public static class Program
         services.AddSingleton<BulkQuestionImportService>();
         services.AddSingleton<StandardQuestionTemplateService>();
         services.AddSingleton<RecentExamsService>();
+        services.AddSingleton<GitHubSettingsStore>();
+        services.AddSingleton<GitHubPublisher>();
+        services.AddSingleton<AzureDevOpsPublisher>();
+        services.AddSingleton<GitHubRepositoryCatalog>();
+        services.AddSingleton<DeploymentProviderFactory>();
+        services.AddSingleton<DeploymentHistoryStore>();
+        services.AddSingleton<ProviderCatalogService>();
+        services.AddSingleton<ProviderScheduleService>();
+        services.AddSingleton<ProviderDependencyService>(sp =>
+            new ProviderDependencyService(sp.GetRequiredService<IExamLibraryService>(), sp.GetRequiredService<Reader>()));
 
         services.AddSingleton<ThemeService>();
         services.AddSingleton<DialogService>();
