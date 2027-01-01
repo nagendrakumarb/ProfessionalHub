@@ -1253,7 +1253,7 @@
         if (string.IsNullOrWhiteSpace(requestedModule) || !Modules.Contains(requestedModule, StringComparer.Ordinal))
             return;
 
-        _ = InvokeAsync(() =>
+        _ = InvokeAsync(async () =>
         {
             if (disposed) return;
             await SelectModuleAsync(requestedModule);
