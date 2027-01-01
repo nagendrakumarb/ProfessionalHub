@@ -1023,88 +1023,51 @@
     private async Task CloseTabAsync(Guid id)
     {
         var tab = tabs.FirstOrDefault(x => x.Id == id);
-        if (tab is null || saving || saveOperationInProgress || closingWindow) return;
+        if (tab is null) return;
 
-        // A document can contain entries for several modules. Save every populated,
-        // supported destination before closing the document rather than saving only
-        // whichever module happens to be selected at the time.
-        var previousActiveTabId = activeTabId;
-        var previousSelectedModule = tab.SelectedModule;
-        var supportedModules = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "Reminders", "Directory", "Communications", "Payments",
-            "Household Stock", "Medical Records", "Income & Expenditure", "Quick Capture", "Applied Jobs", "Personal Vault", "Career & Documents"
-        };
-
-        try
-        {
-            activeTabId = id;
-            foreach (var module in Modules.Where(supportedModules.Contains))
-            {
-                if (!HasModuleContent(module)) continue;
-
-                tab.SelectedModule = module;
-                if (!CanSaveSelectedModule)
-                {
-                    statusMessage = $"'{module}' contains unsaved information, but its destination is not currently available. The document remains open so nothing is lost.";
-                    return;
-                }
-
-                // Clear any earlier success message so a validation failure or
-                // early return cannot be mistaken for a successful save.
-                statusMessage = "";
-                await SaveAsync();
-                if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
-                {
-                    statusMessage = $"The document remains open because its {module} entry could not be saved. {statusMessage}";
-                    return;
-                }
-            }
-
-            // Do not silently discard text belonging to modules whose adapters are
-            // not implemented yet. Keep the document available until it is mapped
-            // or the user explicitly clears that content.
-            var unmappedModules = Modules
-                .Where(module => !supportedModules.Contains(module) && HasModuleContent(module))
-                .ToArray();
-            if (unmappedModules.Length > 0)
-            {
-                statusMessage = $"The document remains open. These entries still need destination mapping: {string.Join(", ", unmappedModules)}.";
-                return;
-            }
-        }
-        finally
-        {
-            if (tabs.Any(x => x.Id == previousActiveTabId))
-                activeTabId = previousActiveTabId;
-            tab.SelectedModule = previousSelectedModule;
-        }
-
+        // Closing a Notepad document is a UI action, not a request to create
+        // canonical records in every module. Incomplete or unsaved fields must
+        // never require a connected/authorized data source just to close.
         var index = tabs.FindIndex(x => x.Id == id);
+        var wasActive = activeTabId == id;
         tabs.RemoveAt(index);
-        try
+
+        if (wasActive || !tabs.Any(x => x.Id == activeTabId))
         {
-            await PersistNotepadDraftsAsync();
+            if (tabs.Count == 0)
+            {
+                activeTabId = Guid.Empty;
+                activeModule = null;
+            }
+            else
+            {
+                activeTabId = tabs[Math.Min(index, tabs.Count - 1)].Id;
+                activeModule = string.IsNullOrWhiteSpace(ActiveTab.SelectedModule)
+                    ? null
+                    : ActiveTab.SelectedModule;
+            }
         }
-        catch (Exception ex)
+
+        // A draft checkpoint is best-effort only. Its failure must not restore
+        // the closed tab or leave the close operation blocked by authorization.
+        if (draftStorageReady && tabs.Count > 0)
         {
-            tabs.Insert(index, tab);
-            activeTabId = id;
-            statusMessage = $"The document stays open because its Notepad draft could not be updated: {ex.Message}";
-            return;
+            try
+            {
+                await PersistNotepadDraftsAsync();
+                statusMessage = "Notepad document closed. Remaining documents were saved as drafts.";
+            }
+            catch (Exception ex)
+            {
+                statusMessage = $"Notepad document closed. Draft sync was unavailable: {ex.Message}";
+            }
         }
-        if (tabs.Count == 0)
+        else
         {
-            activeTabId = Guid.Empty;
-            statusMessage = "All mapped entries were saved and the document was closed.";
-            return;
+            statusMessage = tabs.Count == 0
+                ? "Notepad document closed."
+                : "Notepad document closed. Remaining documents are available in this session.";
         }
-        if (activeTabId == id || !tabs.Any(x => x.Id == activeTabId))
-        {
-            activeTabId = tabs[Math.Min(index, tabs.Count - 1)].Id;
-            activeModule = string.IsNullOrWhiteSpace(ActiveTab.SelectedModule) ? null : ActiveTab.SelectedModule;
-        }
-        statusMessage = "All mapped entries were saved and the document was closed.";
     }
 
     private static string ModuleIcon(string module) => module switch
