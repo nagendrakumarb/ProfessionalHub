@@ -98,7 +98,7 @@ public sealed partial class JobApplicationStore(
             var returned = await home.ReturnAsync(lease, updated);
             if (!returned.Success) throw new CanonicalConflictException(fingerprint);
             var count = await catalog.ReadPageAsync(0, 1);
-            return new JobSaveResult(0, 1, count.Total ?? 1, "Applied job updated in the existing Career / Applications record.");
+            return new JobSaveResult(0, 1, count.Total ?? 1, "Applied job updated and saved in the existing Career / Applications record.");
         }
         finally
         {
