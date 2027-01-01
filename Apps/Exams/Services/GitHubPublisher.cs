@@ -371,6 +371,8 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
             var read = new Reader().FromOefFile(localFile);
             if (!read.Success || read.Exam == null)
                 return new(false, "The selected file could not be read as an OEF exam. Nothing was published.");
+            if (string.IsNullOrWhiteSpace(read.Exam.Properties.ProviderId))
+                return new(false, "Assign this exam to a provider in Creator before publishing. The V4 exam catalogue requires provider metadata.");
 
             var validationIssues = new QuestionBankService().ValidateForPublishing(read.Exam);
             if (validationIssues.Count > 0)
@@ -441,12 +443,10 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
 
             var upload = await PutFileAsync(settings, $"{folder}/{copyName}", bytes, $"Duplicate exam {name}", cancellationToken);
             if (!upload.Success) return upload;
-            var manifest = await UpdateManifestAsync(settings, folder, copyName,
-                new OpenExamSuite.Shared.Exam { Properties = new OpenExamSuite.Shared.Properties { Title = stem } },
-                cancellationToken);
+            var manifest = await DuplicateManifestEntryAsync(settings, folder, name, copyName, cancellationToken);
             return manifest.Success
-                ? new(true, $"Created {copyName}. The site updates after its deployment workflow completes.", upload.Url)
-                : new(true, $"Created {copyName}, but index.json was not updated: {manifest.Message}", upload.Url);
+                ? new(true, $"Created {copyName} with the original provider and scheduling metadata. The site updates after its deployment workflow completes.", upload.Url)
+                : new GitHubPublishResult(true, $"Created {copyName}, but it was not added to the public exam index: {manifest.Message}", upload.Url) { IsPartial = true };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) { return new(false, $"Duplicate failed: {ex.Message}"); }
@@ -547,6 +547,41 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
         root["exams"] = list;
         var json = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         return await PutFileAsync(settings, path, Encoding.UTF8.GetBytes(json), $"List exam {name}", cancellationToken);
+    }
+
+    private async Task<GitHubPublishResult> DuplicateManifestEntryAsync(
+        DeploymentSettings settings, string folder, string sourceName, string copyName, CancellationToken cancellationToken)
+    {
+        var path = $"{folder}/index.json";
+        var (existing, _) = await GetFileAsync(settings, path, cancellationToken);
+        if (existing is null)
+            return new(false, "The exam index does not exist, so provider metadata cannot be copied safely.");
+        JsonObject root;
+        try
+        {
+            root = JsonNode.Parse(Encoding.UTF8.GetString(existing))?.AsObject()
+                ?? throw new JsonException("The exam index root must be a JSON object.");
+        }
+        catch (JsonException ex)
+        {
+            return new(false, $"The existing exam index is invalid JSON: {ex.Message}");
+        }
+        var list = root["exams"] as JsonArray;
+        if (list is null)
+            return new(false, "The exam index has no exams collection.");
+        var source = list.FirstOrDefault(item =>
+            item is JsonObject obj && string.Equals(
+                obj["fileName"]?.GetValue<string>() ?? obj["file"]?.GetValue<string>(),
+                sourceName, StringComparison.OrdinalIgnoreCase));
+        if (source is not JsonObject sourceMetadata)
+            return new(false, "The source exam has no structured provider metadata. Add provider metadata to its index entry before duplicating it.");
+        var duplicate = (JsonObject)sourceMetadata.DeepClone();
+        duplicate["fileName"] = copyName;
+        list.Add(duplicate);
+        root["exams"] = list;
+        return await PutFileAsync(settings, path,
+            Encoding.UTF8.GetBytes(root.ToJsonString(new JsonSerializerOptions { WriteIndented = true })),
+            $"List duplicated exam {copyName}", cancellationToken);
     }
 
     private async Task<GitHubPublishResult> DeleteFileIfExistsAsync(

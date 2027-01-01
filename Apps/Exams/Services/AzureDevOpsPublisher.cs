@@ -75,6 +75,8 @@ public sealed class AzureDevOpsPublisher : IExamDeploymentProvider
             var read = new Reader().FromOefFile(localFile);
             if (!read.Success || read.Exam is null)
                 return new(false, "The selected file could not be read as an OEF exam. Nothing was published.");
+            if (string.IsNullOrWhiteSpace(read.Exam.Properties.ProviderId))
+                return new(false, "Assign this exam to a provider in Creator before publishing. The V4 exam catalogue requires provider metadata.");
 
             var validationIssues = new QuestionBankService().ValidateForPublishing(read.Exam);
             if (validationIssues.Count > 0)
