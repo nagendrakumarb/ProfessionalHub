@@ -1,0 +1,6 @@
+using OpenExamSuite.Storage.Enums; using OpenExamSuite.Storage.Models; using OpenExamSuite.Storage.Services;
+namespace OpenExamSuite.Storage.Tests;
+public sealed class StorageServiceTests {
+[Fact] public void AppSettingsService_PersistsAndUpdatesValues(){var p=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".db");try{var s=new AppSettingsService(p);s.Set(new AppSetting{Key="theme",Value="dark"},AppSettingsType.Creator);s.Set(new AppSetting{Key="theme",Value="light"},AppSettingsType.Creator);var value=s.Get("theme",AppSettingsType.Creator);Assert.Equal("light",value!.Value);Assert.Single(s.GetAll(AppSettingsType.Creator));}finally{if(File.Exists(p))File.Delete(p);}}
+[Fact] public void ExamLibraryService_SeparatesCatalogs(){var p=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".db");try{var s=new ExamLibraryService(p);s.AddExam(ExamCatalog.Creator,"/creator.oef","Creator");s.AddExam(ExamCatalog.Simulator,"/sim.oef","Simulator");Assert.Equal("/creator.oef",Assert.Single(s.GetExams(ExamCatalog.Creator)).FilePath);Assert.Equal("/sim.oef",Assert.Single(s.GetExams(ExamCatalog.Simulator)).FilePath);}finally{if(File.Exists(p))File.Delete(p);}}
+}
