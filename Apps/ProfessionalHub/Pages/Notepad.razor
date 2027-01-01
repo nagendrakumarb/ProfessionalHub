@@ -809,7 +809,6 @@
     private List<ProfessionalHub.Services.DirectoryPerson> vaultPeople = [];
     private bool CanSaveModule(string module) => module switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, "Communications" => communicationsReady, "Applied Jobs" => jobsReady, "Personal Vault" => vaultReady, "Career & Documents" => careerReady, _ => false };
     private bool CanSaveSelectedModule => CanSaveModule(SelectedModule);
-    private bool CanSaveSelectedModule_REMOVED => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, "Communications" => communicationsReady, "Applied Jobs" => jobsReady, "Personal Vault" => vaultReady, "Career & Documents" => careerReady, _ => false };
     private string SaveButtonLabel => !CanSaveSelectedModule
         ? "Module unavailable"
         : ActiveTab.GetEntryLines(SelectedModule).Any(x => !string.IsNullOrWhiteSpace(x.Text) || HasModuleRecordContent(x.Record, SelectedModule))
@@ -1033,6 +1032,8 @@
             {
                 if (disposed) return;
                 line.Record.SelectedModule = module;
+                if (!string.IsNullOrWhiteSpace(line.Text))
+                    ApplyFreeTextMapping(line.Record, module, line.Text, line.MappingMode);
                 await PersistTabDraftAsync(line.Record, module);
             }
         }
@@ -1056,7 +1057,7 @@
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            Logger.LogWarning(ex, "Notepad module-draft autosave loop stopped unexpectedly.");
+            Logger.LogWarning(ex, "Notepad canonical-record autosave loop stopped unexpectedly.");
         }
     }
 
