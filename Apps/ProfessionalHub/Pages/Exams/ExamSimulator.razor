@@ -2044,6 +2044,8 @@
     }
     private void OpenScheduleEditor(ExamCardModel card)
     {
+        var readinessIssues = ExamReadinessValidator.Validate(card.Exam);
+        if (readinessIssues.Count > 0) { ShowMessage(ExamReadinessValidator.Format(readinessIssues), true); return; }
         if (!IsProviderAvailable(card)) { ShowMessage(ProviderValidationMessage(card.Exam.Properties.ProviderId), true); return; }
         if (HasActiveSchedule(card)) { ShowMessage("An active schedule already exists for this exam. Reschedule or cancel it first.", true); return; }
         HoldScheduleEditorInteraction();
@@ -2082,6 +2084,8 @@
     private async Task SaveScheduleAsync()
     {
         if (scheduleCard is null) return;
+        var readinessIssues = ExamReadinessValidator.Validate(scheduleCard.Exam);
+        if (readinessIssues.Count > 0) { ShowMessage(ExamReadinessValidator.Format(readinessIssues), true); return; }
         if (!IsProviderAvailable(scheduleCard)) { ShowMessage(ProviderValidationMessage(scheduleCard.Exam.Properties.ProviderId), true); return; }
         if (!DateTime.TryParse(scheduleLocalValue, out var local)) { ShowMessage("Choose a valid date and time.", true); return; }
         var start = new DateTimeOffset(DateTime.SpecifyKind(local, DateTimeKind.Local)).ToUniversalTime();
@@ -2135,10 +2139,15 @@
             ShowMessage("Resume or discard your unfinished examination before starting another attempt.", true);
             return;
         }
-        if (!practice && !IsProviderAvailable(card))
+        if (!practice)
         {
-            ShowMessage(ProviderValidationMessage(card.Exam.Properties.ProviderId), true);
-            return;
+            var readinessIssues = ExamReadinessValidator.Validate(card.Exam);
+            if (readinessIssues.Count > 0) { ShowMessage(ExamReadinessValidator.Format(readinessIssues), true); return; }
+            if (!IsProviderAvailable(card))
+            {
+                ShowMessage(ProviderValidationMessage(card.Exam.Properties.ProviderId), true);
+                return;
+            }
         }
         if (!practice && !HasScheduledStartWindow(card))
         {
@@ -2202,10 +2211,15 @@
     private async Task StartAttemptAsync()
     {
         if (currentCard is null) { ShowMessage("Select an examination before starting.", true); return; }
-        if (!practiceMode && !IsProviderAvailable(currentCard))
+        if (!practiceMode)
         {
-            ShowMessage(ProviderValidationMessage(currentCard.Exam.Properties.ProviderId), true);
-            return;
+            var readinessIssues = ExamReadinessValidator.Validate(currentCard.Exam);
+            if (readinessIssues.Count > 0) { ShowMessage(ExamReadinessValidator.Format(readinessIssues), true); return; }
+            if (!IsProviderAvailable(currentCard))
+            {
+                ShowMessage(ProviderValidationMessage(currentCard.Exam.Properties.ProviderId), true);
+                return;
+            }
         }
         if (!HasCertificateProfile)
         {
