@@ -3,6 +3,7 @@
 @inherits CanonicalComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
+@inject ModuleEditorDraftStore ModuleDrafts
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
@@ -74,6 +75,10 @@
         @if (!string.IsNullOrWhiteSpace(statusMessage))
         {
             <p class="ph-notepad-status" role="status">@statusMessage</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(draftAutosaveMessage))
+        {
+            <p class="ph-notepad-status" role="status">@draftAutosaveMessage</p>
         }
     <section class="ph-notepad-editor-shell" aria-label="Document editor">
         <div class="ph-notepad-contextbar" aria-label="Document destination period">
@@ -792,6 +797,11 @@
     private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, jobsReady, vaultReady, careerReady, loading = true, saving;
     private bool saveOperationInProgress;
     private bool canonicalReminderTabsLoaded;
+    private string draftAutosaveMessage = "";
+    private CancellationTokenSource? draftAutosaveCancellation;
+    private Task? draftAutosaveTask;
+    private readonly HashSet<string> loadedDraftModules = new(StringComparer.Ordinal);
+    private readonly Dictionary<Guid, string> lastDraftSnapshots = new();
     private bool closingWindow;
     private bool disposed;
     private Task? activeSaveTask;
@@ -961,6 +971,128 @@
         finally { loading = false; }
         if (!disposed && ready && string.Equals(requestedModule, "Reminders", StringComparison.Ordinal))
             await LoadCanonicalReminderTabsAsync();
+        if (!string.IsNullOrWhiteSpace(requestedModule) && Modules.Contains(requestedModule, StringComparer.Ordinal))
+            await LoadModuleDraftsAsync(requestedModule);
+
+        draftAutosaveCancellation = new CancellationTokenSource();
+        draftAutosaveTask = RunDraftAutosaveLoopAsync(draftAutosaveCancellation.Token);
+    }
+
+    private static bool TryGetDraftOwner(string module, out string ownerModule, out string? featureFile)
+    {
+        (ownerModule, featureFile) = module switch
+        {
+            "Reminders" => ("Reminders", "sticky-reminders.yaml"),
+            "Directory" => ("Directory", "people-directory.yaml"),
+            "Quick Capture" => ("Notes", "quick-capture.yaml"),
+            "Income & Expenditure" => ("Finance", "finance-records.yaml"),
+            "Payments" => ("Finance", "payment-settlements.yaml"),
+            "Medical Records" => ("Health", "medical-records.yaml"),
+            "Household Stock" => ("Stock", "household-stock.yaml"),
+            "Communications" => ("Communications", "communication-settings.yaml"),
+            "Applied Jobs" => ("Career", "applied-jobs.yaml"),
+            "Personal Vault" => ("Vault", "personal-vault.yaml"),
+            "Career & Documents" => ("Career", null),
+            "Resume Analysis" => ("Career", "resume-analysis.yaml"),
+            _ => ("", null)
+        };
+        return !string.IsNullOrWhiteSpace(ownerModule);
+    }
+
+    private async Task LoadModuleDraftsAsync(string module)
+    {
+        if (loadedDraftModules.Contains(module) || !TryGetDraftOwner(module, out var owner, out var featureFile))
+            return;
+        try
+        {
+            var drafts = await ModuleDrafts.ReadAsync(owner, featureFile);
+            if (disposed) return;
+            var existingIds = tabs.Select(x => x.Id).ToHashSet();
+            var restored = new List<EditorTab>();
+            foreach (var item in drafts.Where(x => x.Draft.TargetModule == module))
+            {
+                var tab = System.Text.Json.JsonSerializer.Deserialize<EditorTab>(item.Draft.TabJson);
+                if (tab is null || existingIds.Contains(tab.Id)) continue;
+                tab.SelectedModule = module;
+                tabs.Add(tab);
+                existingIds.Add(tab.Id);
+                restored.Add(tab);
+                lastDraftSnapshots[tab.Id] = item.Draft.TabJson;
+            }
+            loadedDraftModules.Add(module);
+            if (restored.Count > 0)
+            {
+                activeTabId = restored[0].Id;
+                activeModule = module;
+                statusMessage = $"{restored.Count} unfinished {module} row(s) restored from the module's canonical draft collection.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not restore {Module} Notepad drafts from canonical module storage.", module);
+            draftAutosaveMessage = $"{module} drafts will be restored when its canonical data source is available.";
+        }
+    }
+
+    private async Task PersistTabDraftAsync(EditorTab tab, string module)
+    {
+        if (tab is null || string.IsNullOrWhiteSpace(module)
+            || !TryGetDraftOwner(module, out var owner, out var featureFile))
+            return;
+        try
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(tab);
+            var changed = await ModuleDrafts.SaveAsync(owner, featureFile, new ModuleEditorDraft
+            {
+                Id = tab.Id.ToString("N"),
+                TargetModule = module,
+                TabName = tab.Name,
+                TabJson = json
+            });
+            lastDraftSnapshots[tab.Id] = json;
+            if (changed) draftAutosaveMessage = $"Draft autosaved to {module} · {DateTime.Now:HH:mm:ss}";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogDebug(ex, "Notepad autosave for {Module} is waiting for the canonical data source.", module);
+            draftAutosaveMessage = $"{module} draft autosave is waiting for its authorized data source.";
+        }
+    }
+
+    private async Task PersistAllModuleDraftsAsync()
+    {
+        foreach (var tab in tabs.ToArray())
+        {
+            if (disposed) return;
+            if (string.IsNullOrWhiteSpace(tab.SelectedModule)) continue;
+            var json = System.Text.Json.JsonSerializer.Serialize(tab);
+            if (lastDraftSnapshots.TryGetValue(tab.Id, out var previous)
+                && string.Equals(previous, json, StringComparison.Ordinal))
+                continue;
+            await PersistTabDraftAsync(tab, tab.SelectedModule);
+        }
+    }
+
+    private async Task RunDraftAutosaveLoopAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(1500));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                if (disposed) break;
+                await InvokeAsync(async () =>
+                {
+                    await PersistAllModuleDraftsAsync();
+                    if (!disposed) StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Notepad module-draft autosave loop stopped unexpectedly.");
+        }
     }
 
     private async Task LoadCanonicalReminderTabsAsync()
@@ -1034,6 +1166,7 @@
         // Closing a Notepad document is a UI action, not a request to create
         // canonical records in every module. Incomplete or unsaved fields must
         // never require a connected/authorized data source just to close.
+        if (!string.IsNullOrWhiteSpace(tab.SelectedModule)) _ = PersistTabDraftAsync(tab, tab.SelectedModule);
         var index = tabs.FindIndex(x => x.Id == id);
         var wasActive = activeTabId == id;
         tabs.RemoveAt(index);
@@ -1132,18 +1265,38 @@
     {
         if (disposed) return;
         disposed = true;
+        draftAutosaveCancellation?.Cancel();
+        draftAutosaveCancellation?.Dispose();
         Navigation.LocationChanged -= HandleNotepadLocationChanged;
         base.Dispose();
     }
 
     private async Task SelectModuleAsync(string module)
     {
+        var previousModule = ActiveTab.SelectedModule;
+        if (!string.IsNullOrWhiteSpace(previousModule)
+            && !string.Equals(previousModule, module, StringComparison.Ordinal))
+            await PersistTabDraftAsync(ActiveTab, previousModule);
+
         if (!moduleWindows.TryGetValue(module, out var window))
         {
             window = new ModuleWindowState();
             moduleWindows[module] = window;
         }
         window.Minimized = false;
+        if (!string.Equals(previousModule, module, StringComparison.Ordinal))
+        {
+            var currentIsEmpty = !HasModuleRecordContent(ActiveTab, previousModule)
+                && ActiveTab.GetEntryLines(previousModule).Count == 0;
+            if (currentIsEmpty && tabs.Count == 1)
+                ActiveTab.SelectedModule = module;
+            else
+            {
+                var next = new EditorTab { SelectedModule = module, Name = "Untitled" };
+                tabs.Add(next);
+                activeTabId = next.Id;
+            }
+        }
         activeModule = module;
         ActiveTab.SelectedModule = module;
         statusMessage = module is "Resume Analysis" or "Career & Documents" or "Reminders" or "Directory" or "Quick Capture" or "Income & Expenditure" or "Medical Records" or "Household Stock" or "Payments" or "Communications" or "Applied Jobs" or "Personal Vault"
@@ -1151,6 +1304,7 @@
             : $"'{module}' is open. Its module mapping and save adapter are still being connected.";
         if (string.Equals(module, "Reminders", StringComparison.Ordinal) && ready && !canonicalReminderTabsLoaded)
             await LoadCanonicalReminderTabsAsync();
+        await LoadModuleDraftsAsync(module);
     }
 
     private void MinimizeActiveWindow()
@@ -1223,6 +1377,8 @@
         {
             var closingModule = activeModule;
             var document = tabs.FirstOrDefault(x => x.Id == activeTabId);
+            if (document is not null && !string.IsNullOrWhiteSpace(document.SelectedModule))
+                _ = PersistTabDraftAsync(document, document.SelectedModule);
 
             // Closing is a UI action only. No draft or module write is attempted.
             if (document is not null)
@@ -2199,7 +2355,10 @@
             {
                 if (!HasModuleRecordContent(record, module)
                     && (line is null || string.IsNullOrWhiteSpace(line.Text)))
+                {
+                    await PersistTabDraftAsync(document, module);
                     continue;
+                }
 
                 record.SelectedModule = module;
                 record.WorkingMonth = document.WorkingMonth;
@@ -2219,7 +2378,11 @@
                 statusMessage = "";
                 await SaveCurrentEntryAsync();
                 if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
+                {
+                    await PersistTabDraftAsync(document, module);
+                    statusMessage = $"This {module} row is incomplete or needs correction. It has been retained as a module draft and can be completed later.";
                     return;
+                }
                 savedModuleSnapshots[snapshotKey] = ModuleRecordSnapshot(record, line);
                 saved++;
             }
