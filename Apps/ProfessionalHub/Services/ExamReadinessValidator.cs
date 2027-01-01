@@ -23,7 +23,7 @@ public static class ExamReadinessValidator
             if (question.Options.Count < 2 || question.Options.Any(option =>
                     string.IsNullOrWhiteSpace(option.Text) && option.ImageData is not { Length: > 0 }))
                 issues.Add(new(number, "question-options", "Question must have at least two usable answer options."));
-            if (question.Answers is not { Length: > 0 } || question.Answers.All(answer => answer == '\\0'))
+            if (question.Answers is not { Length: > 0 } || question.Answers.All(answer => answer == '\0'))
                 issues.Add(new(number, "correct-answer", "No correct answer has been configured; automatic grading is not possible."));
         }
         return issues;
