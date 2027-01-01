@@ -310,7 +310,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             var imported = _shell.Document.ImportQuestions(drafts);
             _toasts.Show($"Imported {imported} question(s). Save the exam to keep your changes.");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             _toasts.ShowWarning($"Could not import the question template: {ex.Message}");
         }
