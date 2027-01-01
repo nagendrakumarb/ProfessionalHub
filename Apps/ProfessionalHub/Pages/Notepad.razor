@@ -1485,6 +1485,7 @@
         {
             if (string.IsNullOrWhiteSpace(value)) return null;
             if (DateOnly.TryParse(value, out var parsed)) return parsed;
+            if (canonicalAutosaveInProgress) return null;
             throw new FormatException($"Enter a valid {label} date.");
         }
         saving = true;
@@ -1567,7 +1568,7 @@
             statusMessage = "Enter both the job title and company before saving an application.";
             return;
         }
-        if (!string.IsNullOrWhiteSpace(tab.JobUrl)
+        if (!canonicalAutosaveInProgress && !string.IsNullOrWhiteSpace(tab.JobUrl)
             && (!Uri.TryCreate(tab.JobUrl, UriKind.Absolute, out var jobUri) || jobUri.Scheme is not ("http" or "https")))
         {
             statusMessage = "Enter a valid HTTP or HTTPS job posting URL, or leave it empty.";
@@ -1605,14 +1606,14 @@
         DateOnly? birthday = null;
         if (!string.IsNullOrWhiteSpace(tab.DirectoryBirthday))
         {
-            if (!DateOnly.TryParse(tab.DirectoryBirthday, out var parsed))
+            if (DateOnly.TryParse(tab.DirectoryBirthday, out var parsed)) birthday = parsed;
+            else if (!canonicalAutosaveInProgress)
             {
                 statusMessage = "Choose a valid birthday.";
                 return;
             }
-            birthday = parsed;
         }
-        if (!string.IsNullOrWhiteSpace(tab.DirectoryEmail)
+        if (!canonicalAutosaveInProgress && !string.IsNullOrWhiteSpace(tab.DirectoryEmail)
             && !System.Text.RegularExpressions.Regex.IsMatch(tab.DirectoryEmail, @"^[^\s@]+@[^\s@]+\.[^\s@]+$"))
         {
             statusMessage = "Enter a valid email address or leave the email field empty.";
@@ -1673,7 +1674,7 @@
 
     private async Task SaveCommunicationsAsync()
     {
-        if (!string.IsNullOrWhiteSpace(ActiveTab.CommunicationLinkedInUrl)
+        if (!canonicalAutosaveInProgress && !string.IsNullOrWhiteSpace(ActiveTab.CommunicationLinkedInUrl)
             && (!Uri.TryCreate(ActiveTab.CommunicationLinkedInUrl, UriKind.Absolute, out var profile) || profile.Scheme != Uri.UriSchemeHttps || !profile.Host.EndsWith("linkedin.com", StringComparison.OrdinalIgnoreCase)))
         {
             statusMessage = "Enter a valid HTTPS LinkedIn profile URL.";
@@ -1741,14 +1742,14 @@
             statusMessage = "Enter a valid expected amount (zero or greater).";
             return;
         }
-        if (tab.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase)
+        if (!canonicalAutosaveInProgress && tab.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase)
             && !string.IsNullOrWhiteSpace(tab.PaymentUpiId)
             && !System.Text.RegularExpressions.Regex.IsMatch(tab.PaymentUpiId, @"^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$"))
         {
             statusMessage = "Enter a valid payee UPI ID.";
             return;
         }
-        if (!tab.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase)
+        if (!canonicalAutosaveInProgress && !tab.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase)
             && !string.IsNullOrWhiteSpace(tab.PaymentCheckoutUrl)
             && (!Uri.TryCreate(tab.PaymentCheckoutUrl, UriKind.Absolute, out var checkout) || checkout.Scheme != Uri.UriSchemeHttps))
         {
