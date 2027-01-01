@@ -1,9 +1,9 @@
-name: Process Provider Publication Schedules
+name: Process Provider Publication Schedules (main)
 
 on:
   push:
     branches:
-      - ProfessionalHub-V4-Main
+      - main
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
@@ -25,7 +25,7 @@ jobs:
           PUBLISHER_REPOSITORY: nagendrakumarb/Professionalhub-WebApp-Publisher
           PUBLISHER_BRANCH: main
           QUEUE_PATH: .provider-schedules/queue.json
-          QUEUE_BRANCH: ProfessionalHub-V4-Main
+          QUEUE_BRANCH: main
           CATALOG_PATH: providers/index.json
           PUBLISHER_TOKEN: ${{ secrets.PAGES_DEPLOY_TOKEN }}
         with:

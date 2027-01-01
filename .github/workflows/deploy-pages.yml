@@ -1,26 +1,28 @@
-name: Professional Hub V4 - Full Verification
+name: Publish Professional Hub V4
 
 on:
   push:
     branches:
-      - ProfessionalHub-V4-Main
+      - main
+    paths-ignore:
+      - '.provider-schedules/**'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: professional-hub-v4-verification
-  cancel-in-progress: true
+  group: professional-hub-deployment
+  cancel-in-progress: false
 
 jobs:
-  build-test-publish-verify:
-    name: Build, test and verify Creator + Blazor
+  publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
-      - name: Checkout V4 source
+      - name: Check out source repository
         uses: actions/checkout@v4
 
       - name: Install .NET SDKs
@@ -30,46 +32,88 @@ jobs:
             10.0.x
             11.0.x
 
-      - name: Display SDK information
-        run: dotnet --info
-
       - name: Restore complete V4 solution
         run: dotnet restore ProfessionalHub-V4.slnx
 
       - name: Build complete V4 solution
         run: dotnet build ProfessionalHub-V4.slnx -c Release --no-restore
 
-      - name: Run V4 automated tests
+      - name: Run all V4 automated tests
         run: dotnet test ProfessionalHub-V4.slnx -c Release --no-build --no-restore
 
       - name: Publish Blazor WebAssembly application
         run: dotnet publish Apps/ProfessionalHub/ProfessionalHub.csproj -c Release --no-restore -o artifacts/professionalhub
 
-      - name: Verify published Blazor payload
+      - name: Verify published V4 payload and release integrity
         run: |
-          test -f artifacts/professionalhub/wwwroot/index.html
-          test -f artifacts/professionalhub/wwwroot/exams/index.json
-          test -f artifacts/professionalhub/wwwroot/providers/index.json
-          test -d artifacts/professionalhub/wwwroot/_framework
-          echo "Blazor static-site payload is complete."
+          PUBLISH_DIR="artifacts/professionalhub/wwwroot"
+          test -s "$PUBLISH_DIR/index.html"
+          test -s "$PUBLISH_DIR/exams/index.json"
+          test -s "$PUBLISH_DIR/providers/index.json"
+          test -d "$PUBLISH_DIR/_framework"
+          node scripts/verify-v4-release.mjs
+          echo "Professional Hub V4 publish payload verified."
 
-      - name: Validate OEF catalogue, provider integrity and Python exclusion
-        run: node scripts/verify-v4-release.mjs
-
-      - name: Verify Creator output
+      - name: Verify deployment configuration
+        env:
+          DEPLOY_TOKEN: ${{ secrets.PAGES_DEPLOY_TOKEN }}
         run: |
-          test -d Apps/Exams/bin/Release
-          echo "Standalone Creator build output is present."
+          if [ -z "$DEPLOY_TOKEN" ]; then
+            echo "ERROR: PAGES_DEPLOY_TOKEN secret is missing."
+            exit 1
+          fi
 
-      - name: Build summary
-        if: success()
+      - name: Check out public publisher repository
+        uses: actions/checkout@v4
+        with:
+          repository: nagendrakumarb/Professionalhub-WebApp-Publisher
+          ref: main
+          token: ${{ secrets.PAGES_DEPLOY_TOKEN }}
+          path: pages-output
+
+      - name: Prepare V4 website files
         run: |
-          echo "=========================================="
-          echo "Professional Hub V4"
-          echo "Creator: BUILD SUCCESS"
-          echo "Blazor: BUILD + PUBLISH SUCCESS"
-          echo "Automated tests: SUCCESS"
-          echo "OEF/provider integration: VERIFIED"
-          echo "Python excluded from Creator: VERIFIED"
-          echo "Deployment: NOT PERFORMED"
-          echo "=========================================="
+          PUBLISH_DIR="artifacts/professionalhub/wwwroot"
+          test -s "$PUBLISH_DIR/index.html"
+
+          python3 - "$PUBLISH_DIR/index.html" "/" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          index = Path(sys.argv[1])
+          base = sys.argv[2]
+          html = index.read_text()
+          html, count = re.subn(
+              r'<base\\s+href="[^"]*"\\s*/>',
+              f'<base href="{base}" />',
+              html,
+              count=1
+          )
+          if count != 1:
+              raise SystemExit("Could not update the Blazor base path.")
+          index.write_text(html)
+          PY
+
+          cp "$PUBLISH_DIR/index.html" "$PUBLISH_DIR/404.html"
+          rsync -a --delete \
+            --exclude='.git' \
+            --exclude='CNAME' \
+            --exclude='README.md' \
+            "$PUBLISH_DIR/" pages-output/
+          if [ -f README.md ]; then
+            cp README.md pages-output/README.md
+          fi
+          touch pages-output/.nojekyll
+
+      - name: Deploy V4 site to publisher repository
+        run: |
+          git -C pages-output config user.name "github-actions[bot]"
+          git -C pages-output config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C pages-output add -A
+          if ! git -C pages-output diff --cached --quiet; then
+            git -C pages-output commit -m "Deploy Professional Hub V4"
+            git -C pages-output push origin main
+          else
+            echo "No deployment changes detected."
+          fi
