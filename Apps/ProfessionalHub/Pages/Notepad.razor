@@ -1344,15 +1344,15 @@
             var closingModule = activeModule;
             var document = tabs.FirstOrDefault(x => x.Id == activeTabId);
             if (document is not null && !string.IsNullOrWhiteSpace(document.SelectedModule))
-                _ = PersistTabDraftAsync(document, document.SelectedModule);
+                await PersistTabDraftAsync(document, document.SelectedModule);
 
-            // Closing is a UI action only. No draft or module write is attempted.
-            if (document is not null)
-                document.SelectedModule = "";
-
+            // Closing the window only hides the editor. Keep its module identity
+            // and tab so the same canonical record can be reopened and edited.
             moduleWindows.Remove(closingModule);
             activeModule = null;
-            statusMessage = "Window closed. Unsaved editor text remains in this session only.";
+            statusMessage = string.IsNullOrWhiteSpace(draftAutosaveMessage)
+                ? "Window closed."
+                : draftAutosaveMessage;
         }
         finally
         {
