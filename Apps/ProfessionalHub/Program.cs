@@ -27,7 +27,6 @@ builder.Services.AddScoped<BrowserExamStore>();
 builder.Services.AddScoped<GlobalProgressService>();
 builder.Services.AddScoped<GlobalToastService>();
 builder.Services.AddScoped<SessionYamlStore>();
-builder.Services.AddScoped<ModuleEditorDraftStore>();
 builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration>>(sp=>new CanonicalShelfHome<UserStorageConfiguration>(sp.GetRequiredService<ProfessionalHub.CanonicalWorkspace.ICanonicalStorageProvider>(),sp.GetRequiredService<ProfessionalHub.CanonicalWorkspace.ICanonicalYamlSerializer>(),sp.GetRequiredService<SessionYamlStore>(),"Settings","FeatureConfiguration","storage-config.yaml",x=>x.Id));
 builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,UserStorageConfiguration>>(sp=>sp.GetRequiredService<ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration>>() as ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,UserStorageConfiguration> ?? throw new InvalidOperationException("Feature configuration shelf is not creatable."));
 builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,SpreadsheetTemplateDefinition>>(sp=>new CanonicalShelfHome<SpreadsheetTemplateDefinition>(sp.GetRequiredService<ProfessionalHub.CanonicalWorkspace.ICanonicalStorageProvider>(),sp.GetRequiredService<ProfessionalHub.CanonicalWorkspace.ICanonicalYamlSerializer>(),sp.GetRequiredService<SessionYamlStore>(),"Import","Templates","spreadsheet-import-templates.yaml",x=>x.Id));
