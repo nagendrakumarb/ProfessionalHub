@@ -150,7 +150,7 @@ public sealed class GitHubPublisher : IExamDeploymentProvider
         SharedWebsiteData: true);
     private const string ApiRoot = "https://api.github.com";
     // Website-wide files live under WebApp/wwwroot; Path is only the exams folder.
-    private const string WebRootPath = "SmnticEdtn-II/src/Apps/WebApp/wwwroot";
+    private const string WebRootPath = "Apps/ProfessionalHub/wwwroot";
     private readonly HttpClient _http;
 
     public GitHubPublisher(HttpClient? http = null)

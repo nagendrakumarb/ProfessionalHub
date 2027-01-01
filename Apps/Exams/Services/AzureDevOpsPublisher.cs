@@ -132,8 +132,35 @@ public sealed class AzureDevOpsPublisher : IExamDeploymentProvider
             }
 
             var examNames = manifest["exams"] as JsonArray ?? new JsonArray();
-            if (!examNames.Any(item => string.Equals(item?.GetValue<string>(), fileName, StringComparison.OrdinalIgnoreCase)))
-                examNames.Add(fileName);
+            var existingEntry = examNames.FirstOrDefault(item =>
+                item is JsonValue value && value.TryGetValue<string>(out var legacyName)
+                    ? string.Equals(legacyName, fileName, StringComparison.OrdinalIgnoreCase)
+                    : item is JsonObject obj && string.Equals(
+                        obj["fileName"]?.GetValue<string>() ?? obj["file"]?.GetValue<string>(),
+                        fileName, StringComparison.OrdinalIgnoreCase));
+            var properties = read.Exam.Properties;
+            var metadata = new JsonObject
+            {
+                ["fileName"] = fileName,
+                ["title"] = properties.Title,
+                ["code"] = properties.Code,
+                ["providerId"] = properties.ProviderId,
+                ["minimumAdvanceSchedulingHours"] = Math.Max(24, properties.MinimumAdvanceSchedulingHours),
+                ["cancellationCutoffHours"] = Math.Max(0, properties.CancellationCutoffHours),
+                ["noShowGraceMinutes"] = Math.Clamp(properties.NoShowGraceMinutes, 0, 1440),
+                ["maximumReschedules"] = Math.Max(0, properties.MaximumReschedules),
+                ["timeLimit"] = Math.Max(0, properties.TimeLimit),
+                ["hideAnswers"] = properties.HideAnswers
+            };
+            if (existingEntry is not null)
+            {
+                var index = examNames.IndexOf(existingEntry);
+                examNames[index] = metadata;
+            }
+            else
+            {
+                examNames.Add(metadata);
+            }
             manifest["exams"] = examNames;
 
             var changes = new JsonArray
