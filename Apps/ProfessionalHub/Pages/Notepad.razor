@@ -20,6 +20,8 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,HouseholdStockItem> StockHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,HouseholdStockItem> StockCreateHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<ProfessionalHub.Services.FinanceRecord> FinanceCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<ProfessionalHub.Services.MedicalRecord> MedicalCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,CommunicationSettings> CommunicationHome
 @inject JobApplicationStore JobApplications
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<ProfessionalHub.Models.AppliedJobRecord> AppliedJobsCatalog
@@ -807,6 +809,9 @@
     private bool canonicalVaultTabsLoaded;
     private bool canonicalAppliedJobTabsLoaded;
     private bool canonicalCommunicationsLoaded;
+    private bool canonicalFinanceTabsLoaded;
+    private bool canonicalMedicalTabsLoaded;
+    private bool canonicalPaymentTabsLoaded;
     private string draftAutosaveMessage = "";
     private CancellationTokenSource? draftAutosaveCancellation;
     private Task? draftAutosaveTask;
@@ -1348,6 +1353,137 @@
         }
     }
 
+
+    private async Task LoadCanonicalFinanceTabsAsync()
+    {
+        try
+        {
+            var records = await FinanceCatalog.ReadAllPagesAsync();
+            if (disposed) return;
+            var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.SavedFinanceId))
+                .Select(tab => tab.SavedFinanceId!).ToHashSet(StringComparer.Ordinal);
+            var loaded = new List<EditorTab>();
+            foreach (var record in records.Where(record => !knownIds.Contains(record.Id)).OrderByDescending(record => record.TransactionDate).ThenByDescending(record => record.CreatedUtc))
+            {
+                var storageMonth = new DateOnly(record.TransactionDate.Year, record.TransactionDate.Month, 1);
+                var tab = new EditorTab
+                {
+                    Name = string.IsNullOrWhiteSpace(record.Merchant) ? $"{record.Type} · {record.Amount:N2}" : record.Merchant,
+                    SelectedModule = "Income & Expenditure",
+                    SavedFinanceId = record.Id,
+                    SavedFinanceDate = record.TransactionDate.ToString("yyyy-MM-dd"),
+                    SavedFinanceStorageMonth = storageMonth,
+                    WorkingMonth = storageMonth,
+                    FinanceDate = record.TransactionDate.ToString("yyyy-MM-dd"),
+                    FinanceType = record.Type,
+                    FinanceCategory = record.Category,
+                    FinanceAmount = record.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    FinanceMerchant = record.Merchant,
+                    FinanceReference = record.Reference,
+                    Description = record.Notes
+                };
+                tabs.Add(tab);
+                loaded.Add(tab);
+            }
+            if (loaded.Count > 0) activeTabId = loaded[0].Id;
+            canonicalFinanceTabsLoaded = true;
+            statusMessage = records.Count == 0 ? "No Finance transactions exist." : $"{records.Count} canonical Finance transaction(s) loaded.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not load canonical Finance transactions into Notepad.");
+            canonicalFinanceTabsLoaded = false;
+            statusMessage = "Could not load Finance transactions. Existing canonical data was left untouched.";
+        }
+    }
+
+    private async Task LoadCanonicalMedicalTabsAsync()
+    {
+        try
+        {
+            var records = await MedicalCatalog.ReadAllPagesAsync();
+            if (disposed) return;
+            var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.SavedMedicalId))
+                .Select(tab => tab.SavedMedicalId!).ToHashSet(StringComparer.Ordinal);
+            var loaded = new List<EditorTab>();
+            foreach (var record in records.Where(record => !knownIds.Contains(record.Id)).OrderByDescending(record => record.RecordedDate).ThenByDescending(record => record.CreatedUtc))
+            {
+                var storageMonth = new DateOnly(record.RecordedDate.Year, record.RecordedDate.Month, 1);
+                var tab = new EditorTab
+                {
+                    Name = string.IsNullOrWhiteSpace(record.TestName) ? record.RecordType : record.TestName,
+                    SelectedModule = "Medical Records",
+                    SavedMedicalId = record.Id,
+                    SavedMedicalDate = record.RecordedDate.ToString("yyyy-MM-dd"),
+                    SavedMedicalStorageMonth = storageMonth,
+                    WorkingMonth = storageMonth,
+                    MedicalDate = record.RecordedDate.ToString("yyyy-MM-dd"),
+                    MedicalRecordType = record.RecordType,
+                    MedicalCategory = record.ClinicalCategory,
+                    MedicalProvider = record.DoctorOrFacility,
+                    MedicalTest = record.TestName,
+                    MedicalValue = record.Value,
+                    MedicalUnit = record.Unit,
+                    MedicalReferenceRange = record.ReferenceRange,
+                    Description = record.Notes
+                };
+                tabs.Add(tab);
+                loaded.Add(tab);
+            }
+            if (loaded.Count > 0) activeTabId = loaded[0].Id;
+            canonicalMedicalTabsLoaded = true;
+            statusMessage = records.Count == 0 ? "No Health / MedicalRecords exist." : $"{records.Count} canonical Medical Records item(s) loaded.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not load canonical Medical Records into Notepad.");
+            canonicalMedicalTabsLoaded = false;
+            statusMessage = "Could not load Medical Records. Existing canonical data was left untouched.";
+        }
+    }
+
+    private async Task LoadCanonicalPaymentTabsAsync()
+    {
+        try
+        {
+            var records = await PersonalRecords.GetPaymentSettlementsAsync();
+            if (disposed) return;
+            var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.SavedPaymentId))
+                .Select(tab => tab.SavedPaymentId!).ToHashSet(StringComparer.Ordinal);
+            var pending = records.Where(record => record.ResultStatus.Equals("Pending", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(record => record.CreatedUtc).ToList();
+            var loaded = new List<EditorTab>();
+            foreach (var record in pending.Where(record => !knownIds.Contains(record.Id)))
+            {
+                var tab = new EditorTab
+                {
+                    Name = string.IsNullOrWhiteSpace(record.Description) ? "Pending payment" : record.Description,
+                    SelectedModule = "Payments",
+                    SavedPaymentId = record.Id,
+                    PaymentDescription = record.Description,
+                    PaymentCounterparty = record.CounterpartyName,
+                    PaymentDirection = record.Direction,
+                    PaymentExpectedAmount = record.ExpectedAmount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    PaymentMode = record.PaymentMode,
+                    PaymentUpiId = record.PayeeUpiId,
+                    PaymentCheckoutUrl = record.HostedCheckoutUrl,
+                    Description = record.Notes
+                };
+                tabs.Add(tab);
+                loaded.Add(tab);
+            }
+            if (loaded.Count > 0) activeTabId = loaded[0].Id;
+            canonicalPaymentTabsLoaded = true;
+            statusMessage = pending.Count == 0 ? "No pending payment setups exist in Payments." : $"{pending.Count} pending canonical payment setup(s) loaded. Submitted settlements remain in the Payments module.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not load canonical Payments records into Notepad.");
+            canonicalPaymentTabsLoaded = false;
+            statusMessage = "Could not load Payments records. Existing canonical data was left untouched.";
+        }
+    }
+
     private void NewTab()
     {
         var tab = new EditorTab { Name = $"Untitled {tabs.Count + 1}", SelectedModule = activeModule ?? "" };
@@ -1524,6 +1660,12 @@
             await LoadCanonicalAppliedJobTabsAsync();
         if (string.Equals(module, "Communications", StringComparison.Ordinal) && communicationsReady && !canonicalCommunicationsLoaded)
             await LoadCanonicalCommunicationsAsync();
+        if (string.Equals(module, "Income & Expenditure", StringComparison.Ordinal) && financeReady && !canonicalFinanceTabsLoaded)
+            await LoadCanonicalFinanceTabsAsync();
+        if (string.Equals(module, "Medical Records", StringComparison.Ordinal) && medicalReady && !canonicalMedicalTabsLoaded)
+            await LoadCanonicalMedicalTabsAsync();
+        if (string.Equals(module, "Payments", StringComparison.Ordinal) && !canonicalPaymentTabsLoaded)
+            await LoadCanonicalPaymentTabsAsync();
     }
 
     private void MinimizeActiveWindow()
