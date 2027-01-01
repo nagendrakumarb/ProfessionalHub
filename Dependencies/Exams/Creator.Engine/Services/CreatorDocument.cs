@@ -767,12 +767,13 @@ public sealed class CreatorDocument
                 if (qNode.Question == null)
                     continue;
 
-                if (string.IsNullOrWhiteSpace(qNode.Question.Text))
+                if (string.IsNullOrWhiteSpace(qNode.Question.Text)
+                    && qNode.Question.ImageData is not { Length: > 0 })
                 {
                     problems.Add(new ValidationProblem(
                         ProblemKind.EmptyQuestionText,
                         qNode.Id,
-                        "Empty question text"));
+                        "Question has neither text nor an image"));
                 }
 
                 if (qNode.Question.Options.Count < 2)
