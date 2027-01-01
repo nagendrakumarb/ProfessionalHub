@@ -26,7 +26,6 @@ public sealed partial class QuestionEditorViewModel : ViewModelBase
     {
         _shell = shell;
         _questionId = questionId;
-        _shell.Document.ProblemsChanged += OnProblemsChanged;
         Reload();
     }
 
@@ -133,6 +132,7 @@ public sealed partial class QuestionEditorViewModel : ViewModelBase
         if (!_shell.Document.Nodes.TryGetValue(_questionId, out var node) || node.Question == null)
             return;
 
+        OnProblemsChanged(_shell.Document.Problems);
         var question = node.Question;
         if (Text != question.Text || Explanation != question.Explanation || IsMultipleChoice != question.IsMultipleChoice)
         {
