@@ -138,7 +138,7 @@ public sealed class GitHubPublishDialog : Window
             if (_providerManagementView is not null)
             {
                 if (rootTabs is not null) rootTabs.SelectedIndex = 1;
-                if (websiteTabs is not null) websiteTabs.SelectedIndex = 3;
+                if (websiteTabs is not null) websiteTabs.SelectedIndex = 4;
                 await _providerManagementView.PublishCatalogueFromCentralAsync();
             }
         };
@@ -625,10 +625,11 @@ public sealed class GitHubPublishDialog : Window
                 websiteTabs.SelectedIndex = requestedTab switch
                 {
                     "Web settings" or "Website & sign-in" or "Sign-in" => 1,
-                    "Advertising" or "Advertising & ownership" => 2,
-                    "Providers" or "Provider catalogue" => 3,
-                    "Published exams" => 4,
-                    "Shared data" => 5,
+                    "Visitor experience" => 2,
+                    "Advertising" or "Advertising & ownership" => 3,
+                    "Providers" or "Provider catalogue" => 4,
+                    "Published exams" => 5,
+                    "Shared data" => 6,
                     _ => 0
                 };
             }
