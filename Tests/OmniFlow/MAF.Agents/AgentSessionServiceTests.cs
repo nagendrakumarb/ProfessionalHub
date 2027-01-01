@@ -1,6 +1,9 @@
 ﻿
 using System.Text.Json;
 using Microsoft.Agents.AI;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using OmniFlow.MAF.Agents.Extensions;
 using OmniFlow.MAF.Agents;
 using Xunit;
 
@@ -123,9 +126,27 @@ public sealed class AgentSessionServiceTests
         InMemoryAgentSessionStore Store)
         CreateTestContext()
     {
-        // Reuse the AIAgent fixture/configuration from your existing
-        // AgentRuntime tests. Do not create a new model connection here.
-        throw new NotImplementedException(
-            "Connect this helper to your existing AIAgent test fixture.");
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Agents:Provider"] = "Ollama",
+                ["Agents:Model"] = "llama3.2:3b",
+                ["Agents:Endpoint"] = "http://localhost:11434",
+                ["Agents:SystemPrompt"] = "You are a test OmniFlow.MAF AI agent."
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddOmniFlowMAFAgents(configuration);
+        using var provider = services.BuildServiceProvider();
+
+        var factory = provider.GetRequiredService<IAgentFactory>();
+        IAgentRuntime runtime = factory.CreateRuntime(
+            "AgentSessionServiceTests",
+            "You are a deterministic session serialization test agent.");
+
+        var store = new InMemoryAgentSessionStore();
+        var service = new AgentSessionService(runtime, store);
+        return (service, runtime, store);
     }
 }

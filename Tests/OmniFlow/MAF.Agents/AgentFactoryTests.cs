@@ -8,6 +8,20 @@ using Microsoft.Extensions.Options;
 using OmniFlow.MAF.Agents.Extensions;
 using OmniFlow.MAF.Agents.Tools;
 
+public sealed class OllamaFactAttribute : FactAttribute
+{
+    public OllamaFactAttribute()
+    {
+        if (!string.Equals(
+            Environment.GetEnvironmentVariable("OMNIFLOW_RUN_LIVE_MODEL_TESTS"),
+            "true",
+            StringComparison.OrdinalIgnoreCase))
+        {
+            Skip = "Requires a locally running Ollama server and the configured model. Set OMNIFLOW_RUN_LIVE_MODEL_TESTS=true to run this integration test.";
+        }
+    }
+}
+
 public sealed class AgentFactoryTests
 {
     [Fact]
@@ -243,7 +257,7 @@ public sealed class AgentFactoryTests
 
     // Keep one live Ollama smoke test enabled to verify a prompt can complete.
     // This requires the configured local Ollama service and model to be available.
-    [Fact]
+    [OllamaFact]
     public async Task AgentRuntime_CreatesSessionAndRunsSinglePrompt()
     {
         var configuration =
