@@ -230,7 +230,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private async Task SaveAsync()
     {
-        if (!HasValidProviderAssignment()) return;
         if (string.IsNullOrEmpty(FilePath))
         {
             await SaveAsAsync();
@@ -243,7 +242,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private async Task SaveAsAsync()
     {
-        if (!HasValidProviderAssignment()) return;
         var path = await _shell.Dialogs.PickSaveFileAsync(
             Strings.Get("Dialog_SaveTitle"),
             _shell.Document.Exam.Properties.Title,
@@ -321,7 +319,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private async Task ExportJsonAsync()
     {
-        if (!HasValidProviderAssignment()) return;
         var path = await _shell.Dialogs.PickSaveFileAsync(
             Strings.Get("Dialog_ExportJsonTitle"),
             _shell.Document.Exam.Properties.Title,
@@ -340,7 +337,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private async Task ExportXmlAsync()
     {
-        if (!HasValidProviderAssignment()) return;
         var path = await _shell.Dialogs.PickSaveFileAsync(
             Strings.Get("Dialog_ExportXmlTitle"),
             _shell.Document.Exam.Properties.Title,
@@ -359,7 +355,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private async Task ExportPdfAsync()
     {
-        if (!HasValidProviderAssignment()) return;
         var path = await _shell.Dialogs.PickSaveFileAsync(
             Strings.Get("Dialog_ExportPdfTitle"),
             _shell.Document.Exam.Properties.Title,
@@ -429,7 +424,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanEditDocument))]
     private void TryExam()
     {
-        if (!HasValidProviderAssignment()) return;
         if (!_shell.Simulator.IsInstalled)
         {
             _toasts.ShowWarning(Strings.Get("Toast_NoSimulator"));
@@ -512,7 +506,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     private async Task ExecuteSaveAsync(string path)
     {
-        if (!HasValidProviderAssignment()) return;
         var previousKey = RecoveryKey();
         var result = _shell.Document.Save(path);
         if (result.Success)
