@@ -1096,15 +1096,7 @@
             _ => null
         };
         if (route is null) return;
-        try
-        {
-            await PersistNotepadDraftsAsync();
-            Navigation.NavigateTo(route);
-        }
-        catch (Exception ex)
-        {
-            statusMessage = $"Could not save the Notepad draft before opening the workspace: {ex.Message}";
-        }
+        Navigation.NavigateTo(route);
     }
 
     private void HandleNotepadLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
@@ -1133,7 +1125,6 @@
     {
         if (disposed) return;
         disposed = true;
-        draftAutosaveCancellation.Cancel();
         Navigation.LocationChanged -= HandleNotepadLocationChanged;
         base.Dispose();
     }
@@ -1224,37 +1215,13 @@
             var closingModule = activeModule;
             var document = tabs.FirstOrDefault(x => x.Id == activeTabId);
 
-            // Closing a module window is not a Save command. In particular, a
-            // partially completed form must remain a Notepad draft, not be sent
-            // to the destination adapter as an incomplete canonical record.
-            // The EditorTab stays in memory, so reopening this module restores
-            // every field exactly as it was.
+            // Closing is a UI action only. No draft or module write is attempted.
             if (document is not null)
                 document.SelectedModule = "";
 
             moduleWindows.Remove(closingModule);
             activeModule = null;
-
-            // Persist a recoverable draft when the selected data source is
-            // available, but never make closing depend on authorization or a
-            // successful remote draft checkpoint. The current editor state is
-            // retained in this component even when remote persistence is absent.
-            if (draftStorageReady)
-            {
-                try
-                {
-                    await PersistNotepadDraftsAsync();
-                    statusMessage = "Window closed. Its unfinished content remains in Notepad drafts.";
-                }
-                catch (Exception ex)
-                {
-                    statusMessage = $"Window closed. Its unfinished content remains available in this session; draft sync failed: {ex.Message}";
-                }
-            }
-            else
-            {
-                statusMessage = "Window closed. Its unfinished content remains available in this Notepad session.";
-            }
+            statusMessage = "Window closed. Unsaved editor text remains in this session only.";
         }
         finally
         {
