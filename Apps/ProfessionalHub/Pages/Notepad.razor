@@ -2056,7 +2056,7 @@
     {
         var tab = ActiveTab;
         var captureText = string.Join(" ", new[] { tab.CaptureValue, string.Join(" ", tab.Prose.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim())) }.Where(x => !string.IsNullOrWhiteSpace(x)));
-        if (string.IsNullOrWhiteSpace(captureText))
+        if (!canonicalAutosaveInProgress && string.IsNullOrWhiteSpace(captureText))
         {
             statusMessage = "Enter a reference value or note before saving.";
             return;
