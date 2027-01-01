@@ -1,4 +1,4 @@
-using OpenExamSuite.Shared; using ProfessionalHub.Services;
+using OpenExamSuite.Shared; using ProfessionalHub.Services; using ProfessionalHub.Models;
 namespace ProfessionalHub.Tests;
 public sealed class ProfessionalHubReadinessAndImportTests {
 [Fact] public void EmptyExam_IsNotReadyForRealExam(){var exam=new Exam{Properties=new Properties{Title="Draft"}};Assert.Contains(ExamReadinessValidator.Validate(exam),x=>x.Code=="empty-exam");}
