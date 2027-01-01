@@ -971,9 +971,8 @@
         {
             if (vaultReady)
             {
-                var peoplePage = await VaultPeopleCatalog.ReadPageAsync(0, 100);
+                vaultPeople = (await VaultPeopleCatalog.ReadAllPagesAsync()).ToList();
                 if (disposed) return;
-                vaultPeople = peoplePage.Items.ToList();
             }
         }
         catch { vaultPeople = []; }
@@ -985,8 +984,8 @@
         }
         catch { jobsReady = false; }
         finally { loading = false; }
-        if (!disposed && ready && string.Equals(requestedModule, "Reminders", StringComparison.Ordinal))
-            await LoadCanonicalReminderTabsAsync();
+        if (!disposed && !string.IsNullOrWhiteSpace(requestedModule))
+            await SelectModuleAsync(requestedModule);
 
         draftAutosaveCancellation = new CancellationTokenSource();
         draftAutosaveTask = RunDraftAutosaveLoopAsync(draftAutosaveCancellation.Token);
@@ -1081,9 +1080,8 @@
     {
         try
         {
-            var page = await ReminderCatalog.ReadPageAsync(0, 100);
+            var reminders = (await ReminderCatalog.ReadAllPagesAsync()).OrderByDescending(item => item.ScheduledAtLocal).ToList();
             if (disposed) return;
-            var reminders = page.Items.OrderByDescending(item => item.ScheduledAtLocal).ToList();
             var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.SavedReminderId))
                 .Select(tab => tab.SavedReminderId!)
                 .ToHashSet(StringComparer.Ordinal);
@@ -1126,12 +1124,12 @@
     {
         try
         {
-            var page = await VaultPeopleCatalog.ReadPageAsync(0, 100);
+            var people = await VaultPeopleCatalog.ReadAllPagesAsync();
             if (disposed) return;
             var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.SavedDirectoryId))
                 .Select(tab => tab.SavedDirectoryId!).ToHashSet(StringComparer.Ordinal);
             var loaded = new List<EditorTab>();
-            foreach (var person in page.Items.Where(item => !knownIds.Contains(item.Id)))
+            foreach (var person in people.Where(item => !knownIds.Contains(item.Id)))
             {
                 var tab = new EditorTab
                 {
@@ -1153,9 +1151,9 @@
             }
             if (loaded.Count > 0) activeTabId = loaded[0].Id;
             canonicalDirectoryTabsLoaded = true;
-            statusMessage = page.Items.Count == 0
+            statusMessage = people.Count == 0
                 ? "No people exist in the Directory workspace. A new Notepad row will be saved there."
-                : $"{page.Items.Count} canonical Directory record(s) loaded.";
+                : $"{people.Count} canonical Directory record(s) loaded.";
         }
         catch (Exception ex)
         {
@@ -1169,12 +1167,12 @@
     {
         try
         {
-            var page = await StockCatalog.ReadPageAsync(0, 100);
+            var items = await StockCatalog.ReadAllPagesAsync();
             if (disposed) return;
             var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.SavedStockId))
                 .Select(tab => tab.SavedStockId!).ToHashSet(StringComparer.Ordinal);
             var loaded = new List<EditorTab>();
-            foreach (var item in page.Items.Where(item => !knownIds.Contains(item.Id)))
+            foreach (var item in items.Where(item => !knownIds.Contains(item.Id)))
             {
                 var tab = new EditorTab
                 {
@@ -1197,9 +1195,9 @@
             }
             if (loaded.Count > 0) activeTabId = loaded[0].Id;
             canonicalStockTabsLoaded = true;
-            statusMessage = page.Items.Count == 0
+            statusMessage = items.Count == 0
                 ? "No stock items exist in Household Stock. A new Notepad row will be saved there."
-                : $"{page.Items.Count} canonical Household Stock record(s) loaded.";
+                : $"{items.Count} canonical Household Stock record(s) loaded.";
         }
         catch (Exception ex)
         {
