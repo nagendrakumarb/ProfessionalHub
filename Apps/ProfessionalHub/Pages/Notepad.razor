@@ -1276,58 +1276,40 @@
         closingWindow = true;
         try
         {
-            if (tabs.Count == 0)
-            {
-                moduleWindows.Remove(activeModule);
-                activeModule = null;
-                return;
-            }
-
             var closingModule = activeModule;
-            var document = ActiveTab;
-            var previousSelectedModule = document.SelectedModule;
-            document.SelectedModule = closingModule;
+            var document = tabs.FirstOrDefault(x => x.Id == activeTabId);
 
-            try
-            {
-                // If an explicit save is already running, wait for that exact
-                // operation. Otherwise save the module before its draft checkpoint.
-                var pendingSave = activeSaveTask;
-                if (pendingSave is { IsCompleted: false })
-                {
-                    await pendingSave;
-                    if (statusMessage.Contains("could not", StringComparison.OrdinalIgnoreCase)
-                        || statusMessage.Contains("remains open", StringComparison.OrdinalIgnoreCase))
-                    {
-                        document.SelectedModule = previousSelectedModule;
-                        return;
-                    }
-                }
-                else if (HasModuleContent(closingModule) && CanSaveSelectedModule)
-                {
-                    statusMessage = "";
-                    await SaveAsync();
-                    if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
-                    {
-                        document.SelectedModule = previousSelectedModule;
-                        return;
-                    }
-                }
-                else
-                {
-                    await PersistNotepadDraftsAsync();
-                }
-            }
-            catch (Exception ex)
-            {
-                document.SelectedModule = previousSelectedModule;
-                statusMessage = $"The window stays open because its content could not be saved: {ex.Message}";
-                return;
-            }
+            // Closing a module window is not a Save command. In particular, a
+            // partially completed form must remain a Notepad draft, not be sent
+            // to the destination adapter as an incomplete canonical record.
+            // The EditorTab stays in memory, so reopening this module restores
+            // every field exactly as it was.
+            if (document is not null)
+                document.SelectedModule = "";
 
             moduleWindows.Remove(closingModule);
             activeModule = null;
-            document.SelectedModule = "";
+
+            // Persist a recoverable draft when the selected data source is
+            // available, but never make closing depend on authorization or a
+            // successful remote draft checkpoint. The current editor state is
+            // retained in this component even when remote persistence is absent.
+            if (draftStorageReady)
+            {
+                try
+                {
+                    await PersistNotepadDraftsAsync();
+                    statusMessage = "Window closed. Its unfinished content remains in Notepad drafts.";
+                }
+                catch (Exception ex)
+                {
+                    statusMessage = $"Window closed. Its unfinished content remains available in this session; draft sync failed: {ex.Message}";
+                }
+            }
+            else
+            {
+                statusMessage = "Window closed. Its unfinished content remains available in this Notepad session.";
+            }
         }
         finally
         {
