@@ -807,7 +807,9 @@
     private readonly Dictionary<string, string> savedModuleSnapshots = new(StringComparer.Ordinal);
     private List<ProfessionalHub.CanonicalWorkspace.CareerDocument> careerDocuments = ProfessionalHub.CanonicalWorkspace.CareerDocumentCatalog.EmptyData().ToList();
     private List<ProfessionalHub.Services.DirectoryPerson> vaultPeople = [];
-    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, "Communications" => communicationsReady, "Applied Jobs" => jobsReady, "Personal Vault" => vaultReady, "Career & Documents" => careerReady, _ => false };
+    private bool CanSaveModule(string module) => module switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, "Communications" => communicationsReady, "Applied Jobs" => jobsReady, "Personal Vault" => vaultReady, "Career & Documents" => careerReady, _ => false };
+    private bool CanSaveSelectedModule => CanSaveModule(SelectedModule);
+    private bool CanSaveSelectedModule_REMOVED => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, "Communications" => communicationsReady, "Applied Jobs" => jobsReady, "Personal Vault" => vaultReady, "Career & Documents" => careerReady, _ => false };
     private string SaveButtonLabel => !CanSaveSelectedModule
         ? "Module unavailable"
         : ActiveTab.GetEntryLines(SelectedModule).Any(x => !string.IsNullOrWhiteSpace(x.Text) || HasModuleRecordContent(x.Record, SelectedModule))
@@ -1267,7 +1269,6 @@
             : $"'{module}' is open. Its module mapping and save adapter are still being connected.";
         if (string.Equals(module, "Reminders", StringComparison.Ordinal) && ready && !canonicalReminderTabsLoaded)
             await LoadCanonicalReminderTabsAsync();
-        await LoadModuleDraftsAsync(module);
     }
 
     private void MinimizeActiveWindow()
@@ -1468,7 +1469,7 @@
     private async Task SaveVaultRecordAsync()
     {
         var tab = ActiveTab;
-        if (string.IsNullOrWhiteSpace(tab.VaultName))
+        if (!canonicalAutosaveInProgress && string.IsNullOrWhiteSpace(tab.VaultName))
         {
             statusMessage = "Enter a name for the vault record before saving.";
             return;
@@ -1559,7 +1560,7 @@
     private async Task SaveAppliedJobAsync()
     {
         var tab = ActiveTab;
-        if (string.IsNullOrWhiteSpace(tab.JobTitle) || string.IsNullOrWhiteSpace(tab.JobCompany))
+        if (!canonicalAutosaveInProgress && (string.IsNullOrWhiteSpace(tab.JobTitle) || string.IsNullOrWhiteSpace(tab.JobCompany)))
         {
             statusMessage = "Enter both the job title and company before saving an application.";
             return;
@@ -1593,7 +1594,7 @@
     private async Task SaveDirectoryAsync()
     {
         var tab = ActiveTab;
-        if (string.IsNullOrWhiteSpace(tab.DirectoryName))
+        if (!canonicalAutosaveInProgress && string.IsNullOrWhiteSpace(tab.DirectoryName))
         {
             statusMessage = "Enter a name before saving this directory record.";
             return;
@@ -1725,7 +1726,7 @@
     private async Task SavePaymentAsync()
     {
         var tab = ActiveTab;
-        if (string.IsNullOrWhiteSpace(tab.PaymentDescription) || string.IsNullOrWhiteSpace(tab.PaymentCounterparty))
+        if (!canonicalAutosaveInProgress && (string.IsNullOrWhiteSpace(tab.PaymentDescription) || string.IsNullOrWhiteSpace(tab.PaymentCounterparty)))
         {
             statusMessage = "Enter what the payment is for and the counterparty.";
             return;
@@ -1800,20 +1801,22 @@
     private async Task SaveStockAsync()
     {
         var tab = ActiveTab;
-        if (string.IsNullOrWhiteSpace(tab.StockName))
+        if (!canonicalAutosaveInProgress && string.IsNullOrWhiteSpace(tab.StockName))
         {
             statusMessage = "Enter an item name before saving.";
             return;
         }
-        if (!decimal.TryParse(tab.StockQuantity, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var quantity) || quantity < 0
-            || !decimal.TryParse(tab.StockThreshold, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var threshold) || threshold < 0
-            || !decimal.TryParse(tab.StockDailyUseRate, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var dailyUse) || dailyUse < 0
-            || !int.TryParse(tab.StockSupplierLeadDays, out var leadDays) || leadDays < 0)
+        var stockValuesValid =
+            decimal.TryParse(tab.StockQuantity, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var quantity) && quantity >= 0
+            && decimal.TryParse(tab.StockThreshold, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var threshold) && threshold >= 0
+            && decimal.TryParse(tab.StockDailyUseRate, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var dailyUse) && dailyUse >= 0
+            && int.TryParse(tab.StockSupplierLeadDays, out var leadDays) && leadDays >= 0;
+        if (!stockValuesValid && !canonicalAutosaveInProgress)
         {
             statusMessage = "Enter valid non-negative quantity, threshold, daily use and supplier lead-day values.";
             return;
         }
-        if (tab.StockCategory == "Custom Type" && string.IsNullOrWhiteSpace(tab.StockCustomType))
+        if (!canonicalAutosaveInProgress && tab.StockCategory == "Custom Type" && string.IsNullOrWhiteSpace(tab.StockCustomType))
         {
             statusMessage = "Enter a custom stock type.";
             return;
@@ -1821,6 +1824,7 @@
         saving = true;
         try
         {
+            if (!stockValuesValid) { quantity = 0; threshold = 0; dailyUse = 0; leadDays = 0; }
             HouseholdStockItem item;
             if (string.IsNullOrWhiteSpace(tab.SavedStockId))
             {
@@ -1891,10 +1895,10 @@
         var tab = ActiveTab;
         if (!DateOnly.TryParse(tab.MedicalDate, out var recordedDate))
         {
-            statusMessage = "Choose a valid medical record date.";
-            return;
+            if (canonicalAutosaveInProgress) recordedDate = DateOnly.FromDateTime(DateTime.Today);
+            else { statusMessage = "Choose a valid medical record date."; return; }
         }
-        if (string.IsNullOrWhiteSpace(tab.MedicalTest) && string.IsNullOrWhiteSpace(tab.Description))
+        if (!canonicalAutosaveInProgress && string.IsNullOrWhiteSpace(tab.MedicalTest) && string.IsNullOrWhiteSpace(tab.Description))
         {
             statusMessage = "Enter a test, visit or procedure, or add notes before saving.";
             return;
@@ -1966,15 +1970,17 @@
         var tab = ActiveTab;
         if (!DateOnly.TryParse(tab.FinanceDate, out var transactionDate))
         {
-            statusMessage = "Choose a valid transaction date.";
-            return;
+            if (canonicalAutosaveInProgress) transactionDate = DateOnly.FromDateTime(DateTime.Today);
+            else { statusMessage = "Choose a valid transaction date."; return; }
         }
-        if (!decimal.TryParse(tab.FinanceAmount, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var amount) || amount <= 0)
+        var amountValid = decimal.TryParse(tab.FinanceAmount, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var amount) && amount >= 0;
+        if (!amountValid && !canonicalAutosaveInProgress)
         {
-            statusMessage = "Enter an amount greater than zero.";
+            statusMessage = "Enter an amount greater than or equal to zero.";
             return;
         }
-        if (string.IsNullOrWhiteSpace(tab.FinanceCategory))
+        if (canonicalAutosaveInProgress && !amountValid) amount = 0;
+        if (!canonicalAutosaveInProgress && string.IsNullOrWhiteSpace(tab.FinanceCategory))
         {
             statusMessage = "Enter a transaction category.";
             return;
@@ -1983,13 +1989,14 @@
         try
         {
             var destinationMonthDate = ActiveTab.WorkingMonth;
+            var financeCategory = string.IsNullOrWhiteSpace(tab.FinanceCategory) ? "Miscellaneous" : tab.FinanceCategory.Trim();
             var contributors = await PersonalRecords.GetFinanceContributorsAsync();
             var record = new FinanceRecord
             {
                 Id = tab.SavedFinanceId ?? Guid.NewGuid().ToString("N"),
                 TransactionDate = transactionDate,
                 Type = tab.FinanceType,
-                Category = tab.FinanceCategory.Trim(),
+                Category = financeCategory,
                 Amount = amount,
                 Merchant = tab.FinanceMerchant.Trim(),
                 Reference = tab.FinanceReference.Trim(),
@@ -2438,7 +2445,7 @@
             return;
         }
         if (SelectedModule != "Reminders") return;
-        if (string.IsNullOrWhiteSpace(ActiveTab.Title) && string.IsNullOrWhiteSpace(ActiveTab.Description))
+        if (!canonicalAutosaveInProgress && string.IsNullOrWhiteSpace(ActiveTab.Title) && string.IsNullOrWhiteSpace(ActiveTab.Description))
         {
             statusMessage = "Enter a reminder title or description before saving.";
             return;
