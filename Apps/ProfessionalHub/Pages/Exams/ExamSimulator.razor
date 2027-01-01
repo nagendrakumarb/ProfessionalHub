@@ -3300,7 +3300,7 @@
     private async Task PrepareQuestionImagesAsync(Func<int, int, Task>? reportProgress = null)
     {
         if (questionImagesPrepared || _questions.Count == 0) return;
-        questionImageModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/question-images.js?v=20270101-2");
+        questionImageModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/question-images.js?v=20270101-3");
         var uniqueImages = new HashSet<byte[]>(ReferenceEqualityComparer.Instance);
         foreach (var question in _questions)
         {
@@ -3326,7 +3326,7 @@
                     var mimeType = imageBytes.Length > 3 && imageBytes[0] == 0xFF && imageBytes[1] == 0xD8
                         ? "image/jpeg" : "image/png";
                     var url = await questionImageModule.InvokeAsync<string>(
-                        "createObjectUrl", imageBytes, mimeType);
+                        "createObjectUrl", Convert.ToBase64String(imageBytes), mimeType);
                     if (string.IsNullOrWhiteSpace(url))
                         throw new InvalidOperationException("The browser returned an empty URL for a question image.");
                     questionImageUrlCache[imageBytes] = url;
