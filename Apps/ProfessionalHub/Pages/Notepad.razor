@@ -2968,8 +2968,8 @@
             // file even when the collection index shown by the module has not refreshed.
             var canonicalReminderPath = $"Reminders/Sticky/{Uri.EscapeDataString(reminderId)}.yaml";
             await JS.InvokeVoidAsync("professionalHub.sessionFolder.invalidateCanonicalMetadata", canonicalReminderPath);
-            var visiblePage = await ReminderCatalog.ReadPageAsync(0, 100);
-            if (!visiblePage.Items.Any(item => string.Equals(item.Id, reminderId, StringComparison.Ordinal)))
+            var visibleRecords = await ReminderCatalog.ReadAllPagesAsync();
+            if (!visibleRecords.Any(item => string.Equals(item.Id, reminderId, StringComparison.Ordinal)))
                 throw new IOException("The reminder was written, but it is not yet discoverable in the Reminders collection. Refresh the Reminders workspace and retry.");
 
             statusMessage = "Reminder saved, verified, and visible in the Reminders workspace. The complete document text and schedule are stored.";
