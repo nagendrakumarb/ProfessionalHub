@@ -1510,7 +1510,20 @@
         // Flush the module-owned record before removing its editor surface.
         // The row itself remains in the owning module's canonical collection.
         if (!string.IsNullOrWhiteSpace(tab.SelectedModule))
-            await PersistTabDraftAsync(tab, tab.SelectedModule);
+        {
+            var module = tab.SelectedModule;
+            await PersistTabDraftAsync(tab, module);
+            if (HasModuleRecordContent(tab, module))
+            {
+                var currentSnapshot = System.Text.Json.JsonSerializer.Serialize(tab);
+                if (!lastDraftSnapshots.TryGetValue(tab.Id, out var savedSnapshot)
+                    || !string.Equals(savedSnapshot, currentSnapshot, StringComparison.Ordinal))
+                {
+                    statusMessage = $"{module} still has unsaved content. The tab remains open until its canonical module record is saved.";
+                    return;
+                }
+            }
+        }
         var index = tabs.FindIndex(x => x.Id == id);
         var wasActive = activeTabId == id;
         tabs.RemoveAt(index);
