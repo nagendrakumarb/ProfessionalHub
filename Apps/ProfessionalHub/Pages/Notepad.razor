@@ -3,7 +3,6 @@
 @inherits CanonicalComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
-@inject ModuleEditorDraftStore ModuleDrafts
 @inject IJSRuntime JS
 @inject Microsoft.Extensions.Logging.ILogger<Notepad> Logger
 @inject NavigationManager Navigation
@@ -801,7 +800,6 @@
     private string draftAutosaveMessage = "";
     private CancellationTokenSource? draftAutosaveCancellation;
     private Task? draftAutosaveTask;
-    private readonly HashSet<string> loadedDraftModules = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, string> lastDraftSnapshots = new();
     private bool closingWindow;
     private bool disposed;
@@ -972,105 +970,69 @@
         finally { loading = false; }
         if (!disposed && ready && string.Equals(requestedModule, "Reminders", StringComparison.Ordinal))
             await LoadCanonicalReminderTabsAsync();
-        if (!string.IsNullOrWhiteSpace(requestedModule) && Modules.Contains(requestedModule, StringComparer.Ordinal))
-            await LoadModuleDraftsAsync(requestedModule);
 
         draftAutosaveCancellation = new CancellationTokenSource();
         draftAutosaveTask = RunDraftAutosaveLoopAsync(draftAutosaveCancellation.Token);
     }
 
-    private static bool TryGetDraftOwner(string module, out string ownerModule, out string? featureFile)
-    {
-        (ownerModule, featureFile) = module switch
-        {
-            "Reminders" => ("Reminders", "sticky-reminders.yaml"),
-            "Directory" => ("Directory", "people-directory.yaml"),
-            "Quick Capture" => ("Notes", "quick-capture.yaml"),
-            "Income & Expenditure" => ("Finance", "finance-records.yaml"),
-            "Payments" => ("Finance", "payment-settlements.yaml"),
-            "Medical Records" => ("Health", "medical-records.yaml"),
-            "Household Stock" => ("Stock", "household-stock.yaml"),
-            "Communications" => ("Communications", "communication-settings.yaml"),
-            "Applied Jobs" => ("Career", "applied-jobs.yaml"),
-            "Personal Vault" => ("Vault", "personal-vault.yaml"),
-            "Career & Documents" => ("Career", null),
-            "Resume Analysis" => ("Career", "resume-analysis.yaml"),
-            _ => ("", null)
-        };
-        return !string.IsNullOrWhiteSpace(ownerModule);
-    }
-
-    private async Task LoadModuleDraftsAsync(string module)
-    {
-        if (loadedDraftModules.Contains(module) || !TryGetDraftOwner(module, out var owner, out var featureFile))
-            return;
-        try
-        {
-            var drafts = await ModuleDrafts.ReadAsync(owner, featureFile);
-            if (disposed) return;
-            var existingIds = tabs.Select(x => x.Id).ToHashSet();
-            var restored = new List<EditorTab>();
-            foreach (var item in drafts.Where(x => x.Draft.TargetModule == module))
-            {
-                var tab = System.Text.Json.JsonSerializer.Deserialize<EditorTab>(item.Draft.TabJson);
-                if (tab is null || existingIds.Contains(tab.Id)) continue;
-                tab.SelectedModule = module;
-                tabs.Add(tab);
-                existingIds.Add(tab.Id);
-                restored.Add(tab);
-                lastDraftSnapshots[tab.Id] = item.Draft.TabJson;
-            }
-            loadedDraftModules.Add(module);
-            if (restored.Count > 0)
-            {
-                activeTabId = restored[0].Id;
-                activeModule = module;
-                statusMessage = $"{restored.Count} unfinished {module} row(s) restored from the module's canonical draft collection.";
-            }
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "Could not restore {Module} Notepad drafts from canonical module storage.", module);
-            draftAutosaveMessage = $"{module} drafts will be restored when its canonical data source is available.";
-        }
-    }
-
     private async Task PersistTabDraftAsync(EditorTab tab, string module)
     {
         if (tab is null || string.IsNullOrWhiteSpace(module)
-            || !TryGetDraftOwner(module, out var owner, out var featureFile))
+            || !HasModuleRecordContent(tab, module)
+            || !CanSaveModule(module))
             return;
+
+        var snapshot = System.Text.Json.JsonSerializer.Serialize(tab);
+        if (lastDraftSnapshots.TryGetValue(tab.Id, out var previous)
+            && string.Equals(previous, snapshot, StringComparison.Ordinal))
+            return;
+
+        var previousOverride = activeEntryOverride;
+        var previousModule = tab.SelectedModule;
         try
         {
-            var json = System.Text.Json.JsonSerializer.Serialize(tab);
-            var changed = await ModuleDrafts.SaveAsync(owner, featureFile, new ModuleEditorDraft
+            tab.SelectedModule = module;
+            activeEntryOverride = tab;
+            canonicalAutosaveInProgress = true;
+            statusMessage = "";
+            await SaveCurrentEntryAsync();
+            if (statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
             {
-                Id = tab.Id.ToString("N"),
-                TargetModule = module,
-                TabName = tab.Name,
-                TabJson = json
-            });
-            lastDraftSnapshots[tab.Id] = json;
-            if (changed) draftAutosaveMessage = $"Draft autosaved to {module} · {DateTime.Now:HH:mm:ss}";
+                lastDraftSnapshots[tab.Id] = System.Text.Json.JsonSerializer.Serialize(tab);
+                draftAutosaveMessage = $"{module} record autosaved · {DateTime.Now:HH:mm:ss}";
+            }
+            else
+            {
+                draftAutosaveMessage = $"{module}: {statusMessage}";
+            }
         }
         catch (Exception ex)
         {
-            Logger.LogDebug(ex, "Notepad autosave for {Module} is waiting for the canonical data source.", module);
-            draftAutosaveMessage = $"{module} draft autosave is waiting for its authorized data source.";
+            Logger.LogDebug(ex, "Canonical Notepad autosave for {Module} will retry.", module);
+            draftAutosaveMessage = $"{module} record autosave will retry: {ex.Message}";
+        }
+        finally
+        {
+            canonicalAutosaveInProgress = false;
+            activeEntryOverride = previousOverride;
+            tab.SelectedModule = previousModule;
         }
     }
 
     private async Task PersistAllModuleDraftsAsync()
     {
-        foreach (var tab in tabs.ToArray())
+        foreach (var document in tabs.ToArray())
         {
             if (disposed) return;
-            if (string.IsNullOrWhiteSpace(tab.SelectedModule)) continue;
-            var json = System.Text.Json.JsonSerializer.Serialize(tab);
-            if (lastDraftSnapshots.TryGetValue(tab.Id, out var previous)
-                && string.Equals(previous, json, StringComparison.Ordinal))
-                continue;
-            await PersistTabDraftAsync(tab, tab.SelectedModule);
+            var module = document.SelectedModule;
+            if (string.IsNullOrWhiteSpace(module)) continue;
+            await PersistTabDraftAsync(document, module);
+            foreach (var line in document.GetEntryLines(module).ToArray())
+            {
+                if (disposed) return;
+                line.Record.SelectedModule = module;
+                await PersistTabDraftAsync(line.Record, module);
+            }
         }
     }
 
@@ -2380,8 +2342,7 @@
                 await SaveCurrentEntryAsync();
                 if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
                 {
-                    await PersistTabDraftAsync(document, module);
-                    statusMessage = $"This {module} row is incomplete or needs correction. It has been retained as a module draft and can be completed later.";
+                    statusMessage = $"This {module} record is not yet valid for its module workspace: {statusMessage}";
                     return;
                 }
                 savedModuleSnapshots[snapshotKey] = ModuleRecordSnapshot(record, line);
