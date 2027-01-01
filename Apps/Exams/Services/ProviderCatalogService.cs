@@ -80,7 +80,7 @@ public sealed class ProviderCatalogService
                 schemaVersion = 1,
                 updatedUtc = DateTimeOffset.UtcNow,
                 providers = visible
-            }, new JsonSerializerOptions { WriteIndented = true });
+            }, new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
             var body = new JsonObject
             {
                 ["message"] = "Publish provider catalogue",
