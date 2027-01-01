@@ -43,6 +43,8 @@ public static class Program
         services.AddSingleton<CreatorDocument>();
         services.AddSingleton<QuestionBankService>();
         services.AddSingleton<ExamBlueprintService>();
+        services.AddSingleton<BulkQuestionImportService>();
+        services.AddSingleton<StandardQuestionTemplateService>();
         services.AddSingleton<RecentExamsService>();
 
         services.AddSingleton<ThemeService>();
