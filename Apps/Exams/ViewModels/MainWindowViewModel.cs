@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using OpenExamSuite.Creator.Localization;
 using OpenExamSuite.Creator.Services;
 using OpenExamSuite.Creator.Engine.Models;
+using OpenExamSuite.Creator.Engine.Services;
 using OpenExamSuite.Shared.Enums;
 using OpenExamSuite.Storage.Enums;
 using OpenExamSuite.Shared.Avalonia.ViewModels;
@@ -18,6 +19,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private readonly ShellServices _shell;
     private readonly ThemeService _theme;
     private readonly ToastService _toasts;
+    private readonly StandardQuestionTemplateService _questionTemplates;
     private readonly string _previewPath = Path.Combine(Path.GetTempPath(), $"oes-preview-{Environment.ProcessId}.oef");
     private readonly WorkspaceViewModel _workspace;
     private readonly StartViewModel _start;
@@ -26,11 +28,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private bool _initialized;
     private bool _closingWithoutSave;
 
-    public MainWindowViewModel(ShellServices shell, ThemeService theme, ToastService toasts)
+    public MainWindowViewModel(ShellServices shell, ThemeService theme, ToastService toasts, StandardQuestionTemplateService questionTemplates)
     {
         _shell = shell;
         _theme = theme;
         _toasts = toasts;
+        _questionTemplates = questionTemplates;
 
         _workspace = new WorkspaceViewModel(shell);
         _start = new StartViewModel(shell, this);
@@ -280,6 +283,37 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             return;
 
         LoadPath(path);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanEditDocument))]
+    private async Task ImportQuestionTemplateAsync()
+    {
+        var path = await _shell.Dialogs.PickOpenFileAsync(
+            "Import questions from Excel template",
+            DialogService.XlsxType);
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+
+        try
+        {
+            await using var stream = File.OpenRead(path);
+            var drafts = _questionTemplates.ReadTemplate(stream, Path.GetFileName(path));
+            if (drafts.Count == 0)
+            {
+                _toasts.ShowWarning("The selected template does not contain any questions.");
+                return;
+            }
+
+            if (!await _shell.Dialogs.ConfirmQuestionTemplateImportAsync(drafts.Count, path))
+                return;
+
+            var imported = _shell.Document.ImportQuestions(drafts);
+            _toasts.Show($"Imported {imported} question(s). Save the exam to keep your changes.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+        {
+            _toasts.ShowWarning($"Could not import the question template: {ex.Message}");
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanEditDocument))]

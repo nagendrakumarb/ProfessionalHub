@@ -61,6 +61,23 @@ public sealed class DialogService
         await dialog.ShowDialog(owner);
     }
 
+    public async Task<bool> ConfirmQuestionTemplateImportAsync(int questionCount, string sourceName)
+    {
+        var owner = Owner;
+        if (owner == null)
+            return false;
+
+        var box = new MessageDialog
+        {
+            DataContext = new
+            {
+                Title = "Import questions",
+                Message = $"Import {questionCount} question(s) from '{Path.GetFileName(sourceName)}' into the current exam?"
+            }
+        };
+        return await box.ShowDialog(owner);
+    }
+
     public async Task<bool> ConfirmRecoveryAsync(string? sourcePath)
     {
         var owner = Owner;
@@ -130,6 +147,12 @@ public sealed class DialogService
     {
         Patterns = ["*.xml"],
         MimeTypes = ["application/xml"]
+    };
+
+    public static FilePickerFileType XlsxType { get; } = new("Excel question template")
+    {
+        Patterns = ["*.xlsx"],
+        MimeTypes = ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"]
     };
 
     public static FilePickerFileType PdfType { get; } = new("PDF document")

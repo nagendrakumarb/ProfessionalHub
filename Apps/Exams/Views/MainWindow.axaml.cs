@@ -61,7 +61,8 @@ public partial class MainWindow : Window
                 Menu = new NativeMenu
                 {
                     new NativeMenuItem(Strings.Get("Menu_ImportJson")) { Command = viewModel.ImportJsonCommand },
-                    new NativeMenuItem(Strings.Get("Menu_ImportXml")) { Command = viewModel.ImportXmlCommand }
+                    new NativeMenuItem(Strings.Get("Menu_ImportXml")) { Command = viewModel.ImportXmlCommand },
+                    new NativeMenuItem("Questions from Excel template...") { Command = viewModel.ImportQuestionTemplateCommand }
                 }
             },
             CreateExportMenu(viewModel),

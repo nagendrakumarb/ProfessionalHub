@@ -20,6 +20,8 @@
         <MenuItem Header="{loc:Loc Menu_Import}">
           <MenuItem Header="{loc:Loc Menu_ImportJson}" Command="{Binding ImportJsonCommand}"/>
           <MenuItem Header="{loc:Loc Menu_ImportXml}" Command="{Binding ImportXmlCommand}"/>
+          <Separator/>
+          <MenuItem Header="Questions from Excel template..." Command="{Binding ImportQuestionTemplateCommand}"/>
         </MenuItem>
         <MenuItem Header="{loc:Loc Menu_Export}" IsEnabled="{Binding HasDocument}">
           <MenuItem Header="{loc:Loc Menu_ExportJson}" Command="{Binding ExportJsonCommand}"/>

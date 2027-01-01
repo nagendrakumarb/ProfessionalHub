@@ -275,6 +275,53 @@ public sealed class CreatorDocument
         return DocumentSaveResult.Ok(filePath);
     }
 
+    /// <summary>Imports a validated set of question drafts as one undoable document operation.</summary>
+    public int ImportQuestions(IReadOnlyList<BulkQuestionDraft> drafts)
+    {
+        ArgumentNullException.ThrowIfNull(drafts);
+        if (!_hasDocument)
+            throw new InvalidOperationException("Create or open an exam before importing questions.");
+
+        var selected = drafts.Where(draft => draft.IsSelected).ToArray();
+        if (selected.Length == 0)
+            return 0;
+
+        var prepared = selected.Select(draft =>
+        {
+            var question = draft.ToQuestion(0);
+            if (string.IsNullOrWhiteSpace(question.Text))
+                throw new InvalidDataException($"Question at source row {draft.SourceIndex} has no question text.");
+            if (question.Options.Count < 2)
+                throw new InvalidDataException($"Question at source row {draft.SourceIndex} must contain at least two options.");
+            if (question.Answers.Length == 0 || question.Answers.Any(answer => !question.Options.Any(option => option.Alphabet == answer)))
+                throw new InvalidDataException($"Question at source row {draft.SourceIndex} has an invalid correct answer.");
+            question.QuestionType = question.IsMultipleChoice ? "MultipleChoice" : "SingleChoice";
+            return (Section: string.IsNullOrWhiteSpace(draft.Section) ? "Imported Questions" : draft.Section.Trim(), Question: question);
+        }).ToArray();
+
+        PushUndo("Import questions");
+        foreach (var group in prepared.GroupBy(item => item.Section, StringComparer.OrdinalIgnoreCase))
+        {
+            var section = _exam.Sections.FirstOrDefault(item =>
+                string.Equals(item.Title, group.Key, StringComparison.OrdinalIgnoreCase));
+            if (section == null)
+            {
+                section = new Section { Id = Guid.NewGuid().ToString("N"), Title = group.Key };
+                _exam.Sections.Add(section);
+            }
+
+            foreach (var item in group)
+                section.Questions.Add(item.Question);
+        }
+
+        RebuildNodes();
+        RenumberQuestions();
+        Revalidate();
+        var first = prepared[0].Question;
+        SelectedNodeId = _nodes.Values.First(node => ReferenceEquals(node.Question, first)).Id;
+        return prepared.Length;
+    }
+
     public void MarkDirty()
     {
         IsDirty = true;
