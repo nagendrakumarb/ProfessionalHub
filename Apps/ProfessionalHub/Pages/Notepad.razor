@@ -772,6 +772,7 @@
         public string JobPostedAt { get; set; } = "";
         public string JobSource { get; set; } = "Notepad";
         public string? SavedAppliedJobId { get; set; }
+        public string? SavedAppliedJobFingerprint { get; set; }
         public string JobDescription { get; set; } = "";
         public string JobStatus { get; set; } = "Applied";
         public string VaultRecordId { get; set; } = "";
@@ -1299,6 +1300,7 @@
                     Name = $"{record.Company} · {record.Title}",
                     SelectedModule = "Applied Jobs",
                     SavedAppliedJobId = record.ProviderJobId,
+                    SavedAppliedJobFingerprint = record.Fingerprint,
                     JobTitle = record.Title,
                     JobCompany = record.Company,
                     JobLocation = record.Location,
@@ -1982,7 +1984,14 @@
                 Url: tab.JobUrl.Trim(),
                 PostedAt: tab.JobPostedAt.Trim(),
                 Source: string.IsNullOrWhiteSpace(tab.JobSource) ? "Notepad" : tab.JobSource.Trim());
-            var result = await JobApplications.SaveAsync([job], tab.JobStatus);
+            JobSaveResult result;
+            if (!string.IsNullOrWhiteSpace(tab.SavedAppliedJobFingerprint))
+                result = await JobApplications.UpdateExistingAsync(tab.SavedAppliedJobFingerprint, job, tab.JobStatus);
+            else
+            {
+                result = await JobApplications.SaveAsync([job], tab.JobStatus);
+                tab.SavedAppliedJobFingerprint = JobApplicationStore.Fingerprint(job);
+            }
             tab.Name = $"{tab.JobCompany.Trim()} · {tab.JobTitle.Trim()}";
             statusMessage = result.Message;
         }

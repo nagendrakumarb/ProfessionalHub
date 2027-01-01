@@ -81,6 +81,31 @@ public sealed partial class JobApplicationStore(
         return new JobSaveResult(saved,updated,total,$"{saved} job(s) saved and {updated} updated in applied jobs.");
     }
 
+    public async ValueTask<JobSaveResult> UpdateExistingAsync(string fingerprint, NormalizedJob job, string status)
+    {
+        if (string.IsNullOrWhiteSpace(fingerprint))
+            throw new ArgumentException("A canonical applied-job fingerprint is required.", nameof(fingerprint));
+
+        var lease = await home.CheckoutAsync(fingerprint, "Applied jobs Notepad editor");
+        try
+        {
+            var previous = lease.WorkingCopy;
+            var updated = ToRecord(job, status, previous.ResumeFileName, previous.ResumeBase64) with
+            {
+                Fingerprint = fingerprint,
+                RecordedAt = previous.RecordedAt
+            };
+            var returned = await home.ReturnAsync(lease, updated);
+            if (!returned.Success) throw new CanonicalConflictException(fingerprint);
+            var count = await catalog.ReadPageAsync(0, 1);
+            return new JobSaveResult(0, 1, count.Total ?? 1, "Applied job updated in the existing Career / Applications record.");
+        }
+        finally
+        {
+            if (!lease.IsReleased) await home.ReleaseWithoutChangesAsync(lease);
+        }
+    }
+
     public async ValueTask<JobSaveResult> UpdateStatusAsync(IEnumerable<string> fingerprints, string status)
     {
         var updated=0;
