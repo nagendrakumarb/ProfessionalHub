@@ -40,11 +40,15 @@
                     </label>
                 }
             </div>
-            @if (PracticeMode && CheckedQuestions.Contains(_displayIndex))
+            @if (PracticeMode && !HasCorrectAnswer(DisplayQuestion))
+            {
+                <div class="oes-inline-warning" role="status">This question has no verified correct answer. You can practise it, but your response cannot be automatically graded.</div>
+            }
+            else if (PracticeMode && CheckedQuestions.Contains(_displayIndex))
             {
                 <div class="oes-feedback @(DisplayCorrect ? "good" : "bad")"><strong>@(DisplayCorrect ? "Correct answer" : "Not quite — review the correct answer")</strong>@if (!string.IsNullOrWhiteSpace(DisplayQuestion.Explanation)) { <p>@DisplayQuestion.Explanation</p> }</div>
             }
-            <div class="oes-question-actions"><button class="oes-button oes-secondary" @onclick="ToggleFlag">@(Flagged.Contains(_displayIndex) ? "⚑ Flagged" : "⚐ Flag for review")</button>@if (PracticeMode && !CheckedQuestions.Contains(_displayIndex)) { <button class="oes-button oes-outline" @onclick="CheckAnswer" disabled="@(DisplayAnswers.Count == 0)">Check answer</button> }</div>
+            <div class="oes-question-actions"><button class="oes-button oes-secondary" @onclick="ToggleFlag">@(Flagged.Contains(_displayIndex) ? "⚑ Flagged" : "⚐ Flag for review")</button>@if (PracticeMode && HasCorrectAnswer(DisplayQuestion) && !CheckedQuestions.Contains(_displayIndex)) { <button class="oes-button oes-outline" @onclick="CheckAnswer" disabled="@(DisplayAnswers.Count == 0)">Check answer</button> }</div>
         </section><ExamQuestionNavigator Revision="@NavigatorRevision" CurrentIndex="@_displayIndex" AnsweredCount="@_displayAnsweredCount" NavigatorItems="@NavigatorItems" Answers="@Answers" Flagged="@Flagged" OnNavigate="NavigateToQuestion" OnOpenReview="OnOpenReview" /></div>
         <footer class="oes-player-footer"><button class="oes-button oes-secondary" @onclick="() => NavigateToQuestion(_displayIndex - 1)" disabled="@(_displayIndex == 0)">← Previous</button><span>Question @(_displayIndex + 1) of @Questions.Count</span><button class="oes-button oes-secondary" @onclick="() => NavigateToQuestion(_displayIndex + 1)" disabled="@(_displayIndex == QuestionCount - 1)">Next →</button></footer>
     }
@@ -84,6 +88,8 @@
     private HashSet<char> DisplayAnswers => _displayIndex >= 0 && _displayIndex < Answers.Count ? Answers[_displayIndex] : EmptyAnswers;
     private static readonly HashSet<char> EmptyAnswers = [];
     private bool DisplayLocked => LockedQuestions.Contains(_displayIndex);
+    private static bool HasCorrectAnswer(global::OpenExamSuite.Shared.Question question) =>
+        question.Answers is { Length: > 0 } && question.Answers.Any(answer => answer != '\0');
     private string DisplaySectionTitle => SectionTitleByQuestion.GetValueOrDefault(DisplayQuestion, "");
     private double DisplayProgressPercent => Questions.Count == 0 ? 0 : _displayAnsweredCount * 100d / Questions.Count;
     private bool DisplayCorrect => DisplayQuestion.IsMultipleChoice
