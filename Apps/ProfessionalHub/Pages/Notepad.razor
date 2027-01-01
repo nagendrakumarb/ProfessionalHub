@@ -766,6 +766,7 @@
         public string JobUrl { get; set; } = "";
         public string JobPostedAt { get; set; } = "";
         public string JobSource { get; set; } = "Notepad";
+        public string? SavedAppliedJobId { get; set; }
         public string JobDescription { get; set; } = "";
         public string JobStatus { get; set; } = "Applied";
         public string VaultRecordId { get; set; } = "";
@@ -1575,8 +1576,9 @@
         saving = true;
         try
         {
+            tab.SavedAppliedJobId ??= $"notepad:{tab.Id:N}";
             var job = new NormalizedJob(
-                Id: tab.JobUrl.Trim(),
+                Id: tab.SavedAppliedJobId,
                 Title: tab.JobTitle.Trim(),
                 Company: tab.JobCompany.Trim(),
                 Location: tab.JobLocation.Trim(),

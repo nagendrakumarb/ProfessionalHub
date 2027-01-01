@@ -107,14 +107,19 @@ public sealed partial class JobApplicationStore(
 
     public static string Fingerprint(NormalizedJob job)
     {
-        var identity = string.Join("|",
-            Normalize(job.Source),
-            Normalize(job.Id),
-            Normalize(job.Url),
-            Normalize(job.Title),
-            Normalize(job.Company),
-            Normalize(job.Location),
-            NormalizeDate(job.PostedAt));
+        // Notepad rows are canonical module records. Their stable row ID must
+        // survive edits to title/company/location; imported jobs retain the
+        // content-based identity used for de-duplication.
+        var identity = job.Id.StartsWith("notepad:", StringComparison.Ordinal)
+            ? string.Join("|", Normalize(job.Source), Normalize(job.Id))
+            : string.Join("|",
+                Normalize(job.Source),
+                Normalize(job.Id),
+                Normalize(job.Url),
+                Normalize(job.Title),
+                Normalize(job.Company),
+                Normalize(job.Location),
+                NormalizeDate(job.PostedAt));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))).ToLowerInvariant();
     }
 
