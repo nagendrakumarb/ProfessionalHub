@@ -249,7 +249,7 @@ public sealed class ProviderManagementView : UserControl
 
     private Control Field(string label, Control editor, string hint)
     {
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("190,Auto,*"), ColumnSpacing = 9, Margin = new Thickness(0, 3) };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("190,Auto,*"), Margin = new Thickness(0, 3) };
         row.Children.Add(new TextBlock { Text = label, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
         var info = HelpButton(label, hint); Grid.SetColumn(info, 1); row.Children.Add(info);
         Grid.SetColumn(editor, 2); editor.HorizontalAlignment = HorizontalAlignment.Stretch; editor.MinWidth = 170; row.Children.Add(editor);

@@ -29,7 +29,7 @@
     <TextBlock Text="{loc:Loc Editor_Instructions}" Classes="label"/>
     <TextBox Text="{Binding Instructions, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Height="80"/>
 
-    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="6">
+    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto">
       <TextBlock Grid.Row="0" Grid.Column="0" Text="{loc:Loc Editor_PassMark}" Classes="label"/>
       <TextBlock Grid.Row="0" Grid.Column="1" Text="{loc:Loc Editor_TimeLimit}" Classes="label"/>
 
@@ -47,7 +47,7 @@
     <Separator Margin="0,8"/>
     <TextBlock Text="Exam blueprint" Classes="title"/>
     <TextBlock Text="Choose fixed question counts per section or allocate the total exam questions by section weight. The blueprint is checked against active Real Exam questions before publishing." Classes="caption" TextWrapping="Wrap"/>
-    <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+    <Grid ColumnDefinitions="*,*">
       <StackPanel Grid.Column="0" Spacing="4">
         <TextBlock Text="Allocation method" Classes="label"/>
         <ComboBox ItemsSource="{Binding BlueprintAllocationModes}" SelectedItem="{Binding BlueprintAllocationMode, Mode=TwoWay}" MinHeight="34"/>
@@ -61,7 +61,7 @@
 
     <TextBlock Text="Real examination scheduling &amp; eligibility" Classes="title"/>
     <TextBlock Text="These policy settings are saved inside the exam file and travel with it when you publish through the existing GitHub deployment workflow. Candidates see the enforced rules, not these controls." Classes="caption" TextWrapping="Wrap"/>
-    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="6">
+    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
       <TextBlock Grid.Row="0" Grid.Column="0" Text="Minimum advance notice (hours; minimum 24)" Classes="label" TextWrapping="Wrap"/>
       <TextBlock Grid.Row="0" Grid.Column="1" Text="Failed-exam cooldown (hours)" Classes="label" TextWrapping="Wrap"/>
       <NumericUpDown Grid.Row="1" Grid.Column="0" Value="{Binding MinimumAdvanceSchedulingHours}" Minimum="24" Maximum="8760" Increment="1"/>

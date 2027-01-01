@@ -253,7 +253,7 @@ public sealed class GitHubPublishDialog : Window
         };
         var dismissStatus = new Button { Content = "×", Padding = new Thickness(6, 0), MinWidth = 28, MinHeight = 28, Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
         dismissStatus.Click += async (_, _) => await HideStatusToastAsync();
-        var statusRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+        var statusRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         statusRow.Children.Add(_status);
         Grid.SetColumn(dismissStatus, 1);
         statusRow.Children.Add(dismissStatus);
@@ -395,7 +395,7 @@ public sealed class GitHubPublishDialog : Window
         metrics.Children.Add(attentionMetric);
         historyFields.Children.Add(metrics);
 
-        var historyContent = new Grid { ColumnDefinitions = new ColumnDefinitions("1.15*,*"), ColumnSpacing = 14 };
+        var historyContent = new Grid { ColumnDefinitions = new ColumnDefinitions("1.15*,*") };
         _deploymentHistoryList.ItemTemplate = new FuncDataTemplate<DeploymentHistoryEntry>((entry, _) => BuildHistoryCard(entry), true);
         historyContent.Children.Add(new Border
         {
@@ -594,7 +594,7 @@ public sealed class GitHubPublishDialog : Window
             Child = publishMenuItems
         };
         publishMenuButton.Click += (_, _) => _publishMenuPopup.IsOpen = !_publishMenuPopup.IsOpen;
-        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto,Auto"), Margin = new Thickness(14, 8, 14, 12), ColumnSpacing = 10 };
+        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto,Auto"), Margin = new Thickness(14, 8, 14, 12) };
         footer.Children.Add(resetChanges);
         Grid.SetColumn(_pendingChangesLabel, 1);
         footer.Children.Add(_pendingChangesLabel);
@@ -727,7 +727,7 @@ public sealed class GitHubPublishDialog : Window
                 HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center }
         };
-        var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+        var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         heading.Children.Add(new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeight.SemiBold, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
         var tag = new Border { Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(8),
             Background = new SolidColorBrush(Color.Parse("#F1F5F9")),
@@ -740,7 +740,7 @@ public sealed class GitHubPublishDialog : Window
         var actionButton = new Button { Content = actionText, MinWidth = 150, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right };
         actionButton.Click += (_, _) => action();
         body.Children.Add(actionButton);
-        var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 14 };
+        var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
         layout.Children.Add(badge); Grid.SetColumn(body, 1); layout.Children.Add(body);
         return new Border { Padding = new Thickness(14), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1),
             BorderBrush = new SolidColorBrush(Color.Parse("#DCE5EF")), Background = Brushes.White, Child = layout };
@@ -875,7 +875,6 @@ public sealed class GitHubPublishDialog : Window
         var header = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("34,*"),
-            ColumnSpacing = 10,
             MinHeight = 48,
             Children = { icon, labels }
         };
@@ -949,7 +948,6 @@ public sealed class GitHubPublishDialog : Window
         var row = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("190,Auto,*"),
-            ColumnSpacing = 10,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             Margin = new Thickness(0, 2, 0, 2)
         };
@@ -971,7 +969,7 @@ public sealed class GitHubPublishDialog : Window
 
     private Control CreateOptionRow(CheckBox option, string helpTitle, string help)
     {
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8, Margin = new Thickness(0, 3) };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 3) };
         row.Children.Add(option);
         var info = CreateHelpButton(helpTitle, help);
         Grid.SetColumn(info, 1);
@@ -1261,7 +1259,6 @@ public sealed class GitHubPublishDialog : Window
         var wrapper = new Grid
         {
             RowDefinitions = new RowDefinitions("Auto,Auto,*"),
-            RowSpacing = 6,
             VerticalAlignment = VerticalAlignment.Stretch
         };
         wrapper.Children.Add(new TextBlock { Text = explanation, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12, Opacity = 0.8 });
