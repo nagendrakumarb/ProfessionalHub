@@ -1889,12 +1889,7 @@
     private async Task SaveVaultRecordAsync()
     {
         var tab = ActiveTab;
-        if (!canonicalAutosaveInProgress && string.IsNullOrWhiteSpace(tab.VaultName))
-        {
-            statusMessage = "Enter a name for the vault record before saving.";
-            return;
-        }
-        if (!canonicalAutosaveInProgress && (tab.VaultCategory.Length > 100 || tab.VaultPersonName.Length > 120))
+if (!canonicalAutosaveInProgress && (tab.VaultCategory.Length > 100 || tab.VaultPersonName.Length > 120))
         {
             statusMessage = "The category or person name is too long.";
             return;
@@ -1981,12 +1976,7 @@
     private async Task SaveAppliedJobAsync()
     {
         var tab = ActiveTab;
-        if (!canonicalAutosaveInProgress && (string.IsNullOrWhiteSpace(tab.JobTitle) || string.IsNullOrWhiteSpace(tab.JobCompany)))
-        {
-            statusMessage = "Enter both the job title and company before saving an application.";
-            return;
-        }
-        if (!canonicalAutosaveInProgress && !string.IsNullOrWhiteSpace(tab.JobUrl)
+if (!canonicalAutosaveInProgress && !string.IsNullOrWhiteSpace(tab.JobUrl)
             && (!Uri.TryCreate(tab.JobUrl, UriKind.Absolute, out var jobUri) || jobUri.Scheme is not ("http" or "https")))
         {
             statusMessage = "Enter a valid HTTP or HTTPS job posting URL, or leave it empty.";
@@ -2023,12 +2013,7 @@
     private async Task SaveDirectoryAsync()
     {
         var tab = ActiveTab;
-        if (!canonicalAutosaveInProgress && string.IsNullOrWhiteSpace(tab.DirectoryName))
-        {
-            statusMessage = "Enter a name before saving this directory record.";
-            return;
-        }
-        DateOnly? birthday = null;
+DateOnly? birthday = null;
         if (!string.IsNullOrWhiteSpace(tab.DirectoryBirthday))
         {
             if (DateOnly.TryParse(tab.DirectoryBirthday, out var parsed)) birthday = parsed;
@@ -2155,12 +2140,7 @@
     private async Task SavePaymentAsync()
     {
         var tab = ActiveTab;
-        if (!canonicalAutosaveInProgress && (string.IsNullOrWhiteSpace(tab.PaymentDescription) || string.IsNullOrWhiteSpace(tab.PaymentCounterparty)))
-        {
-            statusMessage = "Enter what the payment is for and the counterparty.";
-            return;
-        }
-        var expectedAmount = 0m;
+var expectedAmount = 0m;
         var paymentAmountValid = string.IsNullOrWhiteSpace(tab.PaymentExpectedAmount)
             || (decimal.TryParse(tab.PaymentExpectedAmount, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out expectedAmount) && expectedAmount >= 0);
         if (!paymentAmountValid && !canonicalAutosaveInProgress)
@@ -2232,29 +2212,19 @@
     private async Task SaveStockAsync()
     {
         var tab = ActiveTab;
-        if (!canonicalAutosaveInProgress && string.IsNullOrWhiteSpace(tab.StockName))
-        {
-            statusMessage = "Enter an item name before saving.";
-            return;
-        }
-        decimal quantity = 0, threshold = 0, dailyUse = 0;
+decimal quantity = 0, threshold = 0, dailyUse = 0;
         var leadDays = 0;
         var stockValuesValid =
-            decimal.TryParse(tab.StockQuantity, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out quantity) && quantity >= 0
-            && decimal.TryParse(tab.StockThreshold, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out threshold) && threshold >= 0
-            && decimal.TryParse(tab.StockDailyUseRate, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out dailyUse) && dailyUse >= 0
-            && int.TryParse(tab.StockSupplierLeadDays, out leadDays) && leadDays >= 0;
+            (string.IsNullOrWhiteSpace(tab.StockQuantity) || (decimal.TryParse(tab.StockQuantity, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out quantity) && quantity >= 0))
+            && (string.IsNullOrWhiteSpace(tab.StockThreshold) || (decimal.TryParse(tab.StockThreshold, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out threshold) && threshold >= 0))
+            && (string.IsNullOrWhiteSpace(tab.StockDailyUseRate) || (decimal.TryParse(tab.StockDailyUseRate, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out dailyUse) && dailyUse >= 0))
+            && (string.IsNullOrWhiteSpace(tab.StockSupplierLeadDays) || (int.TryParse(tab.StockSupplierLeadDays, out leadDays) && leadDays >= 0));
         if (!stockValuesValid && !canonicalAutosaveInProgress)
         {
             statusMessage = "Enter valid non-negative quantity, threshold, daily use and supplier lead-day values.";
             return;
         }
-        if (!canonicalAutosaveInProgress && tab.StockCategory == "Custom Type" && string.IsNullOrWhiteSpace(tab.StockCustomType))
-        {
-            statusMessage = "Enter a custom stock type.";
-            return;
-        }
-        saving = true;
+saving = true;
         try
         {
             if (!stockValuesValid) { quantity = 0; threshold = 0; dailyUse = 0; leadDays = 0; }
@@ -2328,15 +2298,10 @@
         var tab = ActiveTab;
         if (!DateOnly.TryParse(tab.MedicalDate, out var recordedDate))
         {
-            if (canonicalAutosaveInProgress) recordedDate = DateOnly.FromDateTime(DateTime.Today);
+            if (string.IsNullOrWhiteSpace(tab.MedicalDate)) recordedDate = DateOnly.FromDateTime(DateTime.Today);
             else { statusMessage = "Choose a valid medical record date."; return; }
         }
-        if (!canonicalAutosaveInProgress && string.IsNullOrWhiteSpace(tab.MedicalTest) && string.IsNullOrWhiteSpace(tab.Description))
-        {
-            statusMessage = "Enter a test, visit or procedure, or add notes before saving.";
-            return;
-        }
-        saving = true;
+saving = true;
         try
         {
             var destinationMonthDate = ActiveTab.WorkingMonth;
@@ -2403,7 +2368,7 @@
         var tab = ActiveTab;
         if (!DateOnly.TryParse(tab.FinanceDate, out var transactionDate))
         {
-            if (canonicalAutosaveInProgress) transactionDate = DateOnly.FromDateTime(DateTime.Today);
+            if (string.IsNullOrWhiteSpace(tab.FinanceDate)) transactionDate = DateOnly.FromDateTime(DateTime.Today);
             else { statusMessage = "Choose a valid transaction date."; return; }
         }
         var amountValid = decimal.TryParse(tab.FinanceAmount, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var amount) && amount >= 0;
@@ -2413,12 +2378,7 @@
             return;
         }
         if (canonicalAutosaveInProgress && !amountValid) amount = 0;
-        if (!canonicalAutosaveInProgress && string.IsNullOrWhiteSpace(tab.FinanceCategory))
-        {
-            statusMessage = "Enter a transaction category.";
-            return;
-        }
-        saving = true;
+saving = true;
         try
         {
             var destinationMonthDate = ActiveTab.WorkingMonth;
@@ -2490,12 +2450,7 @@
     {
         var tab = ActiveTab;
         var captureText = string.Join(" ", new[] { tab.CaptureValue, string.Join(" ", tab.Prose.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim())) }.Where(x => !string.IsNullOrWhiteSpace(x)));
-        if (!canonicalAutosaveInProgress && string.IsNullOrWhiteSpace(captureText))
-        {
-            statusMessage = "Enter a reference value or note before saving.";
-            return;
-        }
-        DateOnly? capturedDate = null;
+DateOnly? capturedDate = null;
         if (!string.IsNullOrWhiteSpace(tab.CaptureDate))
         {
             if (DateOnly.TryParse(tab.CaptureDate, out var parsed)) capturedDate = parsed;
@@ -2880,13 +2835,7 @@
             return;
         }
         if (SelectedModule != "Reminders") return;
-        if (!canonicalAutosaveInProgress && string.IsNullOrWhiteSpace(ActiveTab.Title) && string.IsNullOrWhiteSpace(ActiveTab.Description))
-        {
-            statusMessage = "Enter a reminder title or description before saving.";
-            return;
-        }
-
-        DateTime? scheduled = null;
+DateTime? scheduled = null;
         if (!string.IsNullOrWhiteSpace(ActiveTab.DueDate))
         {
             if (!DateOnly.TryParse(ActiveTab.DueDate, out var date) || !TimeOnly.TryParse(ActiveTab.DueTime, out var time))
