@@ -8,6 +8,15 @@
 	<StackPanel Spacing="12">
 		<TextBlock Text="{loc:Loc Editor_Question}" Classes="title"/>
 
+		<Border IsVisible="{Binding HasWarnings}" Background="{DynamicResource ErrorBgBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10">
+			<StackPanel Spacing="4">
+				<TextBlock Text="Question warnings" FontWeight="SemiBold" Foreground="{DynamicResource ValidationDotBrush}"/>
+				<ItemsControl ItemsSource="{Binding Warnings}">
+					<ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{DynamicResource ValidationDotBrush}" FontSize="12"/></DataTemplate></ItemsControl.ItemTemplate>
+				</ItemsControl>
+			</StackPanel>
+		</Border>
+
 		<TextBlock Text="{loc:Loc Editor_QuestionText}" Classes="label"/>
 		<TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
 				 AcceptsReturn="True"
