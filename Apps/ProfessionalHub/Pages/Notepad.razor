@@ -220,6 +220,7 @@
                     <input class="inline-text" type="number" min="0" step="1" aria-label="Supplier lead days" @bind="ActiveTab.StockSupplierLeadDays" @bind:event="oninput" />
                     <input class="notepad-prose" placeholder="This stock is for…" @bind="ActiveTab.Prose[6]" @bind:event="oninput" />
                     <input class="inline-text" maxlength="100" placeholder="person / household…" @bind="ActiveTab.StockPersonName" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Additional stock context / notes…" @bind="ActiveTab.Prose[7]" @bind:event="oninput" />
                 </p>
             </div>
         }
@@ -264,6 +265,7 @@
                     <input class="inline-text" maxlength="160" placeholder="merchant or person…" @bind="ActiveTab.FinanceMerchant" @bind:event="oninput" />
                     <input class="notepad-prose" placeholder="receipt or reference…" @bind="ActiveTab.Prose[5]" @bind:event="oninput" />
                     <input class="inline-text" maxlength="160" placeholder="reference…" @bind="ActiveTab.FinanceReference" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Additional transaction notes…" @bind="ActiveTab.Prose[6]" @bind:event="oninput" />
                 </p>
             </div>
         }
@@ -1100,6 +1102,7 @@
                     DueTime = reminder.ScheduledAtLocal?.ToString("HH:mm") ?? "09:00",
                     Repeat = reminder.RepeatMode ?? "once"
                 };
+                tab.GetProse("Reminders")[3] = tab.Description;
                 tabs.Add(tab);
                 loadedTabs.Add(tab);
             }
@@ -1147,6 +1150,7 @@
                     DirectoryAddress = person.Address,
                     Description = person.Notes
                 };
+                tab.GetProse("Directory")[8] = tab.Description;
                 tabs.Add(tab);
                 loaded.Add(tab);
             }
@@ -1191,6 +1195,7 @@
                     StockPersonName = item.PersonName,
                     Description = item.Context
                 };
+                tab.GetProse("Household Stock")[7] = tab.Description;
                 tabs.Add(tab);
                 loaded.Add(tab);
             }
@@ -1342,6 +1347,7 @@
                 tab.CommunicationLinkedInUrl = settings.LinkedInProfileUrl;
                 tab.Description = settings.Signature;
             }
+            tab.GetProse("Communications")[3] = tab.Description;
             activeTabId = tab.Id;
             canonicalCommunicationsLoaded = true;
             statusMessage = settings is null ? "No Communications settings record exists yet." : "Canonical Communications settings loaded.";
@@ -1383,6 +1389,7 @@
                     FinanceReference = record.Reference,
                     Description = record.Notes
                 };
+                tab.GetProse("Income & Expenditure")[6] = tab.Description;
                 tabs.Add(tab);
                 loaded.Add(tab);
             }
@@ -1428,6 +1435,7 @@
                     MedicalReferenceRange = record.ReferenceRange,
                     Description = record.Notes
                 };
+                tab.GetProse("Medical Records")[5] = tab.Description;
                 tabs.Add(tab);
                 loaded.Add(tab);
             }
@@ -1470,6 +1478,7 @@
                     PaymentCheckoutUrl = record.HostedCheckoutUrl,
                     Description = record.Notes
                 };
+                tab.GetProse("Payments")[5] = tab.Description;
                 tabs.Add(tab);
                 loaded.Add(tab);
             }
