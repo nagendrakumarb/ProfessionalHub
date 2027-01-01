@@ -18,10 +18,15 @@ public sealed partial class QuestionEditorViewModel : ViewModelBase
 
     public string QuestionId => _questionId;
 
+    public ObservableCollection<string> Warnings { get; } = [];
+
+    public bool HasWarnings => Warnings.Count > 0;
+
     public QuestionEditorViewModel(ShellServices shell, string questionId)
     {
         _shell = shell;
         _questionId = questionId;
+        _shell.Document.ProblemsChanged += OnProblemsChanged;
         Reload();
     }
 
@@ -93,11 +98,20 @@ public sealed partial class QuestionEditorViewModel : ViewModelBase
         ReloadOptions();
     }
 
+    private void OnProblemsChanged(IReadOnlyList<OpenExamSuite.Creator.Engine.Models.ValidationProblem> problems)
+    {
+        Warnings.Clear();
+        foreach (var problem in problems.Where(problem => problem.NodeId == _questionId))
+            Warnings.Add(problem.Message);
+        OnPropertyChanged(nameof(HasWarnings));
+    }
+
     internal void Reload()
     {
         if (!_shell.Document.Nodes.TryGetValue(_questionId, out var node) || node.Question == null)
             return;
 
+        OnProblemsChanged(_shell.Document.Problems);
         _isSyncing = true;
         try
         {
