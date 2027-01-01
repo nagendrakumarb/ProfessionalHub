@@ -1498,7 +1498,7 @@
             var personName = string.IsNullOrWhiteSpace(tab.VaultPersonName) ? "YOU" : tab.VaultPersonName.Trim();
             var isSelf = personName.Equals("YOU", StringComparison.OrdinalIgnoreCase);
             var person = isSelf ? null : vaultPeople.FirstOrDefault(x => x.Name.Equals(personName, StringComparison.OrdinalIgnoreCase));
-            if (!isSelf && person is null)
+            if (!canonicalAutosaveInProgress && !isSelf && person is null)
             {
                 statusMessage = $"'{personName}' is not in your Directory. Add the person there first, or choose YOU.";
                 return;
@@ -1518,7 +1518,7 @@
                 record.Name = tab.VaultName.Trim();
                 record.Category = string.IsNullOrWhiteSpace(tab.VaultCategory) ? "Other" : tab.VaultCategory.Trim();
                 record.PersonId = person?.Id ?? "";
-                record.PersonName = isSelf ? "YOU" : person!.Name;
+                record.PersonName = isSelf ? "YOU" : person?.Name ?? personName;
                 record.Details = string.Join(Environment.NewLine, new[] { tab.VaultDetails.Trim(), tab.Description.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x)));
                 record.MaturityDate = maturity;
                 record.ExpiryDate = expiry;
@@ -1536,7 +1536,7 @@
                     Name = tab.VaultName.Trim(),
                     Category = string.IsNullOrWhiteSpace(tab.VaultCategory) ? "Other" : tab.VaultCategory.Trim(),
                     PersonId = person?.Id ?? "",
-                    PersonName = isSelf ? "YOU" : person!.Name,
+                    PersonName = isSelf ? "YOU" : person?.Name ?? personName,
                     Details = string.Join(Environment.NewLine, new[] { tab.VaultDetails.Trim(), tab.Description.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x))),
                     MaturityDate = maturity,
                     ExpiryDate = expiry,
