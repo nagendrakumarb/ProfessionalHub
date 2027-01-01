@@ -41,6 +41,8 @@ public static class Program
         services.AddSingleton<Reader>();
         services.AddSingleton<Writer>();
         services.AddSingleton<CreatorDocument>();
+        services.AddSingleton<QuestionBankService>();
+        services.AddSingleton<ExamBlueprintService>();
         services.AddSingleton<RecentExamsService>();
 
         services.AddSingleton<ThemeService>();
