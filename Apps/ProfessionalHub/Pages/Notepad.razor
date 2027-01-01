@@ -798,6 +798,8 @@
     private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, jobsReady, vaultReady, careerReady, loading = true, saving;
     private bool saveOperationInProgress;
     private bool canonicalReminderTabsLoaded;
+    private bool canonicalDirectoryTabsLoaded;
+    private bool canonicalStockTabsLoaded;
     private string draftAutosaveMessage = "";
     private CancellationTokenSource? draftAutosaveCancellation;
     private Task? draftAutosaveTask;
@@ -1107,6 +1109,93 @@
         }
     }
 
+    private async Task LoadCanonicalDirectoryTabsAsync()
+    {
+        try
+        {
+            var page = await VaultPeopleCatalog.ReadPageAsync(0, 100);
+            if (disposed) return;
+            var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.SavedDirectoryId))
+                .Select(tab => tab.SavedDirectoryId!).ToHashSet(StringComparer.Ordinal);
+            var loaded = new List<EditorTab>();
+            foreach (var person in page.Items.Where(item => !knownIds.Contains(item.Id)))
+            {
+                var tab = new EditorTab
+                {
+                    Name = string.IsNullOrWhiteSpace(person.Name) ? "Untitled person" : person.Name,
+                    SelectedModule = "Directory",
+                    SavedDirectoryId = person.Id,
+                    DirectoryName = person.Name,
+                    DirectoryEntityType = person.EntityType,
+                    DirectoryRelationship = person.Relationship,
+                    DirectoryMobile = person.Mobile,
+                    DirectoryWhatsApp = person.WhatsApp,
+                    DirectoryEmail = person.Email,
+                    DirectoryBirthday = person.Birthday?.ToString("yyyy-MM-dd") ?? "",
+                    DirectoryAddress = person.Address,
+                    Description = person.Notes
+                };
+                tabs.Add(tab);
+                loaded.Add(tab);
+            }
+            if (loaded.Count > 0) activeTabId = loaded[0].Id;
+            canonicalDirectoryTabsLoaded = true;
+            statusMessage = page.Items.Count == 0
+                ? "No people exist in the Directory workspace. A new Notepad row will be saved there."
+                : $"{page.Items.Count} canonical Directory record(s) loaded.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not load canonical Directory records into Notepad.");
+            canonicalDirectoryTabsLoaded = false;
+            statusMessage = "Could not load Directory records. Existing canonical data was left untouched.";
+        }
+    }
+
+    private async Task LoadCanonicalStockTabsAsync()
+    {
+        try
+        {
+            var page = await StockCatalog.ReadPageAsync(0, 100);
+            if (disposed) return;
+            var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.SavedStockId))
+                .Select(tab => tab.SavedStockId!).ToHashSet(StringComparer.Ordinal);
+            var loaded = new List<EditorTab>();
+            foreach (var item in page.Items.Where(item => !knownIds.Contains(item.Id)))
+            {
+                var tab = new EditorTab
+                {
+                    Name = string.IsNullOrWhiteSpace(item.Name) ? "Untitled stock item" : item.Name,
+                    SelectedModule = "Household Stock",
+                    SavedStockId = item.Id,
+                    StockName = item.Name,
+                    StockCategory = item.Category,
+                    StockCustomType = item.CustomType,
+                    StockQuantity = item.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    StockUnit = item.Unit,
+                    StockThreshold = item.LowStockThreshold.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    StockDailyUseRate = item.DailyUseRate.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    StockSupplierLeadDays = item.SupplierLeadDays.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    StockPersonName = item.PersonName,
+                    Description = item.Context
+                };
+                tabs.Add(tab);
+                loaded.Add(tab);
+            }
+            if (loaded.Count > 0) activeTabId = loaded[0].Id;
+            canonicalStockTabsLoaded = true;
+            statusMessage = page.Items.Count == 0
+                ? "No stock items exist in Household Stock. A new Notepad row will be saved there."
+                : $"{page.Items.Count} canonical Household Stock record(s) loaded.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not load canonical Household Stock records into Notepad.");
+            canonicalStockTabsLoaded = false;
+            statusMessage = "Could not load Household Stock records. Existing canonical data was left untouched.";
+        }
+    }
+
     private void NewTab()
     {
         var tab = new EditorTab { Name = $"Untitled {tabs.Count + 1}", SelectedModule = activeModule ?? "" };
@@ -1271,6 +1360,10 @@
             : $"'{module}' is open. Its module mapping and save adapter are still being connected.";
         if (string.Equals(module, "Reminders", StringComparison.Ordinal) && ready && !canonicalReminderTabsLoaded)
             await LoadCanonicalReminderTabsAsync();
+        if (string.Equals(module, "Directory", StringComparison.Ordinal) && directoryReady && !canonicalDirectoryTabsLoaded)
+            await LoadCanonicalDirectoryTabsAsync();
+        if (string.Equals(module, "Household Stock", StringComparison.Ordinal) && stockReady && !canonicalStockTabsLoaded)
+            await LoadCanonicalStockTabsAsync();
     }
 
     private void MinimizeActiveWindow()
