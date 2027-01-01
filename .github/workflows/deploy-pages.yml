@@ -1,4 +1,4 @@
-name: Professional Hub V4 - Build Verification
+name: Professional Hub V4 - Full Verification
 
 on:
   push:
@@ -10,50 +10,66 @@ permissions:
   contents: read
 
 concurrency:
-  group: professional-hub-v4-build
+  group: professional-hub-v4-verification
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Build and Verify V4
+  build-test-publish-verify:
+    name: Build, test and verify Creator + Blazor
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout V4 source
         uses: actions/checkout@v4
 
-      - name: Install .NET SDK
+      - name: Install .NET SDKs
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
 
       - name: Display SDK information
         run: dotnet --info
 
-      - name: Restore Creator dependencies
-        run: dotnet restore Apps/Exams/Creator.csproj
+      - name: Restore complete V4 solution
+        run: dotnet restore ProfessionalHub-V4.slnx
 
-      - name: Build Creator
-        run: dotnet build Apps/Exams/Creator.csproj -c Release --no-restore
+      - name: Build complete V4 solution
+        run: dotnet build ProfessionalHub-V4.slnx -c Release --no-restore
 
-      - name: Verify build output
+      - name: Run V4 automated tests
+        run: dotnet test ProfessionalHub-V4.slnx -c Release --no-build --no-restore
+
+      - name: Publish Blazor WebAssembly application
+        run: dotnet publish Apps/ProfessionalHub/ProfessionalHub.csproj -c Release --no-restore -o artifacts/professionalhub
+
+      - name: Verify published Blazor payload
         run: |
-          echo "Checking Creator build output..."
+          test -f artifacts/professionalhub/wwwroot/index.html
+          test -f artifacts/professionalhub/wwwroot/exams/index.json
+          test -f artifacts/professionalhub/wwwroot/providers/index.json
+          test -d artifacts/professionalhub/wwwroot/_framework
+          echo "Blazor static-site payload is complete."
 
-          test -d Apps/Exams/bin/Release || {
-            echo "ERROR: Creator build output not found."
-            exit 1
-          }
+      - name: Validate OEF catalogue, provider integrity and Python exclusion
+        run: node scripts/verify-v4-release.mjs
 
-          echo "Creator build completed successfully."
+      - name: Verify Creator output
+        run: |
+          test -d Apps/Exams/bin/Release
+          echo "Standalone Creator build output is present."
 
       - name: Build summary
         if: success()
         run: |
-          echo "======================================"
+          echo "=========================================="
           echo "Professional Hub V4"
-          echo "Build verification: SUCCESS"
-          echo "Branch: ProfessionalHub-V4-Main"
+          echo "Creator: BUILD SUCCESS"
+          echo "Blazor: BUILD + PUBLISH SUCCESS"
+          echo "Automated tests: SUCCESS"
+          echo "OEF/provider integration: VERIFIED"
+          echo "Python excluded from Creator: VERIFIED"
           echo "Deployment: NOT PERFORMED"
-          echo "======================================"
+          echo "=========================================="
