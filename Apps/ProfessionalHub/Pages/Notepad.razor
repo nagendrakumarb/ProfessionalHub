@@ -803,6 +803,7 @@
     private string statusMessage = "";
     private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, jobsReady, vaultReady, careerReady, loading = true, saving;
     private bool saveOperationInProgress;
+    private bool canonicalAutosaveInProgress;
     private bool canonicalReminderTabsLoaded;
     private bool canonicalDirectoryTabsLoaded;
     private bool canonicalStockTabsLoaded;
@@ -2227,11 +2228,13 @@
             statusMessage = "Enter an item name before saving.";
             return;
         }
+        decimal quantity = 0, threshold = 0, dailyUse = 0;
+        var leadDays = 0;
         var stockValuesValid =
-            decimal.TryParse(tab.StockQuantity, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var quantity) && quantity >= 0
-            && decimal.TryParse(tab.StockThreshold, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var threshold) && threshold >= 0
-            && decimal.TryParse(tab.StockDailyUseRate, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var dailyUse) && dailyUse >= 0
-            && int.TryParse(tab.StockSupplierLeadDays, out var leadDays) && leadDays >= 0;
+            decimal.TryParse(tab.StockQuantity, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out quantity) && quantity >= 0
+            && decimal.TryParse(tab.StockThreshold, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out threshold) && threshold >= 0
+            && decimal.TryParse(tab.StockDailyUseRate, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out dailyUse) && dailyUse >= 0
+            && int.TryParse(tab.StockSupplierLeadDays, out leadDays) && leadDays >= 0;
         if (!stockValuesValid && !canonicalAutosaveInProgress)
         {
             statusMessage = "Enter valid non-negative quantity, threshold, daily use and supplier lead-day values.";
