@@ -11,7 +11,7 @@
                 @if (Progress.Percent is double percent)
                 {
                     <div class="ph-progress-track"><span style="width:@PercentWidth(percent)"></span></div>
-                    <small>@percent.ToString("0")% complete</small>
+                    <small class="ph-progress-percent">@percent.ToString("0")% complete</small>
                 }
             </div>
         </div>
