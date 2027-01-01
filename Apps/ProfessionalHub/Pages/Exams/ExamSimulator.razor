@@ -3300,7 +3300,7 @@
     private async Task PrepareQuestionImagesAsync(Func<int, int, Task>? reportProgress = null)
     {
         if (questionImagesPrepared || _questions.Count == 0) return;
-        questionImageModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/question-images.js?v=20261231-1");
+        questionImageModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/question-images.js?v=20270101-2");
         var uniqueImages = new HashSet<byte[]>(ReferenceEqualityComparer.Instance);
         foreach (var question in _questions)
         {
@@ -3318,17 +3318,19 @@
                 .Where(bytes => !questionImageUrlCache.ContainsKey(bytes)).ToArray();
             if (batch.Length > 0)
             {
-                var payload = batch.Select(bytes => new
+                // Create each URL individually. Large array payloads containing several
+                // .NET byte[] values can be partially transferred by browser interop,
+                // leaving fewer URLs than source images and aborting practice startup.
+                foreach (var imageBytes in batch)
                 {
-                    bytes,
-                    mimeType = bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8
-                        ? "image/jpeg" : "image/png"
-                }).ToArray();
-                var urls = await questionImageModule.InvokeAsync<string[]>("createObjectUrls", payload);
-                if (urls.Length != batch.Length)
-                    throw new InvalidOperationException("The browser could not prepare all question images.");
-                for (var index = 0; index < batch.Length; index++)
-                    questionImageUrlCache[batch[index]] = urls[index];
+                    var mimeType = imageBytes.Length > 3 && imageBytes[0] == 0xFF && imageBytes[1] == 0xD8
+                        ? "image/jpeg" : "image/png";
+                    var url = await questionImageModule.InvokeAsync<string>(
+                        "createObjectUrl", imageBytes, mimeType);
+                    if (string.IsNullOrWhiteSpace(url))
+                        throw new InvalidOperationException("The browser returned an empty URL for a question image.");
+                    questionImageUrlCache[imageBytes] = url;
+                }
             }
 
             processed = Math.Min(images.Length, offset + batchSize);
