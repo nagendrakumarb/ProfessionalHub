@@ -51,6 +51,7 @@ jobs:
           test -s "$PUBLISH_DIR/exams/index.json"
           test -s "$PUBLISH_DIR/providers/index.json"
           test -d "$PUBLISH_DIR/_framework"
+          grep -Eq '<base href="/"' "$PUBLISH_DIR/index.html"
           node scripts/verify-v4-release.mjs
           echo "Professional Hub V4 publish payload verified."
 
@@ -74,27 +75,6 @@ jobs:
       - name: Prepare V4 website files
         run: |
           PUBLISH_DIR="artifacts/professionalhub/wwwroot"
-          test -s "$PUBLISH_DIR/index.html"
-
-          python3 - "$PUBLISH_DIR/index.html" "/" <<'PY'
-          from pathlib import Path
-          import re
-          import sys
-
-          index = Path(sys.argv[1])
-          base = sys.argv[2]
-          html = index.read_text()
-          html, count = re.subn(
-              r'<base\\s+href="[^"]*"\\s*/>',
-              f'<base href="{base}" />',
-              html,
-              count=1
-          )
-          if count != 1:
-              raise SystemExit("Could not update the Blazor base path.")
-          index.write_text(html)
-          PY
-
           cp "$PUBLISH_DIR/index.html" "$PUBLISH_DIR/404.html"
           rsync -a --delete \
             --exclude='.git' \
