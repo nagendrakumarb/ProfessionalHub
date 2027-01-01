@@ -23,6 +23,9 @@
     <Project Path="Dependencies/ProfessionalHub/ProfessionalHub.Core/ProfessionalHub.Core.csproj" />
   </Folder>
   <Folder Name="/Tests/">
+    <Project Path="Tests/Creator/Creator.Engine.Tests.csproj" />
+    <Project Path="Tests/Creator/Creator.App.Tests.csproj" />
+    <Project Path="Tests/ProfessionalHub/ProfessionalHub.Tests.csproj" />
     <Project Path="Tests/OmniFlow/MAF.Agents/OmniFlow.MAF.Agents.Tests.csproj" />
   </Folder>
 </Solution>
