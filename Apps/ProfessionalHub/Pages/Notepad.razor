@@ -5,6 +5,7 @@
 @inject SessionYamlStore YamlStore
 @inject ModuleEditorDraftStore ModuleDrafts
 @inject IJSRuntime JS
+@inject Microsoft.Extensions.Logging.ILogger<Notepad> Logger
 @inject NavigationManager Navigation
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,StickyReminderSchedule> ReminderCreateHome
