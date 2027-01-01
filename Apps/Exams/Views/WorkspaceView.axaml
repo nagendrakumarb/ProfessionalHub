@@ -201,7 +201,7 @@
 				BorderBrush="{DynamicResource BorderBrush}"
 				BorderThickness="1,0,0,0"
 				Background="{DynamicResource Surface2Brush}">
-			<Grid RowDefinitions="Auto,*">
+			<Grid RowDefinitions="Auto,*" MaxHeight="104">
 				<TextBlock Grid.Row="0"
 						   Text="{loc:Loc Preview_Title}"
 						   Classes="label"
@@ -233,7 +233,7 @@
 							  Margin="10,4,10,6">
 					<ItemsControl.ItemsPanel>
 						<ItemsPanelTemplate>
-							<WrapPanel/>
+							<StackPanel Orientation="Horizontal"/>
 						</ItemsPanelTemplate>
 					</ItemsControl.ItemsPanel>
 
