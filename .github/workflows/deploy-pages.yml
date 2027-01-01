@@ -1,0 +1,59 @@
+name: Professional Hub V4 - Build Verification
+
+on:
+  push:
+    branches:
+      - ProfessionalHub-V4-Main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: professional-hub-v4-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and Verify V4
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout V4 source
+        uses: actions/checkout@v4
+
+      - name: Install .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+
+      - name: Display SDK information
+        run: dotnet --info
+
+      - name: Restore Creator dependencies
+        run: dotnet restore Apps/Exams/Creator.csproj
+
+      - name: Build Creator
+        run: dotnet build Apps/Exams/Creator.csproj -c Release --no-restore
+
+      - name: Verify build output
+        run: |
+          echo "Checking Creator build output..."
+
+          test -d Apps/Exams/bin/Release || {
+            echo "ERROR: Creator build output not found."
+            exit 1
+          }
+
+          echo "Creator build completed successfully."
+
+      - name: Build summary
+        if: success()
+        run: |
+          echo "======================================"
+          echo "Professional Hub V4"
+          echo "Build verification: SUCCESS"
+          echo "Branch: ProfessionalHub-V4-Main"
+          echo "Deployment: NOT PERFORMED"
+          echo "======================================"

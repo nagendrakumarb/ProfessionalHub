@@ -1,0 +1,1287 @@
+@inject SessionYamlStore YamlStore
+@inject ResumeParserService ResumeParser
+@inject IJSRuntime JS
+@inject MultiFormatIngestionRouter FileIngestion
+
+<section class="ph-config-section ph-task-import" aria-label="Template matched file import">
+    <div class="ph-config-section-title"><span class="ph-config-icon">XLS</span><div><h3>@(MapperOnly ? "Map a file into this spreadsheet" : "Import file or paste text")</h3><p>@(MapperOnly ? "Upload TXT, PDF, DOCX, XLSX or CSV. Extracted content is checked against your saved mapper, then matching fields are added to this spreadsheet." : "Upload a file or paste text. Professional Hub automatically maps it to this feature’s standard spreadsheet; saved templates are optional.") @if (MapperOnly) { <a href="/configuration?section=templates">Configure templates and mappers</a> }</p></div></div>
+    @if (!string.IsNullOrWhiteSpace(loadMessage))
+    {
+        <p class="ph-finance-import-status error" role="status" aria-live="assertive">@loadMessage</p>
+    }
+    else if (MapperOnly)
+    {
+        @if (moduleMappers.Any())
+        {
+            <label class="ph-config-field">Saved mapper<select @bind="selectedMapperId"><option value="">Choose a mapper</option>@foreach (var mapper in moduleMappers) { <option value="@mapper.Id">@mapper.Name</option> }</select></label>
+        }
+        <label class="ph-finance-upload">Upload file to map<InputFile OnChange="SelectFileAsync" accept=".txt,.pdf,.doc,.docx,.xls,.xlsx,.csv,text/plain,application/pdf" disabled="@isOcrProcessing" /></label>
+        @if (!string.IsNullOrWhiteSpace(_selectedFileName)) { <small>Selected: @_selectedFileName</small> }
+        <button type="button" class="ph-config-primary" @onclick="SubmitMapperFileAsync" disabled="@(_selectedFileBytes is null || string.IsNullOrWhiteSpace(selectedMapperId) || isSubmitting || isOcrProcessing)">Map into spreadsheet</button>
+    }
+    else
+    {
+        <fieldset class="ph-import-input-choice">
+            <legend>Choose input</legend>
+            <label><input type="radio" name="@radioName" value="file" disabled="@isOcrProcessing" checked="@(inputMode == "file")" @onchange="SetFileMode" /> Upload a file</label>
+            <label><input type="radio" name="@radioName" value="text" disabled="@isOcrProcessing" checked="@(inputMode == "text")" @onchange="SetTextMode" /> Paste free text</label>
+            <label><input type="radio" name="@radioName" value="template" disabled="@isOcrProcessing" checked="@(inputMode == "template")" @onchange="SetTemplateMode" /> Template-based data</label>
+        </fieldset>
+        @if (inputMode == "file")
+        {
+            <label class="ph-finance-upload">Choose a file<InputFile OnChange="SelectFileAsync" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,application/pdf,application/msword,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain" disabled="@isOcrProcessing" /></label>
+            <small>PDF, DOC/DOCX, XLS/XLSX, CSV or TXT. For images, use the image option inside Paste free text.</small>
+            @if (!string.IsNullOrWhiteSpace(_selectedFileName)) { <small>Selected: @_selectedFileName</small> }
+            @if (fileTextReady)
+            {
+                <p class="ph-task-import-helper">The text from your file is ready to review. Make any corrections below, then submit it to add the information to this spreadsheet.</p>
+                <MultiTabMonacoEditor Value="@pastedText" ValueChanged="OnPastedTextChanged" />
+            }
+        }
+        else if (inputMode == "template")
+        {
+            <label class="ph-config-field">Start from an application template
+                <select value="@selectedTemplateId" @onchange="LoadSelectedTemplate">
+                    <option value="">Choose a template</option>
+                    @foreach (var item in templates.Where(x => x.Module.Equals(Module, StringComparison.OrdinalIgnoreCase))) { <option value="@item.Id">@item.Name</option> }
+                </select>
+            </label>
+            <p class="ph-task-import-helper">The column names from your selected template are ready. Enter or paste your information below. When you submit, we’ll check the entries and place them in the correct columns.</p>
+            <MultiTabMonacoEditor Value="@pastedText" ValueChanged="OnPastedTextChanged" />
+        }
+        else
+        {
+            <p class="ph-task-import-helper">Type or paste text below, or upload an image here. Text is read from the image and placed here for you to review before submitting.</p>
+            <label class="ph-finance-upload ph-task-import-image-upload">Upload an image for OCR<InputFile OnChange="SelectTextImageAsync" accept="image/*,.png,.jpg,.jpeg,.webp,.bmp,.gif" disabled="@isOcrProcessing" /></label>
+            @if (!string.IsNullOrWhiteSpace(textImageFileName)) { <small>OCR source: @textImageFileName</small> }
+            <label class="ph-task-import-text-label">Text for template matching</label>
+            <MultiTabMonacoEditor Value="@pastedText" ValueChanged="OnPastedTextChanged" />
+            <p class="ph-task-import-reminder">Select Submit to check the information and add it to the spreadsheet. The text area will be cleared after submission, and the imported information will appear in the draft below.</p>
+        }
+        <fieldset class="ph-import-tolerance"><legend>Text matching tolerance</legend><label><input type="radio" name="tolerance-@radioName" value="strict" checked="@(inputTolerance == "strict")" @onchange='() => inputTolerance = "strict"' /> Strict <small>Keep exact columns and send uncertain rows to review.</small></label><label><input type="radio" name="tolerance-@radioName" value="medium" checked="@(inputTolerance == "medium")" @onchange='() => inputTolerance = "medium"' /> Medium <small>Repair spacing and separator columns; use clear header matches, while keeping incomplete values for review.</small></label></fieldset>
+        <button type="button" class="ph-config-primary ph-task-submit" @onclick="SubmitToTaskCenterAsync" disabled="@(!CanSubmit || isSubmitting || isOcrProcessing)">@(isSubmitting ? "Task Center is processing…" : isOcrProcessing ? "Extracting image text…" : "Submit to Task Center")</button>
+    }
+
+        @if (purposeAssessment is { Decision: DocumentPurposeDecision.Review })
+        {
+            <fieldset class="ph-import-tolerance ph-purpose-review">
+                <legend>Check this document</legend>
+                <p><strong>@purposeAssessment.DocumentType</strong> · @purposeAssessment.Confidence.ToString("P0") confidence</p>
+                <p>@purposeAssessment.Message</p>
+                @if (purposeAssessment.Evidence.Count > 0) { <small>Clues found: @string.Join(", ", purposeAssessment.Evidence)</small> }
+                <label><input type="checkbox" @bind="purposeReviewConfirmed" /> I checked the content and want to continue with this destination.</label>
+            </fieldset>
+        }
+        @if (purposeAssessment is { Decision: DocumentPurposeDecision.Accept } acceptedPurpose)
+        {
+            <p class="ph-task-import-helper" role="status">@acceptedPurpose.Message</p>
+        }
+    @if (isSubmitting || !string.IsNullOrWhiteSpace(submittedTaskId))
+    {
+        <aside class="ph-task-handoff-alert @(taskFailed ? "failed" : taskFinished ? "ready" : "running")" role="status" aria-live="polite">
+            <span class="ph-task-handoff-mark" aria-hidden="true">@(taskFinished ? "✓" : "↻")</span>
+            <div><strong>@(taskFailed ? "Task Center could not process this input" : taskFinished ? "Task Center finished processing" : "Task Center is handling your request")</strong><p>@handoffMessage</p><a href="/task-center">Open Task Center</a></div>
+            @if (!taskFinished) { <div class="ph-task-handoff-progress" role="progressbar" aria-label="Task Center is processing"><span></span></div> }
+        </aside>
+    }
+    @if (!string.IsNullOrWhiteSpace(statusMessage)) { <p role="status" aria-live="@(isError ? "assertive" : "polite")" aria-atomic="true" class="ph-finance-import-status @(isError ? "error" : "") ph-task-inline-feedback">@statusMessage</p> }
+    @if (matchedTemplate is not null && showWorkbook)
+    {
+        <p>Matched <strong>@matchedTemplate.Name</strong>. The returned result is loaded into this spreadsheet.</p>
+        @if (!string.IsNullOrWhiteSpace(mappingWarning)) { <p class="ph-finance-import-status error" role="alert">@mappingWarning</p> }
+        <div class="ph-import-workspace">
+            <div class="ph-import-grid-panel">
+                <div class="ph-import-panel-heading"><div><h4>Matched template</h4><p>Drag a value from here and drop it directly onto a spreadsheet cell.</p></div><span class="ph-import-template-tag">@matchedTemplate.Headers.Count columns</span></div>
+                <div class="ph-radzen-sheet" @ref="spreadsheetDropZone"><RadzenSpreadsheet Workbook="@importWorkbook" WorkbookChanged="@OnImportWorkbookChanged" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Imported data review spreadsheet. Drop a review value into a cell." ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div>
+            </div>
+            <aside class="ph-import-review" aria-labelledby="import-review-heading">
+                <div class="ph-import-panel-heading"><div><h4 id="import-review-heading">Review import items</h4><p>Map what you need, or ignore/delete anything you do not want to import.</p></div><span class="ph-import-count">@reviewItems.Count(x => !x.Resolved) to review</span></div>
+                @if (reviewItems.All(x => x.Resolved))
+                {
+                    <div class="ph-import-empty"><span aria-hidden="true">✓</span><strong>Nothing needs review</strong><p>Your spreadsheet is ready for validation and saving.</p></div>
+                }
+                else
+                {
+                    @foreach (var item in reviewItems.Where(x => !x.Resolved))
+                    {
+                        <article class="ph-import-review-card">
+                            <div class="ph-import-review-card-head"><strong>@item.Title</strong><span>@(item.SourceColumnIndex >= 0 ? "COLUMN" : "VALUES")</span></div>
+                            <p>@item.Details</p>
+                            @if (item.IsIncompleteRow)
+                            {
+                                <p>This row is in the spreadsheet draft but is missing a required value. Enter it in the grid and choose Recheck, or exclude the whole row.</p>
+                                <div class="ph-import-card-actions"><button type="button" class="ph-import-primary-action" @onclick="RecheckImportReview">Recheck after editing</button><button type="button" class="ph-import-delete-action" @onclick="() => ExcludeIncompleteRow(item)">Exclude this row</button></div>
+                            }
+                            else if (item.IsInvalidValueColumn)
+                            {
+                                <div class="ph-import-invalid-summary"><strong>@item.InvalidCellRows.Count invalid cell(s)</strong><small>Examples: @string.Join(", ", item.InvalidExamples.Take(3))</small></div>
+                                <div class="ph-import-card-actions">
+                                    <button type="button" class="ph-import-primary-action" @onclick="() => IgnoreInvalidCells(item)">Ignore invalid values</button>
+                                    <button type="button" class="ph-import-delete-action" @onclick="() => DeleteInvalidColumnData(item)">Delete column data</button>
+                                </div>
+                            }
+                            else if (item.SourceColumnIndex >= 0)
+                            {
+                                <label class="ph-import-select-label">Map this column (optional)</label>
+                                <select value="@item.SelectedTargetColumn" @onchange="e => MapColumnFromSelect(item, e)">
+                                    <option value="-1">Choose a template column…</option>
+                                    @for (var c = 0; c < matchedTemplate.Headers.Count; c++) { <option value="@c">@matchedTemplate.Headers[c]</option> }
+                                </select>
+                                <div class="ph-import-card-actions">
+                                    <button type="button" class="ph-import-secondary-action" @onclick="() => IgnoreSourceColumn(item)">Ignore column</button>
+                                    <button type="button" class="ph-import-delete-action" @onclick="() => DeleteSourceColumnData(item)">Delete imported data</button>
+                                </div>
+                            }
+                            else if (item.Values.Count > 0)
+                            {
+                                <div class="ph-import-row-values">
+                                    @for (var v = 0; v < item.Values.Count; v++)
+                                    {
+                                        var valueIndex = v;
+                                        <div class="ph-import-row-value">
+                                            <span class="ph-import-value-text" draggable="true" title="Drag this value onto a spreadsheet cell" data-source-item-id="@item.Id" data-source-value-id="@item.GetValueId(valueIndex)" data-drag-value="@item.Values[valueIndex]"><span aria-hidden="true">⠿</span>@item.Values[valueIndex]</span>
+                                            <small>Drag into a spreadsheet cell</small>
+                                        </div>
+                                    }
+                                </div>
+                                <div class="ph-import-card-actions"><button type="button" class="ph-import-secondary-action" @onclick="() => ExcludeReviewItem(item)">Ignore these values</button></div>
+                            }
+                            else
+                            {
+                                <p class="ph-import-no-values">No usable values were extracted.</p>
+                                <button type="button" class="ph-import-secondary-action" @onclick="() => ExcludeReviewItem(item)">Ignore item</button>
+                            }
+                        </article>
+                    }
+                }
+            </aside>
+        </div>
+        <div class="ph-import-savebar">
+            <div><strong>@(reviewItems.Any(x => !x.Resolved) ? "Import needs attention" : "Import ready for validation")</strong><p>@(reviewItems.Any(x => !x.Resolved) ? $"{reviewItems.Count(x => !x.Resolved)} item(s) still need mapping or exclusion. You can map needed values or ignore/delete anything you do not want. Saving becomes available when nothing remains to review." : "Nothing remains to review. Save will run the final spreadsheet validation.")</p></div>
+            <button type="button" class="ph-config-primary" @onclick="SaveImportedWorkbookAsync" disabled="@(isSubmitting || reviewItems.Any(x => !x.Resolved) || (!SaveWorkbook.HasDelegate && !WorkbookImported.HasDelegate))">@(isSubmitting ? "Saving…" : "Save all records")</button>
+        </div>
+    }
+</section>
+
+@implements IAsyncDisposable
+
+@code {
+    [Parameter, EditorRequired] public string Module { get; set; } = "";
+    [Parameter] public bool MapperOnly { get; set; }
+    [Parameter] public string[] TargetHeaders { get; set; } = [];
+    [Parameter] public Workbook? TargetWorkbook { get; set; }
+    [Parameter] public EventCallback<Workbook> WorkbookImported { get; set; }
+    [Parameter] public EventCallback<Workbook> SaveWorkbook { get; set; }
+    [Parameter] public string? ReturnTaskId { get; set; }
+
+    private List<SpreadsheetTemplateDefinition> templates = [];
+    private List<SpreadsheetTemplateMapperDefinition> mappers = [];
+    private IEnumerable<SpreadsheetTemplateMapperDefinition> moduleMappers => mappers.Where(x => x.Module.Equals(Module, StringComparison.OrdinalIgnoreCase));
+    private string selectedMapperId = "";
+    private string selectedTemplateId = "";
+    private string inputMode = "file", inputTolerance = "medium", pastedText = "", statusMessage = "", handoffMessage = "", submittedTaskId = "", reviewTaskId = "", restoredTaskId = "", ocrTaskId = "", textImageFileName = "";
+    private bool isError, showWorkbook, isSubmitting, isOcrProcessing, taskFinished, taskFailed, fileTextReady, purposeReviewConfirmed;
+    private DocumentPurposeAssessment? purposeAssessment;
+    private string purposeAssessmentText = "";
+    private List<SpreadsheetFieldMapping> activeMappings = [];
+    private List<ImportReviewItem> reviewItems = [];
+    private List<string[]> sourceRows = [];
+    private readonly HashSet<string> completedDropOperations = new(StringComparer.Ordinal);
+    private ElementReference spreadsheetDropZone;
+    private IJSObjectReference? spreadsheetDropModule;
+    private DotNetObjectReference<SpreadsheetImportStudio>? spreadsheetDropReference;
+    private bool spreadsheetDropAttached;
+    private string loadMessage = "", mappingWarning = "";
+    // Read browser files while the originating InputFile element is still alive.
+    // Retaining IBrowserFile and reading it after a rerender can trigger Blazor's
+    // _blazorFilesById lifecycle exception.
+    private byte[]? _selectedFileBytes;
+    private string _selectedFileName = "";
+    private SpreadsheetTemplateDefinition? matchedTemplate;
+    private Workbook importWorkbook = new();
+    private string radioName => $"import-mode-{Module.Replace(" ", "-").Replace("&", "and")}";
+    private bool CanSubmit => inputMode == "file"
+        ? (fileTextReady && !string.IsNullOrWhiteSpace(pastedText)) || _selectedFileBytes is { Length: > 0 }
+        : !string.IsNullOrWhiteSpace(pastedText);
+    private const long MaxUploadBytes = 15 * 1024 * 1024;
+    private const long MaxImageUploadBytes = ImportFileValidator.MaxImageBytes;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!showWorkbook)
+        {
+            if (spreadsheetDropAttached && spreadsheetDropModule is not null)
+            {
+                try { await spreadsheetDropModule.InvokeVoidAsync("detach", spreadsheetDropZone); }
+                catch (JSDisconnectedException) { }
+                spreadsheetDropAttached = false;
+            }
+            return;
+        }
+
+        try
+        {
+            spreadsheetDropModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/spreadsheet-import-drop.js");
+            spreadsheetDropReference ??= DotNetObjectReference.Create(this);
+            if (!spreadsheetDropAttached)
+            {
+                await spreadsheetDropModule.InvokeVoidAsync("attach", spreadsheetDropZone, spreadsheetDropReference);
+                spreadsheetDropAttached = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            // Drag-and-drop is an enhancement; review items remain available for explicit exclusion.
+            statusMessage = $"Direct cell drop is unavailable in this browser. You can still ignore unwanted review items. ({ex.Message})";
+            isError = false;
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnSpreadsheetCellDrop(string sourceItemId, string sourceValueId, int rowIndex, int columnIndex, string operationId)
+    {
+        if (string.IsNullOrWhiteSpace(operationId) || completedDropOperations.Contains(operationId)) return;
+        if (importWorkbook.Sheets.Count == 0 || matchedTemplate is null)
+        {
+            statusMessage = "The spreadsheet is not ready to receive a value.";
+            isError = true;
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        var item = reviewItems.FirstOrDefault(x => x.Id == sourceItemId && !x.Resolved);
+        var valueIndex = item?.FindValueIndex(sourceValueId) ?? -1;
+        if (item is null || valueIndex < 0)
+        {
+            statusMessage = "This source value is no longer available. Refresh the review panel and try again.";
+            isError = true;
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+        if (rowIndex <= 0 || rowIndex >= importWorkbook.Sheets[0].RowCount || columnIndex < 0 || columnIndex >= matchedTemplate.Headers.Count)
+        {
+            statusMessage = "Drop the value into a data cell below the template headings.";
+            isError = true;
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        var cell = importWorkbook.Sheets[0].Cells[rowIndex, columnIndex];
+        var existingValue = SpreadsheetWorkbookSetup.CellText(cell);
+        if (!string.IsNullOrWhiteSpace(existingValue))
+        {
+            statusMessage = "That cell already contains a value. Clear it first if you want to move this source value there.";
+            isError = true;
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        var previousValue = cell.Value;
+        try
+        {
+            var incomingValue = NormalizeMappedValue(matchedTemplate.Headers[columnIndex], item.Values[valueIndex]);
+            cell.Value = incomingValue;
+            var confirmedValue = SpreadsheetWorkbookSetup.CellText(cell);
+            if (cell.Value is null || string.IsNullOrWhiteSpace(confirmedValue))
+                throw new InvalidOperationException("The spreadsheet did not confirm the cell update.");
+            DetectInvalidValueColumns();
+        }
+        catch (Exception ex)
+        {
+            cell.Value = previousValue;
+            statusMessage = $"The spreadsheet could not accept this value: {ex.Message}. The source item is still available.";
+            isError = true;
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        // A MOVE is complete only after the spreadsheet model confirms the value.
+        // Remove the source item after that confirmation, never on drag start/drop alone.
+        item.RemoveValueAt(valueIndex);
+        if (item.Values.Count == 0) item.Resolved = true;
+        completedDropOperations.Add(operationId);
+        statusMessage = $"Moved the value into {matchedTemplate.Headers[columnIndex]}, row {rowIndex + 1}.";
+        isError = false;
+        await InvokeAsync(StateHasChanged);
+        await PersistTaskReviewStateAsync();
+    }
+
+    private async Task OnImportWorkbookChanged(Workbook workbook)
+    {
+        importWorkbook = workbook;
+        DetectInvalidValueColumns();
+        await PersistTaskReviewStateAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (spreadsheetDropModule is not null)
+        {
+            try
+            {
+                if (spreadsheetDropAttached)
+                    await spreadsheetDropModule.InvokeVoidAsync("detach", spreadsheetDropZone);
+                await spreadsheetDropModule.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+        }
+        spreadsheetDropAttached = false;
+        spreadsheetDropReference?.Dispose();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var templatesTask = YamlStore.ReadAsync<List<SpreadsheetTemplateDefinition>>("spreadsheet-import-templates.yaml");
+            var mappersTask = YamlStore.ReadAsync<List<SpreadsheetTemplateMapperDefinition>>("spreadsheet-template-mappers.yaml");
+            await Task.WhenAll(templatesTask, mappersTask);
+            templates = await templatesTask ?? [];
+            mappers = await mappersTask ?? [];
+        }
+        catch (Microsoft.JSInterop.JSException ex) when (ex.Message.Contains("unavailable in the selected source", StringComparison.OrdinalIgnoreCase))
+        {
+            loadMessage = "Template import is unavailable because its data category is turned off in Data Source Settings.";
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (MapperOnly || string.IsNullOrWhiteSpace(ReturnTaskId) || ReturnTaskId == restoredTaskId) return;
+        restoredTaskId = ReturnTaskId;
+        await RestoreTaskResultAsync(ReturnTaskId);
+    }
+
+    private void SetInputMode(string mode)
+    {
+        inputMode = mode;
+        _selectedFileBytes = null; _selectedFileName = ""; fileTextReady = false; pastedText = ""; textImageFileName = "";
+        purposeAssessment = null; purposeReviewConfirmed = false; purposeAssessmentText = "";
+        submittedTaskId = handoffMessage = statusMessage = "";
+        isError = taskFinished = taskFailed = false;
+        // Keep the last matched template, result grid and review queue while the user
+        // changes the next input method or chooses another file.
+    }
+
+    private async Task SelectFileAsync(InputFileChangeEventArgs args)
+    {
+        var file = args.File;
+        _selectedFileBytes = null; _selectedFileName = "";
+        submittedTaskId = handoffMessage = statusMessage = "";
+        isError = taskFinished = taskFailed = false;
+        // Selecting another file must not discard the current reviewable result.
+        if (file.Size <= 0 || file.Size > MaxUploadBytes)
+        {
+            Fail("Choose a non-empty file no larger than 15 MB.");
+            return;
+        }
+        isOcrProcessing = true;
+        statusMessage = $"Reading '{file.Name}' and extracting its text in this browser…";
+        isError = false;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            await using var stream = file.OpenReadStream(MaxUploadBytes);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            var bytes = memory.ToArray();
+            if (IsImageFile(bytes, file.Name))
+                throw new InvalidDataException("Image files are not accepted in this file-upload option. Choose Paste free text and use Upload an image for OCR.");
+            ImportFileValidator.ValidateDocument(bytes, file.Name);
+            _selectedFileBytes = bytes;
+            _selectedFileName = file.Name;
+            var extracted = await FileIngestion.ExtractAsync(file.Name,_selectedFileBytes,new FileIngestionContext($"preview-{Guid.NewGuid():N}",Destination,Module));
+            pastedText = extracted.Text;
+            if (string.IsNullOrWhiteSpace(pastedText) && extracted.Rows.Count > 0) pastedText = string.Join(Environment.NewLine,extracted.Rows.Select(row=>string.Join('\t',row)));
+            fileTextReady = !string.IsNullOrWhiteSpace(pastedText);
+            UpdatePurposeAssessment(pastedText);
+            if (purposeAssessment?.Decision == DocumentPurposeDecision.Reject)
+                throw new InvalidDataException(purposeAssessment.Message);
+            statusMessage = fileTextReady ? "Your file is ready. Review or edit the text before importing." : "The file was read but contained no text to map.";
+            isError = false;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            _selectedFileBytes = null;
+            fileTextReady = false;
+            Fail($"Could not read the selected file: {ex.Message}");
+        }
+        finally
+        {
+            isOcrProcessing = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task SelectTextImageAsync(InputFileChangeEventArgs args)
+    {
+        var file = args.File;
+        if (file.Size <= 0 || file.Size > MaxImageUploadBytes)
+        {
+            Fail("Choose a non-empty image no larger than 25 MB.");
+            return;
+        }
+
+        isOcrProcessing = true;
+        statusMessage = $"Extracting text from '{file.Name}' in this browser…";
+        isError = false;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            await using var stream = file.OpenReadStream(MaxImageUploadBytes);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            var bytes = memory.ToArray();
+            var detectedExtension = ImportFileValidator.ValidateImage(bytes, file.Name);
+            var extractionFileName = Path.GetFileNameWithoutExtension(file.Name) + detectedExtension;
+
+            // Use the shared multi-format extractor and Rust/WASM OCR, but give it
+            // a preview correlation ID so OCR does not create a second Task Center
+            // task. Normalize the extractor extension from the image signature so
+            // renamed images still use the correct OCR adapter.
+            var previewId = $"preview-{Guid.NewGuid():N}";
+            var extracted = await FileIngestion.ExtractAsync(extractionFileName, bytes, new FileIngestionContext(previewId, Destination, Module));
+            var text = extracted.Text;
+            if (string.IsNullOrWhiteSpace(text) && extracted.Rows.Count > 0)
+                text = string.Join(Environment.NewLine, extracted.Rows.Select(row => string.Join('\t', row)));
+            if (string.IsNullOrWhiteSpace(text))
+                throw new InvalidDataException("OCR did not find readable text in this image. Try a sharper, well-lit image.");
+
+            pastedText = string.IsNullOrWhiteSpace(pastedText) ? text : $"{pastedText.TrimEnd()}{Environment.NewLine}{Environment.NewLine}{text}";
+            UpdatePurposeAssessment(pastedText);
+            if (purposeAssessment?.Decision == DocumentPurposeDecision.Reject)
+                throw new InvalidDataException(purposeAssessment.Message);
+            textImageFileName = file.Name;
+            statusMessage = $"Text was extracted from '{file.Name}' and added to the free-text area. Review or edit it below, then submit it through Task Center.";
+            isError = false;
+        }
+        catch (Exception ex)
+        {
+            Fail($"Could not extract text from the selected image: {ex.Message}");
+        }
+        finally
+        {
+            isOcrProcessing = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private static bool IsImageFile(byte[] bytes, string fileName)
+    {
+        var extension = Path.GetExtension(fileName).ToLowerInvariant();
+        return ImportFileValidator.DetectImageExtension(bytes) is not null
+            || extension is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif" or ".tif" or ".tiff";
+    }
+
+    private void SetFileMode(ChangeEventArgs _) => SetInputMode("file");
+    private void SetTextMode(ChangeEventArgs _) => SetInputMode("text");
+    private void SetTemplateMode(ChangeEventArgs _) => SetInputMode("template");
+
+    private void LoadSelectedTemplate(ChangeEventArgs args)
+    {
+        selectedTemplateId = args.Value?.ToString() ?? "";
+        var template = templates.FirstOrDefault(x => x.Id == selectedTemplateId);
+        if (template is null) return;
+        pastedText = string.Join('\t', template.Headers);
+        _ = OnTextChangedAsync();
+    }
+
+    private async Task OnTextChangedAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(ocrTaskId))
+        {
+            try { await JS.InvokeVoidAsync("professionalHub.tasks.updateDraft", ocrTaskId, pastedText); }
+            catch { /* The in-page text remains editable even if local task draft persistence is unavailable. */ }
+        }
+    }
+
+    private Task HandlePastedTextInput(ChangeEventArgs args)
+        => OnPastedTextChanged(args.Value?.ToString() ?? "");
+
+    private async Task OnPastedTextChanged(string value)
+    {
+        pastedText = value;
+        UpdatePurposeAssessment(pastedText);
+        await OnTextChangedAsync();
+    }
+
+    private void UpdatePurposeAssessment(string text)
+    {
+        if (string.Equals(purposeAssessmentText, text, StringComparison.Ordinal)) return;
+        purposeAssessmentText = text;
+        purposeAssessment = DocumentPurposeValidator.Assess(Module, text);
+        purposeReviewConfirmed = false;
+    }
+
+    private async Task SubmitToTaskCenterAsync()
+    {
+        if (!CanSubmit || isSubmitting || isOcrProcessing) return;
+        UpdatePurposeAssessment(pastedText);
+        if (purposeAssessment?.Decision == DocumentPurposeDecision.Reject)
+        {
+            Fail(purposeAssessment.Message);
+            return;
+        }
+        if (purposeAssessment?.Decision == DocumentPurposeDecision.Review && !purposeReviewConfirmed)
+        {
+            Fail("Please check the document purpose and confirm before continuing.");
+            return;
+        }
+        isSubmitting = true; isError = false; taskFinished = taskFailed = false; statusMessage = ""; submittedTaskId = "";
+        var fileName = inputMode == "file" ? _selectedFileName
+            : !string.IsNullOrWhiteSpace(textImageFileName) ? textImageFileName : "Pasted text";
+        var sourceType = inputMode == "text" && !string.IsNullOrWhiteSpace(textImageFileName) ? "image-ocr" : inputMode == "text" ? "manual-text" : inputMode;
+        var destination = Destination;
+        var began = DateTime.UtcNow;
+        var submittedText = pastedText;
+        var normalizationSummary = "";
+        try
+        {
+            submittedTaskId = await JS.InvokeAsync<string>("professionalHub.tasks.start", $"{Module} spreadsheet import", fileName, new { kind = "Spreadsheet Import", destination, mode = inputMode, module = Module, tolerance = inputTolerance, sourceType, sourceFileName = textImageFileName, draftText = submittedText });
+            if (inputMode == "text") { pastedText = ""; await OnTextChangedAsync(); }
+            handoffMessage = "Your request is queued. Keep this tab open while it runs, or open Task Center to follow its progress.";
+            await InvokeAsync(StateHasChanged);
+            await JS.InvokeVoidAsync("professionalHub.tasks.update", submittedTaskId, "Submitted to Task Center. Preparing the uploaded data…", 10);
+
+            List<string[]> rows;
+            if (inputMode == "text" || inputMode == "template" || inputMode == "file" && fileTextReady) rows = ParseTextRows(submittedText);
+            else rows = await ReadUploadedRowsAsync(_selectedFileBytes!, _selectedFileName, submittedTaskId);
+            var isTextBuffer = inputMode is "text" or "template" || inputMode == "file" && fileTextReady;
+            var isExcelFile = inputMode == "file" && Path.GetExtension(_selectedFileName).ToLowerInvariant() is ".xls" or ".xlsx";
+            var sourceLines = submittedText.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var isItemAmountText = sourceLines.Length > 0
+                && System.Text.RegularExpressions.Regex.IsMatch(sourceLines[0], @"\bitem\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+                && System.Text.RegularExpressions.Regex.IsMatch(sourceLines[0], @"\bamount\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var hasWhitespaceColumns = sourceLines.Any(line => System.Text.RegularExpressions.Regex.IsMatch(line, @"\s{2,}"));
+            var hasExplicitDelimitedText = submittedText.Contains(',') || submittedText.Contains('|') || submittedText.Contains(';');
+            if (inputTolerance == "medium" && isTextBuffer && !isExcelFile && !isItemAmountText && rows.Count > 1 && (submittedText.Contains('\t') || hasWhitespaceColumns && !hasExplicitDelimitedText))
+            {
+                var normalized = MediumImportNormalizer.Normalize(rows);
+                rows = normalized.Rows.Select(x => x.ToArray()).ToList();
+                if (normalized.AdjustedRows > 0) normalizationSummary = $"Medium mode repaired spacing on {normalized.AdjustedRows} row(s) and removed {normalized.RemovedSeparatorFields} separator field(s).";
+            }
+            await JS.InvokeVoidAsync("professionalHub.tasks.update", submittedTaskId, "Reading headers and looking for a matching saved template…", 65);
+            if (rows.Count < 2)
+            {
+                var rawInput = inputMode is "text" or "template" || inputMode == "file" && fileTextReady
+                    ? submittedText
+                    : string.Join("\n", rows.SelectMany(x => x));
+                rows = PreserveAsRawRows(rawInput);
+            }
+            var destinationHeaders = SpreadsheetTemplateMatcher.ExistingGridHeaders(Module);
+            var savedMatch = SpreadsheetTemplateMatcher.FindBest(templates, Module, rows[0]);
+
+            // A selected saved template is authoritative: use its exact headers and order.
+            activeMappings = savedMatch?.Mappings.ToList() ?? [];
+            var selectedHeaders = savedMatch is not null && savedMatch.Headers.Count > 0
+                ? savedMatch.Headers.ToList()
+                : destinationHeaders.ToList();
+            matchedTemplate = new SpreadsheetTemplateDefinition
+            {
+                Id = savedMatch?.Id ?? "",
+                Module = Module,
+                Name = savedMatch?.Name ?? $"{Module} standard spreadsheet",
+                Headers = selectedHeaders
+            };
+            if (matchedTemplate.Headers.Count == 0) throw new InvalidDataException("This feature has no standard spreadsheet headings configured.");
+            if (inputTolerance == "medium") AddMediumHeaderMappings(rows[0], matchedTemplate.Headers, activeMappings);
+
+            BuildStandardWorkbook(rows, matchedTemplate);
+            var result = new TaskSheetResult
+            {
+                Module = Module,
+                TemplateId = matchedTemplate.Id,
+                TemplateName = matchedTemplate.Name,
+                Headers = matchedTemplate.Headers.ToList(),
+                Rows = rows,
+                Mappings = activeMappings.ToList(),
+                ReviewItems = reviewItems.ToList()
+            };
+            var resultJson = System.Text.Json.JsonSerializer.Serialize(result);
+            if (resultJson.Length > 90000) throw new InvalidDataException("The parsed result is too large to return through Task Center. Try a smaller file or fewer rows.");
+            await EnsureVisibleProgressAsync(began);
+            await JS.InvokeVoidAsync("professionalHub.tasks.finish", submittedTaskId, "Completed", $"Matched {matchedTemplate.Name}. Return here to load the spreadsheet.", resultJson);
+            handoffMessage = $"The data was prepared for {matchedTemplate.Name}. Open Task Center and choose Show Results to load the editable spreadsheet draft here.";
+            statusMessage = normalizationSummary.Length == 0 ? "Task Center has the result ready to return." : $"{normalizationSummary} Task Center has the result ready to return."; taskFinished = true; showWorkbook = false;
+        }
+        catch (Exception ex)
+        {
+            if (!string.IsNullOrWhiteSpace(submittedTaskId)) await FinishTaskAsync("Failed", ex.Message);
+            Fail($"Task Center could not process this input: {ex.Message}");
+        }
+        finally { isSubmitting = false; }
+    }
+
+    private async Task SubmitMapperFileAsync()
+    {
+        if (_selectedFileBytes is null || string.IsNullOrWhiteSpace(selectedMapperId) || isSubmitting) return;
+        isSubmitting = true; isError = false; taskFailed = false; statusMessage = "";
+        try
+        {
+            var rows = await ReadUploadedRowsAsync(_selectedFileBytes!, _selectedFileName, $"preview-{Guid.NewGuid():N}");
+            if (rows.Count < 2) throw new InvalidDataException("The file needs a header row and at least one data row.");
+            if (purposeAssessment?.Decision == DocumentPurposeDecision.Reject) throw new InvalidDataException(purposeAssessment.Message);
+            if (purposeAssessment?.Decision == DocumentPurposeDecision.Review && !purposeReviewConfirmed)
+                throw new InvalidDataException("Check the document purpose and confirm it before mapping this file.");
+            var mapper = moduleMappers.FirstOrDefault(x => x.Id == selectedMapperId) ?? throw new InvalidDataException("Choose a saved mapper for this module.");
+            var matchedCount = mapper.Mappings.Count(x => rows[0].Any(h => SpreadsheetTemplateMatcher.Normalize(h) == SpreadsheetTemplateMatcher.Normalize(x.SourceField)));
+            if (matchedCount / (double)Math.Max(1, mapper.Mappings.Count) < .6) throw new InvalidDataException("No saved mapper matches this file's headers.");
+            if (TargetWorkbook is null || TargetHeaders.Length == 0) throw new InvalidDataException("This mapping import is not connected to an existing spreadsheet.");
+            BuildMappedWorkbook(rows, mapper, TargetHeaders, TargetWorkbook);
+            await WorkbookImported.InvokeAsync(TargetWorkbook);
+            statusMessage = $"Mapped {rows.Count - 1} row(s) into the existing {Module} spreadsheet.";
+        }
+        catch (Exception ex) { Fail($"Could not map this file: {ex.Message}"); }
+        finally { isSubmitting = false; }
+    }
+
+    private async Task<List<string[]>> ReadUploadedRowsAsync(byte[] bytes, string fileName, string taskId)
+    {
+        if (bytes.Length == 0 || bytes.Length > MaxUploadBytes) throw new InvalidDataException("File is empty or exceeds the 15 MB limit.");
+        var ext = Path.GetExtension(fileName).ToLowerInvariant();
+        var imageExtension = ImportFileValidator.DetectImageExtension(bytes);
+        if (imageExtension is not null || IsImageFile(bytes, fileName))
+            throw new InvalidDataException("Image files are accepted only through the free-text image OCR option.");
+        ImportFileValidator.ValidateDocument(bytes, fileName);
+        var extraction=await FileIngestion.ExtractAsync(fileName,bytes,new FileIngestionContext(taskId,Destination,Module));
+        if(ext is ".xls" or ".xlsx") return extraction.Rows.Select(row=>row.ToArray()).ToList();
+        var textRows=ParseTextRows(extraction.Text);
+        return textRows.Count>1?textRows:PreserveAsRawRows(extraction.Text);
+    }
+
+    private Task<string> RecognizeWithTaskAsync(byte[] bytes, string extension, string fileName, string taskId) =>
+        JS.InvokeAsync<string>("professionalHub.ocr.recognizeBytes", bytes, extension, null, $"{Module} import", fileName, new { taskId, destination = Destination, kind = "Spreadsheet Import" }).AsTask();
+
+    private string Destination => Module switch { "Medical Records" or "Prescription medicines" => "medical-records", "Income & Expenditure" => "income-expenses", "Directory" => "directory", "Quick Capture" => "quick-capture", "Household Stock" => "stock", "Personal Vault" => "vault", _ => "" };
+
+    private async Task ConfirmReturnedWorkbookAsync()
+    {
+        if (Module != "Prescription medicines" || !WorkbookImported.HasDelegate || isSubmitting) return;
+        isSubmitting = true;
+        try
+        {
+            await WorkbookImported.InvokeAsync(importWorkbook);
+            statusMessage = "Reviewed rows were added to Prescription medicines and saved.";
+            isError = false;
+            showWorkbook = false;
+        }
+        catch (Exception ex) { Fail($"Could not add the reviewed prescription rows: {ex.Message}"); }
+        finally { isSubmitting = false; }
+    }
+
+    private async Task RestoreTaskResultAsync(string taskId)
+    {
+        try
+        {
+            var task = await JS.InvokeAsync<SavedTask?>("professionalHub.tasks.get", taskId);
+            if (task is null || task.Status != "Completed" || string.IsNullOrWhiteSpace(task.ResultText)) { Fail("This Task Center result is not available."); return; }
+            if (task.Kind == "Image OCR")
+            {
+                inputMode = "text";
+                var extracted = task.ResultText.Trim();
+                var priorText = string.IsNullOrWhiteSpace(pastedText) ? task.DraftText : pastedText;
+                pastedText = string.IsNullOrWhiteSpace(priorText) ? extracted : $"{priorText.TrimEnd()}\n\n{extracted}";
+                ocrTaskId = taskId;
+                submittedTaskId = taskId;
+                taskFinished = true; taskFailed = false; isSubmitting = false;
+                handoffMessage = "OCR text returned from Task Center. Review and edit it below, then submit it to start template matching.";
+                statusMessage = "Extracted text was appended to your existing text. Review it before submitting.";
+                showWorkbook = false;
+                return;
+            }
+            var result = System.Text.Json.JsonSerializer.Deserialize<TaskSheetResult>(task.ResultText);
+            if (result is null || result.Module != Module) { Fail("This Task Center result belongs to a different module."); return; }
+            // Restore the exact header snapshot selected during task processing.
+            var restoredHeaders = result.Headers is { Count: > 0 }
+                ? result.Headers.ToList()
+                : SpreadsheetTemplateMatcher.ExistingGridHeaders(Module).ToList();
+            matchedTemplate = new SpreadsheetTemplateDefinition
+            {
+                Id = result.TemplateId ?? "",
+                Module = Module,
+                Name = result.TemplateName ?? $"{Module} standard spreadsheet",
+                Headers = restoredHeaders
+            };
+            activeMappings = result.Mappings ?? [];
+            submittedTaskId = taskId;
+            reviewTaskId = taskId;
+            BuildStandardWorkbook(result.Rows, matchedTemplate);
+            if (result.WorkbookRows is { Count: > 0 })
+                BuildWorkbookFromSnapshot(result.WorkbookRows, matchedTemplate);
+            if (result.ReviewItems is { Count: > 0 }) reviewItems = result.ReviewItems;
+            DetectInvalidValueColumns();
+            statusMessage = $"Returned from Task Center and loaded into the {matchedTemplate.Name} spreadsheet draft.";
+            showWorkbook = true; taskFinished = true; handoffMessage = statusMessage;
+        }
+        catch { Fail("Could not restore this result into the spreadsheet. Open Task Center and try again."); }
+    }
+
+    private async Task FinishTaskAsync(string status, string message)
+    {
+        try { await JS.InvokeVoidAsync("professionalHub.tasks.finish", submittedTaskId, status, message); }
+        catch { }
+        taskFinished = true;
+        taskFailed = status != "Completed";
+        handoffMessage = message;
+    }
+
+    private async Task EnsureVisibleProgressAsync(DateTime began)
+    {
+        var remaining = 850 - (int)(DateTime.UtcNow - began).TotalMilliseconds;
+        if (remaining > 0) await Task.Delay(remaining);
+    }
+
+    private void BuildStandardWorkbook(List<string[]> rows, SpreadsheetTemplateDefinition template)
+    {
+        importWorkbook = new Workbook();
+        mappingWarning = "";
+        reviewItems = [];
+        if (rows.Count == 0) rows = PreserveAsRawRows("");
+        sourceRows = rows.Select(row => row.ToArray()).ToList();
+
+        var sourceHeaders = rows[0];
+        var templateHeaders = template.Headers.ToList();
+        // An unstructured OCR/text result is review-only. Never invent a pseudo-column
+        // in the template grid for content that has no reliable header row.
+        if (sourceHeaders.Length == 1 && sourceHeaders[0].Equals("Original / unmapped data", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var raw in rows.Skip(1).SelectMany(x => x).Where(x => !string.IsNullOrWhiteSpace(x)))
+                reviewItems.Add(new ImportReviewItem { Title = "Unstructured text", Details = raw, Values = [raw], TargetColumns = [-1], IsRow = true });
+        }
+        else
+        {
+            // Saved mappings are explicit. Remaining fields use exact normalized header
+            // equality only; fuzzy matching is used solely to choose the template.
+            var columnMap = SpreadsheetTemplateMatcher.BuildExactColumnMap(templateHeaders, sourceHeaders, activeMappings);
+            var usedSources = columnMap.Values.ToHashSet();
+            var extras = Enumerable.Range(0, sourceHeaders.Length).Where(i => !usedSources.Contains(i)).ToList();
+
+            foreach (var source in extras)
+            {
+                var heading = source < sourceHeaders.Length ? sourceHeaders[source] : "";
+                var values = rows.Skip(1).Where(row => source < row.Length && !string.IsNullOrWhiteSpace(row[source]))
+                    .Select(row => row[source]).ToList();
+                if (!string.IsNullOrWhiteSpace(heading) || values.Count > 0)
+                    reviewItems.Add(new ImportReviewItem
+                    {
+                        Title = string.IsNullOrWhiteSpace(heading) ? $"Blank-header column {source + 1}" : $"Unmapped column: {heading}",
+                        Details = string.IsNullOrWhiteSpace(heading)
+                            ? "This source column contains data but has no heading. Identify its meaning before saving."
+                            : values.Count == 0
+                                ? "This source column has no values and no explicit saved mapping or exact normalized template heading. Confirm it can be excluded."
+                                : "No explicit saved mapping or exact normalized template heading matched this source column.",
+                        Values = values,
+                        SourceColumnIndex = source,
+                        SelectedTargetColumn = -1
+                    });
+            }
+
+            for (var r = 1; r < rows.Count; r++)
+            {
+                if (rows[r].Length != sourceHeaders.Length)
+                {
+                    reviewItems.Add(new ImportReviewItem
+                    {
+                        Title = $"Unparsed row {r + 1}",
+                        Details = $"This row has {rows[r].Length} field(s), while the detected header has {sourceHeaders.Length}. Review its original values.",
+                        Values = rows[r].ToList(),
+                        SourceRowIndex = r,
+                        IsRow = true,
+                        TargetColumns = rows[r].Select((_, index) => index < templateHeaders.Count ? index : -1).ToList()
+                    });
+                }
+            }
+
+            if (reviewItems.Count > 0)
+                mappingWarning = "Some source data could not be placed safely in the template grid. Review the separate items below; no extra columns were added to the grid.";
+
+            var sheet = importWorkbook.AddSheet(template.Name, Math.Max(40, rows.Count + 5), templateHeaders.Count);
+            for (var c = 0; c < templateHeaders.Count; c++) sheet.Cells[0, c].Value = templateHeaders[c];
+            for (var r = 1; r < rows.Count; r++)
+            {
+                // Rows with a different field count stay entirely in the repair panel;
+                // do not partially import them and then duplicate them during repair.
+                if (rows[r].Length != sourceHeaders.Length) continue;
+                foreach (var mapping in columnMap)
+                {
+                    var source = mapping.Value;
+                    if (source < rows[r].Length)
+                        sheet.Cells[r, mapping.Key].Value = NormalizeMappedValue(templateHeaders[mapping.Key], rows[r][source]);
+                }
+            }
+        }
+
+        // Always render only the selected template's columns, including review-only inputs.
+        if (importWorkbook.Sheets.Count == 0)
+        {
+            var sheet = importWorkbook.AddSheet(template.Name, 40, templateHeaders.Count);
+            for (var c = 0; c < templateHeaders.Count; c++) sheet.Cells[0, c].Value = templateHeaders[c];
+        }
+        DetectInvalidValueColumns();
+        if (reviewItems.Count > 0 && string.IsNullOrWhiteSpace(mappingWarning))
+            mappingWarning = "Some source data needs review. Map, repair, or explicitly exclude the affected data before saving.";
+    }
+
+    private void BuildWorkbookFromSnapshot(List<string[]> rows, SpreadsheetTemplateDefinition template)
+    {
+        importWorkbook = new Workbook();
+        var sheet = importWorkbook.AddSheet(template.Name, Math.Max(40, rows.Count + 5), template.Headers.Count);
+        for (var column = 0; column < template.Headers.Count; column++)
+            sheet.Cells[0, column].Value = template.Headers[column];
+        for (var row = 1; row < rows.Count; row++)
+            for (var column = 0; column < template.Headers.Count && column < rows[row].Length; column++)
+                sheet.Cells[row, column].Value = rows[row][column];
+    }
+
+    private List<string[]> CaptureWorkbookRows()
+    {
+        if (matchedTemplate is null || importWorkbook.Sheets.Count == 0) return [];
+        var sheet = importWorkbook.Sheets[0];
+        var lastRow = sheet.RowCount - 1;
+        while (lastRow > 0 && Enumerable.Range(0, matchedTemplate.Headers.Count)
+            .All(column => string.IsNullOrWhiteSpace(SpreadsheetWorkbookSetup.CellText(sheet.Cells[lastRow, column]))))
+            lastRow--;
+        var rows = new List<string[]> { matchedTemplate.Headers.ToArray() };
+        for (var row = 1; row <= lastRow; row++)
+            rows.Add(Enumerable.Range(0, matchedTemplate.Headers.Count)
+                .Select(column => SpreadsheetWorkbookSetup.CellText(sheet.Cells[row, column])).ToArray());
+        return rows;
+    }
+
+    private async Task PersistTaskReviewStateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(reviewTaskId) || matchedTemplate is null || importWorkbook.Sheets.Count == 0)
+            return;
+        try
+        {
+            foreach (var item in reviewItems)
+                for (var index = 0; index < item.Values.Count; index++)
+                    _ = item.GetValueId(index);
+            var result = new TaskSheetResult
+            {
+                Module = Module,
+                TemplateId = matchedTemplate.Id,
+                TemplateName = matchedTemplate.Name,
+                Headers = matchedTemplate.Headers.ToList(),
+                Rows = sourceRows.Select(row => row.ToArray()).ToList(),
+                WorkbookRows = CaptureWorkbookRows(),
+                Mappings = activeMappings.ToList(),
+                ReviewItems = reviewItems.ToList()
+            };
+            var json = System.Text.Json.JsonSerializer.Serialize(result);
+            if (json.Length <= 90000)
+                await JS.InvokeVoidAsync("professionalHub.tasks.updateResult", reviewTaskId, json);
+        }
+        catch
+        {
+            // Keep the live spreadsheet usable if optional Task Center snapshot
+            // persistence is unavailable; the in-memory result remains intact.
+        }
+    }
+
+    private static List<string[]> PreserveAsRawRows(string text)
+    {
+        var lines = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return [new[] { "Original / unmapped data" }, .. lines.Select(line => new[] { line })];
+    }
+
+    private async Task SaveImportedWorkbookAsync()
+    {
+        if (isSubmitting || importWorkbook.Sheets.Count == 0) return;
+        isSubmitting = true;
+        try
+        {
+            DetectInvalidValueColumns();
+            if (reviewItems.Any(x => !x.Resolved))
+                throw new InvalidDataException("Map or explicitly exclude every item in the import review panel before saving. No data has been saved.");
+            ValidateImportRows();
+            if (SaveWorkbook.HasDelegate) await SaveWorkbook.InvokeAsync(importWorkbook);
+            else if (WorkbookImported.HasDelegate) await WorkbookImported.InvokeAsync(importWorkbook);
+            else throw new InvalidOperationException($"Saving imported {Module} records is not connected to its YAML data store.");
+            statusMessage = "All valid records were saved to your selected data source."; isError = false; showWorkbook = false;
+        }
+        catch (Exception ex) { Fail($"Could not save the imported records. Your spreadsheet draft is still available. Check your data source and try again."); }
+        finally { isSubmitting = false; }
+    }
+
+
+    private void ValidateImportRows()
+    {
+        var sheet = importWorkbook.Sheets[0];
+        var headers = matchedTemplate?.Headers is { Count: > 0 }
+            ? (IReadOnlyList<string>)matchedTemplate.Headers
+            : SpreadsheetTemplateMatcher.ExistingGridHeaders(Module);
+        var requiredHeader = Module switch
+        {
+            "Income & Expenditure" => "Amount (INR)", "Directory" => "Name", "Household Stock" => "Item", "Personal Vault" => "Record name",
+            "Prescription medicines" => "Brand / medicine", _ => ""
+        };
+        var requiredIndex = headers.ToList().FindIndex(x => x.Equals(requiredHeader, StringComparison.OrdinalIgnoreCase));
+        var issues = new List<string>();
+        var populatedRows = Enumerable.Range(1, Math.Max(0, sheet.RowCount - 1))
+            .Count(row => Enumerable.Range(0, headers.Count).Any(column => !string.IsNullOrWhiteSpace(SpreadsheetWorkbookSetup.CellText(sheet.Cells[row, column]))));
+        if (populatedRows == 0)
+            throw new InvalidDataException("No data was mapped into the template columns. Review the source data and provide at least one valid template row before saving.");
+        for (var row = 1; row < sheet.RowCount; row++)
+        {
+            var values = Enumerable.Range(0, headers.Count).Select(c => SpreadsheetWorkbookSetup.CellText(sheet.Cells[row, c])).ToArray();
+            if (values.All(string.IsNullOrWhiteSpace)) continue;
+            if (requiredIndex >= 0 && string.IsNullOrWhiteSpace(values[requiredIndex]))
+                issues.Add($"Row {row + 1} is missing {requiredHeader}.");
+            if (Module == "Income & Expenditure")
+            {
+                var amountIndex = headers.ToList().FindIndex(x => x == "Amount (INR)");
+                var categoryIndex = headers.ToList().FindIndex(x => x == "Category");
+                var merchantIndex = headers.ToList().FindIndex(x => x == "Shop / person");
+                if (amountIndex >= 0 && decimal.TryParse(values[amountIndex].Replace(",", "").Replace("₹", "").Replace("Rs.", "", StringComparison.OrdinalIgnoreCase).Replace("Rs", "", StringComparison.OrdinalIgnoreCase).Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var amount) && amount <= 0)
+                    issues.Add($"Row {row + 1}: Amount (INR) must be greater than zero.");
+                if (amountIndex >= 0 && !string.IsNullOrWhiteSpace(values[amountIndex]) && (categoryIndex < 0 || merchantIndex < 0 || string.IsNullOrWhiteSpace(values[categoryIndex]) && string.IsNullOrWhiteSpace(values[merchantIndex])))
+                    issues.Add($"Row {row + 1} needs a Category or Shop / person.");
+            }
+            if (Module == "Medical Records" && !new[] { "Test / visit", "Doctor / facility", "Result", "Notes" }.Any(h => { var i = headers.ToList().FindIndex(x => x == h); return i >= 0 && !string.IsNullOrWhiteSpace(values[i]); }))
+                issues.Add($"Row {row + 1} needs a Test / visit, Doctor / facility, Result or Notes value.");
+            for (var c = 0; c < headers.Count; c++)
+            {
+                var header = headers[c]; var value = values[c];
+                if (string.IsNullOrWhiteSpace(value)) continue;
+                var numeric = header.Contains("quantity", StringComparison.OrdinalIgnoreCase) || header.Contains("amount", StringComparison.OrdinalIgnoreCase) || header.Contains("price", StringComparison.OrdinalIgnoreCase) || header.Contains("threshold", StringComparison.OrdinalIgnoreCase) || header.Contains("daily use", StringComparison.OrdinalIgnoreCase) || header.Contains("lead days", StringComparison.OrdinalIgnoreCase);
+                var date = header.Contains("date", StringComparison.OrdinalIgnoreCase) || header.Contains("birthday", StringComparison.OrdinalIgnoreCase);
+                if (numeric && !decimal.TryParse(value.Replace(",", "").Replace("₹", "").Replace("Rs.", "", StringComparison.OrdinalIgnoreCase).Replace("Rs", "", StringComparison.OrdinalIgnoreCase).Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out _)) issues.Add($"Row {row + 1}: {header} must be numeric.");
+                if (date && !DateTime.TryParse(value, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.None, out _) && !DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _)) issues.Add($"Row {row + 1}: {header} must be a valid date.");
+            }
+        }
+        if (issues.Count > 0) throw new InvalidDataException("Correct the following spreadsheet issues before saving: " + string.Join(" ", issues.Take(8)));
+    }
+
+    private void BuildMappedWorkbook(List<string[]> rows, SpreadsheetTemplateMapperDefinition mapper, string[] targetHeaders, Workbook workbook)
+    {
+        var sheet = workbook.Sheets[0];
+        for (var row = 1; row < sheet.RowCount; row++) for (var column = 0; column < targetHeaders.Length; column++) sheet.Cells[row, column].Value = null;
+        for (var r = 1; r < rows.Count && r < sheet.RowCount; r++)
+            foreach (var rule in mapper.Mappings)
+            {
+                var source = Array.FindIndex(rows[0], h => SpreadsheetTemplateMatcher.Normalize(h) == SpreadsheetTemplateMatcher.Normalize(rule.SourceField));
+                var target = Array.FindIndex(targetHeaders, h => SpreadsheetTemplateMatcher.Normalize(h) == SpreadsheetTemplateMatcher.Normalize(rule.TargetField));
+                if (source >= 0 && target >= 0 && source < rows[r].Length) sheet.Cells[r, target].Value = NormalizeMappedValue(targetHeaders[target], rows[r][source]);
+            }
+    }
+
+    private static object NormalizeMappedValue(string header, string value)
+    {
+        if (header.Contains("date", StringComparison.OrdinalIgnoreCase) || header.Contains("birthday", StringComparison.OrdinalIgnoreCase))
+            if (double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var serial) && serial is >= 1 and <= 2958465)
+                return DateTime.FromOADate(serial).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        return value;
+    }
+
+    private static async Task<List<string[]>> ReadExcelAsync(Stream stream)
+    {
+        using var memory = new MemoryStream(); await stream.CopyToAsync(memory); memory.Position = 0;
+        using var document = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(memory, false);
+        var workbookPart = document.WorkbookPart!;
+        var firstSheet = workbookPart.Workbook.Sheets!.Elements<DocumentFormat.OpenXml.Spreadsheet.Sheet>().First();
+        var worksheet = (DocumentFormat.OpenXml.Packaging.WorksheetPart)workbookPart.GetPartById(firstSheet.Id!);
+        var shared = workbookPart.SharedStringTablePart?.SharedStringTable?.Elements<DocumentFormat.OpenXml.Spreadsheet.SharedStringItem>().Select(x => x.InnerText).ToList() ?? [];
+        return worksheet.Worksheet.GetFirstChild<DocumentFormat.OpenXml.Spreadsheet.SheetData>()!.Elements<DocumentFormat.OpenXml.Spreadsheet.Row>().Select(row =>
+        {
+            var cells = row.Elements<DocumentFormat.OpenXml.Spreadsheet.Cell>().Select(cell =>
+            {
+                var value = cell.CellValue?.Text ?? cell.InlineString?.InnerText ?? "";
+                if (cell.DataType?.Value == DocumentFormat.OpenXml.Spreadsheet.CellValues.SharedString && int.TryParse(value, out var index) && index >= 0 && index < shared.Count) value = shared[index];
+                return (Column: ColumnIndex(cell.CellReference?.Value ?? "A1"), Value: value);
+            }).ToList();
+            var result = new string[cells.Count == 0 ? 0 : cells.Max(x => x.Column) + 1];
+            foreach (var cell in cells) result[cell.Column] = cell.Value;
+            return result;
+        }).ToList();
+    }
+
+    private static int ColumnIndex(string reference)
+    {
+        var value = 0;
+        foreach (var ch in reference.TakeWhile(char.IsLetter)) value = value * 26 + char.ToUpperInvariant(ch) - 'A' + 1;
+        return Math.Max(0, value - 1);
+    }
+
+    private static List<string[]> ParseTextRows(string text)
+    {
+        var lines = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length == 0) return [];
+
+        // Expense text is commonly pasted from chat, notes, or aligned plain-text
+        // columns. Descriptions may contain spaces and hyphens, so split only at
+        // the final numeric amount instead of splitting every row on whitespace.
+        if (System.Text.RegularExpressions.Regex.IsMatch(lines[0], @"\bitem\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            && System.Text.RegularExpressions.Regex.IsMatch(lines[0], @"\bamount\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+        {
+            var expenseRows = new List<string[]> { new[] { "Item", "Amount" } };
+            foreach (var line in lines.Skip(1))
+            {
+                var match = System.Text.RegularExpressions.Regex.Match(
+                    line,
+                    @"^(?<item>.+?)(?:\s*-\s*|\s+)(?<amount>(?:₹|Rs\.?\s*)?[0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*$",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (match.Success)
+                    expenseRows.Add(new[] { match.Groups["item"].Value.Trim().TrimEnd('-').Trim(), match.Groups["amount"].Value.Trim() });
+                else
+                    expenseRows.Add(new[] { line.Trim(), "" });
+            }
+            return expenseRows;
+        }
+        if (lines.All(line => line.Contains(':') && line.IndexOf(':') > 0))
+        {
+            var pairs = lines.Select(line => { var splitAt = line.IndexOf(':'); return (Header: line[..splitAt].Trim(), Value: line[(splitAt + 1)..].Trim()); }).Where(x => x.Header.Length > 0).ToList();
+            if (pairs.Count >= 2) return [pairs.Select(x => x.Header).ToArray(), pairs.Select(x => x.Value).ToArray()];
+        }
+        var headerLine = lines.FirstOrDefault(line => line.Contains('\t') || line.Contains('|') || line.Contains(',') || line.Contains(';') || System.Text.RegularExpressions.Regex.IsMatch(line, @"\s{2,}"));
+        if (headerLine is null) return [new[] { "Original / unmapped data" }, .. lines.Select(line => new[] { line })];
+        Func<string, string[]> split = headerLine.Contains('\t') ? line => SplitDelimited(line, '\t') : headerLine.Contains('|') ? line => SplitDelimited(line, '|') : headerLine.Contains(',') ? line => SplitDelimited(line, ',') : headerLine.Contains(';') ? line => SplitDelimited(line, ';') : line => System.Text.RegularExpressions.Regex.Split(line, @"\s{2,}");
+        return lines.Select(line => split(line).Select(x => x.Trim().Trim('"')).ToArray()).ToList();
+    }
+
+    private void AddMediumHeaderMappings(IReadOnlyList<string> sourceHeaders, IReadOnlyList<string> targetHeaders, List<SpreadsheetFieldMapping> mappings)
+    {
+        if (!Module.Equals("Income & Expenditure", StringComparison.OrdinalIgnoreCase)) return;
+        var usedSources = mappings.Select(x => SpreadsheetTemplateMatcher.Normalize(x.SourceField)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var usedTargets = mappings.Select(x => SpreadsheetTemplateMatcher.Normalize(x.TargetField)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < sourceHeaders.Count; i++)
+        {
+            var source = SpreadsheetTemplateMatcher.Normalize(sourceHeaders[i]);
+            if (usedSources.Contains(source)) continue;
+            var targetName = source switch
+            {
+                "amount" or "total" or "cost" or "value" or "price" => "Amount (INR)",
+                "item" or "description" or "expenseitem" or "particular" or "particulars" or "merchant" or "vendor" or "payee" => "Shop / person",
+                "transactiondate" => "Date",
+                "transactiontype" => "Type",
+                "notes" or "remarks" or "note" => "Notes",
+                _ => ""
+            };
+            var target = targetHeaders.FirstOrDefault(x => SpreadsheetTemplateMatcher.Normalize(x) == SpreadsheetTemplateMatcher.Normalize(targetName));
+            if (string.IsNullOrWhiteSpace(target) || usedTargets.Contains(SpreadsheetTemplateMatcher.Normalize(target))) continue;
+            mappings.Add(new SpreadsheetFieldMapping { SourceField = sourceHeaders[i], TargetField = target });
+            usedSources.Add(source);
+            usedTargets.Add(SpreadsheetTemplateMatcher.Normalize(target));
+        }
+    }
+
+    private static string[] SplitDelimited(string line, char delimiter)
+    {
+        var fields = new List<string>(); var current = new System.Text.StringBuilder(); var quoted = false;
+        for (var i = 0; i < line.Length; i++)
+        {
+            var ch = line[i];
+            if (ch == '"' && quoted && i + 1 < line.Length && line[i + 1] == '"') { current.Append('"'); i++; }
+            else if (ch == '"') quoted = !quoted;
+            else if (ch == delimiter && !quoted) { fields.Add(current.ToString()); current.Clear(); }
+            else current.Append(ch);
+        }
+        fields.Add(current.ToString()); return fields.ToArray();
+    }
+
+    private void DetectInvalidValueColumns()
+    {
+        if (matchedTemplate is null || importWorkbook.Sheets.Count == 0) return;
+        reviewItems.RemoveAll(x => x.IsInvalidValueColumn);
+        var sheet = importWorkbook.Sheets[0];
+        for (var column = 0; column < matchedTemplate.Headers.Count; column++)
+        {
+            var header = matchedTemplate.Headers[column];
+            if (!IsTypedValidationColumn(header)) continue;
+            var invalidRows = new List<int>();
+            var examples = new List<string>();
+            for (var row = 1; row < sheet.RowCount; row++)
+            {
+                var value = SpreadsheetWorkbookSetup.CellText(sheet.Cells[row, column]);
+                if (string.IsNullOrWhiteSpace(value) || IsValidTypedValue(header, value)) continue;
+                invalidRows.Add(row);
+                if (examples.Count < 5) examples.Add(value);
+            }
+            if (invalidRows.Count == 0) continue;
+            reviewItems.RemoveAll(x => x.IsInvalidValueColumn && x.TargetColumnIndex == column);
+            reviewItems.Add(new ImportReviewItem
+            {
+                Title = $"Invalid values in {header}",
+                Details = $"{invalidRows.Count} value(s) do not match the expected { (header.Contains("date", StringComparison.OrdinalIgnoreCase) || header.Contains("birthday", StringComparison.OrdinalIgnoreCase) ? "date" : "numeric") } format. Ignore invalid cells or delete all imported values from this column for this import.",
+                IsInvalidValueColumn = true,
+                TargetColumnIndex = column,
+                InvalidCellRows = invalidRows,
+                InvalidExamples = examples
+            });
+        }
+        RefreshIncompleteIncomeRows();
+    }
+
+    private void RefreshIncompleteIncomeRows()
+    {
+        reviewItems.RemoveAll(x => x.IsIncompleteRow);
+        if (inputTolerance != "medium" || !Module.Equals("Income & Expenditure", StringComparison.OrdinalIgnoreCase) || importWorkbook.Sheets.Count == 0 || matchedTemplate is null) return;
+        var headers = matchedTemplate.Headers;
+        var amountColumn = headers.FindIndex(x => x.Contains("amount", StringComparison.OrdinalIgnoreCase));
+        var descriptionColumn = headers.FindIndex(x => SpreadsheetTemplateMatcher.Normalize(x) == "shoporperson");
+        if (amountColumn < 0 || descriptionColumn < 0) return;
+        var sheet = importWorkbook.Sheets[0];
+        for (var row = 1; row < sourceRows.Count && row < sheet.RowCount; row++)
+        {
+            var description = SpreadsheetWorkbookSetup.CellText(sheet.Cells[row, descriptionColumn]);
+            var amount = SpreadsheetWorkbookSetup.CellText(sheet.Cells[row, amountColumn]);
+            if (string.IsNullOrWhiteSpace(description) || !string.IsNullOrWhiteSpace(amount)) continue;
+            reviewItems.Add(new ImportReviewItem { Title = $"Missing amount · {description}", Details = $"Row {row + 1} has a description but no amount. Enter the amount in the spreadsheet and recheck, or exclude this row.", IsIncompleteRow = true, SourceRowIndex = row });
+        }
+    }
+
+    private void RecheckImportReview()
+    {
+        DetectInvalidValueColumns();
+        statusMessage = reviewItems.Any(x => x.IsIncompleteRow) ? "Some rows still need an amount or must be excluded." : "Review refreshed. The corrected rows are ready for validation.";
+        isError = false;
+        _ = PersistTaskReviewStateAsync();
+    }
+
+    private void ExcludeIncompleteRow(ImportReviewItem item)
+    {
+        if (item.SourceRowIndex <= 0 || importWorkbook.Sheets.Count == 0) return;
+        var sheet = importWorkbook.Sheets[0];
+        for (var column = 0; column < (matchedTemplate?.Headers.Count ?? 0); column++) sheet.Cells[item.SourceRowIndex, column].Value = null;
+        item.Resolved = true;
+        DetectInvalidValueColumns();
+        statusMessage = $"Excluded row {item.SourceRowIndex + 1} from this import.";
+        isError = false;
+        _ = PersistTaskReviewStateAsync();
+    }
+
+    private static bool IsTypedValidationColumn(string header) =>
+        header.Contains("quantity", StringComparison.OrdinalIgnoreCase) ||
+        header.Contains("amount", StringComparison.OrdinalIgnoreCase) ||
+        header.Contains("price", StringComparison.OrdinalIgnoreCase) ||
+        header.Contains("threshold", StringComparison.OrdinalIgnoreCase) ||
+        header.Contains("daily use", StringComparison.OrdinalIgnoreCase) ||
+        header.Contains("lead days", StringComparison.OrdinalIgnoreCase) ||
+        header.Contains("date", StringComparison.OrdinalIgnoreCase) ||
+        header.Contains("birthday", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsValidTypedValue(string header, string value)
+    {
+        var normalized = value.Replace(",", "").Replace("₹", "").Replace("Rs.", "", StringComparison.OrdinalIgnoreCase).Replace("Rs", "", StringComparison.OrdinalIgnoreCase).Trim();
+        var isDate = header.Contains("date", StringComparison.OrdinalIgnoreCase) || header.Contains("birthday", StringComparison.OrdinalIgnoreCase);
+        if (isDate)
+            return DateTime.TryParse(value, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.None, out _) || DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _);
+        if (!decimal.TryParse(normalized, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var number)) return false;
+        return !header.Contains("amount", StringComparison.OrdinalIgnoreCase) || number > 0;
+    }
+
+    private void IgnoreInvalidCells(ImportReviewItem item)
+    {
+        if (!item.IsInvalidValueColumn || importWorkbook.Sheets.Count == 0) return;
+        var sheet = importWorkbook.Sheets[0];
+        foreach (var row in item.InvalidCellRows)
+            if (row >= 1 && row < sheet.RowCount && item.TargetColumnIndex >= 0 && item.TargetColumnIndex < matchedTemplate!.Headers.Count)
+                sheet.Cells[row, item.TargetColumnIndex].Value = null;
+        item.Resolved = true;
+        statusMessage = $"Ignored {item.InvalidCellRows.Count} invalid value(s) in '{matchedTemplate!.Headers[item.TargetColumnIndex]}'. Other valid values were kept.";
+        isError = false;
+        _ = PersistTaskReviewStateAsync();
+    }
+
+    private void DeleteInvalidColumnData(ImportReviewItem item)
+    {
+        if (!item.IsInvalidValueColumn || importWorkbook.Sheets.Count == 0 || matchedTemplate is null) return;
+        var column = item.TargetColumnIndex;
+        if (column < 0 || column >= matchedTemplate.Headers.Count) return;
+
+        // Delete imported cell contents only. The matched template's column/header is never removed.
+        var sheet = importWorkbook.Sheets[0];
+        for (var row = 1; row < sheet.RowCount; row++)
+            sheet.Cells[row, column].Value = null;
+
+        item.Resolved = true;
+        statusMessage = $"Deleted all imported data from '{matchedTemplate.Headers[column]}' for this import. The template column remains intact.";
+        isError = false;
+        _ = PersistTaskReviewStateAsync();
+    }
+
+    private void MapColumnFromSelect(ImportReviewItem item, ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var target) && target >= 0) { item.SelectedTargetColumn = target; ApplyColumnMapping(item, target); }
+    }
+
+    private void ApplyColumnMapping(ImportReviewItem item, int targetColumn)
+    {
+        if (item.SourceColumnIndex < 0 || targetColumn < 0 || targetColumn >= matchedTemplate!.Headers.Count) return;
+        var sheet = importWorkbook.Sheets[0];
+        for (var r = 1; r < sourceRows.Count && r < sheet.RowCount; r++)
+        {
+            var row = sourceRows[r];
+            if (item.SourceColumnIndex < row.Length && !string.IsNullOrWhiteSpace(row[item.SourceColumnIndex]))
+                sheet.Cells[r, targetColumn].Value = NormalizeMappedValue(matchedTemplate.Headers[targetColumn], row[item.SourceColumnIndex]);
+        }
+        item.Resolved = true;
+        DetectInvalidValueColumns();
+        statusMessage = $"Mapped '{item.Title}' to '{matchedTemplate.Headers[targetColumn]}'. Invalid values, if any, are shown separately for that column.";
+        isError = false;
+        _ = PersistTaskReviewStateAsync();
+    }
+
+    private void IgnoreSourceColumn(ImportReviewItem item)
+    {
+        item.Resolved = true;
+        statusMessage = $"Ignored '{item.Title}'. Its source data was not imported.";
+        isError = false;
+        _ = PersistTaskReviewStateAsync();
+    }
+
+    private void DeleteSourceColumnData(ImportReviewItem item)
+    {
+        if (item.SourceColumnIndex < 0) return;
+        foreach (var row in sourceRows)
+            if (item.SourceColumnIndex < row.Length) row[item.SourceColumnIndex] = string.Empty;
+        item.Resolved = true;
+        statusMessage = $"Deleted the imported source values for '{item.Title}'. No existing records were changed.";
+        isError = false;
+        _ = PersistTaskReviewStateAsync();
+    }
+
+    private void ExcludeReviewItem(ImportReviewItem item)
+    {
+        item.Resolved = true;
+        statusMessage = $"'{item.Title}' was excluded from this import.";
+        isError = false;
+        _ = PersistTaskReviewStateAsync();
+    }
+
+    private void Fail(string message) { statusMessage = message; isError = true; }
+    private sealed class ImportReviewItem
+    {
+        public string Id { get; set; } = Guid.NewGuid().ToString("N");
+        public string Title { get; set; } = "";
+        public string Details { get; set; } = "";
+        public List<string> Values { get; set; } = [];
+        public List<string> ValueIds { get; set; } = [];
+        public string GetValueId(int index)
+        {
+            while (ValueIds.Count <= index) ValueIds.Add(Guid.NewGuid().ToString("N"));
+            return ValueIds[index];
+        }
+        public int FindValueIndex(string valueId) => ValueIds.FindIndex(x => string.Equals(x, valueId, StringComparison.Ordinal));
+        public void RemoveValueAt(int index)
+        {
+            if (index < 0 || index >= Values.Count) return;
+            Values.RemoveAt(index);
+            if (index < ValueIds.Count) ValueIds.RemoveAt(index);
+        }
+        public bool Resolved { get; set; }
+        public int SourceColumnIndex { get; set; } = -1;
+        public int SourceRowIndex { get; set; } = -1;
+        public bool IsRow { get; set; }
+        public bool IsIncompleteRow { get; set; }
+        public int SelectedTargetColumn { get; set; } = -1;
+        public List<int> TargetColumns { get; set; } = [];
+        public bool IsInvalidValueColumn { get; set; }
+        public int TargetColumnIndex { get; set; } = -1;
+        public List<int> InvalidCellRows { get; set; } = [];
+        public List<string> InvalidExamples { get; set; } = [];
+    }
+    private sealed class TaskSheetResult { public string Module { get; set; } = ""; public string TemplateId { get; set; } = ""; public string TemplateName { get; set; } = ""; public List<string> Headers { get; set; } = []; public List<string[]> Rows { get; set; } = []; public List<string[]> WorkbookRows { get; set; } = []; public List<SpreadsheetFieldMapping> Mappings { get; set; } = []; public List<ImportReviewItem> ReviewItems { get; set; } = []; }
+    private sealed class SavedTask { public string Kind { get; set; } = ""; public string Status { get; set; } = ""; public string ResultText { get; set; } = ""; public string DraftText { get; set; } = ""; }
+}

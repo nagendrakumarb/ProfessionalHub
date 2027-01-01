@@ -1,0 +1,561 @@
+@page "/workspace"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using Microsoft.AspNetCore.Components
+@inject IJSRuntime JS
+@inject GlobalToastService Toasts
+@inject NavigationManager Navigation
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<DirectoryPerson> PeopleCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<FinanceRecord> FinanceCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<PaymentSettlement> SettlementCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<MedicalRecord> MedicalCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<VaultRecord> VaultCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<QuickCaptureItem> CaptureCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<StickyReminderSchedule> ReminderCatalog
+@inject ICareerDocumentCatalog CareerCatalog
+
+<PageTitle>Personal Workspace | Professional Hub</PageTitle>
+<div class="ph-personal-page ph-purpose-workspace" role="@(embeddedWorkspaceId is null ? "main" : null)">
+    <header class="ph-finance-hero">
+        <span class="oes-eyebrow">ONE PLACE · CHOOSE YOUR PURPOSE</span>
+        <h1>Personal Workspace</h1>
+        <p>Manage your personal and household information from one starting point. Choose a purpose to work with its records, then move between related areas without losing the context of your data.</p>
+    </header>
+
+    <section class="ph-purpose-global-search" aria-label="Search across personal workspaces">
+        <label for="ph-purpose-search"><strong>Find a record across your workspaces</strong><span>Search people, transactions, health records, stock, notes, payments and reminders.</span></label>
+        <input id="ph-purpose-search" type="search" @bind="workspaceSearch" @bind:event="oninput" placeholder="Search by name, title, category or reference…" />
+        @if (!string.IsNullOrWhiteSpace(workspaceSearch))
+        {
+            var term = workspaceSearch.Trim();
+            var foundPeople = peopleRecords.Where(x => Contains(x.Name, term)).Take(3).ToList();
+            var foundFinance = financeRecords.Where(x => Contains(x.Merchant, term) || Contains(x.Category, term) || Contains(x.Reference, term)).Take(3).ToList();
+            var foundMedical = medicalRecords.Where(x => Contains(x.TestName, term) || Contains(x.RecordType, term) || Contains(x.FamilyMemberName, term) || Contains(x.DoctorOrFacility, term)).Take(3).ToList();
+            var foundStock = stockRecords.Where(x => Contains(x.Name, term) || Contains(x.Category, term) || Contains(x.PersonName, term)).Take(3).ToList();
+            var foundCaptures = captureRecords.Where(x => Contains(x.KeyName, term) || Contains(x.KeyValue, term)).Take(3).ToList();
+            var foundPayments = settlementRecords.Where(x => Contains(x.Description, term) || Contains(x.CounterpartyName, term) || Contains(x.TransactionReference, term)).Take(3).ToList();
+            var foundReminders = reminderRecords.Where(x => Contains(x.Title, term) || Contains(x.Body, term)).Take(3).ToList();
+            var totalFound = foundPeople.Count + foundFinance.Count + foundMedical.Count + foundStock.Count + foundCaptures.Count + foundPayments.Count + foundReminders.Count;
+            <div class="ph-purpose-search-results" role="status">
+                <strong>@totalFound matching records shown (up to 3 per area)</strong>
+                @foreach (var x in foundPeople) { <a href="@RecordHref("/directory", x.Id)"><b>@x.Name</b><small>People · Household contact</small></a> }
+                @foreach (var x in foundFinance) { <a href="@RecordHref("/income-expenses", x.Id)"><b>@FinanceLabel(x)</b><small>Finance · @x.TransactionDate.ToString("dd MMM yyyy") · @x.Amount.ToString("C")</small></a> }
+                @foreach (var x in foundMedical) { <a href="@RecordHref("/medical-records", x.Id)"><b>@MedicalLabel(x)</b><small>Health · @x.FamilyMemberName · @x.RecordedDate.ToString("dd MMM yyyy")</small></a> }
+                @foreach (var x in foundStock) { <a href="@RecordHref("/stock", x.Id)"><b>@x.Name</b><small>Stock · @x.Quantity @x.Unit</small></a> }
+                @foreach (var x in foundCaptures) { <a href="@RecordHref("/quick-capture", x.Id)"><b>@x.KeyName</b><small>Quick capture · @CapturePreview(x)</small></a> }
+                @foreach (var x in foundPayments) { <a href="@PaymentHref(x.Id)"><b>@x.Description</b><small>Payment · @x.ResultStatus · @x.ExpectedAmount.ToString("C")</small></a> }
+                @foreach (var x in foundReminders) { <a href="@RecordHref("/reminders", x.Id)"><b>@x.Title</b><small>Reminder · @(x.IsScheduled ? ReminderWhen(x) : "Unscheduled")</small></a> }
+                @if (totalFound == 0) { <p>No matching records found. Try a different word.</p> }
+            </div>
+        }
+    </section>
+
+    <section class="ph-config-section ph-purpose-overview" aria-labelledby="overview-heading">
+        <div class="ph-config-section-title">
+            <span class="ph-config-icon">⌂</span>
+            <div><h2 id="overview-heading">Your personal overview</h2><p>A live snapshot from your selected data source. Open any area to review or update its original records.</p></div>
+            <button type="button" class="ph-config-secondary" @onclick="RefreshOverviewAsync" disabled="@overviewLoading">@(overviewLoading ? "Refreshing…" : "Refresh")</button>
+        </div>
+        @if (overviewLoading)
+        {
+            <p role="status">Loading your personal records…</p>
+        }
+        else if (!string.IsNullOrWhiteSpace(overviewError))
+        {
+            <span class="visually-hidden" role="status">The overview is unavailable. A notification has been displayed.</span>
+            <button type="button" class="ph-config-secondary" @onclick="RefreshOverviewAsync">Try again</button>
+        }
+        else
+        {
+            <div class="ph-purpose-summary-grid">
+                <a class="ph-purpose-summary-card" href="/directory"><span>People</span><strong>@peopleCount</strong><small>Household and contact records</small></a>
+                <a class="ph-purpose-summary-card" href="/income-expenses"><span>Transactions</span><strong>@financeCount</strong><small>Income and expense records</small></a>
+                <a class="ph-purpose-summary-card" href="/medical-records"><span>Health records</span><strong>@medicalCount</strong><small>Care visits, tests and notes</small></a>
+                <a class="ph-purpose-summary-card" href="/stock"><span>Stock items</span><strong>@stockCount</strong><small>@lowStockCount at or below low-stock level</small></a>
+                <a class="ph-purpose-summary-card" href="/vault"><span>Vault records</span><strong>@vaultCount</strong><small>Protected personal records</small></a>
+                <a class="ph-purpose-summary-card" href="/quick-capture"><span>Quick captures</span><strong>@captureCount</strong><small>Saved notes and references</small></a>
+                <a class="ph-purpose-summary-card" href="/payments"><span>Payments</span><strong>@paymentCount</strong><small>Payment attempts and settlements</small></a>
+                <a class="ph-purpose-summary-card" href="/reminders"><span>Reminders</span><strong>@reminderCount</strong><small>Saved schedules and reminders</small></a>
+            </div>
+            <div class="ph-purpose-overview-columns">
+                <section class="ph-purpose-overview-list">
+                    <h3>Needs attention</h3>
+                    @if (lowStockItems.Count == 0 && pendingPayments.Count == 0 && upcomingReminders.Count == 0)
+                    {
+                        <p>No low-stock items, pending settlements or upcoming reminders were found in the loaded records.</p>
+                    }
+                    @foreach (var lowStockItem in lowStockItems.Take(5))
+                    {
+                        <a href="/stock"><strong>@lowStockItem.Name</strong><span>Low stock · @lowStockItem.Quantity @lowStockItem.Unit remaining</span></a>
+                    }
+                    @foreach (var payment in pendingPayments.Take(5))
+                    {
+                        <a href="/payments"><strong>@(string.IsNullOrWhiteSpace(payment.Description) ? "Payment awaiting result" : payment.Description)</strong><span>Pending · @payment.ExpectedAmount.ToString("C")</span></a>
+                    }
+                    @foreach (var reminder in upcomingReminders.Take(5))
+                    {
+                        <a href="/reminders"><strong>@(string.IsNullOrWhiteSpace(reminder.Title) ? "Untitled reminder" : reminder.Title)</strong><span>@ReminderWhen(reminder)</span></a>
+                    }
+                </section>
+                <section class="ph-purpose-overview-list">
+                    <h3>Recent household activity</h3>
+                    @if (recentFinance.Count == 0)
+                    {
+                        <p>No finance activity is available yet.</p>
+                    }
+                    @foreach (var record in recentFinance)
+                    {
+                        <a href="/income-expenses"><strong>@(string.IsNullOrWhiteSpace(record.Merchant) ? record.Category : record.Merchant)</strong><span>@record.TransactionDate.ToString("dd MMM yyyy") · @record.Type · @record.Amount.ToString("C")</span></a>
+                    }
+                </section>
+            </div>
+        }
+    </section>
+
+    @if (LastOpened is { } recent)
+    {
+        <section class="ph-config-section ph-purpose-detail" aria-label="Continue your last workspace">
+            <div class="ph-purpose-detail-heading">
+                <div><span class="ph-purpose-kicker">PICK UP WHERE YOU LEFT OFF</span><h2>@recent.Title</h2><p>Continue in @recent.Workspace.</p></div>
+                <button type="button" class="ph-config-primary" @onclick="() => OpenPurposeAsync(recent)">Continue <span aria-hidden="true">→</span></button>
+            </div>
+        </section>
+    }
+
+    <section class="ph-config-section ph-purpose-picker" aria-labelledby="purpose-heading">
+        <div class="ph-config-section-title">
+            <span class="ph-config-icon">01</span>
+            <div><h2 id="purpose-heading">What would you like to manage?</h2><p>Choose an area to see its records and available operations. Each specialist area keeps its own data rules and history while connecting to related personal records.</p></div>
+        </div>
+        <div class="ph-purpose-options" role="group" aria-label="Choose a personal workspace purpose">
+            @for (var index = 0; index < Purposes.Length; index++)
+            {
+                var purpose = Purposes[index];
+                <button type="button"
+                        class="ph-purpose-option @(selectedPurpose == purpose.Id ? "selected" : "")"
+                        aria-pressed="@(selectedPurpose == purpose.Id)"
+                        @onclick="() => SelectPurposeAsync(purpose.Id)">
+                    <span class="ph-purpose-option-number">@((index + 1).ToString("00"))</span>
+                    <span class="ph-purpose-option-copy">
+                        <strong>@purpose.Title</strong>
+                        <small>@purpose.Description</small>
+                    </span>
+                    <span class="ph-purpose-option-indicator" aria-hidden="true">@(selectedPurpose == purpose.Id ? "✓" : "＋")</span>
+                </button>
+            }
+        </div>
+        @if (Selected is { } item)
+        {
+            <article class="ph-purpose-detail" aria-live="polite">
+                <div class="ph-purpose-detail-heading">
+                    <div><span class="ph-purpose-kicker">SELECTED WORKSPACE · @item.Group</span><h2>@item.Title</h2></div>
+                    <span class="ph-purpose-selected-label">Selected</span>
+                </div>
+                <p>@item.Description</p>
+                <ul>
+                    @foreach (var action in item.Actions)
+                    {
+                        <li>@action</li>
+                    }
+                </ul>
+                <section class="ph-purpose-records" aria-label="Selected purpose records">
+                    <div class="ph-purpose-records-heading"><div><h3>Work with your records</h3><p>Recent records from the selected data source (up to 100 per area). Open the specialist workspace to search and manage the complete collection using its existing validation and history.</p></div><span class="ph-purpose-record-count">Up to @SelectedRecordCount(item.Id) loaded</span></div>
+                    @if (item.Id == "people")
+                    {
+                        @foreach (var person in peopleRecords.Take(8)) { <button type="button" class="ph-purpose-record-row ph-purpose-record-button" aria-pressed="@(selectedPersonId == person.Id)" @onclick="() => selectedPersonId = person.Id"><strong>@PersonLabel(person)</strong><small>Person · Select to view related household records</small></button> }
+                    }
+                    else if (item.Id == "money")
+                    {
+                        @foreach (var record in financeRecords.Take(8)) { <button type="button" class="ph-purpose-record-row ph-purpose-record-button" aria-pressed="@(selectedFinanceId == record.Id)" @onclick="() => selectedFinanceId = record.Id"><strong>@FinanceLabel(record)</strong><small>@record.TransactionDate.ToString("dd MMM yyyy") · @record.Type · @record.Amount.ToString("C") · Select to view linked activity</small></button> }
+                    }
+                    else if (item.Id == "health")
+                    {
+                        @foreach (var record in medicalRecords.Take(8)) { <a class="ph-purpose-record-row" href="@RecordHref("/medical-records", record.Id)"><strong>@MedicalLabel(record)</strong><small>@record.RecordedDate.ToString("dd MMM yyyy") · @record.RecordType · @record.FamilyMemberName</small></a> }
+                    }
+                    else if (item.Id == "household")
+                    {
+                        @foreach (var record in stockRecords.Take(8)) { <button type="button" class="ph-purpose-record-row ph-purpose-record-button" aria-pressed="@(selectedStockId == record.Id)" @onclick="() => selectedStockId = record.Id"><strong>@record.Name</strong><small>@record.Quantity @record.Unit · @record.Category@(record.LowStockThreshold > 0 && record.Quantity <= record.LowStockThreshold ? " · Low stock" : "") · Select to view related records</small></button> }
+                    }
+                    else if (item.Id == "documents")
+                    {
+                        <p class="ph-purpose-record-privacy">Vault records are protected. Their details are intentionally not displayed in this shared workspace. Unlock the vault to review and manage them.</p>
+                        <a class="ph-purpose-record-row" href="/vault"><strong>Open protected records</strong><small>@vaultCount metadata records · Protected details stay inside the vault</small></a>
+                    }
+                    else if (item.Id == "notes")
+                    {
+                        @foreach (var record in captureRecords.Take(8)) { <a class="ph-purpose-record-row" href="@RecordHref("/quick-capture", record.Id)"><strong>@(string.IsNullOrWhiteSpace(record.KeyName) ? "Untitled capture" : record.KeyName)</strong><small>@CapturePreview(record)</small></a> }
+                    }
+                    else if (item.Id == "career")
+                    {
+                        <div class="ph-purpose-related">
+                            <h4>Career &amp; identity library</h4>
+                            <div class="ph-purpose-related-grid">
+                                <a href="/career-workspace"><strong>@careerCount</strong><span>Saved career and identity records</span></a>
+                                <a href="/career-workspace"><strong>@careerEmptyCount</strong><span>Document types available to complete</span></a>
+                            </div>
+                            <a class="ph-purpose-record-row" href="/career-workspace"><strong>Open career document library</strong><small>Search, preview, update records and manage resume materials in the specialist workspace.</small></a>
+                        </div>
+                    }
+                    else if (item.Id == "payments")
+                    {
+                        @foreach (var record in settlementRecords.Take(8)) { <a class="ph-purpose-record-row" href="@PaymentHref(record.Id)"><strong>@(string.IsNullOrWhiteSpace(record.Description) ? "Payment" : record.Description)</strong><small>@record.ResultStatus · @record.ExpectedAmount.ToString("C") · @record.CounterpartyName</small></a> }
+                    }
+                    else if (item.Id == "reminders")
+                    {
+                        @foreach (var record in reminderRecords.Take(8)) { <button type="button" class="ph-purpose-record-row ph-purpose-record-button" aria-pressed="@(selectedReminderId == record.Id)" @onclick="() => selectedReminderId = record.Id"><strong>@(string.IsNullOrWhiteSpace(record.Title) ? "Untitled reminder" : record.Title)</strong><small>@(record.IsScheduled ? ReminderWhen(record) : "Unscheduled reminder") · Select to view linked finance record</small></button> }
+                    }
+                    @if (item.Id == "people" && SelectedPerson is { } linkedPerson)
+                    {
+                        <section class="ph-purpose-related">
+                            <h4>Related household records · @linkedPerson.Name</h4>
+                            <a class="ph-config-secondary" href="@RecordHref("/directory", linkedPerson.Id)">Open selected person →</a>
+                            @{
+                                var linkedHealth = medicalRecords.Where(x => x.FamilyMemberId == linkedPerson.Id || (string.IsNullOrWhiteSpace(x.FamilyMemberId) && string.Equals(x.FamilyMemberName, linkedPerson.Name, StringComparison.OrdinalIgnoreCase))).Take(4).ToList();
+                                var linkedStock = stockRecords.Where(x => string.Equals(x.PersonName, linkedPerson.Name, StringComparison.OrdinalIgnoreCase)).Take(4).ToList();
+                                var linkedFinance = financeRecords.Where(x => x.Contributions.Any(y => y.ContributorId == linkedPerson.Id) || x.BillItems.Any(y => y.ContributorId == linkedPerson.Id)).Take(4).ToList();
+                                var linkedPayments = settlementRecords.Where(x => x.ContributorId == linkedPerson.Id || string.Equals(x.CounterpartyName, linkedPerson.Name, StringComparison.OrdinalIgnoreCase)).Take(4).ToList();
+                            }
+                            <div class="ph-purpose-related-grid">
+                                <a href="/medical-records"><strong>@linkedHealth.Count</strong><span>Related health records</span></a>
+                                <a href="/stock"><strong>@linkedStock.Count</strong><span>Assigned stock items</span></a>
+                                <a href="/income-expenses"><strong>@linkedFinance.Count</strong><span>Finance records</span></a>
+                                <a href="/payments"><strong>@linkedPayments.Count</strong><span>Payment records</span></a>
+                            </div>
+                            @if (linkedHealth.Count + linkedStock.Count + linkedFinance.Count + linkedPayments.Count == 0)
+                            {
+                                <p class="ph-purpose-record-empty">No linked records found for this person yet. Existing links are matched using saved person IDs and names.</p>
+                            }
+                            @foreach (var record in linkedHealth) { <a class="ph-purpose-record-row" href="@RecordHref("/medical-records", record.Id)"><strong>@MedicalLabel(record)</strong><small>Health · @record.RecordedDate.ToString("dd MMM yyyy")</small></a> }
+                            @foreach (var record in linkedStock) { <a class="ph-purpose-record-row" href="@RecordHref("/stock", record.Id)"><strong>@record.Name</strong><small>Stock · @record.Quantity @record.Unit</small></a> }
+                            @foreach (var record in linkedFinance) { <a class="ph-purpose-record-row" href="@RecordHref("/income-expenses", record.Id)"><strong>@FinanceLabel(record)</strong><small>Finance · @record.TransactionDate.ToString("dd MMM yyyy") · @record.Amount.ToString("C")</small></a> }
+                            @foreach (var record in linkedPayments) { <a class="ph-purpose-record-row" href="@PaymentHref(record.Id)"><strong>@(string.IsNullOrWhiteSpace(record.Description) ? "Payment" : record.Description)</strong><small>@record.ResultStatus · @record.ExpectedAmount.ToString("C")</small></a> }
+                        </section>
+                    }
+                    @if (item.Id == "household" && SelectedStock is { } linkedStockItem)
+                    {
+                        var linkedPrescription = medicalRecords.FirstOrDefault(x => x.Id == linkedStockItem.LinkedPrescriptionId);
+                        <section class="ph-purpose-related">
+                            <h4>Item connections · @linkedStockItem.Name</h4>
+                            <a class="ph-config-secondary" href="@RecordHref("/stock", linkedStockItem.Id)">Open selected stock item →</a>
+                            <div class="ph-purpose-related-grid">
+                                <a href="/medical-records"><strong>@(linkedPrescription is null ? 0 : 1)</strong><span>Linked medical record</span></a>
+                                <a href="/vault"><strong>@(string.IsNullOrWhiteSpace(linkedStockItem.LinkedVaultItemId) ? 0 : 1)</strong><span>Protected vault link</span></a>
+                            </div>
+                            @if (linkedPrescription is not null)
+                            {
+                                <a class="ph-purpose-record-row" href="@RecordHref("/medical-records", linkedPrescription.Id)"><strong>@MedicalLabel(linkedPrescription)</strong><small>@linkedPrescription.RecordedDate.ToString("dd MMM yyyy") · @linkedPrescription.FamilyMemberName · Open medical records</small></a>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(linkedStockItem.LinkedVaultItemId))
+                            {
+                                <a class="ph-purpose-record-row" href="/vault"><strong>Protected document attached</strong><small>Document details remain protected. Open the vault to review it.</small></a>
+                            }
+                            @if (linkedPrescription is null && string.IsNullOrWhiteSpace(linkedStockItem.LinkedVaultItemId))
+                            {
+                                <p class="ph-purpose-record-empty">No medical or vault record is linked to this stock item.</p>
+                            }
+                        </section>
+                    }
+                    @if (item.Id == "money" && SelectedFinance is { } linkedFinanceRecord)
+                    {
+                        var linkedSettlements = settlementRecords.Where(x => x.FinanceRecordId == linkedFinanceRecord.Id || x.SourceRecordId == linkedFinanceRecord.Id).ToList();
+                        var linkedReminders = reminderRecords.Where(x => x.LinkedFinanceRecordId == linkedFinanceRecord.Id).ToList();
+                        <section class="ph-purpose-related">
+                            <h4>Related activity · @FinanceLabel(linkedFinanceRecord)</h4>
+                            <a class="ph-config-secondary" href="@RecordHref("/income-expenses", linkedFinanceRecord.Id)">Open selected transaction →</a>
+                            <div class="ph-purpose-related-grid">
+                                <a href="/payments"><strong>@linkedSettlements.Count</strong><span>Payment settlements</span></a>
+                                <a href="/reminders"><strong>@linkedReminders.Count</strong><span>Linked reminders</span></a>
+                            </div>
+                            @foreach (var payment in linkedSettlements) { <a class="ph-purpose-record-row" href="@PaymentHref(payment.Id)"><strong>@(string.IsNullOrWhiteSpace(payment.Description) ? "Payment" : payment.Description)</strong><small>@payment.ResultStatus · @payment.ExpectedAmount.ToString("C") · @payment.CounterpartyName</small></a> }
+                            @foreach (var reminder in linkedReminders) { <a class="ph-purpose-record-row" href="/reminders"><strong>@reminder.Title</strong><small>@(reminder.IsScheduled ? ReminderWhen(reminder) : "Unscheduled")</small></a> }
+                            @if (linkedSettlements.Count + linkedReminders.Count == 0) { <p class="ph-purpose-record-empty">No payment settlements or reminders are linked to this finance record.</p> }
+                        </section>
+                    }
+                    @if (item.Id == "reminders" && SelectedReminder is { } linkedReminder)
+                    {
+                        var reminderFinanceRecord = financeRecords.FirstOrDefault(x => x.Id == linkedReminder.LinkedFinanceRecordId);
+                        <section class="ph-purpose-related">
+                            <h4>Reminder connection</h4>
+                            <a class="ph-config-secondary" href="@RecordHref("/reminders", linkedReminder.Id)">Open selected reminder →</a>
+                            @if (reminderFinanceRecord is not null)
+                            {
+                                <a class="ph-purpose-record-row" href="@RecordHref("/income-expenses", reminderFinanceRecord.Id)"><strong>@FinanceLabel(reminderFinanceRecord)</strong><small>@reminderFinanceRecord.TransactionDate.ToString("dd MMM yyyy") · @reminderFinanceRecord.Amount.ToString("C") · Open finance workspace</small></a>
+                            }
+                            else
+                            {
+                                <p class="ph-purpose-record-empty">This reminder has no linked finance record.</p>
+                            }
+                        </section>
+                    }
+                    @if (SelectedRecordCount(item.Id) == 0 && item.Id != "career")
+                    {
+                        <p class="ph-purpose-record-empty">No records are currently available in this purpose area.</p>
+                    }
+                </section>
+                <div class="ph-config-actions">
+                    <button type="button" class="ph-config-primary" @onclick="() => ShowSpecialistWorkspaceAsync(item)">Open in this workspace <span aria-hidden="true">→</span></button>
+                    <a class="ph-config-secondary" href="@item.Href">Open full screen</a>
+                    <a class="ph-config-secondary" href="/storage-settings">Data Source Settings</a>
+                </div>
+            </article>
+        }
+    </section>
+
+    @if (EmbeddedWorkspaceComponent is { } embeddedComponent && Selected is { } embeddedPurpose)
+    {
+        <section class="ph-config-section ph-purpose-embedded" aria-label="@embeddedPurpose.Workspace">
+            <div class="ph-config-section-title">
+                <span class="ph-config-icon">↳</span>
+                <div><h2>@embeddedPurpose.Workspace</h2><p>Using the original specialist workspace, validation, save rules and version history.</p></div>
+                <button type="button" class="ph-config-secondary" @onclick="CloseSpecialistWorkspace">Close workspace</button>
+            </div>
+            <DynamicComponent Type="@embeddedComponent" />
+        </section>
+    }
+
+    <p class="ph-purpose-note">Each specialist workspace remains responsible for its own records, validation, permissions and version history. This purpose selector provides one starting point without creating duplicate copies of your data.</p>
+</div>
+
+@code {
+    private const string PreferenceKey = "professionalHub.personalWorkspace.purpose";
+    private const string LastOpenedKey = "professionalHub.personalWorkspace.lastOpened";
+    private string selectedPurpose = "people";
+    private string workspaceSearch = "";
+    private Purpose? LastOpened { get; set; }
+    private Purpose? Selected => Purposes.FirstOrDefault(item => item.Id == selectedPurpose);
+
+    private static readonly Purpose[] Purposes =
+    [
+        new("people", "People & household", "PEOPLE", "Keep family and contact details together, and link household records to the right person.", ["Create and update people, relationships and addresses.", "Link people to household finance, health and vault records.", "Import or review the directory spreadsheet and photo gallery."], "Directory", "/directory"),
+        new("money", "Household income & expenses", "MONEY", "Record household income, spending, contributors, bill items and monthly balances.", ["Record income, expenditure, contributors and bill items.", "Review monthly totals and reconcile receipt items.", "Connect transactions with people and record payment outcomes."], "Income & expenditure", "/income-expenses"),
+        new("health", "Medical information", "HEALTH", "Organize family medical records, prescriptions and related health documents.", ["Organize care visits, lab results and health notes.", "Manage prescriptions and associate records with family members.", "Use linked household stock for medicine and supply tracking."], "Medical Records", "/medical-records"),
+        new("household", "Household stock", "HOUSEHOLD", "Track household supplies and the items you need to replenish.", ["Add and update household supplies and medicines.", "Track quantities, usage rates, low-stock levels and supplier lead times.", "Link stock items with people, vault records and medical information."], "Household Stock", "/stock"),
+        new("documents", "Important documents & personal records", "DOCUMENTS", "Keep important personal, identity, financial and household records with supporting proofs.", ["Store identity, financial, household and other important records.", "Protect sensitive details and credential proofs with the vault passphrase.", "Review expiry, renewal and maturity milestones; link records to people."], "Personal Vault", "/vault"),
+        new("notes", "Quick notes & references", "NOTES", "Capture short references, booking details and reminders that you need to retrieve later.", ["Capture short references and retrieve them later.", "Edit captures in the spreadsheet and import records.", "Delete sensitive temporary information, including OTPs, when no longer needed."], "Quick Capture", "/quick-capture"),
+        new("career", "Career & identity records", "CAREER", "Organize career documents, identity records and resume materials in one library.", ["Search career and identity document types.", "Preview and update saved documents.", "Prepare a resume and review related exception reports."], "Career Workspace", "/career-workspace"),
+        new("payments", "Payments & settlements", "MONEY", "Track payment requests and record the outcome after using your payment app or hosted checkout.", ["Resume pending payment attempts.", "Record the actual amount, date and payment outcome.", "Compare expected and actual amounts without treating abandoned attempts as completed."], "Payments", "/payments"),
+        new("reminders", "Reminders & schedules", "PLANNING", "Keep personal reminders and schedules together in your selected data source.", ["Create, edit, color and organize reminders.", "Schedule one-time or repeating reminders.", "Enable optional browser alerts; saved schedules remain available when alerts are off."], "Reminders", "/reminders")
+    ];
+
+    private string? embeddedWorkspaceId;
+    private Type? EmbeddedWorkspaceComponent => embeddedWorkspaceId switch
+    {
+        "people" => typeof(ProfessionalHub.Pages.Directory),
+        "money" => typeof(ProfessionalHub.Pages.IncomeExpenses),
+        "health" => typeof(ProfessionalHub.Pages.MedicalRecords),
+        "household" => typeof(ProfessionalHub.Pages.Stock),
+        "documents" => typeof(ProfessionalHub.Pages.Vault),
+        "notes" => typeof(ProfessionalHub.Pages.QuickCapture),
+        "career" => typeof(ProfessionalHub.Pages.CareerWorkspace),
+        "payments" => typeof(ProfessionalHub.Pages.Payments),
+        "reminders" => typeof(ProfessionalHub.Pages.Reminders),
+        _ => null
+    };
+
+    private bool overviewLoading = true;
+    private string overviewError = "";
+    private int peopleCount, financeCount, medicalCount, stockCount, vaultCount, captureCount, paymentCount, reminderCount, careerCount, careerEmptyCount;
+    private int lowStockCount;
+    private List<HouseholdStockItem> lowStockItems = [];
+    private List<PaymentSettlement> pendingPayments = [];
+    private List<StickyReminderSchedule> upcomingReminders = [];
+    private List<FinanceRecord> recentFinance = [];
+    private List<DirectoryPerson> peopleRecords = [];
+    private List<FinanceRecord> financeRecords = [];
+    private List<MedicalRecord> medicalRecords = [];
+    private List<HouseholdStockItem> stockRecords = [];
+    private List<QuickCaptureItem> captureRecords = [];
+    private List<PaymentSettlement> settlementRecords = [];
+    private List<StickyReminderSchedule> reminderRecords = [];
+    private DirectoryPerson? SelectedPerson => peopleRecords.FirstOrDefault(x => x.Id == selectedPersonId);
+    private string selectedPersonId = "";
+    private string selectedFinanceId = "";
+    private string selectedReminderId = "";
+    private string selectedStockId = "";
+    private HouseholdStockItem? SelectedStock => stockRecords.FirstOrDefault(x => x.Id == selectedStockId);
+    private FinanceRecord? SelectedFinance => financeRecords.FirstOrDefault(x => x.Id == selectedFinanceId);
+    private StickyReminderSchedule? SelectedReminder => reminderRecords.FirstOrDefault(x => x.Id == selectedReminderId);
+
+    protected override async Task OnInitializedAsync() => await RefreshOverviewAsync();
+
+    private async Task RefreshOverviewAsync()
+    {
+        overviewLoading = true;
+        overviewError = "";
+        try
+        {
+            var peopleTask = ReadAllAsync(PeopleCatalog);
+            var financeTask = ReadAllAsync(FinanceCatalog);
+            var settlementsTask = ReadAllAsync(SettlementCatalog);
+            var medicalTask = ReadAllAsync(MedicalCatalog);
+            var stockTask = ReadAllAsync(StockCatalog);
+            var vaultTask = ReadAllAsync(VaultCatalog);
+            var capturesTask = ReadAllAsync(CaptureCatalog);
+            var remindersTask = ReadAllAsync(ReminderCatalog);
+            var careerKeysTask = CareerCatalog.ListKeysAsync();
+            await Task.WhenAll(peopleTask, financeTask, settlementsTask, medicalTask, stockTask, vaultTask, capturesTask, remindersTask, careerKeysTask);
+
+            var people = peopleTask.Result;
+            var finance = financeTask.Result;
+            var settlements = settlementsTask.Result;
+            var medical = medicalTask.Result;
+            var stock = stockTask.Result;
+            var vault = vaultTask.Result;
+            var captures = capturesTask.Result;
+            var reminders = remindersTask.Result;
+            var careerKeys = careerKeysTask.Result;
+
+            peopleRecords = people.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            financeRecords = finance.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedUtc).ToList();
+            medicalRecords = medical.OrderByDescending(x => x.RecordedDate).ToList();
+            stockRecords = stock.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            captureRecords = captures.OrderByDescending(x => x.CapturedUtc).ToList();
+            settlementRecords = settlements.OrderByDescending(x => x.CreatedUtc).ToList();
+            reminderRecords = reminders.OrderByDescending(x => x.CreatedUtc).ToList();
+
+            peopleCount = people.Count;
+            financeCount = finance.Count;
+            medicalCount = medical.Count;
+            stockCount = stock.Count;
+            vaultCount = vault.Count;
+            captureCount = captures.Count;
+            paymentCount = settlements.Count;
+            reminderCount = reminders.Count;
+            careerCount = careerKeys.Count;
+            careerEmptyCount = Math.Max(0, CareerDocumentCatalog.EmptyData().Count() - careerCount);
+            var allLowStockItems = stock.Where(x => x.LowStockThreshold > 0 && x.Quantity <= x.LowStockThreshold).OrderBy(x => x.Quantity).ToList();
+            lowStockCount = allLowStockItems.Count;
+            lowStockItems = allLowStockItems.Take(10).ToList();
+            pendingPayments = settlements.Where(x => string.Equals(x.ResultStatus, "Pending", StringComparison.OrdinalIgnoreCase)).OrderByDescending(x => x.CreatedUtc).Take(10).ToList();
+            upcomingReminders = reminders.Where(x => x.IsScheduled).OrderBy(x => x.ScheduledAtLocal ?? x.StartDate.ToDateTime(TimeOnly.MinValue)).Take(10).ToList();
+            recentFinance = finance.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedUtc).Take(8).ToList();
+        }
+        catch (Exception)
+        {
+            overviewError = "Your overview could not load from the selected data source. Check Data Source Settings, then try again.";
+            try { await Toasts.ErrorAsync(overviewError); }
+            catch (JSException) { /* The shared notification host may not be interactive yet. */ }
+        }
+        finally
+        {
+            overviewLoading = false;
+        }
+    }
+
+    private static async Task<List<T>> ReadAllAsync<T>(ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<T> catalog)
+    {
+        // Keep the overview bounded. Full collection search and CRUD stay in
+        // the owning specialist workspace, which already supports paging.
+        const int pageSize = 100;
+        var page = await catalog.ReadPageAsync(0, pageSize);
+        return page.Items.ToList();
+    }
+
+    private int SelectedRecordCount(string purposeId) => purposeId switch
+    {
+        "people" => peopleCount,
+        "money" => financeCount,
+        "health" => medicalCount,
+        "household" => stockCount,
+        "documents" => vaultCount,
+        "notes" => captureCount,
+        "payments" => paymentCount,
+        "reminders" => reminderCount,
+        "career" => careerCount,
+        _ => 0
+    };
+
+    private static string RecordHref(string path, string id) => $"{path}?recordId={Uri.EscapeDataString(id)}";
+    private static string PaymentHref(string id) => $"/payments?id={Uri.EscapeDataString(id)}";
+
+    private static bool Contains(string? value, string term) => !string.IsNullOrWhiteSpace(value) && value.Contains(term, StringComparison.OrdinalIgnoreCase);
+
+    private static string PersonLabel(DirectoryPerson person) =>
+        string.IsNullOrWhiteSpace(person.Name) ? "Unnamed person" : person.Name;
+
+    private static string FinanceLabel(FinanceRecord record) =>
+        string.IsNullOrWhiteSpace(record.Merchant) ? record.Category : record.Merchant;
+
+    private static string MedicalLabel(MedicalRecord record) =>
+        string.IsNullOrWhiteSpace(record.TestName) ? record.RecordType : record.TestName;
+
+    private static string CapturePreview(QuickCaptureItem record)
+    {
+        var value = string.IsNullOrWhiteSpace(record.KeyValue) ? "No preview text" : record.KeyValue;
+        return value.Length > 120 ? value[..120] + "…" : value;
+    }
+
+    private static string ReminderWhen(StickyReminderSchedule reminder) =>
+        reminder.ScheduledAtLocal is DateTime scheduled
+            ? scheduled.ToString("ddd, dd MMM · HH:mm")
+            : $"Starts {reminder.StartDate:dd MMM yyyy}";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var saved = await JS.InvokeAsync<string?>("localStorage.getItem", PreferenceKey);
+            if (!string.IsNullOrWhiteSpace(saved) && Purposes.Any(item => item.Id == saved))
+                selectedPurpose = saved;
+            var lastOpened = await JS.InvokeAsync<string?>("localStorage.getItem", LastOpenedKey);
+            LastOpened = Purposes.FirstOrDefault(item => item.Id == lastOpened);
+            StateHasChanged();
+        }
+        catch (JSException) { }
+    }
+
+    private async Task OpenPurposeAsync(Purpose purpose)
+    {
+        if (!Purposes.Any(item => item.Id == purpose.Id)) return;
+        LastOpened = purpose;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", LastOpenedKey, purpose.Id); }
+        catch (JSException) { }
+        Navigation.NavigateTo(purpose.Href);
+    }
+
+    private async Task ShowSpecialistWorkspaceAsync(Purpose purpose)
+    {
+        if (!Purposes.Any(item => item.Id == purpose.Id)) return;
+        embeddedWorkspaceId = purpose.Id;
+        LastOpened = purpose;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", LastOpenedKey, purpose.Id); }
+        catch (JSException) { }
+    }
+
+    private async Task CloseSpecialistWorkspace()
+    {
+        if (!await ConfirmLeavingEmbeddedWorkspaceAsync()) return;
+        embeddedWorkspaceId = null;
+    }
+
+    private async Task<bool> ConfirmLeavingEmbeddedWorkspaceAsync()
+    {
+        if (embeddedWorkspaceId is null) return true;
+        try
+        {
+            return await JS.InvokeAsync<bool>("confirm", "Closing or switching this workspace may discard unsaved form changes. Continue?");
+        }
+        catch (JSException)
+        {
+            // If confirmation is unavailable, keep the active editor open.
+            await Toasts.ErrorAsync("The open workspace was kept active because the leave confirmation could not be displayed.");
+            return false;
+        }
+    }
+
+    private async Task SelectPurposeAsync(string purposeId)
+    {
+        if (!Purposes.Any(item => item.Id == purposeId)) return;
+        if (string.Equals(selectedPurpose, purposeId, StringComparison.Ordinal)) return;
+        if (!await ConfirmLeavingEmbeddedWorkspaceAsync()) return;
+
+        selectedPurpose = purposeId;
+        embeddedWorkspaceId = null;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", PreferenceKey, selectedPurpose); }
+        catch (JSException) { }
+    }
+
+ 
+    private sealed record Purpose(string Id, string Title, string Group, string Description, string[] Actions, string Workspace, string Href);
+}

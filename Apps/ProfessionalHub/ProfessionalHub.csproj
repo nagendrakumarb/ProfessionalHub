@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+	<PropertyGroup>
+		<ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+		<TargetFramework>net11.0</TargetFramework>
+		<AssemblyName>ProfessionalHub</AssemblyName>
+		<RootNamespace>ProfessionalHub</RootNamespace>
+		<Nullable>enable</Nullable>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<ServiceWorkerAssetsManifest>service-worker-assets.js</ServiceWorkerAssetsManifest>
+		<BlazorEnableCompression>true</BlazorEnableCompression>
+		<StaticWebAssetsFingerprint>false</StaticWebAssetsFingerprint>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(Configuration)' == 'Release'">
+		<PublishTrimmed>true</PublishTrimmed>
+		<TrimMode>partial</TrimMode>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
+		<PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="10.0.16" />
+		<PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.2" />
+		<PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.16" PrivateAssets="all" />
+		<PackageReference Include="DocumentFormat.OpenXml" Version="3.3.0" />
+		<PackageReference Include="PdfPig" Version="0.1.11" />
+		<PackageReference Include="ExcelDataReader" Version="3.9.0" />
+		<PackageReference Include="GHSoftware.WordDocTextExtractor" Version="1.0.4" />
+		<PackageReference Include="Radzen.Blazor" Version="11.2.6" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ServiceWorker Include="wwwroot/service-worker.js" PublishedContent="wwwroot/service-worker.published.js" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="../../Dependencies/OmniFlow/MAF.Agents/OmniFlow.MAF.Agents.csproj" />
+		<ProjectReference Include="../../Dependencies/OmniFlow/MAF.Agents.Razor/OmniFlow.MAF.Agents.Razor.csproj" />
+		<ProjectReference Include="../../Dependencies/ProfessionalHub/ProfessionalHub.Core/ProfessionalHub.Core.csproj" />
+		<ProjectReference Include="../../Dependencies/ProfessionalHub/CanonicalWorkspace/CanonicalWorkspace.csproj" />
+		<ProjectReference Include="../../Dependencies/ProfessionalHub/CanonicalInfrastructure.Yaml/CanonicalInfrastructure.Yaml.csproj" />
+		<ProjectReference Include="../../Dependencies/ProfessionalHub/ProfessionalHub.AI.PortableRuntime/ProfessionalHub.AI.PortableRuntime.csproj" />
+		<ProjectReference Include="..\..\Dependencies\Exams\Core\Core.csproj" />
+		<ProjectReference Include="..\..\Dependencies\Exams\ExamIO\ExamIO.csproj" />
+	</ItemGroup>
+
+	<!-- Generate local job catalog -->
+	<Target Name="GenerateLocalJobCatalog" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true' and Exists('$(MSBuildProjectDirectory)/job-providers.json') and '$(SkipJobCatalogBuild)' != 'true'">
+
+		<Exec WorkingDirectory="$(MSBuildProjectDirectory)/../.." Command="dotnet run --project Dependencies/ProfessionalHub/JobCatalogBuilder/JobCatalogBuilder.csproj -c $(Configuration) --no-launch-profile" />
+	</Target>
+	<Import Project="../../Dependencies/ProfessionalHub/ProfessionalHub.Advertising/build/ProfessionalHub.Advertising.targets" Condition="Exists('../../Dependencies/ProfessionalHub/ProfessionalHub.Advertising/build/ProfessionalHub.Advertising.targets')" />
+
+	<!-- The site loads the self-contained RustO browser bundle and its root NN WebAssembly binary.
+	     Upstream source modules, the duplicate NN binary, alternate backends and worker bundles
+	     remain in the repository for maintenance, but are not required by this app's worker:false,
+	     rusto-nn-only runtime. Keep them out of the public static-site payload. -->
+	<ItemGroup>
+		<Content Remove="wwwroot/js/rusto/index.js" />
+		<Content Remove="wwwroot/js/rusto/rusto-worker.js" />
+		<Content Remove="wwwroot/js/rusto/engine/**/*" />
+		<Content Remove="wwwroot/js/rusto/utils/**/*" />
+		<Content Remove="wwwroot/js/rusto/worker/**/*" />
+		<Content Remove="wwwroot/js/rusto/wasm/**/*" />
+	</ItemGroup>
+</Project>

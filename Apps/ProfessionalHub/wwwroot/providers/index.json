@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "updatedUtc": "2026-12-16T14:55:39.462Z",
+  "providers": [
+    {
+      "id": "76ea5ff522c447b29a60773661d87fb0",
+      "name": "Olawale Kolawole",
+      "type": "Individual",
+      "logoUrl": "",
+      "description": "Olawale Kolawole",
+      "website": "",
+      "email": "",
+      "phone": "",
+      "location": "",
+      "deliveryOptions": "Online",
+      "enabled": true,
+      "published": true,
+      "availability": [
+        { "day": "Monday", "enabled": true, "opensAt": "09:00", "closesAt": "17:00" },
+        { "day": "Tuesday", "enabled": true, "opensAt": "09:00", "closesAt": "17:00" },
+        { "day": "Wednesday", "enabled": true, "opensAt": "09:00", "closesAt": "17:00" },
+        { "day": "Thursday", "enabled": true, "opensAt": "09:00", "closesAt": "17:00" },
+        { "day": "Friday", "enabled": true, "opensAt": "09:00", "closesAt": "17:00" },
+        { "day": "Saturday", "enabled": true, "opensAt": "09:00", "closesAt": "19:00" },
+        { "day": "Sunday", "enabled": false, "opensAt": "09:00", "closesAt": "17:00" }
+      ]
+    }
+  ]
+}

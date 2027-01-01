@@ -1,0 +1,2575 @@
+@page "/notepad"
+@implements IDisposable
+@inherits CanonicalComponentBase
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inject SessionYamlStore YamlStore
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,StickyReminderSchedule> ReminderCreateHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,StickyReminderSchedule> ReminderHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,DirectoryPerson> DirectoryHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,DirectoryPerson> DirectoryCreateHome
+@inject PersonalRecordsService PersonalRecords
+@inject FinanceBalanceReminderService FinanceBalanceReminders
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,QuickCaptureItem> CaptureHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,QuickCaptureItem> CaptureCreateHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,HouseholdStockItem> StockHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,HouseholdStockItem> StockCreateHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,CommunicationSettings> CommunicationHome
+@inject JobApplicationStore JobApplications
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,ProfessionalHub.Services.VaultRecord> VaultHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,ProfessionalHub.Services.VaultRecord> VaultCreateHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<ProfessionalHub.Services.DirectoryPerson> VaultPeopleCatalog
+@inject ProfessionalHub.Services.ResumeParserService ResumeParser
+@inject ProfessionalHub.Services.AtsCompatibilityService AtsCompatibility
+@inject ProfessionalHub.Services.ICareerDocumentCatalog CareerDocuments
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,ProfessionalHub.CanonicalWorkspace.CareerDocument> CareerDocumentHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,CommunicationSettings> CommunicationCreateHome
+
+<PageTitle>Intelligent Notepad | Professional Hub</PageTitle>
+<main class="ph-notepad">
+
+
+
+
+
+
+    @if (activeModule is null || !moduleWindows.TryGetValue(activeModule, out var activeWindow) || activeWindow.Minimized)
+    {
+        <section class="ph-notepad-desktop-hint"><strong>ProfessionalHub Notepad workspace</strong><span>Select a pinned module icon on the taskbar to open its resizable editor window.</span></section>
+    }
+    @if (activeModule is not null && moduleWindows.TryGetValue(activeModule, out activeWindow) && !activeWindow.Minimized)
+    {
+    <section class="ph-notepad-window @(activeWindow.Maximized ? "maximized" : "")" aria-label="Module editor window">
+        <header class="ph-notepad-window-titlebar">
+            <div class="ph-notepad-window-caption"><span class="window-app-mark">@ModuleIcon(activeModule)</span><strong>@activeModule — Notepad++</strong></div>
+            <button class="ph-config-primary window-new-tab" type="button" @onclick="NewTab">＋ New tab</button>
+            <div class="ph-notepad-window-actions">
+                <button type="button" title="Minimize" aria-label="Minimize window" @onclick="MinimizeActiveWindow">—</button>
+                <button type="button" title="@(activeWindow.Maximized ? "Restore down" : "Maximize")" aria-label="@(activeWindow.Maximized ? "Restore down" : "Maximize")" @onclick="ToggleMaximizeActiveWindow">@(activeWindow.Maximized ? "❐" : "□")</button>
+                <button type="button" class="window-close" title="Close" aria-label="Close window" @onclick="CloseActiveWindowAsync" disabled="@closingWindow">×</button>
+            </div>
+        </header>
+        <header class="ph-notepad-titlebar">
+            <div><span class="oes-eyebrow">PROFESSIONALHUB · INTELLIGENT EDITOR</span><h1>Notepad</h1><p>A familiar tabbed writing space with real module controls embedded in your document.</p></div>
+        </header>
+        @if (tabs.Count == 0)
+        {
+            <section class="ph-notepad-desktop-hint" role="status"><strong>No open documents</strong><span>The saved reminder is in Reminders. Start a new document when you need another entry.</span><button type="button" class="ph-config-primary" @onclick="NewTab">＋ New document</button></section>
+        }
+        else
+        {
+        <nav class="ph-notepad-tabs" aria-label="Open documents">
+            @foreach (var tab in tabs)
+            {
+                <div class="ph-notepad-tab @(tab.Id == activeTabId ? "active" : "")">
+                    <button type="button" @onclick="() => Activate(tab.Id)" aria-current="@(tab.Id == activeTabId ? "page" : null)">@tab.Name</button>
+                    <button type="button" class="close-tab" aria-label="@($"Close {tab.Name}")" @onclick="() => CloseTabAsync(tab.Id)">×</button>
+                </div>
+            }
+        </nav>
+        @if (!string.IsNullOrWhiteSpace(statusMessage))
+        {
+            <p class="ph-notepad-status" role="status">@statusMessage</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(draftAutosaveMessage))
+        {
+            <p class="ph-notepad-status" role="status">@draftAutosaveMessage</p>
+        }
+    <section class="ph-notepad-editor-shell" aria-label="Document editor">
+        <div class="ph-notepad-contextbar" aria-label="Document destination period">
+            <div class="ph-notepad-period-nav">
+                <button type="button" class="period-arrow" title="Previous month" aria-label="Previous month" @onclick="() => ShiftWorkingMonth(-1)">‹</button>
+                <strong>@ActiveTab.WorkingMonth.ToString("MMMM yyyy")</strong>
+                <button type="button" class="period-arrow" title="Next month" aria-label="Next month" @onclick="() => ShiftWorkingMonth(1)">›</button>
+                <span class="period-fy">FY @FinancialYearLabel(ActiveTab.WorkingMonth)</span>
+            </div>
+            <span class="period-help">Destination period · entered dates remain record data</span>
+        </div>
+        <div class="ph-notepad-modulebar" aria-label="Automatic field mapping">
+            <strong class="mapping-caption">Map typed lines:</strong>
+            <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Auto")" @onchange='() => SetMappingMode("Auto")' /> Auto</label>
+            <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Description")" @onchange='() => SetMappingMode("Description")' /> Description</label>
+            <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Title")" @onchange='() => SetMappingMode("Title")' /> Title</label>
+            <label class="ph-notepad-radio"><input type="radio" name="notepad-map-@ActiveTab.Id" checked="@(ActiveTab.MappingMode == "Details")" @onchange='() => SetMappingMode("Details")' /> Details / Notes</label>
+            <span class="ph-notepad-module-hint">Auto recognises labelled values such as name:, date:, amount:, mobile: and email:. Unmatched text is kept in Description / Notes. Choose another mapping to direct the whole line.</span>
+        </div>
+        <div class="ph-notepad-toolbar">
+            <span>● @ActiveTab.Name</span><span>Plain text + embedded fields</span><span>@(ActiveTab.Description.Length) characters</span>
+        </div>
+        @if (SelectedModule == "Reminders")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="Type your opening words…" @bind="ActiveTab.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="100" placeholder="reminder title…" @bind="ActiveTab.Title" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Type what this reminder is about…" @bind="ActiveTab.Prose[1]" @bind:event="oninput" />
+                    <span>Remind me</span>
+                    <input class="inline-date" type="date" aria-label="Reminder date" value="@ActiveTab.DueDate" @onchange="e => ActiveTab.DueDate = e.Value?.ToString() ?? string.Empty" />
+                    <span>at</span>
+                    <input class="inline-time" type="time" aria-label="Reminder time" value="@ActiveTab.DueTime" @onchange="e => ActiveTab.DueTime = e.Value?.ToString() ?? string.Empty" />
+                    <input class="notepad-prose" placeholder="Type text after the time…" @bind="ActiveTab.Prose[2]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="ActiveTab.Repeat"><option value="once">once</option><option value="daily">every day</option><option value="weekdays">weekdays</option><option value="weekly">every week</option><option value="monthly">every month</option></select>
+                    <input class="notepad-prose" placeholder="Continue typing here…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (SelectedModule == "Directory")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I want to save…" @bind="ActiveTab.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="name…" @bind="ActiveTab.DirectoryName" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="who is my…" @bind="ActiveTab.Prose[1]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="ActiveTab.DirectoryEntityType"><option>Family Member</option><option>Contributor</option><option>Business Partner</option><option>Friend</option><option>Person</option><option>Organization</option><option>Employer</option><option>School</option><option>Doctor</option><option>Pharmacy</option><option>Other</option></select>
+                    <input class="notepad-prose" placeholder="and our relationship is…" @bind="ActiveTab.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="80" placeholder="relationship…" @bind="ActiveTab.DirectoryRelationship" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="You can reach them on…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
+                    <input class="inline-text" type="tel" maxlength="40" placeholder="mobile…" @bind="ActiveTab.DirectoryMobile" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="or WhatsApp…" @bind="ActiveTab.Prose[4]" @bind:event="oninput" />
+                    <input class="inline-text" type="tel" maxlength="40" placeholder="WhatsApp…" @bind="ActiveTab.DirectoryWhatsApp" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="and email them at…" @bind="ActiveTab.Prose[5]" @bind:event="oninput" />
+                    <input class="inline-text" type="email" maxlength="254" placeholder="email…" @bind="ActiveTab.DirectoryEmail" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="Their birthday is…" @bind="ActiveTab.Prose[6]" @bind:event="oninput" />
+                    <input class="inline-date" type="date" aria-label="Birthday" value="@ActiveTab.DirectoryBirthday" @onchange="e => ActiveTab.DirectoryBirthday = e.Value?.ToString() ?? string.Empty" />
+                    <input class="notepad-prose" placeholder="and they live at…" @bind="ActiveTab.Prose[7]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="500" placeholder="address…" @bind="ActiveTab.DirectoryAddress" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Add any other details…" @bind="ActiveTab.Prose[8]" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (SelectedModule == "Communications")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="My display name is…" @bind="ActiveTab.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="120" placeholder="your name…" @bind="ActiveTab.CommunicationSenderName" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="and my LinkedIn profile is…" @bind="ActiveTab.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-text" type="url" maxlength="500" placeholder="profile URL…" @bind="ActiveTab.CommunicationLinkedInUrl" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="Use this signature when I write…" @bind="ActiveTab.Prose[2]" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Type your signature wording…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (SelectedModule == "Payments")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I need to…" @bind="ActiveTab.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="180" placeholder="payment purpose…" @bind="ActiveTab.PaymentDescription" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="pay / receive from…" @bind="ActiveTab.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="person or organisation…" @bind="ActiveTab.PaymentCounterparty" @bind:event="oninput" />
+                    <select class="inline-select" @bind="ActiveTab.PaymentDirection"><option value="Outgoing">I will pay</option><option value="Incoming">I will receive</option></select>
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="The expected amount is…" @bind="ActiveTab.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="0.01" placeholder="amount…" @bind="ActiveTab.PaymentExpectedAmount" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="using…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="ActiveTab.PaymentMode"><option>UPI · PhonePe</option><option>UPI · Google Pay</option><option>UPI · Other app</option><option>Net Banking</option><option>Credit Card</option><option>Debit Card</option><option>Razorpay</option></select>
+                    @if (ActiveTab.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase))
+                    {
+                        <input class="notepad-prose" placeholder="send it to…" @bind="ActiveTab.Prose[4]" @bind:event="oninput" />
+                        <input class="inline-text" maxlength="256" placeholder="UPI ID…" @bind="ActiveTab.PaymentUpiId" @bind:event="oninput" />
+                    }
+                    else
+                    {
+                        <input class="notepad-prose" placeholder="complete payment at…" @bind="ActiveTab.Prose[4]" @bind:event="oninput" />
+                        <input class="inline-text" type="url" maxlength="1000" placeholder="secure checkout URL…" @bind="ActiveTab.PaymentCheckoutUrl" @bind:event="oninput" />
+                    }
+                    <input class="notepad-prose" placeholder="Add any final instructions…" @bind="ActiveTab.Prose[5]" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (SelectedModule == "Household Stock")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I have…" @bind="ActiveTab.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="item name…" @bind="ActiveTab.StockName" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="which belongs to…" @bind="ActiveTab.Prose[1]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="ActiveTab.StockCategory"><option>Medicines</option><option>Rice Bags & Grains</option><option>Groceries & Staples</option><option>Household & Utility Supplies</option><option>Vehicle & Appliance Consumables</option><option>Custom Type</option></select>
+                    @if (ActiveTab.StockCategory == "Custom Type")
+                    {
+                        <input class="inline-text" maxlength="100" placeholder="custom type…" @bind="ActiveTab.StockCustomType" @bind:event="oninput" />
+                    }
+                    <input class="notepad-prose" placeholder="and the quantity is…" @bind="ActiveTab.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="0.01" aria-label="Quantity" @bind="ActiveTab.StockQuantity" @bind:event="oninput" />
+                    <select class="inline-select" @bind="ActiveTab.StockUnit"><option>piece</option><option>pack</option><option>box</option><option>bottle</option><option>can</option><option>kg</option><option>g</option><option>litre</option><option>ml</option><option>bag</option><option>dozen</option><option>other</option></select>
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="Please remind me when it reaches…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="0.01" aria-label="Low stock threshold" @bind="ActiveTab.StockThreshold" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="I use this much every day…" @bind="ActiveTab.Prose[4]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="0.01" aria-label="Daily use" @bind="ActiveTab.StockDailyUseRate" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="supplier takes this many days…" @bind="ActiveTab.Prose[5]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="1" aria-label="Supplier lead days" @bind="ActiveTab.StockSupplierLeadDays" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="This stock is for…" @bind="ActiveTab.Prose[6]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="100" placeholder="person / household…" @bind="ActiveTab.StockPersonName" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (SelectedModule == "Medical Records")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="On…" @bind="ActiveTab.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-date" type="date" aria-label="Medical record date" value="@ActiveTab.MedicalDate" @onchange="e => ActiveTab.MedicalDate = e.Value?.ToString() ?? string.Empty" />
+                    <select class="inline-select" @bind="ActiveTab.MedicalRecordType"><option>Doctor visit</option><option>Lab result</option><option>Prescription</option><option>Vaccination</option><option>Procedure</option><option>Other</option></select>
+                    <input class="notepad-prose" placeholder="I visited / recorded…" @bind="ActiveTab.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="doctor, facility or test…" @bind="ActiveTab.MedicalProvider" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="The test or visit was…" @bind="ActiveTab.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="test / visit / procedure…" @bind="ActiveTab.MedicalTest" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="and the result was…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="result…" @bind="ActiveTab.MedicalValue" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="40" placeholder="unit…" @bind="ActiveTab.MedicalUnit" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="reference range…" @bind="ActiveTab.Prose[4]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="100" placeholder="range…" @bind="ActiveTab.MedicalReferenceRange" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Any additional context…" @bind="ActiveTab.Prose[5]" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (SelectedModule == "Income & Expenditure")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I recorded a…" @bind="ActiveTab.Prose[0]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="ActiveTab.FinanceType"><option>Expense</option><option>Income</option></select>
+                    <input class="notepad-prose" placeholder="on…" @bind="ActiveTab.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-date" type="date" aria-label="Transaction date" value="@ActiveTab.FinanceDate" @onchange="e => ActiveTab.FinanceDate = e.Value?.ToString() ?? string.Empty" />
+                    <input class="notepad-prose" placeholder="under…" @bind="ActiveTab.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="100" list="notepad-finance-categories" placeholder="category…" @bind="ActiveTab.FinanceCategory" @bind:event="oninput" />
+                    <datalist id="notepad-finance-categories"><option>Food & groceries</option><option>Transport</option><option>Utilities</option><option>Medical</option><option>Salary</option><option>Business</option><option>Miscellaneous</option></datalist>
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="for…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0.01" step="0.01" placeholder="amount…" @bind="ActiveTab.FinanceAmount" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="paid to / received from…" @bind="ActiveTab.Prose[4]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="merchant or person…" @bind="ActiveTab.FinanceMerchant" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="receipt or reference…" @bind="ActiveTab.Prose[5]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="reference…" @bind="ActiveTab.FinanceReference" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (SelectedModule == "Quick Capture")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I want to capture…" @bind="ActiveTab.Prose[0]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="ActiveTab.CaptureKey"><option>Courier waybill</option><option>Apollo OTP</option><option>Gas booking OTP</option><option>Order reference</option><option>Account reference</option><option>Custom</option></select>
+                    <input class="notepad-prose" placeholder="and the value is…" @bind="ActiveTab.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="4000" placeholder="type or paste the value…" @bind="ActiveTab.CaptureValue" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="captured on…" @bind="ActiveTab.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-date" type="date" aria-label="Capture date" value="@ActiveTab.CaptureDate" @onchange="e => ActiveTab.CaptureDate = e.Value?.ToString() ?? string.Empty" />
+                    <input class="notepad-prose" placeholder="Add your own surrounding words…" @bind="ActiveTab.Prose[3]" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (SelectedModule == "Career & Documents")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <span>Update my</span>
+                    <select class="inline-select" @bind="ActiveTab.CareerDocumentKey" @bind:after="() => LoadCareerDocumentTextAsync(ActiveTab)">
+                        <option value="">Choose a document type…</option>
+                        @foreach (var document in careerDocuments)
+                        {
+                            <option value="@document.Key">@document.Title · @document.Category</option>
+                        }
+                    </select>
+                    <span>record.</span>
+                </p>
+                <p class="ph-notepad-sentence">
+                    <textarea class="entry-line-text" rows="14" placeholder="Type or paste the searchable document text here. The original uploaded file and its attachment remain unchanged." @bind="ActiveTab.CareerDocumentText" @bind:event="oninput"></textarea>
+                </p>
+                @if (!string.IsNullOrWhiteSpace(ActiveTab.CareerDocumentKey))
+                {
+                    var selectedCareerDocument = careerDocuments.FirstOrDefault(x => x.Key == ActiveTab.CareerDocumentKey);
+                    if (selectedCareerDocument is not null)
+                    {
+                        <p class="ph-notepad-module-hint">Selected record: @selectedCareerDocument.Title · @selectedCareerDocument.Category. Use Career &amp; Documents workspace to upload, preview, or replace original attachments.</p>
+                    }
+                }
+            </div>
+        }
+        else if (SelectedModule == "Resume Analysis")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <span>Analyze my resume</span>
+                    <label class="ph-finance-upload">Choose PDF or DOCX<InputFile OnChange="AnalyzeResumeFileAsync" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" /></label>
+                    <span>or paste the resume text below.</span>
+                </p>
+                <p class="ph-notepad-sentence">
+                    <textarea class="entry-line-text" rows="14" placeholder="Paste your resume text here for an offline ATS compatibility scan…" @bind="ActiveTab.ResumeAnalysisText" @bind:event="oninput"></textarea>
+                </p>
+                @if (!string.IsNullOrWhiteSpace(ActiveTab.ResumeAnalysisStatus))
+                {
+                    <p class="ph-notepad-status" role="status">@ActiveTab.ResumeAnalysisStatus</p>
+                }
+                @if (ActiveTab.ResumeAnalysisResult is { } ats)
+                {
+                    <section class="ph-notepad-analysis-result" aria-label="Resume analysis results">
+                        <h2>ATS compatibility · @ats.Score.ToString("0")% · Grade @ats.Grade</h2>
+                        <p>@ats.Summary</p>
+                        <h3>Priority improvements</h3>
+                        @foreach (var check in ats.Checks.OrderBy(x => x.Score).ThenByDescending(x => x.Weight).Take(6))
+                        {
+                            <article><strong>@check.Name · @check.Score.ToString("0")%</strong><p>@check.Assessment</p><small>@check.Improvement</small></article>
+                        }
+                    </section>
+                }
+            </div>
+        }
+        else if (SelectedModule == "Personal Vault")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <span>Keep a record of</span>
+                    <input class="inline-text" maxlength="200" placeholder="record name…" @bind="ActiveTab.VaultName" @bind:event="oninput" />
+                    <span>under</span>
+                    <input class="inline-text" maxlength="100" list="notepad-vault-categories" placeholder="category…" @bind="ActiveTab.VaultCategory" @bind:event="oninput" />
+                    <datalist id="notepad-vault-categories"><option>Identity & Personal</option><option>Education & Career</option><option>Financial, Income & Tax</option><option>Utility & Household Bills</option><option>Vehicles & Transit</option><option>Appliances, Electronics & Warranties</option><option>Credentials & Access Security</option><option>Insurance</option><option>Health & Medical</option><option>Subscriptions & Licenses</option><option>Other</option></datalist>
+                </p>
+                <p class="ph-notepad-sentence">
+                    <span>Belongs to</span>
+                    <input class="inline-text" maxlength="120" list="notepad-vault-people" placeholder="YOU or person's name…" @bind="ActiveTab.VaultPersonName" @bind:event="oninput" />
+                    <datalist id="notepad-vault-people"><option>YOU</option>@foreach (var person in vaultPeople) { <option>@person.Name</option> }</datalist>
+                    <span>Maturity</span><input class="inline-date" type="date" aria-label="Maturity date" value="@ActiveTab.VaultMaturityDate" @onchange="e => ActiveTab.VaultMaturityDate = e.Value?.ToString() ?? string.Empty" />
+                    <span>Expiry</span><input class="inline-date" type="date" aria-label="Expiry date" value="@ActiveTab.VaultExpiryDate" @onchange="e => ActiveTab.VaultExpiryDate = e.Value?.ToString() ?? string.Empty" />
+                    <span>Renewal</span><input class="inline-date" type="date" aria-label="Renewal date" value="@ActiveTab.VaultRenewalDate" @onchange="e => ActiveTab.VaultRenewalDate = e.Value?.ToString() ?? string.Empty" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <textarea class="entry-line-text" rows="3" placeholder="Record details and notes… Standard details are stored as entered. Use the Personal Vault workspace for passphrase-protected details and proof attachments." @bind="ActiveTab.VaultDetails" @bind:event="oninput"></textarea>
+                </p>
+            </div>
+        }
+        else if (SelectedModule == "Applied Jobs")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <span>I applied for</span>
+                    <input class="inline-text" maxlength="200" placeholder="job title…" @bind="ActiveTab.JobTitle" @bind:event="oninput" />
+                    <span>at</span>
+                    <input class="inline-text" maxlength="160" placeholder="company…" @bind="ActiveTab.JobCompany" @bind:event="oninput" />
+                    <span>in</span>
+                    <input class="inline-text" maxlength="160" placeholder="location…" @bind="ActiveTab.JobLocation" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <span>Posting</span>
+                    <input class="inline-text" type="url" maxlength="1000" placeholder="job URL…" @bind="ActiveTab.JobUrl" @bind:event="oninput" />
+                    <span>posted</span>
+                    <input class="inline-text" maxlength="80" placeholder="date…" @bind="ActiveTab.JobPostedAt" @bind:event="oninput" />
+                    <select class="inline-select" @bind="ActiveTab.JobStatus"><option>Applied</option><option>Completed</option></select>
+                    <input class="inline-text" maxlength="120" placeholder="source…" @bind="ActiveTab.JobSource" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <textarea class="entry-line-text" rows="3" placeholder="Paste the job description or add application notes…" @bind="ActiveTab.JobDescription" @bind:event="oninput"></textarea>
+                </p>
+            </div>
+        }
+        else
+        {
+            <div class="ph-notepad-unavailable">
+                <strong>@SelectedModule uses its specialist workspace.</strong>
+                <p>This module has its own workflow, record model and (where applicable) security controls. Open that workspace to create, review or manage its records; Notepad will not write through an unrelated generic adapter.</p>
+                <button type="button" class="ph-config-primary" @onclick="OpenSelectedModuleAsync">Open @SelectedModule workspace ↗</button>
+            </div>
+        }
+        <section class="ph-notepad-entry-lines" aria-label="Additional records">
+            <header class="entry-lines-heading">
+                <span>Additional records · @ActiveTab.GetEntryLines(SelectedModule).Count</span>
+                <button type="button" class="entry-line-add" @onclick="AddEntryLine" disabled="@(SelectedModule == "Communications")" title="@(SelectedModule == "Communications" ? "Communications is a shared settings record." : "Add another independent record")">＋ Add record</button>
+            </header>
+            @for (var lineIndex = 0; lineIndex < ActiveTab.GetEntryLines(SelectedModule).Count; lineIndex++)
+            {
+                var entryLine = ActiveTab.GetEntryLines(SelectedModule)[lineIndex];
+                <article class="entry-line-record @(entryLine.Collapsed ? "collapsed" : "")" @key="entryLine.Id">
+                    <header class="entry-line-record-header">
+                        <span class="entry-line-number">@(lineIndex + 2)</span>
+                        <strong>@EntryRecordSummary(entryLine.Record, entryLine.Text)</strong>
+                        <span class="entry-line-map">@entryLine.MappingMode</span>
+                        <button type="button" title="@(entryLine.Collapsed ? "Expand record" : "Collapse record")" aria-label="@(entryLine.Collapsed ? "Expand record" : "Collapse record")" @onclick="() => ToggleEntryLine(entryLine)">@(entryLine.Collapsed ? "▢" : "—")</button>
+                        <button type="button" class="entry-line-remove" title="Remove record" aria-label="Remove record" @onclick="() => RemoveEntryLine(entryLine.Id)">×</button>
+                    </header>
+                    @if (!entryLine.Collapsed)
+                    {
+                        <div class="entry-line-free-text">
+                            <textarea class="entry-line-text" rows="1" placeholder="Type naturally before or after the fields…"
+                                      @bind="entryLine.Text" @bind:event="oninput"></textarea>
+                        </div>
+                        <div class="entry-record-editor">
+        @if (entryLine.Record.SelectedModule == "Reminders")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="Type your opening words…" @bind="entryLine.Record.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="100" placeholder="reminder title…" @bind="entryLine.Record.Title" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Type what this reminder is about…" @bind="entryLine.Record.Prose[1]" @bind:event="oninput" />
+                    <span>Remind me</span>
+                    <input class="inline-date" type="date" aria-label="Reminder date" value="@entryLine.Record.DueDate" @onchange="e => entryLine.Record.DueDate = e.Value?.ToString() ?? string.Empty" />
+                    <span>at</span>
+                    <input class="inline-time" type="time" aria-label="Reminder time" value="@entryLine.Record.DueTime" @onchange="e => entryLine.Record.DueTime = e.Value?.ToString() ?? string.Empty" />
+                    <input class="notepad-prose" placeholder="Type text after the time…" @bind="entryLine.Record.Prose[2]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="entryLine.Record.Repeat"><option value="once">once</option><option value="daily">every day</option><option value="weekdays">weekdays</option><option value="weekly">every week</option><option value="monthly">every month</option></select>
+                    <input class="notepad-prose" placeholder="Continue typing here…" @bind="entryLine.Record.Prose[3]" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (entryLine.Record.SelectedModule == "Directory")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I want to save…" @bind="entryLine.Record.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="name…" @bind="entryLine.Record.DirectoryName" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="who is my…" @bind="entryLine.Record.Prose[1]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="entryLine.Record.DirectoryEntityType"><option>Family Member</option><option>Contributor</option><option>Business Partner</option><option>Friend</option><option>Person</option><option>Organization</option><option>Employer</option><option>School</option><option>Doctor</option><option>Pharmacy</option><option>Other</option></select>
+                    <input class="notepad-prose" placeholder="and our relationship is…" @bind="entryLine.Record.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="80" placeholder="relationship…" @bind="entryLine.Record.DirectoryRelationship" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="You can reach them on…" @bind="entryLine.Record.Prose[3]" @bind:event="oninput" />
+                    <input class="inline-text" type="tel" maxlength="40" placeholder="mobile…" @bind="entryLine.Record.DirectoryMobile" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="or WhatsApp…" @bind="entryLine.Record.Prose[4]" @bind:event="oninput" />
+                    <input class="inline-text" type="tel" maxlength="40" placeholder="WhatsApp…" @bind="entryLine.Record.DirectoryWhatsApp" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="and email them at…" @bind="entryLine.Record.Prose[5]" @bind:event="oninput" />
+                    <input class="inline-text" type="email" maxlength="254" placeholder="email…" @bind="entryLine.Record.DirectoryEmail" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="Their birthday is…" @bind="entryLine.Record.Prose[6]" @bind:event="oninput" />
+                    <input class="inline-date" type="date" aria-label="Birthday" value="@entryLine.Record.DirectoryBirthday" @onchange="e => entryLine.Record.DirectoryBirthday = e.Value?.ToString() ?? string.Empty" />
+                    <input class="notepad-prose" placeholder="and they live at…" @bind="entryLine.Record.Prose[7]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="500" placeholder="address…" @bind="entryLine.Record.DirectoryAddress" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Add any other details…" @bind="entryLine.Record.Prose[8]" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (entryLine.Record.SelectedModule == "Communications")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="My display name is…" @bind="entryLine.Record.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="120" placeholder="your name…" @bind="entryLine.Record.CommunicationSenderName" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="and my LinkedIn profile is…" @bind="entryLine.Record.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-text" type="url" maxlength="500" placeholder="profile URL…" @bind="entryLine.Record.CommunicationLinkedInUrl" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="Use this signature when I write…" @bind="entryLine.Record.Prose[2]" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Type your signature wording…" @bind="entryLine.Record.Prose[3]" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (entryLine.Record.SelectedModule == "Payments")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I need to…" @bind="entryLine.Record.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="180" placeholder="payment purpose…" @bind="entryLine.Record.PaymentDescription" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="pay / receive from…" @bind="entryLine.Record.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="person or organisation…" @bind="entryLine.Record.PaymentCounterparty" @bind:event="oninput" />
+                    <select class="inline-select" @bind="entryLine.Record.PaymentDirection"><option value="Outgoing">I will pay</option><option value="Incoming">I will receive</option></select>
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="The expected amount is…" @bind="entryLine.Record.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="0.01" placeholder="amount…" @bind="entryLine.Record.PaymentExpectedAmount" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="using…" @bind="entryLine.Record.Prose[3]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="entryLine.Record.PaymentMode"><option>UPI · PhonePe</option><option>UPI · Google Pay</option><option>UPI · Other app</option><option>Net Banking</option><option>Credit Card</option><option>Debit Card</option><option>Razorpay</option></select>
+                    @if (entryLine.Record.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase))
+                    {
+                        <input class="notepad-prose" placeholder="send it to…" @bind="entryLine.Record.Prose[4]" @bind:event="oninput" />
+                        <input class="inline-text" maxlength="256" placeholder="UPI ID…" @bind="entryLine.Record.PaymentUpiId" @bind:event="oninput" />
+                    }
+                    else
+                    {
+                        <input class="notepad-prose" placeholder="complete payment at…" @bind="entryLine.Record.Prose[4]" @bind:event="oninput" />
+                        <input class="inline-text" type="url" maxlength="1000" placeholder="secure checkout URL…" @bind="entryLine.Record.PaymentCheckoutUrl" @bind:event="oninput" />
+                    }
+                    <input class="notepad-prose" placeholder="Add any final instructions…" @bind="entryLine.Record.Prose[5]" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (entryLine.Record.SelectedModule == "Household Stock")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I have…" @bind="entryLine.Record.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="item name…" @bind="entryLine.Record.StockName" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="which belongs to…" @bind="entryLine.Record.Prose[1]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="entryLine.Record.StockCategory"><option>Medicines</option><option>Rice Bags & Grains</option><option>Groceries & Staples</option><option>Household & Utility Supplies</option><option>Vehicle & Appliance Consumables</option><option>Custom Type</option></select>
+                    @if (entryLine.Record.StockCategory == "Custom Type")
+                    {
+                        <input class="inline-text" maxlength="100" placeholder="custom type…" @bind="entryLine.Record.StockCustomType" @bind:event="oninput" />
+                    }
+                    <input class="notepad-prose" placeholder="and the quantity is…" @bind="entryLine.Record.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="0.01" aria-label="Quantity" @bind="entryLine.Record.StockQuantity" @bind:event="oninput" />
+                    <select class="inline-select" @bind="entryLine.Record.StockUnit"><option>piece</option><option>pack</option><option>box</option><option>bottle</option><option>can</option><option>kg</option><option>g</option><option>litre</option><option>ml</option><option>bag</option><option>dozen</option><option>other</option></select>
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="Please remind me when it reaches…" @bind="entryLine.Record.Prose[3]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="0.01" aria-label="Low stock threshold" @bind="entryLine.Record.StockThreshold" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="I use this much every day…" @bind="entryLine.Record.Prose[4]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="0.01" aria-label="Daily use" @bind="entryLine.Record.StockDailyUseRate" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="supplier takes this many days…" @bind="entryLine.Record.Prose[5]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0" step="1" aria-label="Supplier lead days" @bind="entryLine.Record.StockSupplierLeadDays" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="This stock is for…" @bind="entryLine.Record.Prose[6]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="100" placeholder="person / household…" @bind="entryLine.Record.StockPersonName" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (entryLine.Record.SelectedModule == "Medical Records")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="On…" @bind="entryLine.Record.Prose[0]" @bind:event="oninput" />
+                    <input class="inline-date" type="date" aria-label="Medical record date" value="@entryLine.Record.MedicalDate" @onchange="e => entryLine.Record.MedicalDate = e.Value?.ToString() ?? string.Empty" />
+                    <select class="inline-select" @bind="entryLine.Record.MedicalRecordType"><option>Doctor visit</option><option>Lab result</option><option>Prescription</option><option>Vaccination</option><option>Procedure</option><option>Other</option></select>
+                    <input class="notepad-prose" placeholder="I visited / recorded…" @bind="entryLine.Record.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="doctor, facility or test…" @bind="entryLine.Record.MedicalProvider" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="The test or visit was…" @bind="entryLine.Record.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="test / visit / procedure…" @bind="entryLine.Record.MedicalTest" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="and the result was…" @bind="entryLine.Record.Prose[3]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="result…" @bind="entryLine.Record.MedicalValue" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="40" placeholder="unit…" @bind="entryLine.Record.MedicalUnit" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="reference range…" @bind="entryLine.Record.Prose[4]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="100" placeholder="range…" @bind="entryLine.Record.MedicalReferenceRange" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="Any additional context…" @bind="entryLine.Record.Prose[5]" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (entryLine.Record.SelectedModule == "Income & Expenditure")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I recorded a…" @bind="entryLine.Record.Prose[0]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="entryLine.Record.FinanceType"><option>Expense</option><option>Income</option></select>
+                    <input class="notepad-prose" placeholder="on…" @bind="entryLine.Record.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-date" type="date" aria-label="Transaction date" value="@entryLine.Record.FinanceDate" @onchange="e => entryLine.Record.FinanceDate = e.Value?.ToString() ?? string.Empty" />
+                    <input class="notepad-prose" placeholder="under…" @bind="entryLine.Record.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="100" list="notepad-finance-categories" placeholder="category…" @bind="entryLine.Record.FinanceCategory" @bind:event="oninput" />
+                    <datalist id="notepad-finance-categories"><option>Food & groceries</option><option>Transport</option><option>Utilities</option><option>Medical</option><option>Salary</option><option>Business</option><option>Miscellaneous</option></datalist>
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="for…" @bind="entryLine.Record.Prose[3]" @bind:event="oninput" />
+                    <input class="inline-text" type="number" min="0.01" step="0.01" placeholder="amount…" @bind="entryLine.Record.FinanceAmount" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="paid to / received from…" @bind="entryLine.Record.Prose[4]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="merchant or person…" @bind="entryLine.Record.FinanceMerchant" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="receipt or reference…" @bind="entryLine.Record.Prose[5]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="reference…" @bind="entryLine.Record.FinanceReference" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (entryLine.Record.SelectedModule == "Quick Capture")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="notepad-prose" placeholder="I want to capture…" @bind="entryLine.Record.Prose[0]" @bind:event="oninput" />
+                    <select class="inline-select" @bind="entryLine.Record.CaptureKey"><option>Courier waybill</option><option>Apollo OTP</option><option>Gas booking OTP</option><option>Order reference</option><option>Account reference</option><option>Custom</option></select>
+                    <input class="notepad-prose" placeholder="and the value is…" @bind="entryLine.Record.Prose[1]" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="4000" placeholder="type or paste the value…" @bind="entryLine.Record.CaptureValue" @bind:event="oninput" />
+                    <input class="notepad-prose" placeholder="captured on…" @bind="entryLine.Record.Prose[2]" @bind:event="oninput" />
+                    <input class="inline-date" type="date" aria-label="Capture date" value="@entryLine.Record.CaptureDate" @onchange="e => entryLine.Record.CaptureDate = e.Value?.ToString() ?? string.Empty" />
+                    <input class="notepad-prose" placeholder="Add your own surrounding words…" @bind="entryLine.Record.Prose[3]" @bind:event="oninput" />
+                </p>
+            </div>
+        }
+        else if (entryLine.Record.SelectedModule == "Personal Vault")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="inline-text" maxlength="200" placeholder="record name…" @bind="entryLine.Record.VaultName" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="100" list="notepad-vault-categories" placeholder="category…" @bind="entryLine.Record.VaultCategory" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="120" list="notepad-vault-people" placeholder="YOU or person…" @bind="entryLine.Record.VaultPersonName" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <span>Maturity</span><input class="inline-date" type="date" aria-label="Maturity date" value="@entryLine.Record.VaultMaturityDate" @onchange="e => entryLine.Record.VaultMaturityDate = e.Value?.ToString() ?? string.Empty" />
+                    <span>Expiry</span><input class="inline-date" type="date" aria-label="Expiry date" value="@entryLine.Record.VaultExpiryDate" @onchange="e => entryLine.Record.VaultExpiryDate = e.Value?.ToString() ?? string.Empty" />
+                    <span>Renewal</span><input class="inline-date" type="date" aria-label="Renewal date" value="@entryLine.Record.VaultRenewalDate" @onchange="e => entryLine.Record.VaultRenewalDate = e.Value?.ToString() ?? string.Empty" />
+                    <textarea class="entry-line-text" rows="3" placeholder="record details and notes…" @bind="entryLine.Record.VaultDetails" @bind:event="oninput"></textarea>
+                </p>
+            </div>
+        }
+        else if (entryLine.Record.SelectedModule == "Career & Documents")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <select class="inline-select" @bind="entryLine.Record.CareerDocumentKey" @bind:after="() => LoadCareerDocumentTextAsync(entryLine.Record)">
+                        <option value="">Choose a document type…</option>
+                        @foreach (var document in careerDocuments) { <option value="@document.Key">@document.Title · @document.Category</option> }
+                    </select>
+                </p>
+                <p class="ph-notepad-sentence"><textarea class="entry-line-text" rows="6" placeholder="Document text…" @bind="entryLine.Record.CareerDocumentText" @bind:event="oninput"></textarea></p>
+            </div>
+        }
+        else if (entryLine.Record.SelectedModule == "Applied Jobs")
+        {
+            <div class="ph-notepad-document prose-document">
+                <p class="ph-notepad-sentence">
+                    <input class="inline-text" maxlength="200" placeholder="job title…" @bind="entryLine.Record.JobTitle" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="company…" @bind="entryLine.Record.JobCompany" @bind:event="oninput" />
+                    <input class="inline-text" maxlength="160" placeholder="location…" @bind="entryLine.Record.JobLocation" @bind:event="oninput" />
+                    <input class="inline-text" type="url" maxlength="1000" placeholder="job URL…" @bind="entryLine.Record.JobUrl" @bind:event="oninput" />
+                </p>
+                <p class="ph-notepad-sentence">
+                    <input class="inline-text" maxlength="80" placeholder="posted date…" @bind="entryLine.Record.JobPostedAt" @bind:event="oninput" />
+                    <select class="inline-select" @bind="entryLine.Record.JobStatus"><option>Applied</option><option>Completed</option></select>
+                    <input class="inline-text" maxlength="120" placeholder="source…" @bind="entryLine.Record.JobSource" @bind:event="oninput" />
+                    <textarea class="entry-line-text" rows="3" placeholder="job description / notes…" @bind="entryLine.Record.JobDescription" @bind:event="oninput"></textarea>
+                </p>
+            </div>
+        }
+        else
+        {
+            <div class="ph-notepad-unavailable"><strong>@entryLine.Record.SelectedModule mapping is not enabled yet.</strong><p>Your document remains in this tab. No data will be sent to another module until its field mapping and save adapter are connected.</p></div>
+        }
+
+                        </div>
+                    }
+                </article>
+            }
+            <p class="entry-lines-help">Each additional record has its own module fields and is saved independently to the selected module. Empty records are ignored; collapsing a record never removes its content.</p>
+        </section>
+        <footer class="ph-notepad-footer">
+                    <span>@(CanSaveSelectedModule ? $"The complete text is saved to {DocumentTextDestination}. A recoverable Notepad draft is saved with it." : "Save this text as a recoverable Notepad draft in your selected user data source.")</span>
+            @if (SelectedModule == "Resume Analysis")
+            {
+                <button type="button" class="ph-config-primary" @onclick="AnalyzePastedResumeAsync" disabled="@(saving || string.IsNullOrWhiteSpace(ActiveTab.ResumeAnalysisText))">@(saving ? "Analyzing…" : "Analyze resume")</button>
+            }
+            else
+            {
+                <button type="button" class="ph-config-primary" @onclick="SaveAsync" disabled="@(saving || saveOperationInProgress || closingWindow || loading || tabs.Count == 0)">@(saving || saveOperationInProgress ? "Saving…" : SaveButtonLabel)</button>
+            }
+        </footer>
+    </section>
+        }
+    </section>
+    }
+    @if (SelectedModule == "Reminders" && !ready && !loading)
+    {
+        <p class="ph-notepad-status" role="alert">Reminders are unavailable. Sign in, select a Data Source and enable Reminders in Settings.</p>
+    }
+    @if (loading) { <p class="ph-notepad-status" role="status">Checking your data source…</p> }
+    </main>
+
+@code {
+    private sealed class EntryLine
+    {
+        public EntryLine() { }
+        public Guid Id { get; set; } = Guid.NewGuid();
+        public string Text { get; set; } = "";
+        public string MappingMode { get; set; } = "Auto";
+        public bool Collapsed { get; set; }
+        public EditorTab Record { get; set; } = new();
+    }
+
+    private sealed class EditorTab
+    {
+        public EditorTab() { }
+        public Dictionary<string, List<EntryLine>> EntryLinesByModule { get; set; } = new(StringComparer.Ordinal);
+        public string MappingMode { get; set; } = "Auto";
+        public List<EntryLine> GetEntryLines(string module)
+        {
+            module = string.IsNullOrWhiteSpace(module) ? "General" : module;
+            if (!EntryLinesByModule.TryGetValue(module, out var lines))
+                EntryLinesByModule[module] = lines = new List<EntryLine>();
+            return lines;
+        }
+        public Guid Id { get; set; } = Guid.NewGuid();
+        // Workbook-like destination context, independent of dates entered in records.
+        public DateOnly WorkingMonth { get; set; } = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+        public string Name { get; set; } = "Untitled";
+        public string Title { get; set; } = "";
+        public string Description { get; set; } = "";
+        public string DueDate { get; set; } = "";
+        public string DueTime { get; set; } = "09:00";
+        public string Repeat { get; set; } = "once";
+        public string? SavedReminderId { get; set; }
+        public string FinanceDate { get; set; } = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+        public string FinanceType { get; set; } = "Expense";
+        public string FinanceCategory { get; set; } = "Miscellaneous";
+        public string FinanceAmount { get; set; } = "";
+        public string FinanceMerchant { get; set; } = "";
+        public string FinanceReference { get; set; } = "";
+        public string? SavedFinanceId { get; set; }
+        public string? SavedFinanceDate { get; set; }
+        public DateOnly? SavedFinanceStorageMonth { get; set; }
+        public string MedicalDate { get; set; } = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+        public string MedicalRecordType { get; set; } = "Doctor visit";
+        public string MedicalCategory { get; set; } = "General";
+        public string MedicalProvider { get; set; } = "";
+        public string MedicalTest { get; set; } = "";
+        public string MedicalValue { get; set; } = "";
+        public string MedicalUnit { get; set; } = "";
+        public string MedicalReferenceRange { get; set; } = "";
+        public string? SavedMedicalId { get; set; }
+        public string? SavedMedicalDate { get; set; }
+        public DateOnly? SavedMedicalStorageMonth { get; set; }
+        public string StockName { get; set; } = "";
+        public string StockCategory { get; set; } = "Groceries & Staples";
+        public string StockCustomType { get; set; } = "";
+        public string StockQuantity { get; set; } = "1";
+        public string StockUnit { get; set; } = "items";
+        public string StockThreshold { get; set; } = "1";
+        public string StockDailyUseRate { get; set; } = "0";
+        public string StockSupplierLeadDays { get; set; } = "0";
+        public string StockPersonName { get; set; } = "YOU";
+        public string? SavedStockId { get; set; }
+        public string PaymentDescription { get; set; } = "";
+        public string PaymentCounterparty { get; set; } = "";
+        public string PaymentDirection { get; set; } = "Outgoing";
+        public string PaymentExpectedAmount { get; set; } = "";
+        public string PaymentMode { get; set; } = "UPI · PhonePe";
+        public string PaymentUpiId { get; set; } = "";
+        public string PaymentCheckoutUrl { get; set; } = "";
+        public string? SavedPaymentId { get; set; }
+        public string CommunicationSenderName { get; set; } = "";
+        public string CommunicationLinkedInUrl { get; set; } = "";
+        public Dictionary<string, string[]> ProseByModule { get; set; } = new(StringComparer.Ordinal);
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string[] Prose => GetProse(SelectedModule);
+        public string[] GetProse(string module)
+        {
+            module = string.IsNullOrWhiteSpace(module) ? "General" : module;
+            if (!ProseByModule.TryGetValue(module, out var fragments))
+                ProseByModule[module] = fragments = new string[32];
+            return fragments;
+        }
+        public string SelectedModule { get; set; } = "";
+        public string DirectoryName { get; set; } = "";
+        public string DirectoryEntityType { get; set; } = "Person";
+        public string DirectoryRelationship { get; set; } = "";
+        public string DirectoryMobile { get; set; } = "";
+        public string DirectoryWhatsApp { get; set; } = "";
+        public string DirectoryEmail { get; set; } = "";
+        public string DirectoryBirthday { get; set; } = "";
+        public string DirectoryAddress { get; set; } = "";
+        public string? SavedDirectoryId { get; set; }
+        public string CaptureKey { get; set; } = "Custom";
+        public string CaptureValue { get; set; } = "";
+        public string CaptureDate { get; set; } = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+        public string? SavedCaptureId { get; set; }
+        public string JobTitle { get; set; } = "";
+        public string JobCompany { get; set; } = "";
+        public string JobLocation { get; set; } = "";
+        public string JobUrl { get; set; } = "";
+        public string JobPostedAt { get; set; } = "";
+        public string JobSource { get; set; } = "Notepad";
+        public string JobDescription { get; set; } = "";
+        public string JobStatus { get; set; } = "Applied";
+        public string VaultRecordId { get; set; } = "";
+        public string VaultName { get; set; } = "";
+        public string VaultCategory { get; set; } = "Identity & Personal";
+        public string VaultPersonName { get; set; } = "YOU";
+        public string VaultDetails { get; set; } = "";
+        public string VaultMaturityDate { get; set; } = "";
+        public string VaultExpiryDate { get; set; } = "";
+        public string VaultRenewalDate { get; set; } = "";
+        public string ResumeAnalysisText { get; set; } = "";
+        public string ResumeAnalysisFileName { get; set; } = "";
+        public string ResumeAnalysisStatus { get; set; } = "";
+        public ProfessionalHub.Models.AtsResult? ResumeAnalysisResult { get; set; }
+        public string CareerDocumentKey { get; set; } = "";
+        public string CareerDocumentText { get; set; } = "";
+    }
+
+    private sealed class NotepadDraftState
+    {
+        public NotepadDraftState() { }
+        public int Version { get; set; } = 1;
+        public List<EditorTab> Tabs { get; set; } = [];
+        public Guid ActiveTabId { get; set; }
+        public Dictionary<string, string> SavedModuleSnapshots { get; set; } = new(StringComparer.Ordinal);
+    }
+
+    private static readonly string[] Modules = ["Resume Analysis", "Career & Documents", "Applied Jobs", "Exam Suite", "Income & Expenditure", "Payments", "Medical Records", "Household Stock", "Directory", "Personal Vault", "Task Center", "Quick Capture", "Reminders", "Reminder History", "Communications", "Exception Reports", "Insights", "Settings", "Scheduler", "Personal Workspace"];
+    private const string NotepadDraftFileName = "notepad-drafts.yaml";
+    private readonly List<EditorTab> tabs = [new EditorTab()];
+    private readonly EditorTab emptyTab = new();
+    private Guid activeTabId;
+    private sealed class ModuleWindowState { public bool Minimized { get; set; } public bool Maximized { get; set; } }
+    private readonly Dictionary<string, ModuleWindowState> moduleWindows = new(StringComparer.Ordinal);
+    private string? activeModule;
+    private EditorTab? activeEntryOverride;
+    private string SelectedModule => ActiveTab.SelectedModule;
+    private string statusMessage = "";
+    private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, jobsReady, vaultReady, careerReady, loading = true, saving;
+    private bool saveOperationInProgress;
+    private bool closingWindow;
+    private bool disposed;
+    private Task? activeSaveTask;
+    private bool draftStorageReady;
+    private string? lastPersistedDraftSnapshot;
+    private string draftAutosaveMessage = "";
+    private readonly Dictionary<string, string> savedModuleSnapshots = new(StringComparer.Ordinal);
+    private readonly System.Threading.SemaphoreSlim draftPersistenceGate = new(1, 1);
+    private readonly CancellationTokenSource draftAutosaveCancellation = new();
+    private List<ProfessionalHub.CanonicalWorkspace.CareerDocument> careerDocuments = ProfessionalHub.CanonicalWorkspace.CareerDocumentCatalog.EmptyData().ToList();
+    private List<ProfessionalHub.Services.DirectoryPerson> vaultPeople = [];
+    private bool CanSaveSelectedModule => SelectedModule switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, "Communications" => communicationsReady, "Applied Jobs" => jobsReady, "Personal Vault" => vaultReady, "Career & Documents" => careerReady, _ => false };
+    private string SaveButtonLabel => !CanSaveSelectedModule
+        ? "Save Notepad draft"
+        : ActiveTab.GetEntryLines(SelectedModule).Any(x => !string.IsNullOrWhiteSpace(x.Text) || HasModuleRecordContent(x.Record, SelectedModule))
+        ? "Save all records"
+        : SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Payments" => "Save payment setup", "Communications" => "Save communication settings", "Reminders" => "Save reminder", "Applied Jobs" => "Save application", "Personal Vault" => "Save vault record", "Career & Documents" => "Save career document", _ => "Mapping in progress" };
+    private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Household Stock" => "Context", "Payments" => "Notes", "Communications" => "Signature", "Reminders" => "Body", "Applied Jobs" => "the saved application record", "Personal Vault" => "Vault record details", _ => "the module's matching text field" };
+    private EditorTab ActiveTab => activeEntryOverride ?? tabs.FirstOrDefault(x => x.Id == activeTabId) ?? emptyTab;
+    private void SetMappingMode(string mode)
+    {
+        if (mode is not ("Auto" or "Description" or "Title" or "Details")) return;
+        ActiveTab.MappingMode = mode;
+    }
+
+    private void AddEntryLine()
+    {
+        var lines = ActiveTab.GetEntryLines(SelectedModule);
+        lines.Add(new EntryLine
+        {
+            MappingMode = ActiveTab.MappingMode,
+            Record = new EditorTab
+            {
+                SelectedModule = SelectedModule,
+                WorkingMonth = ActiveTab.WorkingMonth
+            }
+        });
+    }
+
+    private static string EntryRecordSummary(EditorTab record, string freeText)
+    {
+        var values = new[]
+        {
+            record.Title, record.DirectoryName, record.PaymentDescription,
+            record.PaymentCounterparty, record.StockName, record.MedicalTest,
+            record.MedicalProvider, record.FinanceMerchant, record.FinanceAmount,
+            record.CaptureValue, record.CommunicationSenderName, record.VaultName, record.CareerDocumentText,
+            freeText
+        };
+        var summary = values.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        return string.IsNullOrWhiteSpace(summary) ? "New record" : summary.Trim();
+    }
+
+    private void ToggleEntryLine(EntryLine line) => line.Collapsed = !line.Collapsed;
+
+    private void RemoveEntryLine(Guid id)
+    {
+        var lines = ActiveTab.GetEntryLines(SelectedModule);
+        lines.RemoveAll(x => x.Id == id);
+    }
+
+    private string GetEntryNarrative(string module)
+    {
+        return string.Join(Environment.NewLine, ActiveTab.GetProse(module)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x.Trim()));
+    }
+
+    private void ApplyTitleMappedLines(string module)
+    {
+        var titleText = string.Join(" ", ActiveTab.GetEntryLines(module)
+            .Where(x => x.MappingMode == "Title" && !string.IsNullOrWhiteSpace(x.Text))
+            .Select(x => x.Text.Trim()));
+        if (string.IsNullOrWhiteSpace(titleText)) return;
+        switch (module)
+        {
+            case "Reminders": if (string.IsNullOrWhiteSpace(ActiveTab.Title)) ActiveTab.Title = titleText; break;
+            case "Directory": if (string.IsNullOrWhiteSpace(ActiveTab.DirectoryName)) ActiveTab.DirectoryName = titleText; break;
+            case "Payments": if (string.IsNullOrWhiteSpace(ActiveTab.PaymentDescription)) ActiveTab.PaymentDescription = titleText; break;
+            case "Household Stock": if (string.IsNullOrWhiteSpace(ActiveTab.StockName)) ActiveTab.StockName = titleText; break;
+            case "Medical Records": if (string.IsNullOrWhiteSpace(ActiveTab.MedicalTest)) ActiveTab.MedicalTest = titleText; break;
+            case "Income & Expenditure": if (string.IsNullOrWhiteSpace(ActiveTab.FinanceMerchant)) ActiveTab.FinanceMerchant = titleText; break;
+            case "Quick Capture": if (string.IsNullOrWhiteSpace(ActiveTab.CaptureValue)) ActiveTab.CaptureValue = titleText; break;
+            case "Career & Documents": if (string.IsNullOrWhiteSpace(ActiveTab.CareerDocumentText)) ActiveTab.CareerDocumentText = titleText; break;
+            case "Personal Vault": if (string.IsNullOrWhiteSpace(ActiveTab.VaultName)) ActiveTab.VaultName = titleText; break;
+        }
+    }
+
+    private void ShiftWorkingMonth(int offset)
+    {
+        var month = ActiveTab.WorkingMonth.AddMonths(offset);
+        ActiveTab.WorkingMonth = new DateOnly(month.Year, month.Month, 1);
+        statusMessage = $"Destination period changed to {month:MMMM yyyy} (FY {FinancialYearLabel(month)}). Dates entered in records are unchanged.";
+    }
+    private static string FinancialYearLabel(DateOnly month)
+    {
+        var startYear = month.Month >= 4 ? month.Year : month.Year - 1;
+        return $"{startYear}–{(startYear + 1) % 100:00}";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Navigation.LocationChanged += HandleNotepadLocationChanged;
+        activeTabId = tabs[0].Id;
+        var currentUri = Navigation.ToAbsoluteUri(Navigation.Uri);
+        var requestedModule = currentUri.Query.TrimStart('?')
+            .Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.Split('=', 2))
+            .Where(parts => parts.Length == 2 && Uri.UnescapeDataString(parts[0]).Equals("module", StringComparison.OrdinalIgnoreCase))
+            .Select(parts => Uri.UnescapeDataString(parts[1].Replace("+", " ")))
+            .FirstOrDefault();
+        try
+        {
+            var savedDrafts = await YamlStore.ReadAsync<NotepadDraftState>(NotepadDraftFileName);
+            if (disposed) return;
+            if (savedDrafts is { Version: 1, Tabs.Count: > 0 })
+            {
+                tabs.Clear();
+                tabs.AddRange(savedDrafts.Tabs.Where(tab => tab is not null));
+                if (tabs.Count == 0) tabs.Add(new EditorTab());
+                savedModuleSnapshots.Clear();
+                foreach (var (key, snapshot) in savedDrafts.SavedModuleSnapshots)
+                    savedModuleSnapshots[key] = snapshot;
+                activeTabId = tabs.Any(tab => tab.Id == savedDrafts.ActiveTabId)
+                    ? savedDrafts.ActiveTabId
+                    : tabs[0].Id;
+                activeModule = string.IsNullOrWhiteSpace(ActiveTab.SelectedModule) ? null : ActiveTab.SelectedModule;
+                statusMessage = "Your saved Notepad drafts were restored from your selected user data source.";
+            }
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Could not restore Notepad drafts: {ex.Message}";
+        }
+        if (!string.IsNullOrWhiteSpace(requestedModule) && Modules.Contains(requestedModule, StringComparer.Ordinal))
+            SelectModule(requestedModule);
+        try
+        {
+            var status = await YamlStore.StatusAsync();
+            if (disposed) return;
+            draftStorageReady = status.Mapped && status.PermissionGranted;
+            if (status.Mapped && status.PermissionGranted)
+            {
+                var config = UserStorageConfiguration.WithDefaults(await StorageConfigurationHome.LocateAsync("current"));
+                if (disposed) return;
+                ready = config.Features.GetValueOrDefault("Sticky notes and reminders");
+                directoryReady = config.Features.GetValueOrDefault("People directory and personal vault");
+                captureReady = config.Features.GetValueOrDefault("Running notes and quick capture");
+                financeReady = config.Features.GetValueOrDefault("Income and expenditure");
+                medicalReady = config.Features.GetValueOrDefault("Doctor visits and medical reports");
+                stockReady = config.Features.GetValueOrDefault("Household stock and low-stock reminders");
+                communicationsReady = config.Features.GetValueOrDefault("Communications and publishing");
+                careerReady = true;
+                vaultReady = directoryReady;
+            }
+        }
+        catch { ready = false; }
+        try
+        {
+            if (careerReady)
+            {
+                var savedCareerKeys = await CareerDocuments.ListKeysAsync();
+                if (disposed) return;
+                foreach (var document in careerDocuments.Where(x => savedCareerKeys.Contains(x.Key)).ToArray())
+                {
+                    var stored = await CareerDocumentHome.LocateAsync(document.Key);
+                    if (disposed) return;
+                    if (stored is not null)
+                    {
+                        var index = careerDocuments.FindIndex(x => x.Key == document.Key);
+                        if (index >= 0) careerDocuments[index] = stored;
+                    }
+                }
+            }
+        }
+        catch { careerReady = false; }
+        try
+        {
+            if (vaultReady)
+            {
+                var peoplePage = await VaultPeopleCatalog.ReadPageAsync(0, 100);
+                if (disposed) return;
+                vaultPeople = peoplePage.Items.ToList();
+            }
+        }
+        catch { vaultPeople = []; }
+        try
+        {
+            var jobState = await JobApplications.GetStateAsync();
+            if (disposed) return;
+            jobsReady = jobState.Configured && jobState.PermissionGranted;
+        }
+        catch { jobsReady = false; }
+        finally { loading = false; }
+        if (!disposed && draftStorageReady)
+            _ = AutosaveNotepadDraftsAsync(draftAutosaveCancellation.Token);
+    }
+
+    private void NewTab()
+    {
+        var tab = new EditorTab { Name = $"Untitled {tabs.Count + 1}", SelectedModule = activeModule ?? "" };
+        tabs.Add(tab);
+        activeTabId = tab.Id;
+        statusMessage = "";
+    }
+
+    private void Activate(Guid id)
+    {
+        var tab = tabs.FirstOrDefault(x => x.Id == id);
+        if (tab is null) return;
+        activeTabId = id;
+        activeModule = string.IsNullOrWhiteSpace(tab.SelectedModule) ? null : tab.SelectedModule;
+        if (activeModule is not null && moduleWindows.TryGetValue(activeModule, out var window))
+            window.Minimized = false;
+    }
+
+    private async Task CloseTabAsync(Guid id)
+    {
+        var tab = tabs.FirstOrDefault(x => x.Id == id);
+        if (tab is null || saving || saveOperationInProgress || closingWindow) return;
+
+        // A document can contain entries for several modules. Save every populated,
+        // supported destination before closing the document rather than saving only
+        // whichever module happens to be selected at the time.
+        var previousActiveTabId = activeTabId;
+        var previousSelectedModule = tab.SelectedModule;
+        var supportedModules = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Reminders", "Directory", "Communications", "Payments",
+            "Household Stock", "Medical Records", "Income & Expenditure", "Quick Capture", "Applied Jobs", "Personal Vault", "Career & Documents"
+        };
+
+        try
+        {
+            activeTabId = id;
+            foreach (var module in Modules.Where(supportedModules.Contains))
+            {
+                if (!HasModuleContent(module)) continue;
+
+                tab.SelectedModule = module;
+                if (!CanSaveSelectedModule)
+                {
+                    statusMessage = $"'{module}' contains unsaved information, but its destination is not currently available. The document remains open so nothing is lost.";
+                    return;
+                }
+
+                // Clear any earlier success message so a validation failure or
+                // early return cannot be mistaken for a successful save.
+                statusMessage = "";
+                await SaveAsync();
+                if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
+                {
+                    statusMessage = $"The document remains open because its {module} entry could not be saved. {statusMessage}";
+                    return;
+                }
+            }
+
+            // Do not silently discard text belonging to modules whose adapters are
+            // not implemented yet. Keep the document available until it is mapped
+            // or the user explicitly clears that content.
+            var unmappedModules = Modules
+                .Where(module => !supportedModules.Contains(module) && HasModuleContent(module))
+                .ToArray();
+            if (unmappedModules.Length > 0)
+            {
+                statusMessage = $"The document remains open. These entries still need destination mapping: {string.Join(", ", unmappedModules)}.";
+                return;
+            }
+        }
+        finally
+        {
+            if (tabs.Any(x => x.Id == previousActiveTabId))
+                activeTabId = previousActiveTabId;
+            tab.SelectedModule = previousSelectedModule;
+        }
+
+        var index = tabs.FindIndex(x => x.Id == id);
+        tabs.RemoveAt(index);
+        try
+        {
+            await PersistNotepadDraftsAsync();
+        }
+        catch (Exception ex)
+        {
+            tabs.Insert(index, tab);
+            activeTabId = id;
+            statusMessage = $"The document stays open because its Notepad draft could not be updated: {ex.Message}";
+            return;
+        }
+        if (tabs.Count == 0)
+        {
+            activeTabId = Guid.Empty;
+            statusMessage = "All mapped entries were saved and the document was closed.";
+            return;
+        }
+        if (activeTabId == id || !tabs.Any(x => x.Id == activeTabId))
+        {
+            activeTabId = tabs[Math.Min(index, tabs.Count - 1)].Id;
+            activeModule = string.IsNullOrWhiteSpace(ActiveTab.SelectedModule) ? null : ActiveTab.SelectedModule;
+        }
+        statusMessage = "All mapped entries were saved and the document was closed.";
+    }
+
+    private static string ModuleIcon(string module) => module switch
+    {
+        "Resume Analysis" => "▤",
+        "Career & Documents" => "◈",
+        "Applied Jobs" => "▣",
+        "Exam Suite" => "✎",
+        "Income & Expenditure" => "₹",
+        "Payments" => "⇄",
+        "Medical Records" => "✚",
+        "Household Stock" => "▦",
+        "Directory" => "♙",
+        "Personal Vault" => "▣",
+        "Task Center" => "☑",
+        "Quick Capture" => "⌕",
+        "Reminders" => "◷",
+        "Reminder History" => "◴",
+        "Communications" => "✉",
+        "Exception Reports" => "⚑",
+        "Insights" => "▥",
+        "Settings" => "⚙",
+        "Scheduler" => "▦",
+        "Personal Workspace" => "⌂",
+        _ => "•"
+    };
+
+    private async Task OpenSelectedModuleAsync()
+    {
+        var route = SelectedModule switch
+        {
+            "Resume Analysis" => "/resume-analysis",
+            "Career & Documents" => "/career-workspace",
+            "Applied Jobs" => "/applications",
+            "Exam Suite" => "/exams",
+            "Personal Vault" => "/vault",
+            "Task Center" => "/task-center",
+            "Reminder History" => "/reminder-history",
+            "Exception Reports" => "/exception-reports",
+            "Insights" => "/insights",
+            "Settings" => "/settings?tab=general",
+            "Scheduler" => "/scheduler",
+            "Personal Workspace" => "/workspace",
+            _ => null
+        };
+        if (route is null) return;
+        try
+        {
+            await PersistNotepadDraftsAsync();
+            Navigation.NavigateTo(route);
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Could not save the Notepad draft before opening the workspace: {ex.Message}";
+        }
+    }
+
+    private void HandleNotepadLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
+    {
+        if (disposed) return;
+        var uri = Navigation.ToAbsoluteUri(args.Location);
+        var requestedModule = uri.Query.TrimStart('?')
+            .Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.Split('=', 2))
+            .Where(parts => parts.Length == 2 && Uri.UnescapeDataString(parts[0]).Equals("module", StringComparison.OrdinalIgnoreCase))
+            .Select(parts => Uri.UnescapeDataString(parts[1].Replace("+", " ")))
+            .FirstOrDefault();
+
+        if (string.IsNullOrWhiteSpace(requestedModule) || !Modules.Contains(requestedModule, StringComparer.Ordinal))
+            return;
+
+        _ = InvokeAsync(() =>
+        {
+            if (disposed) return;
+            SelectModule(requestedModule);
+            StateHasChanged();
+        });
+    }
+
+    public override void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        draftAutosaveCancellation.Cancel();
+        Navigation.LocationChanged -= HandleNotepadLocationChanged;
+        base.Dispose();
+    }
+
+    private void SelectModule(string module)
+    {
+        if (!moduleWindows.TryGetValue(module, out var window))
+        {
+            window = new ModuleWindowState();
+            moduleWindows[module] = window;
+        }
+        window.Minimized = false;
+        activeModule = module;
+        ActiveTab.SelectedModule = module;
+        statusMessage = module is "Resume Analysis" or "Career & Documents" or "Reminders" or "Directory" or "Quick Capture" or "Income & Expenditure" or "Medical Records" or "Household Stock" or "Payments" or "Communications" or "Applied Jobs" or "Personal Vault"
+            ? ""
+            : $"'{module}' is open. Its module mapping and save adapter are still being connected.";
+    }
+
+    private void MinimizeActiveWindow()
+    {
+        if (activeModule is null || !moduleWindows.TryGetValue(activeModule, out var window)) return;
+        window.Minimized = true;
+    }
+
+    private void ToggleMaximizeActiveWindow()
+    {
+        if (activeModule is null || !moduleWindows.TryGetValue(activeModule, out var window)) return;
+        window.Maximized = !window.Maximized;
+    }
+
+    private bool HasModuleContent(string module)
+    {
+        var document = tabs.First(x => x.Id == activeTabId);
+        return HasModuleRecordContent(document, module)
+            || document.GetEntryLines(module).Any(line =>
+                !string.IsNullOrWhiteSpace(line.Text) || HasModuleRecordContent(line.Record, module));
+    }
+
+    private static bool HasModuleRecordContent(EditorTab tab, string module)
+    {
+        var prose = tab.GetProse(module);
+        var hasProse = prose.Any(x => !string.IsNullOrWhiteSpace(x));
+        static bool Has(params string?[] values) => values.Any(x => !string.IsNullOrWhiteSpace(x));
+
+        return module switch
+        {
+            "Reminders" => hasProse || Has(tab.Title, tab.DueDate) || HasCustomTabName(tab)
+                || (Has(tab.DueDate) && tab.DueTime != "09:00")
+                || (Has(tab.Title, tab.DueDate) && tab.Repeat != "once"),
+            "Directory" => hasProse || Has(tab.DirectoryName, tab.DirectoryRelationship,
+                tab.DirectoryMobile, tab.DirectoryWhatsApp, tab.DirectoryEmail,
+                tab.DirectoryBirthday, tab.DirectoryAddress),
+            "Communications" => hasProse || Has(tab.CommunicationSenderName, tab.CommunicationLinkedInUrl),
+            "Payments" => hasProse || Has(tab.PaymentDescription, tab.PaymentCounterparty,
+                tab.PaymentExpectedAmount, tab.PaymentUpiId, tab.PaymentCheckoutUrl),
+            "Household Stock" => hasProse || Has(tab.StockName, tab.StockCustomType)
+                || tab.StockQuantity != "1" || tab.StockThreshold != "1"
+                || tab.StockDailyUseRate != "0" || tab.StockSupplierLeadDays != "0"
+                || tab.StockCategory != "Groceries & Staples" || tab.StockUnit != "items"
+                || tab.StockPersonName != "YOU",
+            "Medical Records" => hasProse || Has(tab.MedicalProvider, tab.MedicalTest,
+                tab.MedicalValue, tab.MedicalUnit, tab.MedicalReferenceRange)
+                || tab.MedicalRecordType != "Doctor visit" || tab.MedicalCategory != "General",
+            "Applied Jobs" => Has(tab.JobTitle, tab.JobCompany, tab.JobLocation, tab.JobUrl, tab.JobDescription),
+            "Personal Vault" => Has(tab.VaultName, tab.VaultDetails, tab.VaultMaturityDate, tab.VaultExpiryDate, tab.VaultRenewalDate)
+                || tab.VaultCategory != "Identity & Personal" || tab.VaultPersonName != "YOU",
+            "Career & Documents" => Has(tab.CareerDocumentKey, tab.CareerDocumentText),
+            "Income & Expenditure" => hasProse || Has(tab.FinanceAmount, tab.FinanceMerchant,
+                tab.FinanceReference) || tab.FinanceType != "Expense"
+                || tab.FinanceCategory != "Miscellaneous",
+            "Quick Capture" => hasProse || Has(tab.CaptureValue)
+                || tab.CaptureKey != "Custom",
+            _ => hasProse
+        };
+    }
+
+    private static bool HasCustomTabName(EditorTab tab)
+        => !string.IsNullOrWhiteSpace(tab.Name)
+            && !tab.Name.Trim().StartsWith("Untitled", StringComparison.OrdinalIgnoreCase);
+
+    private async Task CloseActiveWindowAsync()
+    {
+        if (activeModule is null || closingWindow) return;
+        closingWindow = true;
+        try
+        {
+            if (tabs.Count == 0)
+            {
+                moduleWindows.Remove(activeModule);
+                activeModule = null;
+                return;
+            }
+
+            var closingModule = activeModule;
+            var document = ActiveTab;
+            var previousSelectedModule = document.SelectedModule;
+            document.SelectedModule = closingModule;
+
+            try
+            {
+                // If an explicit save is already running, wait for that exact
+                // operation. Otherwise save the module before its draft checkpoint.
+                var pendingSave = activeSaveTask;
+                if (pendingSave is { IsCompleted: false })
+                {
+                    await pendingSave;
+                    if (statusMessage.Contains("could not", StringComparison.OrdinalIgnoreCase)
+                        || statusMessage.Contains("remains open", StringComparison.OrdinalIgnoreCase))
+                    {
+                        document.SelectedModule = previousSelectedModule;
+                        return;
+                    }
+                }
+                else if (HasModuleContent(closingModule) && CanSaveSelectedModule)
+                {
+                    statusMessage = "";
+                    await SaveAsync();
+                    if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
+                    {
+                        document.SelectedModule = previousSelectedModule;
+                        return;
+                    }
+                }
+                else
+                {
+                    await PersistNotepadDraftsAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                document.SelectedModule = previousSelectedModule;
+                statusMessage = $"The window stays open because its content could not be saved: {ex.Message}";
+                return;
+            }
+
+            moduleWindows.Remove(closingModule);
+            activeModule = null;
+            document.SelectedModule = "";
+        }
+        finally
+        {
+            closingWindow = false;
+        }
+    }
+
+    private Task LoadCareerDocumentTextAsync(EditorTab tab)
+    {
+        var document = careerDocuments.FirstOrDefault(x => x.Key == tab.CareerDocumentKey);
+        if (document is not null)
+        {
+            tab.CareerDocumentText = document.Text;
+            tab.Name = document.Title;
+        }
+        return Task.CompletedTask;
+    }
+
+    private async Task SaveCareerDocumentAsync()
+    {
+        var tab = ActiveTab;
+        var template = careerDocuments.FirstOrDefault(x => x.Key == tab.CareerDocumentKey);
+        if (template is null)
+        {
+            statusMessage = "Choose a career or identity document type first.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(tab.CareerDocumentText))
+        {
+            statusMessage = "Enter the document text before saving.";
+            return;
+        }
+        saving = true;
+        ProfessionalHub.CanonicalWorkspace.CheckoutLease<string, ProfessionalHub.CanonicalWorkspace.CareerDocument>? lease = null;
+        try
+        {
+            await CareerDocuments.EnsureAsync(template);
+            lease = await CareerDocumentHome.CheckoutAsync(template.Key, "Notepad");
+            var updated = lease.WorkingCopy with
+            {
+                Text = string.Join(Environment.NewLine, new[] { tab.CareerDocumentText.Trim(), tab.Description.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x))),
+                LastModifiedUtc = DateTimeOffset.UtcNow
+            };
+            var canonicalRecord = updated with
+            {
+                FileContentBase64 = string.IsNullOrWhiteSpace(updated.AttachmentPath) ? updated.FileContentBase64 : null
+            };
+            var returned = await CareerDocumentHome.ReturnAsync(lease, canonicalRecord);
+            if (!lease.IsReleased) await CareerDocumentHome.ReleaseWithoutChangesAsync(lease);
+            lease = null;
+            if (!returned.Success) throw new InvalidOperationException("The career document changed elsewhere. Reopen it before saving.");
+            var index = careerDocuments.FindIndex(x => x.Key == updated.Key);
+            if (index >= 0) careerDocuments[index] = updated;
+            tab.Name = template.Title;
+            statusMessage = $"{template.Title} saved to Career & Documents.";
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Could not save the career document: {ex.Message}";
+        }
+        finally
+        {
+            if (lease is not null && !lease.IsReleased) try { await CareerDocumentHome.ReleaseWithoutChangesAsync(lease); } catch { }
+            saving = false;
+        }
+    }
+
+    private async Task AnalyzeResumeFileAsync(InputFileChangeEventArgs args)
+    {
+        var tab = ActiveTab;
+        tab.ResumeAnalysisStatus = "";
+        tab.ResumeAnalysisResult = null;
+        saving = true;
+        try
+        {
+            var file = args.File;
+            await using var stream = file.OpenReadStream(10 * 1024 * 1024);
+            var parsed = await ResumeParser.ParseAsync(stream, file.Name);
+            tab.ResumeAnalysisText = parsed.Text;
+            tab.ResumeAnalysisFileName = file.Name;
+            tab.ResumeAnalysisResult = AtsCompatibility.Analyze(parsed);
+            tab.ResumeAnalysisStatus = $"Analyzed {file.Name} · {parsed.PageCount} page(s).";
+        }
+        catch (Exception ex)
+        {
+            tab.ResumeAnalysisStatus = ex.Message;
+        }
+        finally { saving = false; }
+    }
+
+    private Task AnalyzePastedResumeAsync()
+    {
+        var tab = ActiveTab;
+        if (string.IsNullOrWhiteSpace(tab.ResumeAnalysisText))
+        {
+            tab.ResumeAnalysisStatus = "Paste resume text or upload a PDF/DOCX file first.";
+            return Task.CompletedTask;
+        }
+        try
+        {
+            var text = tab.ResumeAnalysisText.Trim();
+            var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+            var parsed = new ProfessionalHub.Models.ParsedResume(
+                text, "Pasted text", string.IsNullOrWhiteSpace(tab.ResumeAnalysisFileName) ? "Pasted resume.txt" : tab.ResumeAnalysisFileName,
+                bytes, bytes.LongLength, Math.Max(1, (int)Math.Ceiling(text.Length / 3500d)), 0, 0);
+            tab.ResumeAnalysisResult = AtsCompatibility.Analyze(parsed);
+            tab.ResumeAnalysisStatus = "Offline ATS scan completed for the current resume text.";
+        }
+        catch (Exception ex)
+        {
+            tab.ResumeAnalysisStatus = $"Resume analysis failed: {ex.Message}";
+        }
+        return Task.CompletedTask;
+    }
+
+    private async Task SaveVaultRecordAsync()
+    {
+        var tab = ActiveTab;
+        if (string.IsNullOrWhiteSpace(tab.VaultName))
+        {
+            statusMessage = "Enter a name for the vault record before saving.";
+            return;
+        }
+        if (tab.VaultCategory.Length > 100 || tab.VaultPersonName.Length > 120)
+        {
+            statusMessage = "The category or person name is too long.";
+            return;
+        }
+        DateOnly? ParseDate(string value, string label)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            if (DateOnly.TryParse(value, out var parsed)) return parsed;
+            throw new FormatException($"Enter a valid {label} date.");
+        }
+        saving = true;
+        ProfessionalHub.CanonicalWorkspace.CheckoutLease<string, ProfessionalHub.Services.VaultRecord>? lease = null;
+        try
+        {
+            var maturity = ParseDate(tab.VaultMaturityDate, "maturity");
+            var expiry = ParseDate(tab.VaultExpiryDate, "expiry");
+            var renewal = ParseDate(tab.VaultRenewalDate, "renewal");
+            var personName = string.IsNullOrWhiteSpace(tab.VaultPersonName) ? "YOU" : tab.VaultPersonName.Trim();
+            var isSelf = personName.Equals("YOU", StringComparison.OrdinalIgnoreCase);
+            var person = isSelf ? null : vaultPeople.FirstOrDefault(x => x.Name.Equals(personName, StringComparison.OrdinalIgnoreCase));
+            if (!isSelf && person is null)
+            {
+                statusMessage = $"'{personName}' is not in your Directory. Add the person there first, or choose YOU.";
+                return;
+            }
+            ProfessionalHub.Services.VaultRecord record;
+            if (!string.IsNullOrWhiteSpace(tab.VaultRecordId))
+            {
+                lease = await VaultHome.CheckoutAsync(tab.VaultRecordId, "Notepad");
+                record = lease.WorkingCopy;
+                if (record.ProtectDetails)
+                {
+                    statusMessage = "This record has protected details. Open Personal Vault to edit it with the vault passphrase.";
+                    await VaultHome.ReleaseWithoutChangesAsync(lease);
+                    lease = null;
+                    return;
+                }
+                record.Name = tab.VaultName.Trim();
+                record.Category = string.IsNullOrWhiteSpace(tab.VaultCategory) ? "Other" : tab.VaultCategory.Trim();
+                record.PersonId = person?.Id ?? "";
+                record.PersonName = isSelf ? "YOU" : person!.Name;
+                record.Details = string.Join(Environment.NewLine, new[] { tab.VaultDetails.Trim(), tab.Description.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                record.MaturityDate = maturity;
+                record.ExpiryDate = expiry;
+                record.RenewalDate = renewal;
+                record.UpdatedUtc = DateTimeOffset.UtcNow;
+                var returned = await VaultHome.ReturnAsync(lease, record);
+                if (!lease.IsReleased) await VaultHome.ReleaseWithoutChangesAsync(lease);
+                lease = null;
+                if (!returned.Success) throw new InvalidOperationException("The vault record changed elsewhere. Reopen it before saving.");
+            }
+            else
+            {
+                record = new ProfessionalHub.Services.VaultRecord
+                {
+                    Name = tab.VaultName.Trim(),
+                    Category = string.IsNullOrWhiteSpace(tab.VaultCategory) ? "Other" : tab.VaultCategory.Trim(),
+                    PersonId = person?.Id ?? "",
+                    PersonName = isSelf ? "YOU" : person!.Name,
+                    Details = string.Join(Environment.NewLine, new[] { tab.VaultDetails.Trim(), tab.Description.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x))),
+                    MaturityDate = maturity,
+                    ExpiryDate = expiry,
+                    RenewalDate = renewal
+                };
+                var created = await VaultCreateHome.CreateAsync(record);
+                if (!created.Success) throw new IOException("The selected data source could not create the vault record.");
+                tab.VaultRecordId = record.Id;
+            }
+            tab.Name = tab.VaultName.Trim();
+            statusMessage = $"Vault record '{tab.VaultName.Trim()}' saved.";
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Could not save the vault record: {ex.Message}";
+        }
+        finally
+        {
+            if (lease is not null) try { await VaultHome.ReleaseWithoutChangesAsync(lease); } catch { }
+            saving = false;
+        }
+    }
+
+    private async Task SaveAppliedJobAsync()
+    {
+        var tab = ActiveTab;
+        if (string.IsNullOrWhiteSpace(tab.JobTitle) || string.IsNullOrWhiteSpace(tab.JobCompany))
+        {
+            statusMessage = "Enter both the job title and company before saving an application.";
+            return;
+        }
+        if (!string.IsNullOrWhiteSpace(tab.JobUrl)
+            && (!Uri.TryCreate(tab.JobUrl, UriKind.Absolute, out var jobUri) || jobUri.Scheme is not ("http" or "https")))
+        {
+            statusMessage = "Enter a valid HTTP or HTTPS job posting URL, or leave it empty.";
+            return;
+        }
+        saving = true;
+        try
+        {
+            var job = new NormalizedJob(
+                Id: tab.JobUrl.Trim(),
+                Title: tab.JobTitle.Trim(),
+                Company: tab.JobCompany.Trim(),
+                Location: tab.JobLocation.Trim(),
+                Description: string.Join(Environment.NewLine, new[] { tab.JobDescription.Trim(), tab.Description.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x))),
+                Url: tab.JobUrl.Trim(),
+                PostedAt: tab.JobPostedAt.Trim(),
+                Source: string.IsNullOrWhiteSpace(tab.JobSource) ? "Notepad" : tab.JobSource.Trim());
+            var result = await JobApplications.SaveAsync([job], tab.JobStatus);
+            tab.Name = $"{tab.JobCompany.Trim()} · {tab.JobTitle.Trim()}";
+            statusMessage = result.Message;
+        }
+        catch (Exception ex) { statusMessage = $"Could not save the applied job: {ex.Message}"; }
+        finally { saving = false; }
+    }
+
+    private async Task SaveDirectoryAsync()
+    {
+        var tab = ActiveTab;
+        if (string.IsNullOrWhiteSpace(tab.DirectoryName))
+        {
+            statusMessage = "Enter a name before saving this directory record.";
+            return;
+        }
+        DateOnly? birthday = null;
+        if (!string.IsNullOrWhiteSpace(tab.DirectoryBirthday))
+        {
+            if (!DateOnly.TryParse(tab.DirectoryBirthday, out var parsed))
+            {
+                statusMessage = "Choose a valid birthday.";
+                return;
+            }
+            birthday = parsed;
+        }
+        if (!string.IsNullOrWhiteSpace(tab.DirectoryEmail)
+            && !System.Text.RegularExpressions.Regex.IsMatch(tab.DirectoryEmail, @"^[^\s@]+@[^\s@]+\.[^\s@]+$"))
+        {
+            statusMessage = "Enter a valid email address or leave the email field empty.";
+            return;
+        }
+
+        saving = true;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(tab.SavedDirectoryId))
+            {
+                var person = new DirectoryPerson
+                {
+                    Name = tab.DirectoryName.Trim(),
+                    EntityType = tab.DirectoryEntityType,
+                    Relationship = tab.DirectoryRelationship.Trim(),
+                    Mobile = tab.DirectoryMobile.Trim(),
+                    WhatsApp = tab.DirectoryWhatsApp.Trim(),
+                    Email = tab.DirectoryEmail.Trim(),
+                    Birthday = birthday,
+                    Address = tab.DirectoryAddress.Trim(),
+                    Notes = tab.Description
+                };
+                var created = await DirectoryCreateHome.CreateAsync(person);
+                if (!created.Success) throw new IOException("The directory record could not be created in the selected Data Source.");
+                tab.SavedDirectoryId = person.Id;
+            }
+            else
+            {
+                var lease = await DirectoryHome.CheckoutAsync(tab.SavedDirectoryId, "Notepad directory editor");
+                try
+                {
+                    var person = lease.WorkingCopy;
+                    person.Name = tab.DirectoryName.Trim();
+                    person.EntityType = tab.DirectoryEntityType;
+                    person.Relationship = tab.DirectoryRelationship.Trim();
+                    person.Mobile = tab.DirectoryMobile.Trim();
+                    person.WhatsApp = tab.DirectoryWhatsApp.Trim();
+                    person.Email = tab.DirectoryEmail.Trim();
+                    person.Birthday = birthday;
+                    person.Address = tab.DirectoryAddress.Trim();
+                    person.Notes = tab.Description;
+                    person.UpdatedUtc = DateTimeOffset.UtcNow;
+                    var returned = await DirectoryHome.ReturnAsync(lease, person);
+                    if (!returned.Success) throw new IOException("The directory record changed elsewhere. Reload it before saving again.");
+                }
+                finally
+                {
+                    if (!lease.IsReleased) await DirectoryHome.ReleaseWithoutChangesAsync(lease);
+                }
+            }
+            tab.Name = tab.DirectoryName.Trim();
+            statusMessage = "Directory record saved to your existing People directory. The complete document text is stored in Notes.";
+        }
+        catch (Exception ex) { statusMessage = $"Could not save the directory record: {ex.Message}"; }
+        finally { saving = false; }
+    }
+
+    private async Task SaveCommunicationsAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(ActiveTab.CommunicationLinkedInUrl)
+            && (!Uri.TryCreate(ActiveTab.CommunicationLinkedInUrl, UriKind.Absolute, out var profile) || profile.Scheme != Uri.UriSchemeHttps || !profile.Host.EndsWith("linkedin.com", StringComparison.OrdinalIgnoreCase)))
+        {
+            statusMessage = "Enter a valid HTTPS LinkedIn profile URL.";
+            return;
+        }
+        saving = true;
+        try
+        {
+            var existing = await CommunicationHome.LocateAsync("current");
+            if (existing is null)
+            {
+                var settings = new CommunicationSettings
+                {
+                    SenderName = ActiveTab.CommunicationSenderName.Trim(),
+                    Signature = ActiveTab.Description,
+                    LinkedInProfileUrl = ActiveTab.CommunicationLinkedInUrl.Trim()
+                };
+                var created = await CommunicationCreateHome.CreateAsync(settings);
+                if (!created.Success && !created.ConflictDetected)
+                    throw new IOException("Communications settings could not be created in the selected Data Source.");
+                if (created.ConflictDetected)
+                    await UpdateCommunicationsAsync();
+            }
+            else
+            {
+                await UpdateCommunicationsAsync();
+            }
+            ActiveTab.Name = string.IsNullOrWhiteSpace(ActiveTab.CommunicationSenderName) ? "Communications" : ActiveTab.CommunicationSenderName.Trim();
+            statusMessage = "Communications settings saved to your existing settings record. The complete document text is stored as your email signature.";
+        }
+        catch (Exception ex) { statusMessage = $"Could not save Communications settings: {ex.Message}"; }
+        finally { saving = false; }
+    }
+
+    private async Task UpdateCommunicationsAsync()
+    {
+        var lease = await CommunicationHome.CheckoutAsync("current", "Notepad communications editor");
+        try
+        {
+            var settings = lease.WorkingCopy;
+            settings.SenderName = ActiveTab.CommunicationSenderName.Trim();
+            settings.Signature = ActiveTab.Description;
+            settings.LinkedInProfileUrl = ActiveTab.CommunicationLinkedInUrl.Trim();
+            var returned = await CommunicationHome.ReturnAsync(lease, settings);
+            if (!returned.Success) throw new IOException("Communications settings changed elsewhere. Reload them before saving again.");
+        }
+        finally
+        {
+            if (!lease.IsReleased) await CommunicationHome.ReleaseWithoutChangesAsync(lease);
+        }
+    }
+
+    private async Task SavePaymentAsync()
+    {
+        var tab = ActiveTab;
+        if (string.IsNullOrWhiteSpace(tab.PaymentDescription) || string.IsNullOrWhiteSpace(tab.PaymentCounterparty))
+        {
+            statusMessage = "Enter what the payment is for and the counterparty.";
+            return;
+        }
+        var expectedAmount = 0m;
+        if (!string.IsNullOrWhiteSpace(tab.PaymentExpectedAmount)
+            && (!decimal.TryParse(tab.PaymentExpectedAmount, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out expectedAmount) || expectedAmount < 0))
+        {
+            statusMessage = "Enter a valid expected amount (zero or greater).";
+            return;
+        }
+        if (tab.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(tab.PaymentUpiId)
+            && !System.Text.RegularExpressions.Regex.IsMatch(tab.PaymentUpiId, @"^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$"))
+        {
+            statusMessage = "Enter a valid payee UPI ID.";
+            return;
+        }
+        if (!tab.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(tab.PaymentCheckoutUrl)
+            && (!Uri.TryCreate(tab.PaymentCheckoutUrl, UriKind.Absolute, out var checkout) || checkout.Scheme != Uri.UriSchemeHttps))
+        {
+            statusMessage = "Hosted checkout links must use HTTPS.";
+            return;
+        }
+        saving = true;
+        try
+        {
+            var settlements = await PersonalRecords.GetPaymentSettlementsAsync();
+            PaymentSettlement settlement;
+            if (string.IsNullOrWhiteSpace(tab.SavedPaymentId))
+            {
+                settlement = new PaymentSettlement
+                {
+                    SourceModule = "Notepad",
+                    Description = tab.PaymentDescription.Trim(),
+                    CounterpartyName = tab.PaymentCounterparty.Trim(),
+                    Direction = tab.PaymentDirection,
+                    ExpectedAmount = expectedAmount,
+                    PaymentMode = tab.PaymentMode,
+                    PayeeUpiId = tab.PaymentUpiId.Trim(),
+                    HostedCheckoutUrl = tab.PaymentCheckoutUrl.Trim(),
+                    Notes = tab.Description,
+                    ResultStatus = "Pending"
+                };
+                settlements.Add(settlement);
+            }
+            else
+            {
+                settlement = settlements.FirstOrDefault(x => x.Id == tab.SavedPaymentId)
+                    ?? throw new IOException("The pending payment setup could not be found.");
+                if (!string.Equals(settlement.ResultStatus, "Pending", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("This payment already has a submitted result. Create a new tab for another payment.");
+                settlement.Description = tab.PaymentDescription.Trim();
+                settlement.CounterpartyName = tab.PaymentCounterparty.Trim();
+                settlement.Direction = tab.PaymentDirection;
+                settlement.ExpectedAmount = expectedAmount;
+                settlement.PaymentMode = tab.PaymentMode;
+                settlement.PayeeUpiId = tab.PaymentUpiId.Trim();
+                settlement.HostedCheckoutUrl = tab.PaymentCheckoutUrl.Trim();
+                settlement.Notes = tab.Description;
+            }
+            await PersonalRecords.SavePaymentSettlementsAsync(settlements);
+            tab.SavedPaymentId = settlement.Id;
+            tab.Name = tab.PaymentDescription.Trim();
+            statusMessage = $"Pending payment setup saved to Payments (record {settlement.Id}). Resume it in the Payments module to submit the confirmed result.";
+        }
+        catch (Exception ex) { statusMessage = $"Could not save the payment setup: {ex.Message}"; }
+        finally { saving = false; }
+    }
+
+    private async Task SaveStockAsync()
+    {
+        var tab = ActiveTab;
+        if (string.IsNullOrWhiteSpace(tab.StockName))
+        {
+            statusMessage = "Enter an item name before saving.";
+            return;
+        }
+        if (!decimal.TryParse(tab.StockQuantity, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var quantity) || quantity < 0
+            || !decimal.TryParse(tab.StockThreshold, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var threshold) || threshold < 0
+            || !decimal.TryParse(tab.StockDailyUseRate, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var dailyUse) || dailyUse < 0
+            || !int.TryParse(tab.StockSupplierLeadDays, out var leadDays) || leadDays < 0)
+        {
+            statusMessage = "Enter valid non-negative quantity, threshold, daily use and supplier lead-day values.";
+            return;
+        }
+        if (tab.StockCategory == "Custom Type" && string.IsNullOrWhiteSpace(tab.StockCustomType))
+        {
+            statusMessage = "Enter a custom stock type.";
+            return;
+        }
+        saving = true;
+        try
+        {
+            HouseholdStockItem item;
+            if (string.IsNullOrWhiteSpace(tab.SavedStockId))
+            {
+                item = new HouseholdStockItem { Name = tab.StockName.Trim() };
+            }
+            else
+            {
+                var lease = await StockHome.CheckoutAsync(tab.SavedStockId, "Notepad stock editor");
+                try
+                {
+                    item = lease.WorkingCopy;
+                    ApplyStockValues(item, tab, quantity, threshold, dailyUse, leadDays);
+                    var returned = await StockHome.ReturnAsync(lease, item);
+                    if (!returned.Success) throw new IOException("This stock item changed elsewhere. Reload it before saving again.");
+                }
+                finally
+                {
+                    if (!lease.IsReleased) await StockHome.ReleaseWithoutChangesAsync(lease);
+                }
+            }
+            if (string.IsNullOrWhiteSpace(tab.SavedStockId))
+            {
+                ApplyStockValues(item, tab, quantity, threshold, dailyUse, leadDays);
+                var created = await StockCreateHome.CreateAsync(item);
+                if (!created.Success) throw new IOException("The stock item could not be saved to the selected Data Source.");
+                tab.SavedStockId = item.Id;
+            }
+            try
+            {
+                var allStock = await StockCatalog.ReadAllPagesAsync();
+                await JS.InvokeVoidAsync("professionalHub.reminders.setInventory", allStock.Select(x => new
+                {
+                    id = x.Id, name = x.Name, category = x.Category, quantity = x.Quantity, unit = x.Unit,
+                    lowStockThreshold = x.LowStockThreshold, dailyUseRate = x.DailyUseRate, supplierLeadDays = x.SupplierLeadDays,
+                    personName = x.PersonName, alertState = x.AlertState, snoozedUntilUtc = x.SnoozedUntilUtc?.ToString("O"),
+                    updatedUtc = x.UpdatedUtc.ToString("O")
+                }).ToArray());
+            }
+            catch { /* The canonical stock record is saved even if browser alerts cannot refresh. */ }
+            tab.Name = tab.StockName.Trim();
+            statusMessage = "Stock item saved to your existing Household Stock inventory. The complete document text is stored in Notes.";
+        }
+        catch (Exception ex) { statusMessage = $"Could not save the stock item: {ex.Message}"; }
+        finally { saving = false; }
+    }
+
+    private static void ApplyStockValues(HouseholdStockItem item, EditorTab tab, decimal quantity, decimal threshold, decimal dailyUse, int leadDays)
+    {
+        item.Name = tab.StockName.Trim();
+        item.Category = tab.StockCategory;
+        item.CustomType = tab.StockCategory == "Custom Type" ? tab.StockCustomType.Trim() : "";
+        item.Quantity = quantity;
+        item.Unit = tab.StockUnit;
+        item.LowStockThreshold = threshold;
+        item.DailyUseRate = dailyUse;
+        item.SupplierLeadDays = leadDays;
+        item.PersonName = string.IsNullOrWhiteSpace(tab.StockPersonName) ? "YOU" : tab.StockPersonName.Trim();
+        item.Context = tab.Description;
+        item.UpdatedUtc = DateTimeOffset.UtcNow;
+        var low = item.Quantity <= item.LowStockThreshold
+            || item.DailyUseRate > 0 && item.Quantity - item.DailyUseRate * item.SupplierLeadDays <= item.LowStockThreshold;
+        if (!low) { item.AlertState = ""; item.SnoozedUntilUtc = null; }
+        else if (item.AlertState is "" or "dismissed") { item.AlertState = "active"; item.SnoozedUntilUtc = null; }
+    }
+
+    private async Task SaveMedicalAsync()
+    {
+        var tab = ActiveTab;
+        if (!DateOnly.TryParse(tab.MedicalDate, out var recordedDate))
+        {
+            statusMessage = "Choose a valid medical record date.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(tab.MedicalTest) && string.IsNullOrWhiteSpace(tab.Description))
+        {
+            statusMessage = "Enter a test, visit or procedure, or add notes before saving.";
+            return;
+        }
+        saving = true;
+        try
+        {
+            var destinationMonthDate = ActiveTab.WorkingMonth;
+            var record = new MedicalRecord
+            {
+                Id = tab.SavedMedicalId ?? Guid.NewGuid().ToString("N"),
+                RecordedDate = recordedDate,
+                RecordType = tab.MedicalRecordType,
+                ClinicalCategory = string.IsNullOrWhiteSpace(tab.MedicalCategory) ? "General" : tab.MedicalCategory.Trim(),
+                DoctorOrFacility = tab.MedicalProvider.Trim(),
+                TestName = tab.MedicalTest.Trim(),
+                Value = tab.MedicalValue.Trim(),
+                Unit = tab.MedicalUnit.Trim(),
+                ReferenceRange = tab.MedicalReferenceRange.Trim(),
+                Notes = tab.Description,
+                FamilyMemberName = "YOU"
+            };
+            if (string.IsNullOrWhiteSpace(tab.SavedMedicalId))
+            {
+                var monthRecords = await PersonalRecords.GetMedicalMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month);
+                monthRecords.Add(record);
+                await PersonalRecords.SaveMedicalMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month, monthRecords);
+            }
+            else
+            {
+                if (!DateOnly.TryParse(tab.SavedMedicalDate, out var previousDate))
+                    throw new IOException("The saved medical record date is unavailable. Reopen the record before editing.");
+                var previousStorageMonth = ActiveTab.SavedMedicalStorageMonth ?? new DateOnly(previousDate.Year, previousDate.Month, 1);
+                var previousMonth = await PersonalRecords.GetMedicalMonthAsync(previousStorageMonth.Year, previousStorageMonth.Month);
+                var previous = previousMonth.FirstOrDefault(x => x.Id == tab.SavedMedicalId)
+                    ?? throw new IOException("The saved medical record could not be found in its original month.");
+                record.FamilyMemberId = previous.FamilyMemberId;
+                record.FamilyMemberName = previous.FamilyMemberName;
+                record.PastedReportText = previous.PastedReportText;
+                record.CreatedUtc = previous.CreatedUtc;
+                if (previousStorageMonth.Year != destinationMonthDate.Year || previousStorageMonth.Month != destinationMonthDate.Month)
+                {
+                    var destinationMonth = await PersonalRecords.GetMedicalMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month);
+                    destinationMonth.Add(record);
+                    await PersonalRecords.SaveMedicalMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month, destinationMonth);
+                    previousMonth.RemoveAll(x => x.Id == record.Id);
+                    await PersonalRecords.SaveMedicalMonthAsync(previousStorageMonth.Year, previousStorageMonth.Month, previousMonth);
+                }
+                else
+                {
+                    var index = previousMonth.FindIndex(x => x.Id == record.Id);
+                    if (index < 0) throw new IOException("The saved medical record could not be found in its destination month.");
+                    previousMonth[index] = record;
+                    await PersonalRecords.SaveMedicalMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month, previousMonth);
+                }
+            }
+            tab.SavedMedicalId = record.Id;
+            tab.SavedMedicalDate = recordedDate.ToString("yyyy-MM-dd");
+            tab.SavedMedicalStorageMonth = destinationMonthDate;
+            tab.Name = string.IsNullOrWhiteSpace(tab.MedicalTest) ? "Medical record" : tab.MedicalTest.Trim();
+            statusMessage = "Medical record saved to your existing Health / MedicalRecords collection. The full document text is stored in Notes.";
+        }
+        catch (Exception ex) { statusMessage = $"Could not save the medical record: {ex.Message}"; }
+        finally { saving = false; }
+    }
+
+    private async Task SaveFinanceAsync()
+    {
+        var tab = ActiveTab;
+        if (!DateOnly.TryParse(tab.FinanceDate, out var transactionDate))
+        {
+            statusMessage = "Choose a valid transaction date.";
+            return;
+        }
+        if (!decimal.TryParse(tab.FinanceAmount, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var amount) || amount <= 0)
+        {
+            statusMessage = "Enter an amount greater than zero.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(tab.FinanceCategory))
+        {
+            statusMessage = "Enter a transaction category.";
+            return;
+        }
+        saving = true;
+        try
+        {
+            var destinationMonthDate = ActiveTab.WorkingMonth;
+            var contributors = await PersonalRecords.GetFinanceContributorsAsync();
+            var record = new FinanceRecord
+            {
+                Id = tab.SavedFinanceId ?? Guid.NewGuid().ToString("N"),
+                TransactionDate = transactionDate,
+                Type = tab.FinanceType,
+                Category = tab.FinanceCategory.Trim(),
+                Amount = amount,
+                Merchant = tab.FinanceMerchant.Trim(),
+                Reference = tab.FinanceReference.Trim(),
+                Notes = tab.Description,
+                Source = "Manual"
+            };
+            if (string.IsNullOrWhiteSpace(tab.SavedFinanceId))
+            {
+                var monthRecords = await PersonalRecords.GetFinanceMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month);
+                monthRecords.Add(record);
+                await PersonalRecords.SaveFinanceMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month, monthRecords);
+            }
+            else
+            {
+                if (!DateOnly.TryParse(tab.SavedFinanceDate, out var previousDate))
+                    throw new IOException("The saved transaction date is unavailable. Reopen the transaction before editing.");
+                var previousStorageMonth = ActiveTab.SavedFinanceStorageMonth ?? new DateOnly(previousDate.Year, previousDate.Month, 1);
+                var previousMonth = await PersonalRecords.GetFinanceMonthAsync(previousStorageMonth.Year, previousStorageMonth.Month);
+                var previous = previousMonth.FirstOrDefault(x => x.Id == tab.SavedFinanceId)
+                    ?? throw new IOException("The saved transaction could not be found in its original month.");
+                record.Contributions = previous.Contributions;
+                record.BillItems = previous.BillItems;
+                record.BillPrintedTotal = previous.BillPrintedTotal;
+                record.PastedSourceText = previous.PastedSourceText;
+                record.CreatedUtc = previous.CreatedUtc;
+                if (previousStorageMonth.Year != destinationMonthDate.Year || previousStorageMonth.Month != destinationMonthDate.Month)
+                {
+                    var destinationMonth = await PersonalRecords.GetFinanceMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month);
+                    destinationMonth.Add(record);
+                    await PersonalRecords.SaveFinanceMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month, destinationMonth);
+                    previousMonth.RemoveAll(x => x.Id == record.Id);
+                    await PersonalRecords.SaveFinanceMonthAsync(previousStorageMonth.Year, previousStorageMonth.Month, previousMonth);
+                    await FinanceBalanceReminders.SyncMonthAsync(previousMonth, contributors, previousStorageMonth.Year, previousStorageMonth.Month);
+                }
+                else
+                {
+                    var index = previousMonth.FindIndex(x => x.Id == record.Id);
+                    if (index < 0) throw new IOException("The saved transaction could not be found in its destination month.");
+                    previousMonth[index] = record;
+                    await PersonalRecords.SaveFinanceMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month, previousMonth);
+                }
+            }
+            var savedMonth = await PersonalRecords.GetFinanceMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month);
+            await FinanceBalanceReminders.SyncMonthAsync(savedMonth, contributors, destinationMonthDate.Year, destinationMonthDate.Month);
+            tab.SavedFinanceId = record.Id;
+            tab.SavedFinanceDate = transactionDate.ToString("yyyy-MM-dd");
+            tab.SavedFinanceStorageMonth = destinationMonthDate;
+            tab.Name = string.IsNullOrWhiteSpace(tab.FinanceMerchant) ? $"{tab.FinanceType} · {amount:N2}" : tab.FinanceMerchant.Trim();
+            statusMessage = "Transaction saved to your existing Finance ledger. The full document text is stored in Notes.";
+        }
+        catch (Exception ex) { statusMessage = $"Could not save the transaction: {ex.Message}"; }
+        finally { saving = false; }
+    }
+
+    private async Task SaveCaptureAsync()
+    {
+        var tab = ActiveTab;
+        var captureText = string.Join(" ", new[] { tab.CaptureValue, string.Join(" ", tab.Prose.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim())) }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        if (string.IsNullOrWhiteSpace(captureText))
+        {
+            statusMessage = "Enter a reference value or note before saving.";
+            return;
+        }
+        DateOnly? capturedDate = null;
+        if (!string.IsNullOrWhiteSpace(tab.CaptureDate))
+        {
+            if (!DateOnly.TryParse(tab.CaptureDate, out var parsed))
+            {
+                statusMessage = "Choose a valid capture date.";
+                return;
+            }
+            capturedDate = parsed;
+        }
+        saving = true;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(tab.SavedCaptureId))
+            {
+                var item = new QuickCaptureItem
+                {
+                    Date = capturedDate,
+                    KeyName = string.IsNullOrWhiteSpace(tab.CaptureKey) ? "Custom" : tab.CaptureKey,
+                    KeyValue = captureText
+                };
+                var created = await CaptureCreateHome.CreateAsync(item);
+                if (!created.Success) throw new IOException("The quick capture could not be saved to the selected Data Source.");
+                tab.SavedCaptureId = item.Id;
+            }
+            else
+            {
+                var lease = await CaptureHome.CheckoutAsync(tab.SavedCaptureId, "Notepad quick capture editor");
+                try
+                {
+                    lease.WorkingCopy.Date = capturedDate;
+                    lease.WorkingCopy.KeyName = string.IsNullOrWhiteSpace(tab.CaptureKey) ? "Custom" : tab.CaptureKey;
+                    lease.WorkingCopy.KeyValue = captureText;
+                    var returned = await CaptureHome.ReturnAsync(lease, lease.WorkingCopy);
+                    if (!returned.Success) throw new IOException("This capture changed elsewhere. Reload it before saving again.");
+                }
+                finally
+                {
+                    if (!lease.IsReleased) await CaptureHome.ReleaseWithoutChangesAsync(lease);
+                }
+            }
+            tab.Name = tab.CaptureKey == "Custom" ? "Quick capture" : tab.CaptureKey;
+            statusMessage = "Quick capture saved to your existing Notes / Captures collection. The text is stored in its Value field.";
+        }
+        catch (Exception ex) { statusMessage = $"Could not save the quick capture: {ex.Message}"; }
+        finally { saving = false; }
+    }
+
+    private static void AppendMappedNarrative(EditorTab record, string module, string text)
+    {
+        var fragments = record.GetProse(module);
+        fragments[31] = string.IsNullOrWhiteSpace(fragments[31])
+            ? text.Trim()
+            : fragments[31] + Environment.NewLine + text.Trim();
+    }
+
+    private static void ApplyFreeTextMapping(EditorTab record, string module, string text, string mode)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        if (mode == "Title")
+        {
+            var title = text.Trim();
+            var assigned = module switch
+            {
+                "Reminders" when string.IsNullOrWhiteSpace(record.Title) => Set(() => record.Title = title),
+                "Directory" when string.IsNullOrWhiteSpace(record.DirectoryName) => Set(() => record.DirectoryName = title),
+                "Payments" when string.IsNullOrWhiteSpace(record.PaymentDescription) => Set(() => record.PaymentDescription = title),
+                "Household Stock" when string.IsNullOrWhiteSpace(record.StockName) => Set(() => record.StockName = title),
+                "Medical Records" when string.IsNullOrWhiteSpace(record.MedicalTest) => Set(() => record.MedicalTest = title),
+                "Income & Expenditure" when string.IsNullOrWhiteSpace(record.FinanceMerchant) => Set(() => record.FinanceMerchant = title),
+                "Quick Capture" when string.IsNullOrWhiteSpace(record.CaptureValue) => Set(() => record.CaptureValue = title),
+                "Applied Jobs" when string.IsNullOrWhiteSpace(record.JobTitle) => Set(() => record.JobTitle = title),
+                "Personal Vault" when string.IsNullOrWhiteSpace(record.VaultName) => Set(() => record.VaultName = title),
+                _ => false
+            };
+            if (!assigned) AppendMappedNarrative(record, module, title);
+            return;
+        }
+
+        if (mode is "Description" or "Details")
+        {
+            AppendMappedNarrative(record, module, text);
+            return;
+        }
+
+        // Auto mode only maps explicit, unambiguous key:value fragments. Natural
+        // language and unknown labels remain intact in the module's narrative field.
+        var unmatched = new List<string>();
+        foreach (var raw in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var separator = raw.IndexOf(':');
+            if (separator <= 0 || !TryMapLabelledValue(record, module,
+                new string(raw[..separator].Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant(),
+                raw[(separator + 1)..].Trim()))
+                unmatched.Add(raw.Trim());
+        }
+        if (unmatched.Count > 0)
+            AppendMappedNarrative(record, module, string.Join(Environment.NewLine, unmatched));
+    }
+
+    private static bool Set(Action assignment)
+    {
+        assignment();
+        return true;
+    }
+
+    private static bool TryMapLabelledValue(EditorTab record, string module, string key, string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        switch (module)
+        {
+            case "Reminders":
+                switch (key)
+                {
+                    case "title": case "reminder": case "task": record.Title = value; return true;
+                    case "date": case "duedate": record.DueDate = value; return true;
+                    case "time": record.DueTime = value; return true;
+                    case "repeat": record.Repeat = value.ToLowerInvariant(); return true;
+                    case "description": case "notes": case "details": AppendMappedNarrative(record, module, value); return true;
+                }
+                break;
+            case "Directory":
+                switch (key)
+                {
+                    case "name": case "person": case "contact": record.DirectoryName = value; return true;
+                    case "type": case "entitytype": record.DirectoryEntityType = value; return true;
+                    case "relationship": case "relation": record.DirectoryRelationship = value; return true;
+                    case "mobile": case "phone": case "telephone": record.DirectoryMobile = value; return true;
+                    case "whatsapp": record.DirectoryWhatsApp = value; return true;
+                    case "email": record.DirectoryEmail = value; return true;
+                    case "birthday": case "birthdate": record.DirectoryBirthday = value; return true;
+                    case "address": record.DirectoryAddress = value; return true;
+                    case "notes": case "description": AppendMappedNarrative(record, module, value); return true;
+                }
+                break;
+            case "Payments":
+                switch (key)
+                {
+                    case "purpose": case "description": record.PaymentDescription = value; return true;
+                    case "counterparty": case "payee": case "payer": case "person": record.PaymentCounterparty = value; return true;
+                    case "direction": record.PaymentDirection = value.Contains("receive", StringComparison.OrdinalIgnoreCase) ? "Incoming" : "Outgoing"; return true;
+                    case "amount": case "expectedamount": record.PaymentExpectedAmount = value; return true;
+                    case "mode": case "paymentmode": record.PaymentMode = value; return true;
+                    case "upi": case "upiid": record.PaymentUpiId = value; return true;
+                    case "checkout": case "checkouturl": case "paymenturl": record.PaymentCheckoutUrl = value; return true;
+                    case "notes": case "details": AppendMappedNarrative(record, module, value); return true;
+                }
+                break;
+            case "Household Stock":
+                switch (key)
+                {
+                    case "name": case "item": record.StockName = value; return true;
+                    case "category": record.StockCategory = value; return true;
+                    case "customtype": record.StockCustomType = value; record.StockCategory = "Custom Type"; return true;
+                    case "quantity": record.StockQuantity = value; return true;
+                    case "unit": record.StockUnit = value; return true;
+                    case "threshold": case "lowstockthreshold": record.StockThreshold = value; return true;
+                    case "dailyuse": case "dailyuserate": record.StockDailyUseRate = value; return true;
+                    case "leaddays": case "supplierleaddays": record.StockSupplierLeadDays = value; return true;
+                    case "person": case "household": record.StockPersonName = value; return true;
+                    case "notes": case "description": AppendMappedNarrative(record, module, value); return true;
+                }
+                break;
+            case "Medical Records":
+                switch (key)
+                {
+                    case "date": case "recordeddate": record.MedicalDate = value; return true;
+                    case "type": case "recordtype": record.MedicalRecordType = value; return true;
+                    case "category": record.MedicalCategory = value; return true;
+                    case "provider": case "doctor": case "facility": record.MedicalProvider = value; return true;
+                    case "test": case "procedure": case "visit": record.MedicalTest = value; return true;
+                    case "value": case "result": record.MedicalValue = value; return true;
+                    case "unit": record.MedicalUnit = value; return true;
+                    case "range": case "referencerange": record.MedicalReferenceRange = value; return true;
+                    case "notes": case "description": AppendMappedNarrative(record, module, value); return true;
+                }
+                break;
+            case "Income & Expenditure":
+                switch (key)
+                {
+                    case "date": case "transactiondate": record.FinanceDate = value; return true;
+                    case "type": record.FinanceType = value.Equals("income", StringComparison.OrdinalIgnoreCase) ? "Income" : "Expense"; return true;
+                    case "category": record.FinanceCategory = value; return true;
+                    case "amount": record.FinanceAmount = value; return true;
+                    case "merchant": case "person": case "paidto": case "receivedfrom": record.FinanceMerchant = value; return true;
+                    case "reference": case "receipt": record.FinanceReference = value; return true;
+                    case "notes": case "description": AppendMappedNarrative(record, module, value); return true;
+                }
+                break;
+            case "Career & Documents":
+                switch (key)
+                {
+                    case "text": case "content": case "document": case "notes": case "description":
+                        record.CareerDocumentText = value; return true;
+                }
+                break;
+            case "Personal Vault":
+                switch (key)
+                {
+                    case "name": case "title": case "record": record.VaultName = value; return true;
+                    case "category": case "type": record.VaultCategory = value; return true;
+                    case "person": case "owner": case "belongs": record.VaultPersonName = value; return true;
+                    case "details": case "description": case "notes": record.VaultDetails = value; return true;
+                    case "maturity": case "maturitydate": record.VaultMaturityDate = value; return true;
+                    case "expiry": case "expirydate": case "expires": record.VaultExpiryDate = value; return true;
+                    case "renewal": case "renewaldate": record.VaultRenewalDate = value; return true;
+                }
+                break;
+            case "Applied Jobs":
+                switch (key)
+                {
+                    case "title": case "job": case "role": record.JobTitle = value; return true;
+                    case "company": case "employer": record.JobCompany = value; return true;
+                    case "location": record.JobLocation = value; return true;
+                    case "url": case "link": case "joburl": record.JobUrl = value; return true;
+                    case "posted": case "postedat": case "date": record.JobPostedAt = value; return true;
+                    case "source": record.JobSource = value; return true;
+                    case "status": record.JobStatus = value; return true;
+                    case "description": case "notes": case "details": record.JobDescription = value; return true;
+                }
+                break;
+            case "Quick Capture":
+                switch (key)
+                {
+                    case "key": case "type": record.CaptureKey = value; return true;
+                    case "value": case "reference": case "code": record.CaptureValue = value; return true;
+                    case "date": case "capturedon": record.CaptureDate = value; return true;
+                    case "notes": case "description": AppendMappedNarrative(record, module, value); return true;
+                }
+                break;
+        }
+        return false;
+    }
+
+    private Task SaveAsync()
+    {
+        if (activeSaveTask is { IsCompleted: false }) return activeSaveTask;
+        activeSaveTask = SaveCoreAsync();
+        return activeSaveTask;
+    }
+
+    private async Task SaveCoreAsync()
+    {
+        if (saving || saveOperationInProgress || tabs.Count == 0) return;
+        var document = tabs.First(x => x.Id == activeTabId);
+        var module = document.SelectedModule;
+        saveOperationInProgress = true;
+        statusMessage = "";
+        if (!CanSaveSelectedModule)
+        {
+            try
+            {
+                await PersistNotepadDraftsAsync();
+                statusMessage = $"Notepad draft saved to your selected user data source. The {module} destination is not available, so no module record was created.";
+            }
+            catch (Exception ex)
+            {
+                statusMessage = $"Could not save this Notepad draft to your selected user data source: {ex.Message}";
+            }
+            finally
+            {
+                saveOperationInProgress = false;
+            }
+            return;
+        }
+
+        // The selected module record is the primary save. Do not let a slow
+        // recoverable-draft checkpoint prevent a reminder from being created.
+        // The checkpoint is written after the canonical module save below.
+        var entries = new List<(EditorTab Record, EntryLine? Line)> { (document, null) };
+        entries.AddRange(document.GetEntryLines(module).Select(line => (line.Record, (EntryLine?)line)));
+        var saved = 0;
+        var alreadyCurrent = 0;
+        try
+        {
+            foreach (var (record, line) in entries)
+            {
+                if (!HasModuleRecordContent(record, module)
+                    && (line is null || string.IsNullOrWhiteSpace(line.Text)))
+                    continue;
+
+                record.SelectedModule = module;
+                record.WorkingMonth = document.WorkingMonth;
+                var snapshotKey = ModuleSnapshotKey(document, line, module);
+                var currentSnapshot = ModuleRecordSnapshot(record, line);
+                if (savedModuleSnapshots.TryGetValue(snapshotKey, out var previouslySaved)
+                    && string.Equals(previouslySaved, currentSnapshot, StringComparison.Ordinal))
+                {
+                    alreadyCurrent++;
+                    continue;
+                }
+
+                if (line is not null && !string.IsNullOrWhiteSpace(line.Text))
+                    ApplyFreeTextMapping(record, module, line.Text, line.MappingMode);
+
+                activeEntryOverride = record;
+                statusMessage = "";
+                await SaveCurrentEntryAsync();
+                if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
+                    return;
+                savedModuleSnapshots[snapshotKey] = ModuleRecordSnapshot(record, line);
+                saved++;
+            }
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Could not save the {module} entry: {ex.Message}";
+            return;
+        }
+        finally
+        {
+            activeEntryOverride = null;
+            saveOperationInProgress = false;
+        }
+        try
+        {
+            await PersistNotepadDraftsAsync();
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Module save completed, but its Notepad save checkpoint could not be stored: {ex.Message}";
+            return;
+        }
+        statusMessage = saved == 0 && alreadyCurrent == 0
+            ? "Notepad draft saved. There are no populated module records to save."
+            : saved == 0
+                ? $"Notepad draft saved. The {module} record was already saved; no duplicate module write was made."
+                : $"Notepad draft saved. {saved} {module} record{(saved == 1 ? "" : "s")} saved; {alreadyCurrent} unchanged record{(alreadyCurrent == 1 ? " was" : "s were")} skipped.";
+    }
+
+    private async Task PersistNotepadDraftsAsync()
+    {
+        if (!draftStorageReady)
+            throw new InvalidOperationException("Connect and authorize your selected data source first.");
+        var snapshot = new NotepadDraftState
+        {
+            Version = 1,
+            Tabs = tabs.ToList(),
+            ActiveTabId = activeTabId,
+            SavedModuleSnapshots = new Dictionary<string, string>(savedModuleSnapshots, StringComparer.Ordinal)
+        };
+        var snapshotJson = System.Text.Json.JsonSerializer.Serialize(snapshot);
+        await draftPersistenceGate.WaitAsync();
+        try
+        {
+            if (string.Equals(lastPersistedDraftSnapshot, snapshotJson, StringComparison.Ordinal)) return;
+            await YamlStore.WriteAsync(NotepadDraftFileName, snapshot);
+            lastPersistedDraftSnapshot = snapshotJson;
+            draftAutosaveMessage = "Notepad draft autosaved. This is separate from saving its module record.";
+        }
+        finally
+        {
+            draftPersistenceGate.Release();
+        }
+    }
+
+    private static string ModuleSnapshotKey(EditorTab document, EntryLine? line, string module)
+        => $"{document.Id:N}:{(line is null ? "main" : line.Id.ToString("N"))}:{module}";
+
+    private static string ModuleRecordSnapshot(EditorTab record, EntryLine? line)
+        => System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Record = record,
+            LineText = line?.Text,
+            LineMappingMode = line?.MappingMode
+        });
+
+    private async Task AutosaveNotepadDraftsAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(1500));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                if (disposed || tabs.Count == 0) continue;
+                try
+                {
+                    await PersistNotepadDraftsAsync();
+                }
+                catch (Exception ex)
+                {
+                    draftAutosaveMessage = $"Notepad autosave failed: {ex.Message}";
+                    await InvokeAsync(StateHasChanged);
+                }
+                if (!disposed) await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    private async Task SaveCurrentEntryAsync()
+    {
+        if (saving || !CanSaveSelectedModule) return;
+        if (SelectedModule == "Reminders"
+            && string.IsNullOrWhiteSpace(ActiveTab.Title)
+            && HasCustomTabName(ActiveTab))
+            ActiveTab.Title = ActiveTab.Name.Trim();
+        var narrative = GetEntryNarrative(SelectedModule);
+        ActiveTab.Description = narrative;
+        statusMessage = $"Saving {SelectedModule} record to its workspace…";
+        if (SelectedModule == "Career & Documents")
+        {
+            await SaveCareerDocumentAsync();
+            return;
+        }
+        if (SelectedModule == "Personal Vault")
+        {
+            await SaveVaultRecordAsync();
+            return;
+        }
+        if (SelectedModule == "Applied Jobs")
+        {
+            await SaveAppliedJobAsync();
+            return;
+        }
+        if (SelectedModule == "Communications")
+        {
+            await SaveCommunicationsAsync();
+            return;
+        }
+        if (SelectedModule == "Payments")
+        {
+            await SavePaymentAsync();
+            return;
+        }
+        if (SelectedModule == "Household Stock")
+        {
+            await SaveStockAsync();
+            return;
+        }
+        if (SelectedModule == "Medical Records")
+        {
+            await SaveMedicalAsync();
+            return;
+        }
+        if (SelectedModule == "Income & Expenditure")
+        {
+            await SaveFinanceAsync();
+            return;
+        }
+        if (SelectedModule == "Quick Capture")
+        {
+            await SaveCaptureAsync();
+            return;
+        }
+        if (SelectedModule == "Directory")
+        {
+            await SaveDirectoryAsync();
+            return;
+        }
+        if (SelectedModule != "Reminders") return;
+        if (string.IsNullOrWhiteSpace(ActiveTab.Title) && string.IsNullOrWhiteSpace(ActiveTab.Description))
+        {
+            statusMessage = "Enter a reminder title or description before saving.";
+            return;
+        }
+
+        DateTime? scheduled = null;
+        if (!string.IsNullOrWhiteSpace(ActiveTab.DueDate))
+        {
+            if (!DateOnly.TryParse(ActiveTab.DueDate, out var date) || !TimeOnly.TryParse(ActiveTab.DueTime, out var time))
+            {
+                statusMessage = "Choose a valid reminder date and time.";
+                return;
+            }
+            scheduled = date.ToDateTime(time);
+        }
+
+        saving = true;
+        statusMessage = "Saving reminder to the Reminders workspace…";
+        try
+        {
+            var repeat = ActiveTab.Repeat;
+            var cron = repeat switch
+            {
+                "daily" => "0 9 * * *",
+                "weekdays" => "0 9 * * 1-5",
+                "weekly" => "0 9 * * 1",
+                "monthly" => "0 9 1 * *",
+                _ => "0 9 * * *"
+            };
+            if (string.IsNullOrWhiteSpace(ActiveTab.SavedReminderId))
+                ActiveTab.SavedReminderId = Guid.NewGuid().ToString("N");
+            if (string.IsNullOrWhiteSpace(ActiveTab.SavedReminderId)) throw new InvalidOperationException("A stable reminder ID could not be assigned.");
+            var reminderId = ActiveTab.SavedReminderId;
+            var existingReminder = await ReminderHome.LocateAsync(reminderId);
+            if (existingReminder is null)
+            {
+                var reminder = new StickyReminderSchedule
+                {
+                    Id = reminderId,
+                    Title = ActiveTab.Title.Trim(),
+                    Body = ActiveTab.Description,
+                    IsScheduled = scheduled.HasValue,
+                    ScheduledAtLocal = scheduled,
+                    RepeatMode = repeat,
+                    Cron = cron,
+                    StartDate = scheduled.HasValue ? DateOnly.FromDateTime(scheduled.Value) : DateOnly.FromDateTime(DateTime.Today),
+                    Color = "yellow"
+                };
+                var created = await ReminderCreateHome.CreateAsync(reminder);
+                if (!created.Success)
+                {
+                    existingReminder = await ReminderHome.LocateAsync(reminderId);
+                    if (existingReminder is null) throw new IOException("The reminder could not be created in the selected data source.");
+                }
+            }
+            if (existingReminder is not null)
+            {
+                var lease = await ReminderHome.CheckoutAsync(reminderId, "Notepad reminder editor");
+                try
+                {
+                    var reminder = lease.WorkingCopy;
+                    reminder.Title = ActiveTab.Title.Trim();
+                    reminder.Body = ActiveTab.Description;
+                    reminder.IsScheduled = scheduled.HasValue;
+                    reminder.ScheduledAtLocal = scheduled;
+                    reminder.RepeatMode = repeat;
+                    reminder.Cron = cron;
+                    reminder.StartDate = scheduled.HasValue ? DateOnly.FromDateTime(scheduled.Value) : DateOnly.FromDateTime(DateTime.Today);
+                    var returned = await ReminderHome.ReturnAsync(lease, reminder);
+                    if (!returned.Success) throw new IOException("This reminder changed elsewhere. Reload it before saving again.");
+                }
+                finally
+                {
+                    if (!lease.IsReleased) await ReminderHome.ReleaseWithoutChangesAsync(lease);
+                }
+            }
+            var persistedReminder = await ReminderHome.LocateAsync(reminderId);
+            if (persistedReminder is null
+                || !string.Equals(persistedReminder.Title, ActiveTab.Title.Trim(), StringComparison.Ordinal)
+                || !string.Equals(persistedReminder.Body, ActiveTab.Description, StringComparison.Ordinal))
+                throw new IOException("The reminder write completed, but its saved record could not be verified. It may not appear in Reminders yet; please retry after checking the selected data source.");
+            statusMessage = "Reminder saved and verified in Reminders. The complete document text and schedule are stored.";
+            ActiveTab.Name = string.IsNullOrWhiteSpace(ActiveTab.Title) ? "Saved reminder" : ActiveTab.Title.Trim();
+        }
+        catch (Exception ex) { statusMessage = $"Could not save the reminder: {ex.Message}"; }
+        finally { saving = false; }
+    }
+}

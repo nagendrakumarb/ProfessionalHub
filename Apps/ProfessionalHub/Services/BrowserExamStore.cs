@@ -1,0 +1,497 @@
+using Microsoft.JSInterop;
+using ProfessionalHub.CanonicalWorkspace;
+
+namespace ProfessionalHub.Services;
+
+/// <summary>
+/// Exam data is serialized to feature-specific YAML files in the session-authorized provider.
+/// </summary>
+public sealed class BrowserExamStore(
+    SessionYamlStore json,
+    Microsoft.JSInterop.IJSRuntime js,
+    ICanonicalShelfCatalog<StoredExam> examsCatalog,
+    ICanonicalHome<string,StoredExam> examsHome,
+    ICanonicalCreatableHome<string,StoredExam> examsCreate,
+    ICanonicalDeletableHome<string,StoredExam> examsDelete,
+    ICanonicalShelfCatalog<StoredAttempt> attemptsCatalog,
+    ICanonicalHome<string,StoredAttempt> attemptsHome,
+    ICanonicalCreatableHome<string,StoredAttempt> attemptsCreate,
+    ICanonicalDeletableHome<string,StoredAttempt> attemptsDelete,
+    ICanonicalShelfCatalog<StoredCertificate> certificatesCatalog,
+    ICanonicalHome<string,StoredCertificate> certificatesHome,
+    ICanonicalCreatableHome<string,StoredCertificate> certificatesCreate,
+    ICanonicalDeletableHome<string,StoredCertificate> certificatesDelete,
+    ICanonicalShelfCatalog<StoredScheduledExam> scheduledCatalog,
+    ICanonicalHome<string,StoredScheduledExam> scheduledHome,
+    ICanonicalCreatableHome<string,StoredScheduledExam> scheduledCreate,
+    ICanonicalDeletableHome<string,StoredScheduledExam> scheduledDelete)
+{
+    /// <summary>Stable, non-reversible id for a signed-in account (same value used to scope the candidate profile).</summary>
+    public static string OwnerIdFor(string? subject) => string.IsNullOrWhiteSpace(subject)
+        ? "local"
+        : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(subject)));
+
+    public Task<List<StoredExam>> GetExamsAsync() => examsCatalog.ReadAllPagesAsync();
+    public ValueTask<CanonicalStoragePage<StoredExam>> GetExamsPageAsync(
+        int offset = 0, int limit = 100, CancellationToken ct = default) =>
+        examsCatalog.ReadPageAsync(offset, limit, ct);
+    public ValueTask<StoredExam?> GetExamAsync(string id) => examsHome.LocateAsync(id);
+    public async Task SaveExamAsync(StoredExam exam)
+    {
+        var existing = await examsHome.LocateAsync(exam.Id);
+        if (existing is not null)
+        {
+            var snapshots = (existing.HistoricalVersions ?? [])
+                .Concat(exam.HistoricalVersions ?? [])
+                .Where(snapshot => !string.IsNullOrWhiteSpace(snapshot.ContentSha256))
+                .GroupBy(snapshot => snapshot.ContentSha256, StringComparer.Ordinal)
+                .Select(group => group.First())
+                .ToList();
+            exam.HistoricalVersions = snapshots;
+        }
+        await SaveEntityAsync(exam, exam.Id, examsHome, examsCreate, existing is not null);
+    }
+    public Task RemoveExamAsync(string id) => DeleteEntityAsync(id, examsHome, examsDelete);
+    public Task<List<StoredAttempt>> GetAttemptsAsync() => attemptsCatalog.ReadAllPagesAsync();
+
+    private static string ExposureLedgerId(string ownerId, string questionBankId)
+    {
+        var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{ownerId}:{questionBankId}"));
+        return "exposure-" + Convert.ToHexString(bytes).ToLowerInvariant();
+    }
+
+    public async Task<HashSet<string>> GetExposedQuestionIdsAsync(string ownerId, string questionBankId)
+    {
+        var ledger = await attemptsHome.LocateAsync(ExposureLedgerId(ownerId, questionBankId));
+        if (ledger is null || !string.Equals(ledger.OwnerId, ownerId, StringComparison.Ordinal))
+            return new HashSet<string>(StringComparer.Ordinal);
+        return (ledger.QuestionIds ?? []).Where(id => !string.IsNullOrWhiteSpace(id)).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Atomically reserves question identities for an owner and bank. The canonical checkout
+    /// lease serializes claims across tabs/devices sharing the same data source.
+    /// </summary>
+    public async Task<bool> ClaimQuestionExposureAsync(string ownerId, string questionBankId, IReadOnlyCollection<string> questionIds)
+    {
+        if (string.IsNullOrWhiteSpace(ownerId) || string.IsNullOrWhiteSpace(questionBankId))
+            throw new ArgumentException("An owner and question-bank identity are required.");
+        var requested = questionIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToArray();
+        if (requested.Length == 0) throw new ArgumentException("At least one question identity is required.", nameof(questionIds));
+
+        var id = ExposureLedgerId(ownerId, questionBankId);
+        var existing = await attemptsHome.LocateAsync(id);
+        if (existing is null)
+        {
+            var created = new StoredAttempt
+            {
+                Id = id, OwnerId = ownerId, ExamId = questionBankId,
+                AttemptMode = "ExposureLedger", Status = "ExposureLedger",
+                QuestionBankId = questionBankId, QuestionIds = requested.ToList(),
+                StartedUtc = DateTimeOffset.UtcNow.ToString("O")
+            };
+            var result = await attemptsCreate.CreateAsync(created);
+            if (result.Success) return true;
+            if (!result.ConflictDetected) throw new IOException("Could not create the question exposure ledger.");
+        }
+
+        var lease = await attemptsHome.CheckoutAsync(id, "Question exposure claim");
+        try
+        {
+            var ledger = lease.WorkingCopy;
+            if (!string.Equals(ledger.OwnerId, ownerId, StringComparison.Ordinal))
+                throw new UnauthorizedAccessException("The question exposure ledger belongs to another owner.");
+            ledger.QuestionIds ??= [];
+            var known = ledger.QuestionIds.ToHashSet(StringComparer.Ordinal);
+            if (requested.Any(known.Contains)) return false;
+            ledger.QuestionIds.AddRange(requested);
+            ledger.QuestionIds = ledger.QuestionIds.Distinct(StringComparer.Ordinal).ToList();
+            var returned = await attemptsHome.ReturnAsync(lease, ledger);
+            if (!returned.Success) throw new CanonicalConflictException(id);
+            return true;
+        }
+        finally
+        {
+            if (!lease.IsReleased) await attemptsHome.ReleaseWithoutChangesAsync(lease);
+        }
+    }
+    public async Task SaveAttemptAsync(StoredAttempt attempt)
+    {
+        ArgumentNullException.ThrowIfNull(attempt);
+        if (string.IsNullOrWhiteSpace(attempt.Id) || string.IsNullOrWhiteSpace(attempt.OwnerId))
+            throw new ArgumentException("An attempt ID and owner are required.", nameof(attempt));
+
+        // A new in-progress attempt has a fresh ID. Create it directly instead of
+        // reading the shelf once to discover that it does not exist.
+        if (string.Equals(attempt.Status, "InProgress", StringComparison.OrdinalIgnoreCase))
+        {
+            var created = await attemptsCreate.CreateAsync(attempt);
+            if (created.Success) return;
+            if (!created.ConflictDetected)
+                throw new IOException($"Could not create exam attempt '{attempt.Id}'.");
+        }
+
+        CheckoutLease<string, StoredAttempt> lease;
+        try
+        {
+            // Checkout returns both the record and the write version in one storage read.
+            lease = await attemptsHome.CheckoutAsync(attempt.Id, "Exam workspace");
+        }
+        catch (KeyNotFoundException)
+        {
+            var created = await attemptsCreate.CreateAsync(attempt);
+            if (created.Success) return;
+            if (!created.ConflictDetected)
+                throw new IOException($"Could not create exam attempt '{attempt.Id}'.");
+            lease = await attemptsHome.CheckoutAsync(attempt.Id, "Exam workspace");
+        }
+
+        try
+        {
+            var existing = lease.WorkingCopy;
+            if (!string.Equals(existing.OwnerId, attempt.OwnerId, StringComparison.Ordinal))
+                throw new UnauthorizedAccessException("This exam record belongs to another owner.");
+
+            // The first-start snapshot is historical. Completion may update result fields,
+            // but cannot replace its bank version or question payload.
+            if (!string.IsNullOrWhiteSpace(existing.PublishedExamSnapshotJson))
+            {
+                attempt.QuestionBankId = existing.QuestionBankId;
+                attempt.QuestionBankVersion = existing.QuestionBankVersion;
+                attempt.QuestionIds = (existing.QuestionIds ?? []).ToList();
+                attempt.PublishedExamSnapshotJson = existing.PublishedExamSnapshotJson;
+                attempt.StartedUtc = existing.StartedUtc;
+            }
+
+            CopyInto(attempt, lease.WorkingCopy);
+            var returned = await attemptsHome.ReturnAsync(lease, lease.WorkingCopy);
+            if (!returned.Success) throw new CanonicalConflictException(attempt.Id);
+        }
+        finally
+        {
+            if (!lease.IsReleased) await attemptsHome.ReleaseWithoutChangesAsync(lease);
+        }
+    }
+    public Task<List<StoredCertificate>> GetCertificatesAsync() => certificatesCatalog.ReadAllPagesAsync();
+    public Task SaveCertificateAsync(StoredCertificate certificate) => SaveOwnedEntityAsync(certificate, certificate.Id, certificate.OwnerId, certificatesHome, certificatesCreate);
+    public async Task RemoveCertificateAsync(string id, string ownerId)
+    {
+        if (string.IsNullOrWhiteSpace(ownerId))
+            throw new ArgumentException("An owner is required to remove a certificate.", nameof(ownerId));
+
+        var certificate = await certificatesHome.LocateAsync(id);
+        if (certificate is null)
+            return;
+        if (!string.Equals(certificate.OwnerId, ownerId, StringComparison.Ordinal))
+            throw new UnauthorizedAccessException("A certificate can only be removed by its owner.");
+
+        await DeleteEntityAsync(id, certificatesHome, certificatesDelete);
+    }
+    public async Task PrintCertificateAsync(StoredCertificate certificate) => await (await GetModuleAsync()).InvokeVoidAsync("printCertificate", certificate);
+    public async Task PrepareResultEmailAsync(object result, string recipient, string password) => await (await GetModuleAsync()).InvokeVoidAsync("prepareResultEmail", result, recipient, password);
+    public async Task<StorageStatus> GetStorageStatusAsync() { var status = await json.StatusAsync(); return new StorageStatus { Mapped = status.Mapped, PermissionGranted = status.PermissionGranted, FolderName = status.FolderName, Persisted = status.Mapped && status.PermissionGranted }; }
+    public async Task ClearAttemptsAsync(string ownerId)
+    {
+        if (string.IsNullOrWhiteSpace(ownerId))
+            throw new ArgumentException("An owner is required to clear candidate attempt history.", nameof(ownerId));
+
+        // Attempt history is shared in the canonical collection. Only remove records
+        // belonging to the currently signed-in candidate; never clear another profile.
+        var ownedAttempts = (await GetAttemptsAsync())
+            .Where(attempt => string.Equals(attempt.OwnerId, ownerId, StringComparison.Ordinal)
+                && !string.Equals(attempt.Status, "ExposureLedger", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(attempt.Status, "InProgress", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        foreach (var attempt in ownedAttempts)
+            await DeleteEntityAsync(attempt.Id, attemptsHome, attemptsDelete);
+    }
+    public Task<List<StoredScheduledExam>> GetScheduledExamsAsync() => scheduledCatalog.ReadAllPagesAsync();
+    public Task SaveScheduledExamAsync(StoredScheduledExam scheduled) => SaveOwnedEntityAsync(scheduled, scheduled.Id, scheduled.OwnerId, scheduledHome, scheduledCreate);
+    public async Task RemoveScheduledExamAsync(string id, string ownerId)
+    {
+        if (string.IsNullOrWhiteSpace(ownerId))
+            throw new ArgumentException("An owner is required to remove a scheduled exam.", nameof(ownerId));
+
+        var scheduled = await scheduledHome.LocateAsync(id);
+        if (scheduled is null)
+            return;
+        if (!string.Equals(scheduled.OwnerId, ownerId, StringComparison.Ordinal))
+            throw new UnauthorizedAccessException("A scheduled exam can only be removed by its owner.");
+
+        await DeleteEntityAsync(id, scheduledHome, scheduledDelete);
+    }
+
+    public async Task<string?> GetSettingAsync(string key)
+    {
+        var settings = await json.ReadAsync<Dictionary<string, string>>("candidate-profile.yaml");
+        return settings?.GetValueOrDefault(key);
+    }
+
+    public async Task<Dictionary<string, string>> GetSettingsAsync(params string[] keys)
+    {
+        var requested = keys.Where(key => !string.IsNullOrWhiteSpace(key))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (requested.Length == 0) return new Dictionary<string, string>(StringComparer.Ordinal);
+
+        var stored = await json.ReadAsync<Dictionary<string, string>>("candidate-profile.yaml");
+        if (stored is null) return new Dictionary<string, string>(StringComparer.Ordinal);
+
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var key in requested)
+            if (stored.TryGetValue(key, out var value)) result[key] = value;
+        return result;
+    }
+
+    public async Task SaveSettingAsync(string key, string value)
+    {
+        await SaveSettingsAsync(new Dictionary<string, string>(StringComparer.Ordinal) { [key] = value });
+    }
+
+    /// <summary>Reads the local, transient recovery draft without rewriting candidate-profile.yaml.</summary>
+    public ValueTask<string?> GetAttemptDraftAsync(string ownerId) =>
+        js.InvokeAsync<string?>("professionalHub.sessionFolder.getAttemptDraft", ownerId);
+
+    /// <summary>Saves compact recovery state in IndexedDB; canonical profile and exam records remain untouched.</summary>
+    public ValueTask SaveAttemptDraftAsync(string ownerId, string json) =>
+        js.InvokeVoidAsync("professionalHub.sessionFolder.saveAttemptDraft", ownerId, json);
+
+    /// <summary>Saves only changing interaction state; immutable question content is not reserialized.</summary>
+    public ValueTask SaveAttemptDraftStateAsync(string ownerId, string json) =>
+        js.InvokeVoidAsync("professionalHub.sessionFolder.saveAttemptDraftState", ownerId, json);
+
+    /// <summary>Deletes only the transient recovery draft for this candidate.</summary>
+    public ValueTask DeleteAttemptDraftAsync(string ownerId) =>
+        js.InvokeVoidAsync("professionalHub.sessionFolder.deleteAttemptDraft", ownerId);
+
+    public ValueTask<bool> HasAttemptDraftMigrationAsync(string ownerId) =>
+        js.InvokeAsync<bool>("professionalHub.sessionFolder.hasAttemptDraftMigration", ownerId);
+
+    public ValueTask MarkAttemptDraftMigrationCompleteAsync(string ownerId) =>
+        js.InvokeVoidAsync("professionalHub.sessionFolder.markAttemptDraftMigrationComplete", ownerId);
+
+
+    /// <summary>Applies a group of candidate-setting changes in one canonical read/write operation.</summary>
+    public async Task SaveSettingsAsync(IReadOnlyDictionary<string, string> updates)
+    {
+        ArgumentNullException.ThrowIfNull(updates);
+        var settings = await json.ReadAsync<Dictionary<string, string>>("candidate-profile.yaml")
+            ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var update in updates)
+            settings[update.Key] = update.Value;
+        await json.WriteAsync("candidate-profile.yaml", settings);
+    }
+
+    private static async Task SaveOwnedEntityAsync<T>(T item, string id, string ownerId,
+        ICanonicalHome<string,T> home, ICanonicalCreatableHome<string,T> createHome)
+        where T : class
+    {
+        if (string.IsNullOrWhiteSpace(ownerId))
+            throw new ArgumentException("An owner is required to save this exam record.", nameof(ownerId));
+
+        var existing = await home.LocateAsync(id);
+        if (existing is not null)
+        {
+            var ownerProperty = typeof(T).GetProperty("OwnerId");
+            var existingOwner = ownerProperty?.GetValue(existing) as string;
+            if (!string.Equals(existingOwner, ownerId, StringComparison.Ordinal))
+                throw new UnauthorizedAccessException("This exam record belongs to another owner.");
+        }
+
+        await SaveEntityAsync(item, id, home, createHome, existing is not null);
+    }
+
+    private static async Task SaveEntityAsync<T>(T item, string id,
+        ICanonicalHome<string,T> home, ICanonicalCreatableHome<string,T> createHome,
+        bool alreadyExists) where T : class
+    {
+        // The caller has already performed the ownership/existence read. Avoid
+        // locating the same canonical file again before checkout.
+        if (!alreadyExists)
+        {
+            var created=await createHome.CreateAsync(item);
+            if(created.Success)return;
+            if(!created.ConflictDetected)throw new IOException($"Could not create exam record '{id}'.");
+        }
+        var lease=await home.CheckoutAsync(id,"Exam workspace");
+        try
+        {
+            CopyInto(item,lease.WorkingCopy);
+            var returned=await home.ReturnAsync(lease,lease.WorkingCopy);
+            if(!returned.Success)throw new CanonicalConflictException(id);
+        }
+        finally
+        {
+            if(!lease.IsReleased)await home.ReleaseWithoutChangesAsync(lease);
+        }
+    }
+
+    private static async Task DeleteEntityAsync<T>(string id,ICanonicalHome<string,T> home,ICanonicalDeletableHome<string,T> deleteHome) where T:class
+    {
+        if(await home.LocateAsync(id) is null)return;
+        var lease=await home.CheckoutAsync(id,"Exam workspace delete");
+        var version=lease.CheckoutVersionToken;
+        try { await home.ReleaseWithoutChangesAsync(lease); }
+        finally { if(!lease.IsReleased) await home.ReleaseWithoutChangesAsync(lease); }
+        await deleteHome.DeleteAsync(id,version);
+    }
+
+    private static void CopyInto<T>(T source,T target) where T:class
+    {
+        var copy=System.Text.Json.JsonSerializer.Deserialize<T>(System.Text.Json.JsonSerializer.Serialize(source))
+            ?? throw new InvalidDataException("The exam record could not be copied into its checkout lease.");
+        foreach(var property in typeof(T).GetProperties(System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.Instance))
+            if(property.CanRead&&property.CanWrite)property.SetValue(target,property.GetValue(copy));
+    }
+    private IJSObjectReference? _module;
+    private async ValueTask<IJSObjectReference> GetModuleAsync() => _module ??= await js.InvokeAsync<IJSObjectReference>("import", "./js/openexam-storage.js");
+}
+
+public sealed class StoredExam : ICanonicalEntity<string>
+{
+    public string ModuleName => "Exams";
+    public string EntityFolder => "Library";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string FileName { get; set; } = "exam.oef";
+    public string DataBase64 { get; set; } = string.Empty;
+    /// <summary>Content identity for published static OEF assets; payload remains in wwwroot.</summary>
+    public string ContentSha256 { get; set; } = string.Empty;
+    public string AddedUtc { get; set; } = DateTimeOffset.UtcNow.ToString("O");
+    /// <summary>Append-only OEF versions observed during publication synchronization.</summary>
+    public List<StoredExamVersionSnapshot> HistoricalVersions { get; set; } = [];
+}
+
+public sealed class StoredExamVersionSnapshot
+{
+    public string FileName { get; set; } = string.Empty;
+    public int ExamVersion { get; set; }
+    public string QuestionBankId { get; set; } = string.Empty;
+    public int QuestionBankVersion { get; set; }
+    public string DataBase64 { get; set; } = string.Empty;
+    public string CapturedUtc { get; set; } = DateTimeOffset.UtcNow.ToString("O");
+    public string ContentSha256 { get; set; } = string.Empty;
+}
+
+public sealed class StoredAttempt : ICanonicalEntity<string>
+{
+    public string ModuleName => "Exams";
+    public string EntityFolder => "Attempts";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    /// <summary>Hash of the signed-in account that took the exam; local-only when no account is signed in.</summary>
+    public string OwnerId { get; set; } = "local";
+    public string ExamId { get; set; } = string.Empty;
+    public string ExamTitle { get; set; } = string.Empty;
+    public string ExamCode { get; set; } = string.Empty;
+    public int ExamVersion { get; set; }
+    public string QuestionBankId { get; set; } = string.Empty;
+    public int QuestionBankVersion { get; set; }
+    /// <summary>Stable question identities actually exposed in this attempt.</summary>
+    public List<string> QuestionIds { get; set; } = [];
+    /// <summary>Full immutable OEF exam/bank snapshot captured when the attempt starts.</summary>
+    public string PublishedExamSnapshotJson { get; set; } = string.Empty;
+    public string Status { get; set; } = "Completed";
+    public string StartedUtc { get; set; } = string.Empty;
+    /// <summary>"Practice", "Exam", or the internal "ExposureLedger" record.</summary>
+    public string AttemptMode { get; set; } = "Practice";
+    public string CandidateName { get; set; } = string.Empty;
+    public string CompletedUtc { get; set; } = DateTimeOffset.UtcNow.ToString("O");
+    public int Total { get; set; }
+    public int Correct { get; set; }
+    public double Percent { get; set; }
+    public int ScaledScore { get; set; }
+    public double EarnedMarks { get; set; }
+    public double MaximumMarks { get; set; }
+    public double PassMarkPercent { get; set; }
+    public double NegativeMarksDeducted { get; set; }
+    public bool Passed { get; set; }
+    public double TimeUsedSeconds { get; set; }
+    /// <summary>Section-level score breakdown captured at submission for later candidate review.</summary>
+    public List<StoredAttemptSectionScore> Sections { get; set; } = [];
+}
+
+public sealed class StoredAttemptSectionScore
+{
+    public string Title { get; set; } = string.Empty;
+    public int Total { get; set; }
+    public int Correct { get; set; }
+    public double EarnedMarks { get; set; }
+    public double MaximumMarks { get; set; }
+    public double NegativeMarksDeducted { get; set; }
+    public double Percent => MaximumMarks > 0 ? Math.Clamp(EarnedMarks / MaximumMarks * 100d, 0d, 100d) : 0d;
+}
+
+public sealed class ProfileImportSummary
+{
+    public int ExamsImported { get; set; }
+    public int AttemptsImported { get; set; }
+    public int CertificatesImported { get; set; }
+    public string CreatedUtc { get; set; } = string.Empty;
+}
+
+public sealed class StoredCertificate : ICanonicalEntity<string>
+{
+    public string ModuleName => "Exams";
+    public string EntityFolder => "Certificates";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string OwnerId { get; set; } = "local";
+    public string CertificateNumber { get; set; } = string.Empty;
+    /// <summary>Links this award to the saved, passed non-practice examination attempt.</summary>
+    public string AttemptId { get; set; } = string.Empty;
+    public string ExamId { get; set; } = string.Empty;
+    public string ExamTitle { get; set; } = string.Empty;
+    public string ExamCode { get; set; } = string.Empty;
+    public int ExamVersion { get; set; }
+    public string CandidateName { get; set; } = string.Empty;
+    public string CandidateEmail { get; set; } = string.Empty;
+    public string CandidatePhone { get; set; } = string.Empty;
+    public string CandidateAddress { get; set; } = string.Empty;
+    public string CompletedUtc { get; set; } = DateTimeOffset.UtcNow.ToString("O");
+    public double Percent { get; set; }
+    public double EarnedMarks { get; set; }
+    public double MaximumMarks { get; set; }
+    public double PassMarkPercent { get; set; }
+    public string PhotoDataUrl { get; set; } = string.Empty;
+}
+
+public sealed class StorageStatus
+{
+    public bool Persisted { get; set; }
+    public bool Mapped { get; set; }
+    public bool PermissionGranted { get; set; }
+    public string FolderName { get; set; } = "";
+    public double Usage { get; set; }
+    public double Quota { get; set; }
+}
+
+public sealed class StoredScheduledExam : ICanonicalEntity<string>
+{
+    public string ModuleName => "Exams";
+    public string EntityFolder => "Scheduled";
+    public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? VersionToken { get; init; }
+
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string OwnerId { get; set; } = "local";
+    public string ExamId { get; set; } = string.Empty;
+    public string ExamTitle { get; set; } = string.Empty;
+    public string ExamCode { get; set; } = string.Empty;
+    public string ScheduledUtc { get; set; } = string.Empty;
+    public string Status { get; set; } = "Scheduled"; // Scheduled, Cancelled, NoShow, Started, Completed
+    public int RescheduleCount { get; set; }
+    public string CreatedUtc { get; set; } = DateTimeOffset.UtcNow.ToString("O");
+    public string LastReminderUtc { get; set; } = string.Empty;
+    public string? CancellationReason { get; set; }
+    public int CancellationCutoffHours { get; set; } = 24;
+    public int NoShowGraceMinutes { get; set; } = 15;
+    public int ExamDurationMinutes { get; set; } = 120;
+}
