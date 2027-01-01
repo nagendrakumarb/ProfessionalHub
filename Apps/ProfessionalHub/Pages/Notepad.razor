@@ -16,13 +16,16 @@
 @inject FinanceBalanceReminderService FinanceBalanceReminders
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,QuickCaptureItem> CaptureHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,QuickCaptureItem> CaptureCreateHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<QuickCaptureItem> CaptureCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,HouseholdStockItem> StockHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,HouseholdStockItem> StockCreateHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,CommunicationSettings> CommunicationHome
 @inject JobApplicationStore JobApplications
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<ProfessionalHub.Models.AppliedJobRecord> AppliedJobsCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,ProfessionalHub.Services.VaultRecord> VaultHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,ProfessionalHub.Services.VaultRecord> VaultCreateHome
+@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<ProfessionalHub.Services.VaultRecord> VaultCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<ProfessionalHub.Services.DirectoryPerson> VaultPeopleCatalog
 @inject ProfessionalHub.Services.ResumeParserService ResumeParser
 @inject ProfessionalHub.Services.AtsCompatibilityService AtsCompatibility
@@ -800,6 +803,10 @@
     private bool canonicalReminderTabsLoaded;
     private bool canonicalDirectoryTabsLoaded;
     private bool canonicalStockTabsLoaded;
+    private bool canonicalCaptureTabsLoaded;
+    private bool canonicalVaultTabsLoaded;
+    private bool canonicalAppliedJobTabsLoaded;
+    private bool canonicalCommunicationsLoaded;
     private string draftAutosaveMessage = "";
     private CancellationTokenSource? draftAutosaveCancellation;
     private Task? draftAutosaveTask;
@@ -1196,6 +1203,151 @@
         }
     }
 
+
+    private async Task LoadCanonicalCaptureTabsAsync()
+    {
+        try
+        {
+            var page = await CaptureCatalog.ReadAllPagesAsync();
+            if (disposed) return;
+            var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.SavedCaptureId))
+                .Select(tab => tab.SavedCaptureId!).ToHashSet(StringComparer.Ordinal);
+            var loaded = new List<EditorTab>();
+            foreach (var item in page.Where(item => !knownIds.Contains(item.Id)).OrderByDescending(item => item.CapturedUtc))
+            {
+                var tab = new EditorTab
+                {
+                    Name = string.IsNullOrWhiteSpace(item.KeyName) ? "Quick capture" : item.KeyName,
+                    SelectedModule = "Quick Capture",
+                    SavedCaptureId = item.Id,
+                    CaptureKey = item.KeyName,
+                    CaptureValue = item.KeyValue,
+                    CaptureDate = item.Date?.ToString("yyyy-MM-dd") ?? ""
+                };
+                tabs.Add(tab);
+                loaded.Add(tab);
+            }
+            if (loaded.Count > 0) activeTabId = loaded[0].Id;
+            canonicalCaptureTabsLoaded = true;
+            statusMessage = page.Count == 0 ? "No captures exist in the Notes workspace." : $"{page.Count} canonical Quick Capture record(s) loaded.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not load canonical Quick Capture records into Notepad.");
+            canonicalCaptureTabsLoaded = false;
+            statusMessage = "Could not load Quick Capture records. Existing canonical data was left untouched.";
+        }
+    }
+
+    private async Task LoadCanonicalVaultTabsAsync()
+    {
+        try
+        {
+            var page = await VaultCatalog.ReadAllPagesAsync();
+            if (disposed) return;
+            var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.VaultRecordId))
+                .Select(tab => tab.VaultRecordId).ToHashSet(StringComparer.Ordinal);
+            var loaded = new List<EditorTab>();
+            foreach (var record in page.Where(record => !knownIds.Contains(record.Id)).OrderByDescending(record => record.UpdatedUtc))
+            {
+                var tab = new EditorTab
+                {
+                    Name = string.IsNullOrWhiteSpace(record.Name) ? "Vault record" : record.Name,
+                    SelectedModule = "Personal Vault",
+                    VaultRecordId = record.Id,
+                    VaultName = record.Name,
+                    VaultCategory = record.Category,
+                    VaultPersonName = record.PersonName,
+                    VaultDetails = record.ProtectDetails ? "" : record.Details,
+                    VaultMaturityDate = record.MaturityDate?.ToString("yyyy-MM-dd") ?? "",
+                    VaultExpiryDate = record.ExpiryDate?.ToString("yyyy-MM-dd") ?? "",
+                    VaultRenewalDate = record.RenewalDate?.ToString("yyyy-MM-dd") ?? ""
+                };
+                tabs.Add(tab);
+                loaded.Add(tab);
+            }
+            if (loaded.Count > 0) activeTabId = loaded[0].Id;
+            canonicalVaultTabsLoaded = true;
+            statusMessage = page.Count == 0 ? "No Personal Vault records exist." : $"{page.Count} canonical Personal Vault record(s) loaded. Protected details remain protected.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not load canonical Personal Vault records into Notepad.");
+            canonicalVaultTabsLoaded = false;
+            statusMessage = "Could not load Personal Vault records. Existing canonical data was left untouched.";
+        }
+    }
+
+    private async Task LoadCanonicalAppliedJobTabsAsync()
+    {
+        try
+        {
+            var records = await AppliedJobsCatalog.ReadAllPagesAsync();
+            if (disposed) return;
+            var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.SavedAppliedJobId))
+                .Select(tab => tab.SavedAppliedJobId!).ToHashSet(StringComparer.Ordinal);
+            var loaded = new List<EditorTab>();
+            foreach (var record in records.Where(record => !knownIds.Contains(record.ProviderJobId)).OrderByDescending(record => record.RecordedAt, StringComparer.Ordinal))
+            {
+                var tab = new EditorTab
+                {
+                    Name = $"{record.Company} · {record.Title}",
+                    SelectedModule = "Applied Jobs",
+                    SavedAppliedJobId = record.ProviderJobId,
+                    JobTitle = record.Title,
+                    JobCompany = record.Company,
+                    JobLocation = record.Location,
+                    JobUrl = record.Url,
+                    JobPostedAt = record.PostedAt,
+                    JobSource = record.Source,
+                    JobDescription = record.Description,
+                    JobStatus = record.Status
+                };
+                tabs.Add(tab);
+                loaded.Add(tab);
+            }
+            if (loaded.Count > 0) activeTabId = loaded[0].Id;
+            canonicalAppliedJobTabsLoaded = true;
+            statusMessage = records.Count == 0 ? "No applied job records exist in Career / Applications." : $"{records.Count} canonical Applied Jobs record(s) loaded.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not load canonical Applied Jobs records into Notepad.");
+            canonicalAppliedJobTabsLoaded = false;
+            statusMessage = "Could not load Applied Jobs records. Existing canonical data was left untouched.";
+        }
+    }
+
+    private async Task LoadCanonicalCommunicationsAsync()
+    {
+        try
+        {
+            var settings = await CommunicationHome.LocateAsync("current");
+            if (disposed) return;
+            var tab = tabs.FirstOrDefault(item => item.SelectedModule == "Communications");
+            if (tab is null)
+            {
+                tab = new EditorTab { SelectedModule = "Communications", Name = "Communications settings" };
+                tabs.Add(tab);
+            }
+            if (settings is not null)
+            {
+                tab.CommunicationSenderName = settings.SenderName;
+                tab.CommunicationLinkedInUrl = settings.LinkedInProfileUrl;
+                tab.Description = settings.Signature;
+            }
+            activeTabId = tab.Id;
+            canonicalCommunicationsLoaded = true;
+            statusMessage = settings is null ? "No Communications settings record exists yet." : "Canonical Communications settings loaded.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not load canonical Communications settings into Notepad.");
+            canonicalCommunicationsLoaded = false;
+            statusMessage = "Could not load Communications settings. Existing canonical data was left untouched.";
+        }
+    }
+
     private void NewTab()
     {
         var tab = new EditorTab { Name = $"Untitled {tabs.Count + 1}", SelectedModule = activeModule ?? "" };
@@ -1364,6 +1516,14 @@
             await LoadCanonicalDirectoryTabsAsync();
         if (string.Equals(module, "Household Stock", StringComparison.Ordinal) && stockReady && !canonicalStockTabsLoaded)
             await LoadCanonicalStockTabsAsync();
+        if (string.Equals(module, "Quick Capture", StringComparison.Ordinal) && captureReady && !canonicalCaptureTabsLoaded)
+            await LoadCanonicalCaptureTabsAsync();
+        if (string.Equals(module, "Personal Vault", StringComparison.Ordinal) && vaultReady && !canonicalVaultTabsLoaded)
+            await LoadCanonicalVaultTabsAsync();
+        if (string.Equals(module, "Applied Jobs", StringComparison.Ordinal) && jobsReady && !canonicalAppliedJobTabsLoaded)
+            await LoadCanonicalAppliedJobTabsAsync();
+        if (string.Equals(module, "Communications", StringComparison.Ordinal) && communicationsReady && !canonicalCommunicationsLoaded)
+            await LoadCanonicalCommunicationsAsync();
     }
 
     private void MinimizeActiveWindow()
