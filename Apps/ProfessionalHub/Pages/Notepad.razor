@@ -1130,10 +1130,10 @@
         var tab = tabs.FirstOrDefault(x => x.Id == id);
         if (tab is null) return;
 
-        // Closing a Notepad document is a UI action, not a request to create
-        // canonical records in every module. Incomplete or unsaved fields must
-        // never require a connected/authorized data source just to close.
-        if (!string.IsNullOrWhiteSpace(tab.SelectedModule)) _ = PersistTabDraftAsync(tab, tab.SelectedModule);
+        // Flush the module-owned record before removing its editor surface.
+        // The row itself remains in the owning module's canonical collection.
+        if (!string.IsNullOrWhiteSpace(tab.SelectedModule))
+            await PersistTabDraftAsync(tab, tab.SelectedModule);
         var index = tabs.FindIndex(x => x.Id == id);
         var wasActive = activeTabId == id;
         tabs.RemoveAt(index);
