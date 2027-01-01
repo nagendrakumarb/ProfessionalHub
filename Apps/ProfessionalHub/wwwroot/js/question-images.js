@@ -1,7 +1,30 @@
 const liveUrls = new Set();
 
+function normalizeImageBytes(sourceBytes) {
+    if (sourceBytes instanceof Uint8Array) return sourceBytes;
+    if (sourceBytes instanceof ArrayBuffer) return new Uint8Array(sourceBytes);
+    if (ArrayBuffer.isView(sourceBytes))
+        return new Uint8Array(sourceBytes.buffer, sourceBytes.byteOffset, sourceBytes.byteLength);
+    if (typeof sourceBytes === "string") {
+        // .NET byte[] values can cross the JSON interop boundary as Base64.
+        // Decode explicitly rather than passing the string to Uint8Array's
+        // length constructor (which would silently create an empty image).
+        const binary = atob(sourceBytes);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index++)
+            bytes[index] = binary.charCodeAt(index);
+        return bytes;
+    }
+    if (Array.isArray(sourceBytes)) return Uint8Array.from(sourceBytes);
+    if (sourceBytes && typeof sourceBytes === "object" && Number.isSafeInteger(sourceBytes.length))
+        return Uint8Array.from(sourceBytes);
+    throw new TypeError("Question image data has an unsupported format.");
+}
+
 export function createObjectUrl(sourceBytes, mimeType) {
-    const bytes = sourceBytes instanceof Uint8Array ? sourceBytes : new Uint8Array(sourceBytes);
+    const bytes = normalizeImageBytes(sourceBytes);
+    if (bytes.length === 0)
+        throw new TypeError("Question image data is empty.");
     const url = URL.createObjectURL(new Blob([bytes], { type: mimeType || "application/octet-stream" }));
     liveUrls.add(url);
     return url;
