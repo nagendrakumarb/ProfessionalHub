@@ -1476,7 +1476,7 @@
             statusMessage = "Enter a name for the vault record before saving.";
             return;
         }
-        if (tab.VaultCategory.Length > 100 || tab.VaultPersonName.Length > 120)
+        if (!canonicalAutosaveInProgress && (tab.VaultCategory.Length > 100 || tab.VaultPersonName.Length > 120))
         {
             statusMessage = "The category or person name is too long.";
             return;
@@ -1736,12 +1736,14 @@
             return;
         }
         var expectedAmount = 0m;
-        if (!string.IsNullOrWhiteSpace(tab.PaymentExpectedAmount)
-            && (!decimal.TryParse(tab.PaymentExpectedAmount, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out expectedAmount) || expectedAmount < 0))
+        var paymentAmountValid = string.IsNullOrWhiteSpace(tab.PaymentExpectedAmount)
+            || (decimal.TryParse(tab.PaymentExpectedAmount, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out expectedAmount) && expectedAmount >= 0);
+        if (!paymentAmountValid && !canonicalAutosaveInProgress)
         {
             statusMessage = "Enter a valid expected amount (zero or greater).";
             return;
         }
+        if (!paymentAmountValid) expectedAmount = 0;
         if (!canonicalAutosaveInProgress && tab.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase)
             && !string.IsNullOrWhiteSpace(tab.PaymentUpiId)
             && !System.Text.RegularExpressions.Regex.IsMatch(tab.PaymentUpiId, @"^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$"))
@@ -2067,12 +2069,12 @@
         DateOnly? capturedDate = null;
         if (!string.IsNullOrWhiteSpace(tab.CaptureDate))
         {
-            if (!DateOnly.TryParse(tab.CaptureDate, out var parsed))
+            if (DateOnly.TryParse(tab.CaptureDate, out var parsed)) capturedDate = parsed;
+            else if (!canonicalAutosaveInProgress)
             {
                 statusMessage = "Choose a valid capture date.";
                 return;
             }
-            capturedDate = parsed;
         }
         saving = true;
         try
