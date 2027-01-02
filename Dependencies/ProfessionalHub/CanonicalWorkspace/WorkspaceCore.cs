@@ -231,121 +231,6 @@ public interface IPagedYamlRecordProvider : IYamlRecordProvider
         CancellationToken ct = default);
 }
 
-public interface ICanonicalHome<TKey, TItem> where TKey : notnull
-{
-    ValueTask<TItem?> LocateAsync(TKey key, CancellationToken ct = default);
-    ValueTask<CheckoutLease<TKey,TItem>> CheckoutAsync(TKey key, CancellationToken ct = default);
-    ValueTask<CheckoutLease<TKey,TItem>> CheckoutAsync(TKey key, string borrowerComponent, CancellationToken ct = default);
-    ValueTask<ReturnResult> ReturnAsync(CheckoutLease<TKey,TItem> lease, TItem updated, CancellationToken ct = default);
-    ValueTask ReleaseWithoutChangesAsync(CheckoutLease<TKey,TItem> lease);
-}
-
-/// <summary>Explicit delete capability exposed by the owner of one canonical shelf.</summary>
-public interface ICanonicalDeletableHome<TKey, TItem> where TKey : notnull
-{
-    ValueTask DeleteAsync(TKey key, string? expectedVersionToken, CancellationToken ct = default);
-}
-
-/// <summary>Explicit create capability exposed by the owner of one canonical shelf.</summary>
-public interface ICanonicalCreatableHome<TKey, TItem> where TKey : notnull
-{
-    ValueTask<ReturnResult> CreateAsync(TItem item, CancellationToken ct = default);
-}
-
-/// <summary>Read-only paged catalog contract published by the owner of one canonical shelf.</summary>
-public interface ICanonicalShelfCatalog<TItem>
-{
-    ValueTask<YamlRecordPage<TItem>> ReadPageAsync(int offset = 0, int limit = 30, CancellationToken ct = default);
-}
-public sealed class CanonicalYamlHome<TKey,TItem>(IYamlRecordProvider storage,IYamlRecordSerializer serializer,Func<TKey,string> pathForKey,Func<TItem,TKey> keyForItem) : ICanonicalHome<TKey,TItem> where TKey:notnull
-{
-    private readonly ConcurrentDictionary<Guid,CheckoutLease<TKey,TItem>> leases=new();
-    public async ValueTask<TItem?> LocateAsync(TKey key,CancellationToken ct=default)
-    {
-        var read=await storage.ReadAsync(pathForKey(key),ct);
-        return read.Yaml is null?default:serializer.Deserialize<TItem>(read.Yaml);
-    }
-    public async ValueTask<CheckoutLease<TKey,TItem>> CheckoutAsync(TKey key,CancellationToken ct=default)
-        => await CheckoutAsync(key,"unspecified",ct);
-    public async ValueTask<CheckoutLease<TKey,TItem>> CheckoutAsync(TKey key,string borrowerComponent,CancellationToken ct=default)
-    {
-        var read=await storage.ReadAsync(pathForKey(key),ct);if(read.Yaml is null)throw new KeyNotFoundException($"Canonical record '{key}' was not found.");
-        var value=serializer.Deserialize<TItem>(read.Yaml)??throw new InvalidDataException($"Canonical record '{key}' contains invalid YAML.");
-        var lease=new CheckoutLease<TKey,TItem>(Guid.NewGuid(),key,value,read.VersionToken??string.Empty,id=>leases.TryRemove(id,out _),borrowerComponent);leases[lease.LeaseId]=lease;return lease;
-    }
-    public async ValueTask<ReturnResult> ReturnAsync(CheckoutLease<TKey,TItem> lease,TItem updated,CancellationToken ct=default)
-    {
-        if(!((ICollection<KeyValuePair<Guid,CheckoutLease<TKey,TItem>>>)leases).Remove(new(lease.LeaseId,lease)))
-            throw new InvalidOperationException("Lease is not active or is owned by another canonical home.");
-        try
-        {
-            if(!EqualityComparer<TKey>.Default.Equals(keyForItem(updated),lease.Key))
-                throw new InvalidOperationException("A returned canonical entity cannot change its key.");
-
-            var result=await storage.WriteAsync(pathForKey(lease.Key),serializer.Serialize(updated),lease.Version,ct);
-            return new ReturnResult(result.Success,result.ConflictDetected,result.NewVersionToken);
-        }
-        finally
-        {
-            // A return attempt ends the checkout even when validation, provider I/O,
-            // or cancellation fails. The caller must obtain a fresh version before retrying.
-            lease.Dispose();
-            leases.TryRemove(lease.LeaseId,out _);
-        }
-    }
-    public ValueTask ReleaseWithoutChangesAsync(CheckoutLease<TKey,TItem> lease)
-    {
-        if(!((ICollection<KeyValuePair<Guid,CheckoutLease<TKey,TItem>>>)leases).Remove(new(lease.LeaseId,lease)))
-            throw new InvalidOperationException("Lease is not active or is owned by another canonical home.");
-        lease.Dispose();
-        return ValueTask.CompletedTask;
-    }
-}
-public sealed class InMemoryCanonicalHome<TKey,TItem> : ICanonicalHome<TKey,TItem> where TKey : notnull
-{
-    private sealed record Entry(TItem Value, string Version); private readonly ConcurrentDictionary<TKey,Entry> entries = new(); private readonly ConcurrentDictionary<Guid,CheckoutLease<TKey,TItem>> leases = new(); private readonly Func<TItem,TItem> copy; private readonly Func<TItem,TKey>? keyForItem;
-    public InMemoryCanonicalHome(Func<TItem,TItem>? copy = null, Func<TItem,TKey>? keyForItem = null)
-    {
-        this.copy=copy??(value=>System.Text.Json.JsonSerializer.Deserialize<TItem>(System.Text.Json.JsonSerializer.Serialize(value))!);
-        this.keyForItem=keyForItem;
-    }
-    public void Seed(TKey key, TItem value) => entries[key] = new(copy(value), Guid.NewGuid().ToString("N"));
-    public ValueTask<TItem?> LocateAsync(TKey key,CancellationToken ct=default)=>ValueTask.FromResult(entries.TryGetValue(key,out var e)?copy(e.Value):default);
-    public ValueTask<CheckoutLease<TKey,TItem>> CheckoutAsync(TKey key, CancellationToken ct = default) => CheckoutAsync(key,"unspecified",ct);
-    public ValueTask<CheckoutLease<TKey,TItem>> CheckoutAsync(TKey key,string borrowerComponent,CancellationToken ct = default) { if (!entries.TryGetValue(key,out var e)) throw new KeyNotFoundException(); var l = new CheckoutLease<TKey,TItem>(Guid.NewGuid(),key,copy(e.Value),e.Version,borrower:borrowerComponent); leases[l.LeaseId] = l; return ValueTask.FromResult(l); }
-    public ValueTask<ReturnResult> ReturnAsync(CheckoutLease<TKey,TItem> lease,TItem updated,CancellationToken ct = default)
-    {
-        if (!((ICollection<KeyValuePair<Guid,CheckoutLease<TKey,TItem>>>)leases).Remove(new(lease.LeaseId,lease)))
-            throw new InvalidOperationException("Lease is not active or is owned by another canonical home.");
-        try
-        {
-            if (keyForItem is not null && !EqualityComparer<TKey>.Default.Equals(keyForItem(updated), lease.Key))
-                throw new InvalidOperationException("A returned canonical entity cannot change its key.");
-
-            if (!entries.TryGetValue(lease.Key, out var current) || current.Version != lease.Version)
-                return ValueTask.FromResult(new ReturnResult(false, true, current?.Version));
-
-            var version = Guid.NewGuid().ToString("N");
-            entries[lease.Key] = new(copy(updated), version);
-            return ValueTask.FromResult(new ReturnResult(true, false, version));
-        }
-        finally
-        {
-            // Match the persistent provider: failed validation or copying must not
-            // leave an editable lease alive after a return attempt.
-            lease.Dispose();
-        }
-    }
-    public ValueTask ReleaseWithoutChangesAsync(CheckoutLease<TKey,TItem> lease)
-    {
-        if(!((ICollection<KeyValuePair<Guid,CheckoutLease<TKey,TItem>>>)leases).Remove(new(lease.LeaseId,lease)))
-            throw new InvalidOperationException("Lease is not active or is owned by another canonical home.");
-        lease.Dispose();
-        return ValueTask.CompletedTask;
-    }
-}
-public sealed class CanonicalConflictException(object? key) : Exception($"Canonical record '{key}' changed after checkout.");
-
 public enum ExceptionSeverity { Info, Warning, Error, Critical }
 public sealed record ExceptionRecord(string Code,string Family,string EntityKey,string Message,ExceptionSeverity Severity,double? Actual = null,double? Threshold = null);
 public sealed record ExceptionRule(string Code,string Family,string EntityKey,string Metric,double Actual,string Operator,double Threshold,double? Previous = null,ExceptionSeverity Severity = ExceptionSeverity.Warning);
@@ -453,7 +338,7 @@ public sealed class ExceptionEngine
     private static string Csv(string value)=>$"\"{value.Replace("\"","\"\"")}\"";
 }
 
-public sealed record CareerDocument(string Key,string Title,string Category,string Text,string? OriginalFileName,string? FileContentBase64,string? MimeType,DateTimeOffset LastModifiedUtc,string? VersionToken) : ICanonicalEntity<string>
+public sealed record CareerDocument(string Key,string Title,string Category,string Text,string? OriginalFileName,string? FileContentBase64,string? MimeType,DateTimeOffset LastModifiedUtc,string? VersionToken )
 {
     public CareerDocument(string key,string title,string category,string text,string? originalFileName=null,string? fileContentBase64=null,string? mimeType=null)
         :this(key,title,category,text,originalFileName,fileContentBase64,mimeType,DateTimeOffset.UtcNow,null){}

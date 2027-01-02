@@ -1,8 +1,7 @@
-using ProfessionalHub.CanonicalWorkspace;
 
 namespace ProfessionalHub.Services;
 
-public sealed class SpreadsheetTemplateDefinition : ICanonicalEntity<string>
+public sealed class SpreadsheetTemplateDefinition
 {
     public string ModuleName => "Import";
     public string EntityFolder => "Templates";
@@ -21,7 +20,7 @@ public sealed class SpreadsheetFieldMapping
     public string TargetField { get; set; } = "";
 }
 
-public sealed class SpreadsheetTemplateMapperDefinition : ICanonicalEntity<string>
+public sealed class SpreadsheetTemplateMapperDefinition
 {
     public string ModuleName => "Import";
     public string EntityFolder => "Mappers";

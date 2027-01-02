@@ -5,7 +5,6 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using Microsoft.JSInterop;
-using ProfessionalHub.CanonicalWorkspace;
 
 namespace ProfessionalHub.Services;
 
@@ -113,7 +112,7 @@ public sealed class ResumeHeadingStyleService
     }
 }
 
-public sealed class FinanceRecord : ICanonicalEntity<string>
+public sealed class FinanceRecord
 {
     public string ModuleName => "Finance";
     public string EntityFolder => "Transactions";
@@ -139,7 +138,7 @@ public sealed class FinanceRecord : ICanonicalEntity<string>
     public int Year => TransactionDate.Year;
 }
 
-public sealed class PaymentSettlement : ICanonicalEntity<string>
+public sealed class PaymentSettlement
 {
     public string ModuleName => "Finance";
     public string EntityFolder => "Settlements";
@@ -170,7 +169,7 @@ public sealed class PaymentSettlement : ICanonicalEntity<string>
     public DateTimeOffset? SubmittedUtc { get; set; }
 }
 
-public sealed class FinanceContributor : ICanonicalEntity<string>
+public sealed class FinanceContributor
 {
     public string ModuleName => "Finance";
     public string EntityFolder => "Contributors";
@@ -212,7 +211,7 @@ public sealed class FinanceBillLine
     public List<string> AppliedSettlementIds { get; set; } = [];
 }
 
-public sealed class FinancialYearOptions : ICanonicalEntity<string>
+public sealed class FinancialYearOptions
 {
     public string Id => "current";
     public string ModuleName => "Finance";
@@ -225,7 +224,7 @@ public sealed class FinancialYearOptions : ICanonicalEntity<string>
     public int EndYearFor(int startYear) => StartMonth == 1 ? startYear : startYear + 1;
 }
 
-public sealed class MedicalRecord : ICanonicalEntity<string>
+public sealed class MedicalRecord
 {
     public string ModuleName => "Health";
     public string EntityFolder => "MedicalRecords";
@@ -248,7 +247,7 @@ public sealed class MedicalRecord : ICanonicalEntity<string>
     public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
 }
 
-public sealed class StickyReminderSchedule : ICanonicalEntity<string>
+public sealed class StickyReminderSchedule
 {
     public string ModuleName => "Reminders";
     public string EntityFolder => "Sticky";
@@ -273,7 +272,7 @@ public sealed class StickyReminderSchedule : ICanonicalEntity<string>
     public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
 }
 
-public sealed class MedicalFamilyMember : ICanonicalEntity<string>
+public sealed class MedicalFamilyMember
 {
     public string ModuleName => "Health";
     public string EntityFolder => "FamilyMembers";
@@ -288,7 +287,7 @@ public sealed class MedicalFamilyMember : ICanonicalEntity<string>
     public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
 }
 
-public sealed class HouseholdStockItem : ICanonicalEntity<string>
+public sealed class HouseholdStockItem
 {
     public string ModuleName => "Stock";
     public string EntityFolder => "Items";

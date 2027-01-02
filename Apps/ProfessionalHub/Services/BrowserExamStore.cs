@@ -425,7 +425,7 @@ public sealed class BrowserExamStore(
     private async ValueTask<IJSObjectReference> GetModuleAsync() => _module ??= await js.InvokeAsync<IJSObjectReference>("import", "./js/openexam-storage.js");
 }
 
-public sealed class StoredExam : ICanonicalEntity<string>
+public sealed class StoredExam
 {
     public string ModuleName => "Exams";
     public string EntityFolder => "Library";
@@ -453,7 +453,7 @@ public sealed class StoredExamVersionSnapshot
     public string ContentSha256 { get; set; } = string.Empty;
 }
 
-public sealed class StoredAttempt : ICanonicalEntity<string>
+public sealed class StoredAttempt
 {
     public string ModuleName => "Exams";
     public string EntityFolder => "Attempts";
@@ -512,7 +512,7 @@ public sealed class ProfileImportSummary
     public string CreatedUtc { get; set; } = string.Empty;
 }
 
-public sealed class StoredCertificate : ICanonicalEntity<string>
+public sealed class StoredCertificate
 {
     public string ModuleName => "Exams";
     public string EntityFolder => "Certificates";
@@ -550,7 +550,7 @@ public sealed class StorageStatus
     public double Quota { get; set; }
 }
 
-public sealed class StoredScheduledExam : ICanonicalEntity<string>
+public sealed class StoredScheduledExam
 {
     public string ModuleName => "Exams";
     public string EntityFolder => "Scheduled";
