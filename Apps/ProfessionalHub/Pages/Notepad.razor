@@ -4,37 +4,21 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
 @inject ModuleRecordRepository RecordRepository
+@inject ModuleRecordRepository Records
 @inject IJSRuntime JS
 @inject Microsoft.Extensions.Logging.ILogger<Notepad> Logger
 @inject NavigationManager Navigation
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,StickyReminderSchedule> ReminderCreateHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,StickyReminderSchedule> ReminderHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<StickyReminderSchedule> ReminderCatalog
 
 
 @inject PersonalRecordsService PersonalRecords
 @inject FinanceBalanceReminderService FinanceBalanceReminders
 
 
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<QuickCaptureItem> CaptureCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,HouseholdStockItem> StockHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,HouseholdStockItem> StockCreateHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<ProfessionalHub.Services.FinanceRecord> FinanceCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<ProfessionalHub.Services.MedicalRecord> MedicalCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,CommunicationSettings> CommunicationHome
 @inject JobApplicationStore JobApplications
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<ProfessionalHub.Models.AppliedJobRecord> AppliedJobsCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,ProfessionalHub.Services.VaultRecord> VaultHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,ProfessionalHub.Services.VaultRecord> VaultCreateHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<ProfessionalHub.Services.VaultRecord> VaultCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<ProfessionalHub.Services.DirectoryPerson> VaultPeopleCatalog
 @inject ProfessionalHub.Services.ResumeParserService ResumeParser
 @inject ProfessionalHub.Services.AtsCompatibilityService AtsCompatibility
 @inject ProfessionalHub.Services.ICareerDocumentCatalog CareerDocuments
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,ProfessionalHub.CanonicalWorkspace.CareerDocument> CareerDocumentHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,CommunicationSettings> CommunicationCreateHome
 
 <PageTitle>Intelligent Notepad | Professional Hub</PageTitle>
 <main class="ph-notepad">
@@ -936,7 +920,7 @@
             if (disposed) return;
             if (status.Mapped && status.PermissionGranted)
             {
-                var config = UserStorageConfiguration.WithDefaults(await StorageConfigurationHome.LocateAsync("current"));
+                var config = UserStorageConfiguration.WithDefaults(await Records.GetAsync<UserStorageConfiguration>("Settings","FeatureConfiguration","current"));
                 if (disposed) return;
                 ready = config.Features.GetValueOrDefault("Sticky notes and reminders");
                 directoryReady = config.Features.GetValueOrDefault("People directory and personal vault");
@@ -973,7 +957,7 @@
         {
             if (vaultReady)
             {
-                vaultPeople = (await VaultPeopleCatalog.ReadAllPagesAsync()).ToList();
+                vaultPeople = (await ReadAllAsync<DirectoryPerson>("Directory","People",x=>x.Id)).ToList();
                 if (disposed) return;
             }
         }
@@ -1088,7 +1072,7 @@
     {
         try
         {
-            var reminders = (await ReminderCatalog.ReadAllPagesAsync()).OrderByDescending(item => item.ScheduledAtLocal).ToList();
+            var reminders = (await ReadAllAsync<StickyReminderSchedule>("Reminders","Sticky",x=>x.Id)).OrderByDescending(item => item.ScheduledAtLocal).ToList();
             if (disposed) return;
             var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.SavedReminderId))
                 .Select(tab => tab.SavedReminderId!)
@@ -1148,7 +1132,7 @@
     {
         try
         {
-            var people = await VaultPeopleCatalog.ReadAllPagesAsync();
+            var people = await ReadAllAsync<DirectoryPerson>("Directory","People",x=>x.Id);
             if (disposed) return;
             var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.SavedDirectoryId))
                 .Select(tab => tab.SavedDirectoryId!).ToHashSet(StringComparer.Ordinal);
@@ -1192,7 +1176,7 @@
     {
         try
         {
-            var items = await StockCatalog.ReadAllPagesAsync();
+            var items = await ReadAllAsync<HouseholdStockItem>("Stock","Items",x=>x.Id);
             if (disposed) return;
             var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.SavedStockId))
                 .Select(tab => tab.SavedStockId!).ToHashSet(StringComparer.Ordinal);
@@ -1238,7 +1222,7 @@
     {
         try
         {
-            var page = await CaptureCatalog.ReadAllPagesAsync();
+            var page = await ReadAllAsync<QuickCaptureItem>("Notes","Captures",x=>x.Id);
             if (disposed) return;
             var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.SavedCaptureId))
                 .Select(tab => tab.SavedCaptureId!).ToHashSet(StringComparer.Ordinal);
@@ -1273,7 +1257,7 @@
     {
         try
         {
-            var page = await VaultCatalog.ReadAllPagesAsync();
+            var page = await ReadAllAsync<VaultRecord>("Vault","Entries",x=>x.Id);
             if (disposed) return;
             var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.VaultRecordId))
                 .Select(tab => tab.VaultRecordId).ToHashSet(StringComparer.Ordinal);
@@ -1312,7 +1296,7 @@
     {
         try
         {
-            var records = await AppliedJobsCatalog.ReadAllPagesAsync();
+            var records = await ReadAllAsync<ProfessionalHub.Models.AppliedJobRecord>("Career","Applications",x=>x.Fingerprint);
             if (disposed) return;
             var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.SavedAppliedJobId))
                 .Select(tab => tab.SavedAppliedJobId!).ToHashSet(StringComparer.Ordinal);
@@ -1353,7 +1337,7 @@
     {
         try
         {
-            var settings = await CommunicationHome.LocateAsync("current");
+            var settings = await Records.GetAsync<CommunicationSettings>("Communications","Settings","current");
             if (disposed) return;
             var tab = tabs.FirstOrDefault(item => item.SelectedModule == "Communications");
             if (tab is null)
@@ -1385,7 +1369,7 @@
     {
         try
         {
-            var records = await FinanceCatalog.ReadAllPagesAsync();
+            var records = await ReadAllAsync<FinanceRecord>("Finance","Transactions",x=>x.Id);
             if (disposed) return;
             var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.SavedFinanceId))
                 .Select(tab => tab.SavedFinanceId!).ToHashSet(StringComparer.Ordinal);
@@ -1429,7 +1413,7 @@
     {
         try
         {
-            var records = await MedicalCatalog.ReadAllPagesAsync();
+            var records = await ReadAllAsync<MedicalRecord>("Health","MedicalRecords",x=>x.Id);
             if (disposed) return;
             var knownIds = tabs.Where(tab => !string.IsNullOrWhiteSpace(tab.SavedMedicalId))
                 .Select(tab => tab.SavedMedicalId!).ToHashSet(StringComparer.Ordinal);
@@ -1973,12 +1957,12 @@ if (!canonicalAutosaveInProgress && (tab.VaultCategory.Length > 100 || tab.Vault
             ProfessionalHub.Services.VaultRecord record;
             if (!string.IsNullOrWhiteSpace(tab.VaultRecordId))
             {
-                lease = await VaultHome.CheckoutAsync(tab.VaultRecordId, "Notepad");
+                lease = await Records.CheckoutAsync<VaultRecord>("Vault","Entries",tab.VaultRecordId,"Notepad");
                 record = lease.WorkingCopy;
                 if (record.ProtectDetails)
                 {
                     statusMessage = "This record has protected details. Open Personal Vault to edit it with the vault passphrase.";
-                    await VaultHome.ReleaseWithoutChangesAsync(lease);
+                    await Records.ReleaseWithoutChangesAsync(lease);
                     lease = null;
                     return;
                 }
@@ -1991,8 +1975,8 @@ if (!canonicalAutosaveInProgress && (tab.VaultCategory.Length > 100 || tab.Vault
                 record.ExpiryDate = expiry;
                 record.RenewalDate = renewal;
                 record.UpdatedUtc = DateTimeOffset.UtcNow;
-                var returned = await VaultHome.ReturnAsync(lease, record);
-                if (!lease.IsReleased) await VaultHome.ReleaseWithoutChangesAsync(lease);
+                var returned = await Records.ReturnAsync("Vault","Entries",lease,record,x=>x.Id);
+                if (!lease.IsReleased) await Records.ReleaseWithoutChangesAsync(lease);
                 lease = null;
                 if (!returned.Success) throw new InvalidOperationException("The vault record changed elsewhere. Reopen it before saving.");
             }
@@ -2009,7 +1993,7 @@ if (!canonicalAutosaveInProgress && (tab.VaultCategory.Length > 100 || tab.Vault
                     ExpiryDate = expiry,
                     RenewalDate = renewal
                 };
-                var created = await VaultCreateHome.CreateAsync(record);
+                var created = await Records.CreateAsync("Vault","Entries",record,x=>x.Id);
                 if (!created.Success) throw new IOException("The selected data source could not create the vault record.");
                 tab.VaultRecordId = record.Id;
             }
@@ -2023,7 +2007,7 @@ if (!canonicalAutosaveInProgress && (tab.VaultCategory.Length > 100 || tab.Vault
         }
         finally
         {
-            if (lease is not null) try { await VaultHome.ReleaseWithoutChangesAsync(lease); } catch { }
+            if (lease is not null) try { await Records.ReleaseWithoutChangesAsync(lease); } catch { }
             saving = false;
         }
     }
@@ -2150,7 +2134,7 @@ DateOnly? birthday = null;
         saving = true;
         try
         {
-            var existing = await CommunicationHome.LocateAsync("current");
+            var existing = await Records.GetAsync<CommunicationSettings>("Communications","Settings","current");
             if (existing is null)
             {
                 var settings = new CommunicationSettings
@@ -2159,7 +2143,7 @@ DateOnly? birthday = null;
                     Signature = ActiveTab.Description,
                     LinkedInProfileUrl = ActiveTab.CommunicationLinkedInUrl.Trim()
                 };
-                var created = await CommunicationCreateHome.CreateAsync(settings);
+                var created = await Records.CreateAsync("Communications","Settings",settings,_=>"current");
                 if (!created.Success && !created.ConflictDetected)
                     throw new IOException("Communications settings could not be created in the selected Data Source.");
                 if (created.ConflictDetected)
@@ -2179,19 +2163,19 @@ DateOnly? birthday = null;
 
     private async Task UpdateCommunicationsAsync()
     {
-        var lease = await CommunicationHome.CheckoutAsync("current", "Notepad communications editor");
+        var lease = await Records.CheckoutAsync<CommunicationSettings>("Communications","Settings","current","Notepad communications editor");
         try
         {
             var settings = lease.WorkingCopy;
             settings.SenderName = ActiveTab.CommunicationSenderName.Trim();
             settings.Signature = ActiveTab.Description;
             settings.LinkedInProfileUrl = ActiveTab.CommunicationLinkedInUrl.Trim();
-            var returned = await CommunicationHome.ReturnAsync(lease, settings);
+            var returned = await Records.ReturnAsync("Communications","Settings",lease,settings,_=>"current");
             if (!returned.Success) throw new IOException("Communications settings changed elsewhere. Reload them before saving again.");
         }
         finally
         {
-            if (!lease.IsReleased) await CommunicationHome.ReleaseWithoutChangesAsync(lease);
+            if (!lease.IsReleased) await Records.ReleaseWithoutChangesAsync(lease);
         }
     }
 
@@ -2292,29 +2276,29 @@ saving = true;
             }
             else
             {
-                var lease = await StockHome.CheckoutAsync(tab.SavedStockId, "Notepad stock editor");
+                var lease = await Records.CheckoutAsync<HouseholdStockItem>("Stock","Items",tab.SavedStockId,"Notepad stock editor");
                 try
                 {
                     item = lease.WorkingCopy;
                     ApplyStockValues(item, tab, quantity, threshold, dailyUse, leadDays);
-                    var returned = await StockHome.ReturnAsync(lease, item);
+                    var returned = await Records.ReturnAsync("Stock","Items",lease,item,x=>x.Id);
                     if (!returned.Success) throw new IOException("This stock item changed elsewhere. Reload it before saving again.");
                 }
                 finally
                 {
-                    if (!lease.IsReleased) await StockHome.ReleaseWithoutChangesAsync(lease);
+                    if (!lease.IsReleased) await Records.ReleaseWithoutChangesAsync(lease);
                 }
             }
             if (string.IsNullOrWhiteSpace(tab.SavedStockId))
             {
                 ApplyStockValues(item, tab, quantity, threshold, dailyUse, leadDays);
-                var created = await StockCreateHome.CreateAsync(item);
+                var created = await Records.CreateAsync("Stock","Items",item,x=>x.Id);
                 if (!created.Success) throw new IOException("The stock item could not be saved to the selected Data Source.");
                 tab.SavedStockId = item.Id;
             }
             try
             {
-                var allStock = await StockCatalog.ReadAllPagesAsync();
+                var allStock = await ReadAllAsync<HouseholdStockItem>("Stock","Items",x=>x.Id);
                 await JS.InvokeVoidAsync("professionalHub.reminders.setInventory", allStock.Select(x => new
                 {
                     id = x.Id, name = x.Name, category = x.Category, quantity = x.Quantity, unit = x.Unit,
@@ -2929,6 +2913,19 @@ DateTime? scheduled = null;
         catch (Exception ex) { statusMessage = $"Could not save the reminder: {ex.Message}"; }
         finally { saving = false; }
     }
+    private async Task<List<T>> ReadAllAsync<T>(string module,string entity,Func<T,string> idSelector) where T:class
+    {
+        var all=new List<T>();var offset=0;
+        while(true)
+        {
+            var page=await Records.ListPageAsync<T>(ModuleCollectionRegistry.GetRequiredFeatureFile(module,entity),module,entity,idSelector,offset,100);
+            all.AddRange(page.Items);
+            if(!page.HasMore||page.Items.Count==0)return all;
+            offset+=page.Items.Count;
+        }
+    }
+
+
 }
 
 

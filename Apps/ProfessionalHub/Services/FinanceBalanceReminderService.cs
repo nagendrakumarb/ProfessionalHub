@@ -91,19 +91,5 @@ public sealed class FinanceBalanceReminderService(
         }
     }
 
-    private async Task<List<StickyReminderSchedule>> ReadAllAsync()
-    {
-        var all = new List<StickyReminderSchedule>(); var offset = 0;
-        while (true)
-        {
-            var page = await records.ListPageAsync<StickyReminderSchedule>(
-                ModuleCollectionRegistry.GetRequiredFeatureFile("Reminders","Sticky"),
-                "Reminders","Sticky",x=>x.Id,offset,100);
-            all.AddRange(page.Items);
-            if (!page.HasMore || page.Items.Count == 0) return all;
-            offset += page.Items.Count;
-        }
-    }
-
     private static string Money(decimal amount)=>amount.ToString("C2",System.Globalization.CultureInfo.GetCultureInfo("en-IN"));
 }
