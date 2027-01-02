@@ -11,8 +11,8 @@
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,StickyReminderSchedule> ReminderCreateHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,StickyReminderSchedule> ReminderHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<StickyReminderSchedule> ReminderCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,DirectoryPerson> DirectoryHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,DirectoryPerson> DirectoryCreateHome
+
+
 @inject PersonalRecordsService PersonalRecords
 @inject FinanceBalanceReminderService FinanceBalanceReminders
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,QuickCaptureItem> CaptureHome
@@ -2104,13 +2104,13 @@ DateOnly? birthday = null;
                     Address = tab.DirectoryAddress.Trim(),
                     Notes = tab.Description
                 };
-                var created = await DirectoryCreateHome.CreateAsync(person);
-                if (!created.Success) throw new IOException("The directory record could not be created in the selected Data Source.");
+                var created = await RecordRepository.SaveAsync("Directory", "People", person, person.Id);
+                if (!created.IsSuccess) throw new IOException(created.Error ?? "The directory record could not be created in the selected Data Source.");
                 tab.SavedDirectoryId = person.Id;
             }
             else
             {
-                var lease = await DirectoryHome.CheckoutAsync(tab.SavedDirectoryId, "Notepad directory editor");
+                var lease = await RecordRepository.CheckoutAsync<DirectoryPerson>("Directory", "People", tab.SavedDirectoryId, "Notepad directory editor");
                 try
                 {
                     var person = lease.WorkingCopy;
@@ -2124,12 +2124,12 @@ DateOnly? birthday = null;
                     person.Address = tab.DirectoryAddress.Trim();
                     person.Notes = tab.Description;
                     person.UpdatedUtc = DateTimeOffset.UtcNow;
-                    var returned = await DirectoryHome.ReturnAsync(lease, person);
+                    var returned = await RecordRepository.ReturnAsync("Directory", "People", lease, person, item => item.Id);
                     if (!returned.Success) throw new IOException("The directory record changed elsewhere. Reload it before saving again.");
                 }
                 finally
                 {
-                    if (!lease.IsReleased) await DirectoryHome.ReleaseWithoutChangesAsync(lease);
+                    if (!lease.IsReleased) await RecordRepository.ReleaseWithoutChangesAsync(lease);
                 }
             }
             tab.Name = tab.DirectoryName.Trim();
