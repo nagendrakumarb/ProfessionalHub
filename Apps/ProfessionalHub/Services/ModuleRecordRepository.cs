@@ -33,6 +33,8 @@ public sealed record RecordSaveResult(
 /// </summary>
 public sealed class ModuleRecordRepository(CanonicalCollectionStore canonical)
 {
+    public int ActiveLeaseCount => canonical.ActiveLeaseCount;
+
     public async Task<T?> GetAsync<T>(
         string module, string entity, string id, CancellationToken ct = default)
         where T : class =>

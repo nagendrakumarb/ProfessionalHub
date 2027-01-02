@@ -5,7 +5,7 @@ namespace ProfessionalHub.Services;
 /// <summary>
 /// Typed compatibility adapter for existing shelf consumers. All physical
 /// storage, YAML envelopes, feature checks, checkout leases and version checks
-/// are owned by CanonicalCollectionStore.
+/// are owned by ModuleRecordRepository.
 /// </summary>
 public sealed class CanonicalShelfHome<T>(
     ModuleRecordRepository records,
@@ -65,7 +65,7 @@ public sealed class CanonicalShelfHome<T>(
             throw new IOException(result.Error ?? $"Could not delete canonical record '{key}'.");
     }
 
-    public int ActiveLeaseCount => 0;
+    public int ActiveLeaseCount => records.ActiveLeaseCount;
 }
 
 public static class CanonicalShelfCatalogExtensions
