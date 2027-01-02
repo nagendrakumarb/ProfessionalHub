@@ -2764,13 +2764,32 @@ DateOnly? capturedDate = null;
                 : $"{saved} {module} record{(saved == 1 ? "" : "s")} saved to the module; {alreadyCurrent} unchanged record{(alreadyCurrent == 1 ? " was" : "s were")} skipped.";
     }
 
+    // All module adapters report through the same status channel. Treat only an
+    // affirmative save result as success; validation, access, conflict and
+    // persistence errors must leave the draft dirty so the autosave can retry.
     private static bool IsSuccessfulModuleSave(string message)
-        => !string.IsNullOrWhiteSpace(message)
-            && message.Contains("saved", StringComparison.OrdinalIgnoreCase)
-            && !message.Contains("could not", StringComparison.OrdinalIgnoreCase)
-            && !message.Contains("not saved", StringComparison.OrdinalIgnoreCase)
-            && !message.Contains("unavailable", StringComparison.OrdinalIgnoreCase)
-            && !message.Contains("retry", StringComparison.OrdinalIgnoreCase);
+    {
+        if (string.IsNullOrWhiteSpace(message)) return false;
+
+        var value = message.Trim();
+        var failureSignals = new[]
+        {
+            "could not", "couldn't", "not saved", "unsaved", "unavailable",
+            "will retry", "retry", "failed", "failure", "error", "invalid",
+            "not yet valid", "choose a valid", "enter a valid", "enter an amount",
+            "changed elsewhere", "reopen", "reload it", "not found",
+            "could not be found", "protected details", "no record was saved",
+            "connect and authorize", "enable the module"
+        };
+        if (failureSignals.Any(signal => value.Contains(signal, StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        // The module-specific handlers use these affirmative results only after
+        // their create/update operation has completed. Reminder additionally
+        // verifies the canonical record by stable ID before reaching this point.
+        return value.Contains("saved", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("already saved", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static string ModuleSnapshotKey(EditorTab document, EntryLine? line, string module)
         => $"{document.Id:N}:{(line is null ? "main" : line.Id.ToString("N"))}:{module}";
@@ -2785,7 +2804,11 @@ DateOnly? capturedDate = null;
 
     private async Task SaveCurrentEntryAsync()
     {
-        if (!CanSaveSelectedModule) return;
+        if (!CanSaveSelectedModule)
+        {
+            statusMessage = $"{SelectedModule} is unavailable in the selected data source. No record was saved. Connect and authorize the data source, enable the module, and retry.";
+            return;
+        }
         if (SelectedModule == "Reminders" && string.IsNullOrWhiteSpace(ActiveTab.Title))
         {
             if (HasCustomTabName(ActiveTab)) ActiveTab.Title = ActiveTab.Name.Trim();
