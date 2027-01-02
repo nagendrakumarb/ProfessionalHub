@@ -162,6 +162,9 @@ public sealed class YamlRecordStore(
         int offset = 0, int pageSize = 30, string? minimumModifiedUtc = null,
         CancellationToken cancellationToken = default)
     {
+        var registeredFeatureFile = ModuleCollectionRegistry.GetRequiredFeatureFile(module, entityFolder);
+        if (!string.Equals(featureFile, registeredFeatureFile, StringComparison.Ordinal))
+            throw new InvalidOperationException($"Collection feature mapping mismatch for {module}/{entityFolder}.");
         // The browser paging operation checks the feature flag itself; avoid
         // reading the same settings file twice on a page navigation.
         if (!await storage.IsReadyAsync(cancellationToken))
@@ -201,6 +204,9 @@ public sealed class YamlRecordStore(
         Func<T, string> idSelector,
         CancellationToken cancellationToken = default)
     {
+        var registeredFeatureFile = ModuleCollectionRegistry.GetRequiredFeatureFile(module, entityFolder);
+        if (!string.Equals(featureFile, registeredFeatureFile, StringComparison.Ordinal))
+            throw new InvalidOperationException($"Collection feature mapping mismatch for {module}/{entityFolder}.");
         await EnsureReadyAsync(featureFile,cancellationToken);
 
         var paths = await storage.ListAsync($"{module}/{entityFolder}/", cancellationToken);
@@ -269,7 +275,7 @@ public sealed class YamlRecordStore(
         if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A stable record ID is required.", nameof(id));
         ArgumentNullException.ThrowIfNull(item);
         ValidateOwnership(item, module, entityFolder, id);
-        await EnsureFeatureEnabledAsync(module, entityFolder);
+        await EnsureReadyAsyncForCollection(module, entityFolder, cancellationToken);
         var result = await storage.WriteAsync(BuildPath(module, entityFolder, id), serializer.Serialize(CreateDocument(module, entityFolder, id, item)), expectedVersionToken, cancellationToken);
         if (result.ConflictDetected) throw new CanonicalConflictException(id);
         if (!result.Success) throw new IOException($"Could not save module record '{id}'.");
@@ -286,7 +292,7 @@ public sealed class YamlRecordStore(
         if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A stable record ID is required.", nameof(id));
         if (string.IsNullOrWhiteSpace(expectedVersionToken))
             throw new InvalidOperationException("A version token is required before deleting a module record. Reload the record and try again.");
-        await EnsureFeatureEnabledAsync(module, entityFolder);
+        await EnsureReadyAsyncForCollection(module, entityFolder, cancellationToken);
         await storage.DeleteAsync(BuildPath(module, entityFolder, id), expectedVersionToken, cancellationToken);
     }
 
