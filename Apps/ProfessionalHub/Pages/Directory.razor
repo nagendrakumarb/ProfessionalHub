@@ -47,7 +47,7 @@
     private string PeopleCountLabel => peopleTotal is int total ? $"{people.Count} of {total}" : $"{people.Count} loaded";
     private bool peopleHasMore, loadingMorePeople, photosLoaded, photosLoading;
     private List<DirectoryPerson> people = [];
-    private readonly Dictionary<string,string?> canonicalVersions=new(StringComparer.Ordinal);
+    private readonly Dictionary<string,string?> moduleRecordVersions=new(StringComparer.Ordinal);
     private static readonly string[] DirectoryHeaders = ["Name", "Entity type", "Relationship", "Mobile", "WhatsApp", "Email", "Birthday", "Address", "Notes", "Record ID (keep unchanged)"];
     private Workbook directoryWorkbook = new();
     private List<StoredGalleryPhoto> photos = [];
@@ -76,7 +76,7 @@
             people=page.Items.ToList();
             peopleOffset=page.Items.Count;
             peopleHasMore=page.HasMore;
-            canonicalVersions.Clear();foreach(var pair in page.Versions)canonicalVersions[pair.Key]=pair.Value;
+            moduleRecordVersions.Clear();foreach(var pair in page.Versions)moduleRecordVersions[pair.Key]=pair.Value;
             BuildDirectoryWorkbook();
         }
         catch { ready = false; readinessMessage = "Could not load the directory. Check your Data Source access and try again."; }
@@ -91,7 +91,7 @@
             var index = people.FindIndex(person => person.Id == id);
             if (index >= 0) people[index] = restored;
             var page = await RecordRepository.ListPageAsync<DirectoryPerson>("people-directory.yaml", "Directory", "People", person => person.Id, 0, Math.Max(PeoplePageSize, people.Count));
-            if (page.Versions.TryGetValue(id, out var version)) canonicalVersions[id] = version;
+            if (page.Versions.TryGetValue(id, out var version)) moduleRecordVersions[id] = version;
             BuildDirectoryWorkbook();
             message = "The selected version is now current.";
         }
@@ -114,7 +114,7 @@
             foreach(var person in page.Items)
             {
                 if(known.Add(person.Id))people.Add(person);
-                canonicalVersions[person.Id]=page.Versions.GetValueOrDefault(person.Id);
+                moduleRecordVersions[person.Id]=page.Versions.GetValueOrDefault(person.Id);
             }
             peopleOffset+=page.Items.Count;
             peopleHasMore=page.HasMore;
@@ -158,7 +158,7 @@
                 {
                     var created=await RecordRepository.SaveAsync("Directory", "People", person, person.Id);
                     if(!created.IsSuccess)throw new IOException(created.Error ?? "Could not create the directory record.");
-                    canonicalVersions[person.Id]=created.VersionToken;
+                    moduleRecordVersions[person.Id]=created.VersionToken;
                 }
                 else
                 {
@@ -170,15 +170,15 @@
                     working.UpdatedUtc=person.UpdatedUtc;
                     var returned=await RecordRepository.ReturnAsync("Directory", "People", lease, working, item => item.Id);
                     if(!returned.Success)throw new RecordConcurrencyConflictException(person.Id);
-                    canonicalVersions[person.Id]=returned.NewVersionToken;
+                    moduleRecordVersions[person.Id]=returned.NewVersionToken;
                 }
             }
             people=updated;
             foreach(var old in removed)
             {
-                var deleted = await RecordRepository.DeleteAsync("Directory", "People", old.Id, canonicalVersions.GetValueOrDefault(old.Id));
+                var deleted = await RecordRepository.DeleteAsync("Directory", "People", old.Id, moduleRecordVersions.GetValueOrDefault(old.Id));
                 if (!deleted.IsSuccess) throw new IOException(deleted.Error ?? "Could not delete the directory record.");
-                canonicalVersions.Remove(old.Id);
+                moduleRecordVersions.Remove(old.Id);
             }
             BuildDirectoryWorkbook();
         }
@@ -190,7 +190,7 @@
                 people=latest.Items.ToList();
                 peopleOffset=latest.Items.Count;
                 peopleHasMore=latest.HasMore;
-                canonicalVersions.Clear();foreach(var pair in latest.Versions)canonicalVersions[pair.Key]=pair.Value;
+                moduleRecordVersions.Clear();foreach(var pair in latest.Versions)moduleRecordVersions[pair.Key]=pair.Value;
                 BuildDirectoryWorkbook();
             }
             catch { }
@@ -205,9 +205,9 @@
         people.RemoveAt(index);
         try
         {
-            var deleted = await RecordRepository.DeleteAsync("Directory", "People", person.Id, canonicalVersions.GetValueOrDefault(person.Id));
+            var deleted = await RecordRepository.DeleteAsync("Directory", "People", person.Id, moduleRecordVersions.GetValueOrDefault(person.Id));
             if (!deleted.IsSuccess) throw new IOException(deleted.Error ?? "Could not delete the directory entry.");
-            canonicalVersions.Remove(person.Id);
+            moduleRecordVersions.Remove(person.Id);
             BuildDirectoryWorkbook();
             message="Directory entry deleted. Existing linked records retain their saved person name.";
         }

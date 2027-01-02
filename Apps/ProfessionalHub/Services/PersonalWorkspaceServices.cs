@@ -321,7 +321,7 @@ public sealed class PersonalRecordsService(
 
     public async Task<List<FinanceRecord>> GetFinanceMonthAsync(int year, int month)
     {
-        // session-folder maintains a month-to-ID index as canonical records are created,
+        // session-folder maintains a month-to-ID index as module records are created,
         // returned, or deleted. Read only IDs for the requested month, then direct-read
         // those records; do not enumerate the complete Finance/Transactions shelf.
         var records = await json.ReadMonthAsync<List<FinanceRecord>>("finance-records.yaml", year, month) ?? [];
@@ -329,7 +329,7 @@ public sealed class PersonalRecordsService(
     }
 
     // Month APIs are query/view adapters. Saving a month is an upsert batch only;
-    // omission from a stale or partial view must never delete another canonical record.
+    // omission from a stale or partial view must never delete another module record.
     public async Task SaveFinanceMonthAsync(int year, int month, List<FinanceRecord> records)
     {
         var existingIds = (await GetFinanceMonthAsync(year, month)).Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
@@ -359,7 +359,7 @@ public sealed class PersonalRecordsService(
 
     /// <summary>
     /// Saves one Finance entity directly by its stable ID. Monthly screens are views over
-    /// this canonical collection; a Notepad edit must never replace a month snapshot.
+    /// this module-owned collection; a Notepad edit must never replace a month snapshot.
     /// </summary>
     public async Task<DateOnly?> SaveFinanceRecordAsync(FinanceRecord record)
     {
@@ -447,7 +447,7 @@ public sealed class PersonalRecordsService(
     }
 
     // Month APIs are query/view adapters. Saving a month is an upsert batch only;
-    // explicit deletion is always performed against the stable canonical record ID.
+    // explicit deletion is always performed against the stable module record ID.
     public async Task SaveMedicalMonthAsync(int year, int month, List<MedicalRecord> records)
     {
         var existingIds = (await GetMedicalMonthAsync(year, month)).Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
@@ -477,7 +477,7 @@ public sealed class PersonalRecordsService(
 
     /// <summary>
     /// Saves one Health/MedicalRecords entity directly by its stable ID. The month index
-    /// is maintained by canonical storage from RecordedDate, independently of this editor.
+    /// is maintained by module storage from RecordedDate, independently of this editor.
     /// </summary>
     public async Task<DateOnly?> SaveMedicalRecordAsync(MedicalRecord record)
     {

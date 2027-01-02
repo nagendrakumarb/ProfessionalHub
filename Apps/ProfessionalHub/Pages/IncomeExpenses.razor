@@ -1255,7 +1255,7 @@
     private static string Money(decimal amount) => "₹" + amount.ToString("N2", CultureInfo.GetCultureInfo("en-IN"));
     private async Task DownloadTemplateAsync()
     {
-        // Match the canonical grid headers, including the stable record ID used for updates.
+        // Match the moduleRecord grid headers, including the stable record ID used for updates.
         var bytes = PersonalRecordsService.ExcelTemplate(FinanceGridHeaders);
         var encoded = Convert.ToBase64String(bytes);
         await JS.InvokeVoidAsync("professionalHub.files.downloadBase64", "income-expenses-template.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", encoded);

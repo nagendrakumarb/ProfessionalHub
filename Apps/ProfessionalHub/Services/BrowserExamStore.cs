@@ -73,7 +73,7 @@ public sealed class BrowserExamStore(
     }
 
     /// <summary>
-    /// Atomically reserves question identities for an owner and bank. The canonical checkout
+    /// Atomically reserves question identities for an owner and bank. The moduleRecord checkout
     /// lease serializes claims across tabs/devices sharing the same data source.
     /// </summary>
     public async Task<bool> ClaimQuestionExposureAsync(string ownerId, string questionBankId, IReadOnlyCollection<string> questionIds)
@@ -307,7 +307,7 @@ public sealed class BrowserExamStore(
     public ValueTask<string?> GetAttemptDraftAsync(string ownerId) =>
         js.InvokeAsync<string?>("professionalHub.sessionFolder.getAttemptDraft", ownerId);
 
-    /// <summary>Saves compact recovery state in IndexedDB; canonical profile and exam records remain untouched.</summary>
+    /// <summary>Saves compact recovery state in IndexedDB; moduleRecord profile and exam records remain untouched.</summary>
     public ValueTask SaveAttemptDraftAsync(string ownerId, string json) =>
         js.InvokeVoidAsync("professionalHub.sessionFolder.saveAttemptDraft", ownerId, json);
 
@@ -326,7 +326,7 @@ public sealed class BrowserExamStore(
         js.InvokeVoidAsync("professionalHub.sessionFolder.markAttemptDraftMigrationComplete", ownerId);
 
 
-    /// <summary>Applies a group of candidate-setting changes in one canonical read/write operation.</summary>
+    /// <summary>Applies a group of candidate-setting changes in one moduleRecord read/write operation.</summary>
     public async Task SaveSettingsAsync(IReadOnlyDictionary<string, string> updates)
     {
         ArgumentNullException.ThrowIfNull(updates);

@@ -2911,7 +2911,7 @@ DateTime? scheduled = null;
             await JS.InvokeVoidAsync("professionalHub.sessionFolder.invalidateRecordMetadata", moduleRecordReminderPath);
 
             lastModuleSaveSucceeded = true;
-            statusMessage = "Reminder saved and verified in moduleRecord storage. The Reminders workspace has been notified to display it.";
+            statusMessage = "Reminder saved and verified in module storage. The Reminders workspace has been notified to display it.";
             ActiveTab.Name = string.IsNullOrWhiteSpace(ActiveTab.Title) ? "Saved reminder" : ActiveTab.Title.Trim();
         }
         catch (Exception ex) { statusMessage = $"Could not save the reminder: {ex.Message}"; }
