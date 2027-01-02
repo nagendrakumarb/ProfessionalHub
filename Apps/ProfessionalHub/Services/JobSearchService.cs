@@ -1,6 +1,8 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -9,7 +11,7 @@ using ProfessionalHub.Models;
 
 namespace ProfessionalHub.Services;
 
-public sealed class JobSearchService(HttpClient httpClient)
+public sealed class JobSearchService(HttpClient httpClient, ModuleRecordRepository records)
 {
     private readonly Dictionary<string, IReadOnlyList<NormalizedJob>> liveResultCache =
         new(StringComparer.OrdinalIgnoreCase);
@@ -61,6 +63,10 @@ public sealed class JobSearchService(HttpClient httpClient)
         }
 
         var cacheKey = BuildLiveCacheKey(request, selectedSources);
+        var persistentCacheKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(cacheKey))).ToLowerInvariant();
+        var cacheSettings = await records.GetAsync<JobSearchCacheSettings>("Career", "JobCacheSettings", "current");
+        var persistentCacheEnabled = cacheSettings?.Enabled == true;
+        var retentionDays = Math.Clamp(cacheSettings?.RetentionDays ?? 7, 1, 90);
         IReadOnlyList<NormalizedJob> liveJobs = [];
         HttpRequestException? liveFailure = null;
         try
@@ -78,6 +84,17 @@ public sealed class JobSearchService(HttpClient httpClient)
         if (liveJobs.Count > 0)
         {
             liveResultCache[cacheKey] = liveJobs;
+            if (persistentCacheEnabled)
+            {
+                try
+                {
+                    var cacheRecord = new StoredJobSearchCache(DateTimeOffset.UtcNow, retentionDays, liveJobs);
+                    var saved = await records.UpsertAsync("Career", "JobSearchCache", persistentCacheKey,
+                        cacheRecord, _ => persistentCacheKey, "Job search cache");
+                    if (!saved.IsSuccess) LastSearchSourceMessage = "Live results loaded; persistent cache could not be updated.";
+                }
+                catch { /* Cache persistence must never block live search results. */ }
+            }
             LastSearchSourceMessage =
                 $"{liveJobs.Count:N0} fresh job{(liveJobs.Count == 1 ? "" : "s")} received from the selected live source{(selectedSources.Count == 1 ? "" : "s")}.";
             return liveJobs;
@@ -101,6 +118,23 @@ public sealed class JobSearchService(HttpClient httpClient)
             return recentJobs;
         }
 
+        if (persistentCacheEnabled)
+        {
+            try
+            {
+                var stored = await records.GetAsync<StoredJobSearchCache>("Career", "JobSearchCache", persistentCacheKey);
+                if (stored is not null && stored.FetchedAtUtc >= DateTimeOffset.UtcNow.AddDays(-retentionDays))
+                {
+                    LastSearchUsedFallbackCache = true;
+                    LastSearchSourceMessage =
+                        $"Live refresh failed; showing {stored.Jobs.Count:N0} saved result(s) from your Data Source.";
+                    return stored.Jobs;
+                }
+                if (stored is not null) await DeleteExpiredCacheAsync(persistentCacheKey);
+            }
+            catch { /* An unavailable cache must not hide the provider failure or packaged fallback. */ }
+        }
+
         var packagedFallback = await SearchCatalogAsync(
             request with { Source = string.Join(',', selectedSources) }, cancellationToken);
         if (packagedFallback.Count > 0)
@@ -112,6 +146,17 @@ public sealed class JobSearchService(HttpClient httpClient)
         }
 
         throw liveFailure;
+    }
+
+    private async Task DeleteExpiredCacheAsync(string cacheId)
+    {
+        var lease = await records.CheckoutAsync<StoredJobSearchCache>(
+            "Career", "JobSearchCache", cacheId, "Expired job search cache cleanup");
+        var version = lease.CheckoutVersionToken;
+        await records.ReleaseWithoutChangesAsync(lease);
+        var deleted = await records.DeleteAsync("Career", "JobSearchCache", cacheId, version);
+        if (!deleted.IsSuccess && deleted.Status != RecordSaveStatus.NotFound)
+            throw new IOException(deleted.Error ?? "Could not remove expired job search cache.");
     }
 
     private static string BuildLiveCacheKey(
