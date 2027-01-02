@@ -53,6 +53,7 @@ public sealed class BrowserExamStore(
     }
     public Task RemoveExamAsync(string id) => DeleteEntityAsync(id, examsHome, examsDelete);
     public Task<List<StoredAttempt>> GetAttemptsAsync() => attemptsCatalog.ReadAllPagesAsync();
+    public ValueTask<StoredAttempt?> GetAttemptAsync(string id) => attemptsHome.LocateAsync(id);
 
     private static string ExposureLedgerId(string ownerId, string questionBankId)
     {
