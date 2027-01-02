@@ -9,7 +9,7 @@ public interface ICareerDocumentCatalog
 }
 
 /// <summary>Career document catalog operations over module-owned record CRUD.</summary>
-public sealed class CareerDocumentHome(ModuleRecordRepository records) : ICanonicalHome<string, CareerDocument>, ICareerDocumentCatalog
+public sealed class CareerDocumentHome(ModuleRecordRepository records) : ICareerDocumentCatalog
 {
     private const string Module = "Career";
     private const string Entity = "Documents";
