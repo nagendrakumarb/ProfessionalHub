@@ -116,6 +116,8 @@ builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.IngestionService>(
 builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.ExceptionEngine>();
 builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.ICanonicalStorageProvider, BrowserCanonicalStorageProvider>();
 builder.Services.AddSingleton<ProfessionalHub.CanonicalWorkspace.ICanonicalYamlSerializer, YamlDotNetCanonicalSerializer>();
+builder.Services.AddScoped<CanonicalCollectionStore>();
+builder.Services.AddScoped<ModuleRecordRepository>();
 builder.Services.AddScoped<CareerDocumentHome>();
 builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,ProfessionalHub.CanonicalWorkspace.CareerDocument>>(sp=>sp.GetRequiredService<CareerDocumentHome>());
 builder.Services.AddScoped<ICareerDocumentCatalog>(sp=>sp.GetRequiredService<CareerDocumentHome>());
