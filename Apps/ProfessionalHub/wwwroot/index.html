@@ -13,12 +13,23 @@
 
     <style>
         #app:empty { min-height: 100vh; }
-        .ph-startup-screen { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 50% 0, #e6f6ff, transparent 34rem), #f5f7fa; color: #17324d; font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
+        .ph-startup-screen { min-height: 0; display: grid; place-items: center; padding: 24px 24px 8px; background: radial-gradient(circle at 50% 0, #e6f6ff, transparent 34rem), #f5f7fa; color: #17324d; font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
         .ph-startup-card { display: grid; justify-items: center; gap: 16px; width: min(100%, 420px); padding: 36px 28px; border: 1px solid #d8e2ee; border-radius: 24px; background: rgba(255,255,255,.96); box-shadow: 0 18px 50px rgba(16,42,67,.08); text-align: center; }
         .ph-startup-screen .ph-startup-card > svg.ph-rocker-wordmark.ph-startup-logo { display: block; justify-self: center; box-sizing: border-box; width: min(100%, 340px) !important; max-width: 100% !important; height: auto !important; margin-inline: auto !important; transform: none !important; aspect-ratio: 5.15; }
         .ph-startup-card p { margin: 2px 0 0; color: #627d98; font-size: .98rem; }
         .ph-startup-spinner { width: 28px; height: 28px; border: 3px solid #dce8ef; border-top-color: #117f77; border-radius: 50%; animation: ph-startup-spin .8s linear infinite; }
         @keyframes ph-startup-spin { to { transform: rotate(360deg); } }
+        .ph-public-fallback { max-width: 1040px; margin: 0 auto; padding: 18px 24px 64px; color: #17324d; font: 16px/1.75 Inter, ui-sans-serif, system-ui, sans-serif; }
+        .ph-public-fallback h1 { margin: 12px 0; font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.12; }
+        .ph-public-fallback h2 { margin: 34px 0 10px; font-size: 1.55rem; }
+        .ph-public-fallback h3 { margin: 20px 0 6px; font-size: 1.12rem; }
+        .ph-public-fallback p, .ph-public-fallback li { max-width: 78ch; color: #425b70; }
+        .ph-public-fallback a { color: #08796f; text-underline-offset: 3px; }
+        .ph-public-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 0 22px; border-bottom: 1px solid #d8e2ee; }
+        .ph-public-header > a { color: #17324d; font-size: 1.15rem; font-weight: 800; text-decoration: none; }
+        .ph-public-header nav { display: flex; flex-wrap: wrap; gap: 10px 18px; }
+        .ph-public-primary { display: inline-block; margin: 8px 0; padding: 11px 18px; border-radius: 10px; background: #126f66; color: #fff !important; font-weight: 700; text-decoration: none; }
+        @media (max-width: 640px) { .ph-public-fallback { padding-inline: 18px; } .ph-public-header { align-items: flex-start; flex-direction: column; } }
         @media (prefers-reduced-motion: reduce) { .ph-startup-spinner { animation-duration: 2.5s; } }
     </style>
     <noscript><style>.ph-startup-screen { display: none !important; }</style></noscript>
@@ -71,23 +82,65 @@
                 <p>Preparing your workspace&hellip;</p>
             </div>
         </main>
-    </div>
-
-    <noscript>
-        <header class="crawler-header">
-            <strong>Professional Hub</strong>
-            <nav aria-label="Public site pages"><a href="/">Resume tools</a> &middot; <a href="/resume-guide.html">ATS guide</a> &middot; <a href="/resume-format-guide.html">Resume format guide</a> &middot; <a href="/job-description-guide.html">Job description guide</a> &middot; <a href="/about.html">About</a> &middot; <a href="/support.html">Support</a> &middot; <a href="/feedback">Feedback</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="/cookie-policy.html">Cookie Policy</a> &middot; <a href="/terms.html">Terms of Service</a> &middot; <a href="/disclaimer.html">Disclaimer</a></nav>
-        </header>
-        <main class="crawler-content">
-            <p class="eyebrow">Private resume analysis in your browser</p>
-            <h1>Understand how well your resume works for ATS screening and a specific job</h1>
-            <p>Professional Hub is a browser-based resume checker for PDF and DOCX files. It provides a general ATS compatibility scan and a job-description match. Resume text is parsed on the user's device, and results explain their checks rather than promise a hiring outcome.</p>
-            <h2>ATS compatibility and job matching</h2>
-            <p>The ATS scan reviews contact details, standard sections, dates, readable text, achievements, language, and skill coverage. Job matching compares a resume with a user-selected job description, showing supported terms and possible gaps. Matching scores describe this tool's published rules, not an employer's score or hiring guarantee.</p>
-            <h2>Privacy and safe improvement</h2>
-            <p>Resume files are processed in the browser and are not sent to Professional Hub servers. Suggestions must preserve the user's facts and should be reviewed before use. For guides and policies, visit the <a href="/resume-guide.html">resume guide</a>, <a href="/privacy.html">Privacy Policy</a>, <a href="/terms.html">Terms of Service</a>, and <a href="/support.html">support page</a>.</p>
+        <main class="ph-public-fallback">
+            <header class="ph-public-header">
+                <a href="/" aria-label="Professional Hub home">Professional Hub</a>
+                <nav aria-label="Public resources">
+                    <a href="/resume-guide.html">ATS guide</a>
+                    <a href="/resume-format-guide.html">Resume format</a>
+                    <a href="/job-description-guide.html">Job descriptions</a>
+                    <a href="/ats-score-methodology.html">Score methodology</a>
+                    <a href="/about.html">About</a>
+                    <a href="/support.html">Support</a>
+                </nav>
+            </header>
+            <section>
+                <p class="eyebrow">Free browser-based resume tools</p>
+                <h1>Make your resume easier to read, understand and tailor.</h1>
+                <p>Professional Hub helps job seekers check resume readability and compare their experience with a specific job description. It explains the signals behind its results so you can make informed, truthful improvements instead of chasing an unexplained score.</p>
+                <p><a class="ph-public-primary" href="/resume-analysis">Open the resume checker</a></p>
+            </section>
+            <section>
+                <h2>What the tools help you review</h2>
+                <h3>ATS readability</h3>
+                <p>Upload a text-based PDF or DOCX resume to review document structure, contact details, section headings, dates, skills, achievement evidence, text extraction and writing signals. The report shows individual checks, observations and practical suggestions. It is a diagnostic aid, not a test of any particular employer's applicant tracking system.</p>
+                <h3>Job-description match</h3>
+                <p>Compare your resume with a job description you choose. Review related skills and terminology, possible gaps and the evidence already present in your document. Use the findings to decide what is relevant; do not add a skill, qualification or achievement unless it is true of your experience.</p>
+                <h3>Resume improvement</h3>
+                <p>Use the findings to improve clarity, section structure and the way you describe real work. Review every suggested change before using it in an application.</p>
+            </section>
+            <section>
+                <h2>How to use the resume checker</h2>
+                <ol>
+                    <li>Select a text-based PDF or DOCX file that you are comfortable analysing in your browser.</li>
+                    <li>Run the ATS compatibility check, or switch to Job match and provide a specific job description.</li>
+                    <li>Read the individual checks and their evidence rather than relying only on the overall score.</li>
+                    <li>Make only accurate changes, save your own copy, and run the check again.</li>
+                    <li>Follow the employer's application instructions and verify the final document before submitting it.</li>
+                </ol>
+            </section>
+            <section>
+                <h2>Understand the result before acting on it</h2>
+                <p>Professional Hub uses published, rule-based checks and a weighted summary. Employers use different systems and configurations, so no public checker can reproduce every ATS or guarantee a particular ranking, interview or job offer. A high score is not a hiring guarantee, and a lower score does not mean you are unqualified.</p>
+                <p>Read the <a href="/ats-score-methodology.html">ATS score methodology</a> to see what the current checks measure, how the summary is calculated and where the approach has limitations.</p>
+            </section>
+            <section>
+                <h2>Privacy and file limitations</h2>
+                <p>Resume parsing and ATS analysis are designed to run in your browser; the resume file is not uploaded to a Professional Hub server for this analysis. Optional features that use external providers make separate network requests when you choose to use them. A scanned or image-only PDF without selectable text is not supported by this offline resume parser.</p>
+                <p>Review the <a href="/privacy.html">Privacy Policy</a>, <a href="/cookie-policy.html">Cookie Policy</a>, <a href="/terms.html">Terms of Service</a> and <a href="/disclaimer.html">Disclaimer</a> before using the service.</p>
+            </section>
+            <section>
+                <h2>Free practical guides</h2>
+                <ul>
+                    <li><a href="/resume-guide.html">How to read ATS resume checks and job-match results</a></li>
+                    <li><a href="/resume-format-guide.html">Practical resume formatting for people and automated readers</a></li>
+                    <li><a href="/job-description-guide.html">How to analyse a job description before tailoring your resume</a></li>
+                    <li><a href="/ats-score-methodology.html">How the Professional Hub ATS score is calculated</a></li>
+                </ul>
+                <p>For product questions or troubleshooting, visit <a href="/support.html">Support</a> or send feedback through the application.</p>
+            </section>
         </main>
-    </noscript>
+    </div>
 
     <div id="blazor-error-ui">
         An unexpected error occurred. <a href="." class="reload">Reload</a><span class="dismiss">&times;</span>
