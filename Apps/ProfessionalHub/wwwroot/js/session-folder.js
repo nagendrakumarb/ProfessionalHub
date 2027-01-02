@@ -959,7 +959,7 @@ window.professionalHub.sessionFolder = {
         }
         return { items, total: eligible.length, hasMore: start + size < eligible.length, versions };
     },
-    async readRecordCollectionItem(fileName, id) {
+    async readIndexedModuleRecord(fileName, id) {
         const config=this.recordCollections[fileName];
         if(!config)throw new Error(`No record collection is registered for ${fileName}.`);
         if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
@@ -1224,7 +1224,7 @@ window.professionalHub.sessionFolder = {
             const ids=(Array.isArray(months[yearMonth])?months[yearMonth]:[]).map(String);
             const records=[];
             for(let offset=0;offset<ids.length;offset+=12){
-                const batch=await Promise.all(ids.slice(offset,offset+12).map(id=>this.readRecordCollectionItem(fileName,id)));
+                const batch=await Promise.all(ids.slice(offset,offset+12).map(id=>this.readIndexedModuleRecord(fileName,id)));
                 records.push(...batch.filter(Boolean));
             }
             return JSON.stringify(records);
