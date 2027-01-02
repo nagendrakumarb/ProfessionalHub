@@ -75,7 +75,7 @@ public sealed class YamlDotNetRecordSerializer : IYamlRecordSerializer
                 return DateTimeOffset.Parse(scalar.Value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
             if (actual == typeof(DateOnly))
                 return DateOnly.Parse(scalar.Value, CultureInfo.InvariantCulture);
-            throw new InvalidOperationException($"Unsupported canonical date type '{type}'.");
+            throw new InvalidOperationException($"Unsupported record date type '{type}'.");
         }
 
         public void WriteYaml(IEmitter emitter, object? value, Type type, ObjectSerializer serializer)
@@ -85,7 +85,7 @@ public sealed class YamlDotNetRecordSerializer : IYamlRecordSerializer
                 null => "null",
                 DateTimeOffset timestamp => timestamp.ToString("O", CultureInfo.InvariantCulture),
                 DateOnly date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                _ => throw new InvalidOperationException($"Unsupported canonical date value '{value.GetType()}'.")
+                _ => throw new InvalidOperationException($"Unsupported record date value '{value.GetType()}'.")
             };
             emitter.Emit(new Scalar(scalar));
         }

@@ -632,7 +632,7 @@
             <p class="entry-lines-help">Each additional record has its own module fields and is saved independently to the selected module. Empty records are ignored; collapsing a record never removes its content.</p>
         </section>
         <footer class="ph-notepad-footer">
-                    <span>Records are saved directly to the selected module's canonical collection. Connection or feature availability is reported when a save is attempted.</span>
+                    <span>Records are saved directly to the selected module's module record collection. Connection or feature availability is reported when a save is attempted.</span>
             @if (SelectedModule == "Resume Analysis")
             {
                 <button type="button" class="ph-config-primary" @onclick="AnalyzePastedResumeAsync" disabled="@(saving || string.IsNullOrWhiteSpace(ActiveTab.ResumeAnalysisText))">@(saving ? "Analyzing…" : "Analyze resume")</button>
@@ -789,17 +789,17 @@
     private bool lastModuleSaveSucceeded;
     private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, jobsReady, vaultReady, careerReady, loading = true, saving;
     private bool saveOperationInProgress;
-    private bool canonicalAutosaveInProgress;
-    private bool canonicalReminderTabsLoaded;
-    private bool canonicalDirectoryTabsLoaded;
-    private bool canonicalStockTabsLoaded;
-    private bool canonicalCaptureTabsLoaded;
-    private bool canonicalVaultTabsLoaded;
-    private bool canonicalAppliedJobTabsLoaded;
-    private bool canonicalCommunicationsLoaded;
-    private bool canonicalFinanceTabsLoaded;
-    private bool canonicalMedicalTabsLoaded;
-    private bool canonicalPaymentTabsLoaded;
+    private bool moduleRecordAutosaveInProgress;
+    private bool moduleRecordReminderTabsLoaded;
+    private bool moduleRecordDirectoryTabsLoaded;
+    private bool moduleRecordStockTabsLoaded;
+    private bool moduleRecordCaptureTabsLoaded;
+    private bool moduleRecordVaultTabsLoaded;
+    private bool moduleRecordAppliedJobTabsLoaded;
+    private bool moduleRecordCommunicationsLoaded;
+    private bool moduleRecordFinanceTabsLoaded;
+    private bool moduleRecordMedicalTabsLoaded;
+    private bool moduleRecordPaymentTabsLoaded;
     private string draftAutosaveMessage = "";
     private CancellationTokenSource? draftAutosaveCancellation;
     private Task? draftAutosaveTask;
@@ -807,7 +807,7 @@
     private bool closingWindow;
     private bool disposed;
     private Task? activeSaveTask;
-    private readonly SemaphoreSlim canonicalWriteGate = new(1, 1);
+    private readonly SemaphoreSlim moduleRecordWriteGate = new(1, 1);
     private readonly Dictionary<string, string> savedModuleSnapshots = new(StringComparer.Ordinal);
     private List<ProfessionalHub.Storage.CareerDocument> careerDocuments = ProfessionalHub.Storage.CareerDocumentCatalog.EmptyData().ToList();
     private List<ProfessionalHub.Services.DirectoryPerson> vaultPeople = [];
@@ -909,7 +909,7 @@
             .Select(parts => Uri.UnescapeDataString(parts[1].Replace("+", " ")))
             .FirstOrDefault();
         // Notepad is an editor surface, not a separate durable record store.
-        // Module-backed records are loaded from their canonical workspace below.
+        // Module-backed records are loaded from their module record workspace below.
         if (!string.IsNullOrWhiteSpace(requestedModule) && Modules.Contains(requestedModule, StringComparer.Ordinal))
             await SelectModuleAsync(requestedModule);
         try
@@ -980,7 +980,7 @@
         if (tab is null || string.IsNullOrWhiteSpace(module)
             || !HasModuleRecordContent(tab, module)) return;
 
-        await canonicalWriteGate.WaitAsync();
+        await moduleRecordWriteGate.WaitAsync();
         try
         {
             var snapshot = System.Text.Json.JsonSerializer.Serialize(tab);
@@ -994,7 +994,7 @@
             {
                 tab.SelectedModule = module;
                 activeEntryOverride = tab;
-                canonicalAutosaveInProgress = true;
+                moduleRecordAutosaveInProgress = true;
                 statusMessage = "";
                 await SaveCurrentEntryAsync();
                 if (lastModuleSaveSucceeded)
@@ -1006,12 +1006,12 @@
             }
             catch (Exception ex)
             {
-                Logger.LogDebug(ex, "Canonical Notepad autosave for {Module} will retry.", module);
+                Logger.LogDebug(ex, "Module-record Notepad autosave for {Module} will retry.", module);
                 draftAutosaveMessage = $"{module} record autosave will retry: {ex.Message}";
             }
             finally
             {
-                canonicalAutosaveInProgress = false;
+                moduleRecordAutosaveInProgress = false;
                 activeEntryOverride = previousOverride;
                 tab.SelectedModule = previousModule;
                 // A background save for another open tab must not overwrite the
@@ -1019,7 +1019,7 @@
                 statusMessage = previousStatusMessage;
             }
         }
-        finally { canonicalWriteGate.Release(); }
+        finally { moduleRecordWriteGate.Release(); }
     }
 
     private async Task PersistAllModuleDraftsAsync()
@@ -1049,7 +1049,7 @@
             while (await timer.WaitForNextTickAsync(cancellationToken))
             {
                 if (disposed) break;
-                if (saving || saveOperationInProgress || closingWindow || canonicalWriteGate.CurrentCount == 0)
+                if (saving || saveOperationInProgress || closingWindow || moduleRecordWriteGate.CurrentCount == 0)
                     continue;
                 await InvokeAsync(async () =>
                 {
@@ -1062,11 +1062,11 @@
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            Logger.LogWarning(ex, "Notepad canonical-record autosave loop stopped unexpectedly.");
+            Logger.LogWarning(ex, "Notepad module-record autosave loop stopped unexpectedly.");
         }
     }
 
-    private async Task LoadCanonicalReminderTabsAsync()
+    private async Task LoadModuleRecordReminderTabsAsync()
     {
         try
         {
@@ -1111,22 +1111,22 @@
                 activeTabId = newReminderTab.Id;
             }
             activeModule = "Reminders";
-            canonicalReminderTabsLoaded = true;
+            moduleRecordReminderTabsLoaded = true;
             statusMessage = reminders.Count == 0
-                ? "No reminders exist in the Reminders workspace. Create a reminder to add its canonical record."
+                ? "No reminders exist in the Reminders workspace. Create a reminder to add its module record."
                 : $"{reminders.Count} reminder record{(reminders.Count == 1 ? "" : "s")} loaded from the Reminders workspace.";
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Could not load canonical reminders into Notepad.");
-            canonicalReminderTabsLoaded = false;
+            Logger.LogError(ex, "Could not load moduleRecord reminders into Notepad.");
+            moduleRecordReminderTabsLoaded = false;
             statusMessage = "Could not load reminders from the Reminders workspace. No separate Notepad copy was restored.";
             if (tabs.Count == 0) tabs.Add(new EditorTab { SelectedModule = "Reminders" });
             activeModule = "Reminders";
         }
     }
 
-    private async Task LoadCanonicalDirectoryTabsAsync()
+    private async Task LoadModuleRecordDirectoryTabsAsync()
     {
         try
         {
@@ -1157,20 +1157,20 @@
                 loaded.Add(tab);
             }
             if (loaded.Count > 0) activeTabId = loaded[0].Id;
-            canonicalDirectoryTabsLoaded = true;
+            moduleRecordDirectoryTabsLoaded = true;
             statusMessage = people.Count == 0
                 ? "No people exist in the Directory workspace. A new Notepad row will be saved there."
-                : $"{people.Count} canonical Directory record(s) loaded.";
+                : $"{people.Count} moduleRecord Directory record(s) loaded.";
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Could not load canonical Directory records into Notepad.");
-            canonicalDirectoryTabsLoaded = false;
-            statusMessage = "Could not load Directory records. Existing canonical data was left untouched.";
+            Logger.LogError(ex, "Could not load moduleRecord Directory records into Notepad.");
+            moduleRecordDirectoryTabsLoaded = false;
+            statusMessage = "Could not load Directory records. Existing module data was left untouched.";
         }
     }
 
-    private async Task LoadCanonicalStockTabsAsync()
+    private async Task LoadModuleRecordStockTabsAsync()
     {
         try
         {
@@ -1202,21 +1202,21 @@
                 loaded.Add(tab);
             }
             if (loaded.Count > 0) activeTabId = loaded[0].Id;
-            canonicalStockTabsLoaded = true;
+            moduleRecordStockTabsLoaded = true;
             statusMessage = items.Count == 0
                 ? "No stock items exist in Household Stock. A new Notepad row will be saved there."
-                : $"{items.Count} canonical Household Stock record(s) loaded.";
+                : $"{items.Count} moduleRecord Household Stock record(s) loaded.";
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Could not load canonical Household Stock records into Notepad.");
-            canonicalStockTabsLoaded = false;
-            statusMessage = "Could not load Household Stock records. Existing canonical data was left untouched.";
+            Logger.LogError(ex, "Could not load moduleRecord Household Stock records into Notepad.");
+            moduleRecordStockTabsLoaded = false;
+            statusMessage = "Could not load Household Stock records. Existing module data was left untouched.";
         }
     }
 
 
-    private async Task LoadCanonicalCaptureTabsAsync()
+    private async Task LoadModuleRecordCaptureTabsAsync()
     {
         try
         {
@@ -1240,18 +1240,18 @@
                 loaded.Add(tab);
             }
             if (loaded.Count > 0) activeTabId = loaded[0].Id;
-            canonicalCaptureTabsLoaded = true;
-            statusMessage = page.Count == 0 ? "No captures exist in the Notes workspace." : $"{page.Count} canonical Quick Capture record(s) loaded.";
+            moduleRecordCaptureTabsLoaded = true;
+            statusMessage = page.Count == 0 ? "No captures exist in the Notes workspace." : $"{page.Count} moduleRecord Quick Capture record(s) loaded.";
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Could not load canonical Quick Capture records into Notepad.");
-            canonicalCaptureTabsLoaded = false;
-            statusMessage = "Could not load Quick Capture records. Existing canonical data was left untouched.";
+            Logger.LogError(ex, "Could not load moduleRecord Quick Capture records into Notepad.");
+            moduleRecordCaptureTabsLoaded = false;
+            statusMessage = "Could not load Quick Capture records. Existing module data was left untouched.";
         }
     }
 
-    private async Task LoadCanonicalVaultTabsAsync()
+    private async Task LoadModuleRecordVaultTabsAsync()
     {
         try
         {
@@ -1279,18 +1279,18 @@
                 loaded.Add(tab);
             }
             if (loaded.Count > 0) activeTabId = loaded[0].Id;
-            canonicalVaultTabsLoaded = true;
-            statusMessage = page.Count == 0 ? "No Personal Vault records exist." : $"{page.Count} canonical Personal Vault record(s) loaded. Protected details remain protected.";
+            moduleRecordVaultTabsLoaded = true;
+            statusMessage = page.Count == 0 ? "No Personal Vault records exist." : $"{page.Count} moduleRecord Personal Vault record(s) loaded. Protected details remain protected.";
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Could not load canonical Personal Vault records into Notepad.");
-            canonicalVaultTabsLoaded = false;
-            statusMessage = "Could not load Personal Vault records. Existing canonical data was left untouched.";
+            Logger.LogError(ex, "Could not load moduleRecord Personal Vault records into Notepad.");
+            moduleRecordVaultTabsLoaded = false;
+            statusMessage = "Could not load Personal Vault records. Existing module data was left untouched.";
         }
     }
 
-    private async Task LoadCanonicalAppliedJobTabsAsync()
+    private async Task LoadModuleRecordAppliedJobTabsAsync()
     {
         try
         {
@@ -1320,18 +1320,18 @@
                 loaded.Add(tab);
             }
             if (loaded.Count > 0) activeTabId = loaded[0].Id;
-            canonicalAppliedJobTabsLoaded = true;
-            statusMessage = records.Count == 0 ? "No applied job records exist in Career / Applications." : $"{records.Count} canonical Applied Jobs record(s) loaded.";
+            moduleRecordAppliedJobTabsLoaded = true;
+            statusMessage = records.Count == 0 ? "No applied job records exist in Career / Applications." : $"{records.Count} moduleRecord Applied Jobs record(s) loaded.";
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Could not load canonical Applied Jobs records into Notepad.");
-            canonicalAppliedJobTabsLoaded = false;
-            statusMessage = "Could not load Applied Jobs records. Existing canonical data was left untouched.";
+            Logger.LogError(ex, "Could not load moduleRecord Applied Jobs records into Notepad.");
+            moduleRecordAppliedJobTabsLoaded = false;
+            statusMessage = "Could not load Applied Jobs records. Existing module data was left untouched.";
         }
     }
 
-    private async Task LoadCanonicalCommunicationsAsync()
+    private async Task LoadModuleRecordCommunicationsAsync()
     {
         try
         {
@@ -1351,19 +1351,19 @@
             }
             tab.GetProse("Communications")[3] = tab.Description;
             activeTabId = tab.Id;
-            canonicalCommunicationsLoaded = true;
-            statusMessage = settings is null ? "No Communications settings record exists yet." : "Canonical Communications settings loaded.";
+            moduleRecordCommunicationsLoaded = true;
+            statusMessage = settings is null ? "No Communications settings record exists yet." : "Communications settings loaded.";
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Could not load canonical Communications settings into Notepad.");
-            canonicalCommunicationsLoaded = false;
-            statusMessage = "Could not load Communications settings. Existing canonical data was left untouched.";
+            Logger.LogError(ex, "Could not load moduleRecord Communications settings into Notepad.");
+            moduleRecordCommunicationsLoaded = false;
+            statusMessage = "Could not load Communications settings. Existing module data was left untouched.";
         }
     }
 
 
-    private async Task LoadCanonicalFinanceTabsAsync()
+    private async Task LoadModuleRecordFinanceTabsAsync()
     {
         try
         {
@@ -1396,18 +1396,18 @@
                 loaded.Add(tab);
             }
             if (loaded.Count > 0) activeTabId = loaded[0].Id;
-            canonicalFinanceTabsLoaded = true;
-            statusMessage = records.Count == 0 ? "No Finance transactions exist." : $"{records.Count} canonical Finance transaction(s) loaded.";
+            moduleRecordFinanceTabsLoaded = true;
+            statusMessage = records.Count == 0 ? "No Finance transactions exist." : $"{records.Count} moduleRecord Finance transaction(s) loaded.";
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Could not load canonical Finance transactions into Notepad.");
-            canonicalFinanceTabsLoaded = false;
-            statusMessage = "Could not load Finance transactions. Existing canonical data was left untouched.";
+            Logger.LogError(ex, "Could not load moduleRecord Finance transactions into Notepad.");
+            moduleRecordFinanceTabsLoaded = false;
+            statusMessage = "Could not load Finance transactions. Existing module data was left untouched.";
         }
     }
 
-    private async Task LoadCanonicalMedicalTabsAsync()
+    private async Task LoadModuleRecordMedicalTabsAsync()
     {
         try
         {
@@ -1442,18 +1442,18 @@
                 loaded.Add(tab);
             }
             if (loaded.Count > 0) activeTabId = loaded[0].Id;
-            canonicalMedicalTabsLoaded = true;
-            statusMessage = records.Count == 0 ? "No Health / MedicalRecords exist." : $"{records.Count} canonical Medical Records item(s) loaded.";
+            moduleRecordMedicalTabsLoaded = true;
+            statusMessage = records.Count == 0 ? "No Health / MedicalRecords exist." : $"{records.Count} moduleRecord Medical Records item(s) loaded.";
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Could not load canonical Medical Records into Notepad.");
-            canonicalMedicalTabsLoaded = false;
-            statusMessage = "Could not load Medical Records. Existing canonical data was left untouched.";
+            Logger.LogError(ex, "Could not load moduleRecord Medical Records into Notepad.");
+            moduleRecordMedicalTabsLoaded = false;
+            statusMessage = "Could not load Medical Records. Existing module data was left untouched.";
         }
     }
 
-    private async Task LoadCanonicalPaymentTabsAsync()
+    private async Task LoadModuleRecordPaymentTabsAsync()
     {
         try
         {
@@ -1485,14 +1485,14 @@
                 loaded.Add(tab);
             }
             if (loaded.Count > 0) activeTabId = loaded[0].Id;
-            canonicalPaymentTabsLoaded = true;
-            statusMessage = pending.Count == 0 ? "No pending payment setups exist in Payments." : $"{pending.Count} pending canonical payment setup(s) loaded. Submitted settlements remain in the Payments module.";
+            moduleRecordPaymentTabsLoaded = true;
+            statusMessage = pending.Count == 0 ? "No pending payment setups exist in Payments." : $"{pending.Count} pending moduleRecord payment setup(s) loaded. Submitted settlements remain in the Payments module.";
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Could not load canonical Payments records into Notepad.");
-            canonicalPaymentTabsLoaded = false;
-            statusMessage = "Could not load Payments records. Existing canonical data was left untouched.";
+            Logger.LogError(ex, "Could not load moduleRecord Payments records into Notepad.");
+            moduleRecordPaymentTabsLoaded = false;
+            statusMessage = "Could not load Payments records. Existing module data was left untouched.";
         }
     }
 
@@ -1537,7 +1537,7 @@
         if (tab is null) return;
 
         // Flush the module-owned record before removing its editor surface.
-        // The row itself remains in the owning module's canonical collection.
+        // The row itself remains in the owning module's module record collection.
         if (!string.IsNullOrWhiteSpace(tab.SelectedModule))
         {
             var module = tab.SelectedModule;
@@ -1548,7 +1548,7 @@
                 if (!lastDraftSnapshots.TryGetValue(tab.Id, out var savedSnapshot)
                     || !string.Equals(savedSnapshot, currentSnapshot, StringComparison.Ordinal))
                 {
-                    statusMessage = $"{module} still has unsaved content. The tab remains open until its canonical module record is saved.";
+                    statusMessage = $"{module} still has unsaved content. The tab remains open until its module record is saved.";
                     return;
                 }
             }
@@ -1697,26 +1697,26 @@
         statusMessage = module is "Resume Analysis" or "Career & Documents" or "Reminders" or "Directory" or "Quick Capture" or "Income & Expenditure" or "Medical Records" or "Household Stock" or "Payments" or "Communications" or "Applied Jobs" or "Personal Vault"
             ? ""
             : $"'{module}' is open. Its module mapping and save adapter are still being connected.";
-        if (string.Equals(module, "Reminders", StringComparison.Ordinal) && ready && !canonicalReminderTabsLoaded)
-            await LoadCanonicalReminderTabsAsync();
-        if (string.Equals(module, "Directory", StringComparison.Ordinal) && directoryReady && !canonicalDirectoryTabsLoaded)
-            await LoadCanonicalDirectoryTabsAsync();
-        if (string.Equals(module, "Household Stock", StringComparison.Ordinal) && stockReady && !canonicalStockTabsLoaded)
-            await LoadCanonicalStockTabsAsync();
-        if (string.Equals(module, "Quick Capture", StringComparison.Ordinal) && captureReady && !canonicalCaptureTabsLoaded)
-            await LoadCanonicalCaptureTabsAsync();
-        if (string.Equals(module, "Personal Vault", StringComparison.Ordinal) && vaultReady && !canonicalVaultTabsLoaded)
-            await LoadCanonicalVaultTabsAsync();
-        if (string.Equals(module, "Applied Jobs", StringComparison.Ordinal) && jobsReady && !canonicalAppliedJobTabsLoaded)
-            await LoadCanonicalAppliedJobTabsAsync();
-        if (string.Equals(module, "Communications", StringComparison.Ordinal) && communicationsReady && !canonicalCommunicationsLoaded)
-            await LoadCanonicalCommunicationsAsync();
-        if (string.Equals(module, "Income & Expenditure", StringComparison.Ordinal) && financeReady && !canonicalFinanceTabsLoaded)
-            await LoadCanonicalFinanceTabsAsync();
-        if (string.Equals(module, "Medical Records", StringComparison.Ordinal) && medicalReady && !canonicalMedicalTabsLoaded)
-            await LoadCanonicalMedicalTabsAsync();
-        if (string.Equals(module, "Payments", StringComparison.Ordinal) && !canonicalPaymentTabsLoaded)
-            await LoadCanonicalPaymentTabsAsync();
+        if (string.Equals(module, "Reminders", StringComparison.Ordinal) && ready && !moduleRecordReminderTabsLoaded)
+            await LoadModuleRecordReminderTabsAsync();
+        if (string.Equals(module, "Directory", StringComparison.Ordinal) && directoryReady && !moduleRecordDirectoryTabsLoaded)
+            await LoadModuleRecordDirectoryTabsAsync();
+        if (string.Equals(module, "Household Stock", StringComparison.Ordinal) && stockReady && !moduleRecordStockTabsLoaded)
+            await LoadModuleRecordStockTabsAsync();
+        if (string.Equals(module, "Quick Capture", StringComparison.Ordinal) && captureReady && !moduleRecordCaptureTabsLoaded)
+            await LoadModuleRecordCaptureTabsAsync();
+        if (string.Equals(module, "Personal Vault", StringComparison.Ordinal) && vaultReady && !moduleRecordVaultTabsLoaded)
+            await LoadModuleRecordVaultTabsAsync();
+        if (string.Equals(module, "Applied Jobs", StringComparison.Ordinal) && jobsReady && !moduleRecordAppliedJobTabsLoaded)
+            await LoadModuleRecordAppliedJobTabsAsync();
+        if (string.Equals(module, "Communications", StringComparison.Ordinal) && communicationsReady && !moduleRecordCommunicationsLoaded)
+            await LoadModuleRecordCommunicationsAsync();
+        if (string.Equals(module, "Income & Expenditure", StringComparison.Ordinal) && financeReady && !moduleRecordFinanceTabsLoaded)
+            await LoadModuleRecordFinanceTabsAsync();
+        if (string.Equals(module, "Medical Records", StringComparison.Ordinal) && medicalReady && !moduleRecordMedicalTabsLoaded)
+            await LoadModuleRecordMedicalTabsAsync();
+        if (string.Equals(module, "Payments", StringComparison.Ordinal) && !moduleRecordPaymentTabsLoaded)
+            await LoadModuleRecordPaymentTabsAsync();
     }
 
     private void MinimizeActiveWindow()
@@ -1808,7 +1808,7 @@
         try
         {
             // PersistTabDraftAsync serializes this write with manual save and the
-            // periodic autosave, and uses the same canonical module record/ID.
+            // periodic autosave, and uses the same module record/ID.
             await PersistTabDraftAsync(document, module);
         }
         catch (Exception ex)
@@ -1855,11 +1855,11 @@
                 Text = string.Join(Environment.NewLine, new[] { tab.CareerDocumentText.Trim(), tab.Description.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x))),
                 LastModifiedUtc = DateTimeOffset.UtcNow
             };
-            var canonicalRecord = updated with
+            var moduleRecordRecord = updated with
             {
                 FileContentBase64 = string.IsNullOrWhiteSpace(updated.AttachmentPath) ? updated.FileContentBase64 : null
             };
-            var returned = await Records.ReturnAsync("Career","Documents",lease,canonicalRecord,x=>x.Key);
+            var returned = await Records.ReturnAsync("Career","Documents",lease,moduleRecordRecord,x=>x.Key);
             if (!lease.IsReleased) await Records.ReleaseWithoutChangesAsync(lease);
             lease = null;
             if (!returned.Success) throw new InvalidOperationException("The career document changed elsewhere. Reopen it before saving.");
@@ -1931,7 +1931,7 @@
     private async Task SaveVaultRecordAsync()
     {
         var tab = ActiveTab;
-if (!canonicalAutosaveInProgress && (tab.VaultCategory.Length > 100 || tab.VaultPersonName.Length > 120))
+if (!moduleRecordAutosaveInProgress && (tab.VaultCategory.Length > 100 || tab.VaultPersonName.Length > 120))
         {
             statusMessage = "The category or person name is too long.";
             return;
@@ -1940,7 +1940,7 @@ if (!canonicalAutosaveInProgress && (tab.VaultCategory.Length > 100 || tab.Vault
         {
             if (string.IsNullOrWhiteSpace(value)) return null;
             if (DateOnly.TryParse(value, out var parsed)) return parsed;
-            if (canonicalAutosaveInProgress) return null;
+            if (moduleRecordAutosaveInProgress) return null;
             throw new FormatException($"Enter a valid {label} date.");
         }
         saving = true;
@@ -1953,7 +1953,7 @@ if (!canonicalAutosaveInProgress && (tab.VaultCategory.Length > 100 || tab.Vault
             var personName = string.IsNullOrWhiteSpace(tab.VaultPersonName) ? "YOU" : tab.VaultPersonName.Trim();
             var isSelf = personName.Equals("YOU", StringComparison.OrdinalIgnoreCase);
             var person = isSelf ? null : vaultPeople.FirstOrDefault(x => x.Name.Equals(personName, StringComparison.OrdinalIgnoreCase));
-            if (!canonicalAutosaveInProgress && !isSelf && person is null)
+            if (!moduleRecordAutosaveInProgress && !isSelf && person is null)
             {
                 statusMessage = $"'{personName}' is not in your Directory. Add the person there first, or choose YOU.";
                 return;
@@ -2019,7 +2019,7 @@ if (!canonicalAutosaveInProgress && (tab.VaultCategory.Length > 100 || tab.Vault
     private async Task SaveAppliedJobAsync()
     {
         var tab = ActiveTab;
-if (!canonicalAutosaveInProgress && !string.IsNullOrWhiteSpace(tab.JobUrl)
+if (!moduleRecordAutosaveInProgress && !string.IsNullOrWhiteSpace(tab.JobUrl)
             && (!Uri.TryCreate(tab.JobUrl, UriKind.Absolute, out var jobUri) || jobUri.Scheme is not ("http" or "https")))
         {
             statusMessage = "Enter a valid HTTP or HTTPS job posting URL, or leave it empty.";
@@ -2061,13 +2061,13 @@ DateOnly? birthday = null;
         if (!string.IsNullOrWhiteSpace(tab.DirectoryBirthday))
         {
             if (DateOnly.TryParse(tab.DirectoryBirthday, out var parsed)) birthday = parsed;
-            else if (!canonicalAutosaveInProgress)
+            else if (!moduleRecordAutosaveInProgress)
             {
                 statusMessage = "Choose a valid birthday.";
                 return;
             }
         }
-        if (!canonicalAutosaveInProgress && !string.IsNullOrWhiteSpace(tab.DirectoryEmail)
+        if (!moduleRecordAutosaveInProgress && !string.IsNullOrWhiteSpace(tab.DirectoryEmail)
             && !System.Text.RegularExpressions.Regex.IsMatch(tab.DirectoryEmail, @"^[^\s@]+@[^\s@]+\.[^\s@]+$"))
         {
             statusMessage = "Enter a valid email address or leave the email field empty.";
@@ -2129,7 +2129,7 @@ DateOnly? birthday = null;
 
     private async Task SaveCommunicationsAsync()
     {
-        if (!canonicalAutosaveInProgress && !string.IsNullOrWhiteSpace(ActiveTab.CommunicationLinkedInUrl)
+        if (!moduleRecordAutosaveInProgress && !string.IsNullOrWhiteSpace(ActiveTab.CommunicationLinkedInUrl)
             && (!Uri.TryCreate(ActiveTab.CommunicationLinkedInUrl, UriKind.Absolute, out var profile) || profile.Scheme != Uri.UriSchemeHttps || !profile.Host.EndsWith("linkedin.com", StringComparison.OrdinalIgnoreCase)))
         {
             statusMessage = "Enter a valid HTTPS LinkedIn profile URL.";
@@ -2189,20 +2189,20 @@ DateOnly? birthday = null;
 var expectedAmount = 0m;
         var paymentAmountValid = string.IsNullOrWhiteSpace(tab.PaymentExpectedAmount)
             || (decimal.TryParse(tab.PaymentExpectedAmount, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out expectedAmount) && expectedAmount >= 0);
-        if (!paymentAmountValid && !canonicalAutosaveInProgress)
+        if (!paymentAmountValid && !moduleRecordAutosaveInProgress)
         {
             statusMessage = "Enter a valid expected amount (zero or greater).";
             return;
         }
         if (!paymentAmountValid) expectedAmount = 0;
-        if (!canonicalAutosaveInProgress && tab.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase)
+        if (!moduleRecordAutosaveInProgress && tab.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase)
             && !string.IsNullOrWhiteSpace(tab.PaymentUpiId)
             && !System.Text.RegularExpressions.Regex.IsMatch(tab.PaymentUpiId, @"^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$"))
         {
             statusMessage = "Enter a valid payee UPI ID.";
             return;
         }
-        if (!canonicalAutosaveInProgress && !tab.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase)
+        if (!moduleRecordAutosaveInProgress && !tab.PaymentMode.StartsWith("UPI", StringComparison.OrdinalIgnoreCase)
             && !string.IsNullOrWhiteSpace(tab.PaymentCheckoutUrl)
             && (!Uri.TryCreate(tab.PaymentCheckoutUrl, UriKind.Absolute, out var checkout) || checkout.Scheme != Uri.UriSchemeHttps))
         {
@@ -2264,7 +2264,7 @@ decimal quantity = 0, threshold = 0, dailyUse = 0;
             && (string.IsNullOrWhiteSpace(tab.StockThreshold) || (decimal.TryParse(tab.StockThreshold, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out threshold) && threshold >= 0))
             && (string.IsNullOrWhiteSpace(tab.StockDailyUseRate) || (decimal.TryParse(tab.StockDailyUseRate, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out dailyUse) && dailyUse >= 0))
             && (string.IsNullOrWhiteSpace(tab.StockSupplierLeadDays) || (int.TryParse(tab.StockSupplierLeadDays, out leadDays) && leadDays >= 0));
-        if (!stockValuesValid && !canonicalAutosaveInProgress)
+        if (!stockValuesValid && !moduleRecordAutosaveInProgress)
         {
             statusMessage = "Enter valid non-negative quantity, threshold, daily use and supplier lead-day values.";
             return;
@@ -2311,7 +2311,7 @@ saving = true;
                     updatedUtc = x.UpdatedUtc.ToString("O")
                 }).ToArray());
             }
-            catch { /* The canonical stock record is saved even if browser alerts cannot refresh. */ }
+            catch { /* The module-owned stock record is saved even if browser alerts cannot refresh. */ }
             tab.Name = tab.StockName.Trim();
             lastModuleSaveSucceeded = true;
             statusMessage = "Stock item saved to your existing Household Stock inventory. The complete document text is stored in Notes.";
@@ -2388,12 +2388,12 @@ saving = true;
         decimal amount = 0;
         var amountValid = string.IsNullOrWhiteSpace(tab.FinanceAmount)
             || (decimal.TryParse(tab.FinanceAmount, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out amount) && amount >= 0);
-        if (!amountValid && !canonicalAutosaveInProgress)
+        if (!amountValid && !moduleRecordAutosaveInProgress)
         {
             statusMessage = "Enter an amount greater than or equal to zero.";
             return;
         }
-        if (canonicalAutosaveInProgress && !amountValid) amount = 0;
+        if (moduleRecordAutosaveInProgress && !amountValid) amount = 0;
 saving = true;
         try
         {
@@ -2443,7 +2443,7 @@ DateOnly? capturedDate = null;
         if (!string.IsNullOrWhiteSpace(tab.CaptureDate))
         {
             if (DateOnly.TryParse(tab.CaptureDate, out var parsed)) capturedDate = parsed;
-            else if (!canonicalAutosaveInProgress)
+            else if (!moduleRecordAutosaveInProgress)
             {
                 statusMessage = "Choose a valid capture date.";
                 return;
@@ -2683,9 +2683,9 @@ DateOnly? capturedDate = null;
 
     private async Task SaveCoreWithGateAsync()
     {
-        await canonicalWriteGate.WaitAsync();
+        await moduleRecordWriteGate.WaitAsync();
         try { await SaveCoreAsync(); }
-        finally { canonicalWriteGate.Release(); }
+        finally { moduleRecordWriteGate.Release(); }
     }
 
     private async Task SaveCoreAsync()
@@ -2901,17 +2901,17 @@ DateTime? scheduled = null;
                 || !string.Equals(persistedReminder.Title, ActiveTab.Title.Trim(), StringComparison.Ordinal)
                 || !string.Equals(persistedReminder.Body, ActiveTab.Description, StringComparison.Ordinal))
                 throw new IOException("The reminder write completed, but its saved record could not be verified. It may not appear in Reminders yet; please retry after checking the selected data source.");
-            // The canonical LocateAsync read above verifies the exact record by its
+            // The moduleRecord LocateAsync read above verifies the exact record by its
             // stable ID. Do not make save success depend on Drive's eventually
             // consistent paged directory listing: the Reminders screen handles this
             // change by locating the same ID and merging it into its live collection.
             // Re-announce after verification so an open Reminders tab gets a fresh
             // notification even if its first callback raced the completed write.
-            var canonicalReminderPath = $"Reminders/Sticky/{Uri.EscapeDataString(reminderId)}.yaml";
-            await JS.InvokeVoidAsync("professionalHub.sessionFolder.invalidateRecordMetadata", canonicalReminderPath);
+            var moduleRecordReminderPath = $"Reminders/Sticky/{Uri.EscapeDataString(reminderId)}.yaml";
+            await JS.InvokeVoidAsync("professionalHub.sessionFolder.invalidateRecordMetadata", moduleRecordReminderPath);
 
             lastModuleSaveSucceeded = true;
-            statusMessage = "Reminder saved and verified in canonical storage. The Reminders workspace has been notified to display it.";
+            statusMessage = "Reminder saved and verified in moduleRecord storage. The Reminders workspace has been notified to display it.";
             ActiveTab.Name = string.IsNullOrWhiteSpace(ActiveTab.Title) ? "Saved reminder" : ActiveTab.Title.Trim();
         }
         catch (Exception ex) { statusMessage = $"Could not save the reminder: {ex.Message}"; }
