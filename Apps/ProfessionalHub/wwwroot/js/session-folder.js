@@ -455,16 +455,16 @@ window.professionalHub.sessionFolder = {
         try { payload = this.parseCanonicalDocument(yaml); }
         catch { throw new Error("The saved version contains invalid YAML or JSON."); }
         const metadata = payload?.recordMetadata;
-        if (!canonical || !payload?.record || typeof payload.record !== "object"
+        if (!metadata || !payload?.record || typeof payload.record !== "object"
             || metadata.moduleName !== parts[0]
             || metadata.entityFolder !== parts[1]
             || metadata.entityId == null
             || !String(metadata.entityId).length
             || this.canonicalIdSegment(metadata.entityId) !== parts[2].slice(0, -5))
-            throw new Error("The saved version belongs to a different canonical record and cannot be opened or restored.");
+            throw new Error("The saved version belongs to a different module record and cannot be opened or restored.");
         return yaml;
     },
-    // Canonical records require an explicitly selected, authorized YAML-file provider.
+    // Module records require an explicitly selected, authorized YAML-file provider.
     // IndexedDB is reserved for restoring folder mappings; it is not a record store.
     // A saved handle means the user already selected a source. Permission is
     // checked by requireRoot(), which can request a reconnect without losing the mapping.
@@ -495,15 +495,15 @@ window.professionalHub.sessionFolder = {
         let payload;
         try { payload = this.parseCanonicalDocument(yaml); }
         catch (error) {
-            throw new Error(`Canonical record ${path} cannot be parsed. ${error?.message || "Unknown YAML/JSON parser error"}`);
+            throw new Error(`Module record ${path} cannot be parsed. ${error?.message || "Unknown YAML/JSON parser error"}`);
         }
         const metadata = payload?.recordMetadata;
         const record = payload?.record;
-        const id = canonical?.entityId;
-        if (!canonical || !record || metadata.moduleName !== module || metadata.entityFolder !== entity
+        const id = metadata?.entityId;
+        if (!metadata || !record || metadata.moduleName !== module || metadata.entityFolder !== entity
             || id == null || String(record[idField]) !== String(id)
             || path !== `${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`)
-            throw new Error(`Canonical record ${path} has inconsistent shelf or identity metadata.`);
+            throw new Error(`Module record ${path} has inconsistent shelf or identity metadata.`);
         return { record, id: String(id) };
     },
     isOperationalExposureLedgerPath(path) {
@@ -515,7 +515,7 @@ window.professionalHub.sessionFolder = {
             // Corrupt published exam files are discarded by the collection reader below.
             // Other malformed records remain untouched and are reported for diagnosis.
             if (!/^Exams\/Library\/pub-[^/]+\.yaml$/i.test(String(path || "")))
-                console.warn("[ProfessionalHub] Skipping unreadable canonical record:", path, error);
+                console.warn("[ProfessionalHub] Skipping unreadable module record:", path, error);
             return null;
         }
     },
@@ -582,7 +582,7 @@ window.professionalHub.sessionFolder = {
             && path.endsWith(".yaml"));
         return this.withCanonicalCollectionLock(relativePath, async () => {
             // Only monthly-indexed collections need the previous YAML payload. Profile,
-            // attempt-independent state, and ordinary canonical records avoid this
+            // attempt-independent state, and ordinary module records avoid this
             // redundant full-file read and SHA-256 calculation.
             const previous = indexedCollection ? await this.readYamlRecord(relativePath) : null;
             const result = await this.writeYamlRecordRaw(relativePath, yaml, expectedVersion);
@@ -661,7 +661,7 @@ window.professionalHub.sessionFolder = {
                 // (or a new valid write) from completing. Its identity is still
                 // recoverable from the canonical filename, so purge stale index
                 // references from every month before indexing the valid record.
-                console.warn("[ProfessionalHub] Replacing an unreadable canonical record:",path,error);
+                console.warn("[ProfessionalHub] Replacing an unreadable module record:",path,error);
             }
         }
         let id=String(next?.[config[2]]??prior?.[config[2]]??"");
@@ -839,7 +839,7 @@ window.professionalHub.sessionFolder = {
         const commit=async()=>{
             const current=await this.readYamlRecord(relativePath);
             if(!current)return;
-            if(expectedVersion!==null&&current.versionToken!==expectedVersion)throw new Error("This canonical record changed after checkout. Reload before deleting it.");
+            if(expectedVersion!==null&&current.versionToken!==expectedVersion)throw new Error("This module record changed after checkout. Reload before deleting it.");
             deletedYaml=current.yaml;
             if(!this.yamlRecordStorageReady())
                 throw new Error("Connect your Local Folder or Google Drive in Data Source Settings before deleting canonical YAML files.");
@@ -898,10 +898,10 @@ window.professionalHub.sessionFolder = {
         this.ensureYamlRecordChangeChannel();
         if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
         const start=Math.max(0,Number(offset)||0),size=Math.max(1,Math.min(100,Number(limit)||30));
-        // Local Folder and Google Drive use file metadata for paging. Canonical records
+        // Local Folder and Google Drive use file metadata for paging. Module records
         // are never paged from browser databases.
         if(!this.yamlRecordStorageReady())
-            throw new Error("Connect your Local Folder or Google Drive in Data Source Settings before loading canonical records.");
+            throw new Error("Connect your Local Folder or Google Drive in Data Source Settings before loading module records.");
         const [module,entity]=config,prefix=`${module}/${entity}`,parts=prefix.split("/");let directory=await this.userDataDirectory(false);
         for(const part of parts){if(!directory)return {items:[],total:0,hasMore:false,versions:{}};directory=await this.childDirectory(directory,part,false);}
         if(!directory)return {items:[],total:0,hasMore:false,versions:{}};
@@ -1114,7 +1114,7 @@ window.professionalHub.sessionFolder = {
                 // Preserve the malformed source in canonical version history, then replace it
                 // with the validated record supplied by the caller. A damaged old attempt must
                 // not block future submissions for this same stable attempt ID.
-                console.warn("[ProfessionalHub] Replacing an unreadable canonical record:",path,error);
+                console.warn("[ProfessionalHub] Replacing an unreadable module record:",path,error);
             }
         }
         const now=new Date().toISOString();

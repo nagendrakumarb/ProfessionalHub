@@ -135,11 +135,11 @@ public sealed class YamlRecordStore(
         var read = await storage.ReadAsync(path, cancellationToken);
         if (string.IsNullOrWhiteSpace(read.Yaml)) return null;
         var document = serializer.Deserialize<YamlRecordDocument<T>>(read.Yaml);
-        if (document?.Record is null || document.Record is null)
+        if (document?.Record is null || document.Metadata is null)
             throw new InvalidDataException($"Module record '{path}' contains an invalid document.");
-        if (!string.Equals(document.Record.ModuleName, module, StringComparison.Ordinal)
-            || !string.Equals(document.Record.EntityFolder, entityFolder, StringComparison.Ordinal)
-            || !string.Equals(document.Record.EntityId, id, StringComparison.Ordinal))
+        if (!string.Equals(document.Metadata.ModuleName, module, StringComparison.Ordinal)
+            || !string.Equals(document.Metadata.EntityFolder, entityFolder, StringComparison.Ordinal)
+            || !string.Equals(document.Metadata.EntityId, id, StringComparison.Ordinal))
             throw new InvalidDataException($"Module record '{path}' has inconsistent module identity.");
         return (document.Record, read.VersionToken);
     }
@@ -238,15 +238,15 @@ public sealed class YamlRecordStore(
             if (string.IsNullOrWhiteSpace(read.Yaml)) return null;
             var document = serializer.Deserialize<YamlRecordDocument<T>>(read.Yaml);
             if (document is null || document.Record is null || document.Metadata is null) return null;
-            if (!string.Equals(document.Record.ModuleName,module,StringComparison.Ordinal)
-                || !string.Equals(document.Record.EntityFolder,entityFolder,StringComparison.Ordinal))
+            if (!string.Equals(document.Metadata.ModuleName,module,StringComparison.Ordinal)
+                || !string.Equals(document.Metadata.EntityFolder,entityFolder,StringComparison.Ordinal))
                 throw new InvalidDataException($"Module collection record '{path}' has mismatched collection metadata.");
-            var id = document.Record.EntityId;
+            var id = document.Metadata.EntityId;
             if (string.IsNullOrWhiteSpace(id) || !string.Equals(idSelector(document.Record), id, StringComparison.Ordinal))
                 throw new InvalidDataException($"Module collection record '{path}' has inconsistent identity metadata.");
             if (!string.Equals(path, BuildPath(module, entityFolder, id), StringComparison.Ordinal))
                 throw new InvalidDataException($"Module collection record '{path}' does not match its deterministic key.");
-                var modified = DateTimeOffset.TryParse(document.Record.LastModifiedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp)
+                var modified = DateTimeOffset.TryParse(document.Metadata.LastModifiedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp)
                 ? timestamp : DateTimeOffset.MinValue;
             return (document.Record, modified, id, read.VersionToken);
         }
