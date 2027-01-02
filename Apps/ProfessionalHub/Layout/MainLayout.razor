@@ -456,16 +456,16 @@
                 await JS.InvokeVoidAsync("professionalHub.reminders.setVaultDates", Array.Empty<object>());
                 return;
             }
-            var rawConfigTask = YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml");
+            var rawConfigTask = Records.GetAsync<UserStorageConfiguration>("Settings","FeatureConfiguration","current");
             var featureConfig = UserStorageConfiguration.WithDefaults(await rawConfigTask);
             var loadReminders = featureConfig.Features.GetValueOrDefault("Sticky notes and reminders");
             var loadStock = featureConfig.Features.GetValueOrDefault("Household stock and low-stock reminders");
             var loadVault = featureConfig.Features.GetValueOrDefault("People directory and personal vault");
             cancellationToken.ThrowIfCancellationRequested();
-            var remindersTask = loadReminders ? ReadAllAsync<StickyReminderSchedule>("Reminders","Sticky",x.Id) : Task.FromResult(new List<ProfessionalHub.Services.StickyReminderSchedule>());
-            var stockTask = loadStock ? ReadAllAsync<HouseholdStockItem>("Stock","Items",x.Id) : Task.FromResult(new List<HouseholdStockItem>());
-            var vaultTask = loadVault ? ReadAllAsync<VaultRecord>("Vault","Entries",x.Id) : Task.FromResult(new List<VaultRecord>());
-            var vaultStatesTask = loadVault ? ReadAllAsync<VaultReminderState>("Vault","ReminderState",x.Key) : Task.FromResult(new List<VaultReminderState>());
+            var remindersTask = loadReminders ? ReadAllAsync<StickyReminderSchedule>("Reminders","Sticky",x=>x.Id) : Task.FromResult(new List<ProfessionalHub.Services.StickyReminderSchedule>());
+            var stockTask = loadStock ? ReadAllAsync<HouseholdStockItem>("Stock","Items",x=>x.Id) : Task.FromResult(new List<HouseholdStockItem>());
+            var vaultTask = loadVault ? ReadAllAsync<VaultRecord>("Vault","Entries",x=>x.Id) : Task.FromResult(new List<VaultRecord>());
+            var vaultStatesTask = loadVault ? ReadAllAsync<VaultReminderState>("Vault","ReminderState",x=>x.Key) : Task.FromResult(new List<VaultReminderState>());
             await Task.WhenAll(remindersTask, stockTask, vaultTask, vaultStatesTask);
             cancellationToken.ThrowIfCancellationRequested();
             var reminders = await remindersTask;

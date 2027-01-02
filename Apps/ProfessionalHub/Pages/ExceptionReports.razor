@@ -90,7 +90,7 @@
     {
         try
         {
-            var preferences=await await ReadPreferencesAsync();
+            var preferences=await ReadPreferencesAsync();
             var json=preferences.GetValueOrDefault("exceptionReportRules");
             savedRules=string.IsNullOrWhiteSpace(json)?new List<ExceptionRulePreset>():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionRulePreset>>(json)??new List<ExceptionRulePreset>();
             var alertJson=preferences.GetValueOrDefault("exceptionAlertRules");
@@ -127,7 +127,7 @@
                 Threshold=threshold,Lookback=Math.Clamp(lookback,1,120),ComparisonMode=comparisonMode,
                 RankingMode=rankingMode,TopBottomCount=Math.Clamp(topBottomCount,1,100)
             };
-            var preferences=await await ReadPreferencesAsync();
+            var preferences=await ReadPreferencesAsync();
             var currentJson=preferences.GetValueOrDefault("exceptionReportRules");
             List<ExceptionRulePreset> current=string.IsNullOrWhiteSpace(currentJson)?new():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionRulePreset>>(currentJson)??new();
             current.RemoveAll(x=>x.Id==rule.Id||x.Name.Equals(name,StringComparison.OrdinalIgnoreCase));
@@ -144,7 +144,7 @@
         var name=ruleName.Trim();if(name.Length==0)return;
         try
         {
-            var preferences=await await ReadPreferencesAsync();
+            var preferences=await ReadPreferencesAsync();
             var json=preferences.GetValueOrDefault("exceptionAlertRules");
             var current=string.IsNullOrWhiteSpace(json)?new List<ExceptionAlertRule>():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionAlertRule>>(json)??new List<ExceptionAlertRule>();
             current.RemoveAll(x=>x.Name.Equals(name,StringComparison.OrdinalIgnoreCase));
@@ -162,7 +162,7 @@
         if(string.IsNullOrWhiteSpace(selectedRuleId))return;
         try
         {
-            var preferences=await await ReadPreferencesAsync();
+            var preferences=await ReadPreferencesAsync();
             var currentJson=preferences.GetValueOrDefault("exceptionReportRules");
             var current=string.IsNullOrWhiteSpace(currentJson)?new List<ExceptionRulePreset>():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionRulePreset>>(currentJson)??new();
             var selected=current.FirstOrDefault(x=>x.Id==selectedRuleId);
@@ -178,7 +178,7 @@
     {
         try
         {
-            var preferences=await await ReadPreferencesAsync();
+            var preferences=await ReadPreferencesAsync();
             var json=preferences.GetValueOrDefault("exceptionAlertRules");
             var current=string.IsNullOrWhiteSpace(json)?new List<ExceptionAlertRule>():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionAlertRule>>(json)??new();
             current.RemoveAll(x=>x.Name.Equals(name,StringComparison.OrdinalIgnoreCase));
