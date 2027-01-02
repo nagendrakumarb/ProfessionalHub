@@ -173,6 +173,27 @@ public sealed class ModuleRecordRepository(CanonicalCollectionStore canonical)
         }
     }
 
+    /// <summary>Creates independent records with bounded provider concurrency.</summary>
+    public async Task<IReadOnlyList<RecordSaveResult>> CreateBatchAsync<T>(
+        string module, string entity, IReadOnlyCollection<T> records,
+        Func<T, string> idSelector, int maxConcurrency = 8, CancellationToken ct = default)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        ArgumentNullException.ThrowIfNull(idSelector);
+        var items = records.ToArray();
+        if (items.Length == 0) return Array.Empty<RecordSaveResult>();
+        var results = new RecordSaveResult[items.Length];
+        using var gate = new SemaphoreSlim(Math.Clamp(maxConcurrency, 1, 16));
+        await Task.WhenAll(items.Select(async (record, index) =>
+        {
+            await gate.WaitAsync(ct);
+            try { results[index] = await CreateAsync(module, entity, record, idSelector, ct); }
+            finally { gate.Release(); }
+        }));
+        return results;
+    }
+
     /// <summary>
     /// Executes independent record writes with bounded provider concurrency.
     /// Every item retains its own version token and typed outcome; one conflict
