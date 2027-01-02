@@ -10,36 +10,21 @@ public sealed class BrowserExamStore(
     SessionYamlStore json,
     ModuleRecordRepository records,
     Microsoft.JSInterop.IJSRuntime js,
-    ICanonicalShelfCatalog<StoredExam> examsCatalog,
-    ICanonicalHome<string,StoredExam> examsHome,
-    ICanonicalCreatableHome<string,StoredExam> examsCreate,
-    ICanonicalDeletableHome<string,StoredExam> examsDelete,
-    ICanonicalShelfCatalog<StoredAttempt> attemptsCatalog,
-    ICanonicalHome<string,StoredAttempt> attemptsHome,
-    ICanonicalCreatableHome<string,StoredAttempt> attemptsCreate,
-    ICanonicalDeletableHome<string,StoredAttempt> attemptsDelete,
-    ICanonicalShelfCatalog<StoredCertificate> certificatesCatalog,
-    ICanonicalHome<string,StoredCertificate> certificatesHome,
-    ICanonicalCreatableHome<string,StoredCertificate> certificatesCreate,
-    ICanonicalDeletableHome<string,StoredCertificate> certificatesDelete,
-    ICanonicalShelfCatalog<StoredScheduledExam> scheduledCatalog,
-    ICanonicalHome<string,StoredScheduledExam> scheduledHome,
-    ICanonicalCreatableHome<string,StoredScheduledExam> scheduledCreate,
-    ICanonicalDeletableHome<string,StoredScheduledExam> scheduledDelete)
+)
 {
     /// <summary>Stable, non-reversible id for a signed-in account (same value used to scope the candidate profile).</summary>
     public static string OwnerIdFor(string? subject) => string.IsNullOrWhiteSpace(subject)
         ? "local"
         : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(subject)));
 
-    public Task<List<StoredExam>> GetExamsAsync() => examsCatalog.ReadAllPagesAsync();
+    public Task<List<StoredExam>> GetExamsAsync() => ReadAllAsync<StoredExam>("Exams", "Library", x => x.Id);
     public ValueTask<YamlRecordPage<StoredExam>> GetExamsPageAsync(
         int offset = 0, int limit = 100, CancellationToken ct = default) =>
-        examsCatalog.ReadPageAsync(offset, limit, ct);
-    public ValueTask<StoredExam?> GetExamAsync(string id) => examsHome.LocateAsync(id);
+        ReadPageAsync("Exams", "Library", x => x.Id, offset, limit, ct);
+    public ValueTask<StoredExam?> GetExamAsync(string id) => records.GetAsync<StoredExam>("Exams", "Library", id);
     public async Task SaveExamAsync(StoredExam exam)
     {
-        var existing = await examsHome.LocateAsync(exam.Id);
+        var existing = await records.GetAsync<StoredExam>("Exams", "Library", exam.Id);
         if (existing is not null)
         {
             var snapshots = (existing.HistoricalVersions ?? [])
@@ -50,10 +35,10 @@ public sealed class BrowserExamStore(
                 .ToList();
             exam.HistoricalVersions = snapshots;
         }
-        await SaveEntityAsync(exam, exam.Id, examsHome, examsCreate, existing is not null);
+        await SaveEntityAsync("Exams", "Library", exam, exam.Id, x => x.Id, existing is not null);
     }
-    public Task RemoveExamAsync(string id) => DeleteEntityAsync(id, examsHome, examsDelete);
-    public Task<List<StoredAttempt>> GetAttemptsAsync() => attemptsCatalog.ReadAllPagesAsync();
+    public Task RemoveExamAsync(string id) => DeleteEntityAsync<StoredExam>("Exams", "Library", id);
+    public Task<List<StoredAttempt>> GetAttemptsAsync() => ReadAllAsync<StoredAttempt>("Exams", "Attempts", x => x.Id);
 
     public async Task<List<StoredAttempt>> GetAttemptsForOwnerAsync(string ownerId, CancellationToken ct = default)
     {
@@ -63,7 +48,7 @@ public sealed class BrowserExamStore(
         var offset = 0;
         while (true)
         {
-            var page = await attemptsCatalog.ReadPageAsync(offset, pageSize, ct);
+            var page = await ReadPageAsync("Exams", "Attempts", x => x.Id, offset, pageSize, ct);
             owned.AddRange(page.Items.Where(item => string.Equals(item.OwnerId, ownerId, StringComparison.Ordinal)
                 && !string.Equals(item.Status, "ExposureLedger", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(item.Status, "InProgress", StringComparison.OrdinalIgnoreCase)));
@@ -72,7 +57,7 @@ public sealed class BrowserExamStore(
         }
         return owned;
     }
-    public ValueTask<StoredAttempt?> GetAttemptAsync(string id) => attemptsHome.LocateAsync(id);
+    public ValueTask<StoredAttempt?> GetAttemptAsync(string id) => records.GetAsync<StoredAttempt>("Exams", "Attempts", id);
 
     private static string ExposureLedgerId(string ownerId, string questionBankId)
     {
@@ -82,7 +67,7 @@ public sealed class BrowserExamStore(
 
     public async Task<HashSet<string>> GetExposedQuestionIdsAsync(string ownerId, string questionBankId)
     {
-        var ledger = await attemptsHome.LocateAsync(ExposureLedgerId(ownerId, questionBankId));
+        var ledger = await records.GetAsync<StoredAttempt>("Exams", "Attempts", ExposureLedgerId(ownerId, questionBankId));
         if (ledger is null || !string.Equals(ledger.OwnerId, ownerId, StringComparison.Ordinal))
             return new HashSet<string>(StringComparer.Ordinal);
         return (ledger.QuestionIds ?? []).Where(id => !string.IsNullOrWhiteSpace(id)).ToHashSet(StringComparer.Ordinal);
@@ -100,7 +85,7 @@ public sealed class BrowserExamStore(
         if (requested.Length == 0) throw new ArgumentException("At least one question identity is required.", nameof(questionIds));
 
         var id = ExposureLedgerId(ownerId, questionBankId);
-        var existing = await attemptsHome.LocateAsync(id);
+        var existing = await records.GetAsync<StoredAttempt>("Exams", "Attempts", id);
         if (existing is null)
         {
             var created = new StoredAttempt
@@ -110,12 +95,12 @@ public sealed class BrowserExamStore(
                 QuestionBankId = questionBankId, QuestionIds = requested.ToList(),
                 StartedUtc = DateTimeOffset.UtcNow.ToString("O")
             };
-            var result = await attemptsCreate.CreateAsync(created);
-            if (result.Success) return true;
-            if (!result.ConflictDetected) throw new IOException("Could not create the question exposure ledger.");
+            var result = await CreateRecordAsync("Exams", "Attempts", created, x => x.Id);
+            if (result.IsSuccess) return true;
+            if (result.Status != RecordSaveStatus.Conflict) throw new IOException("Could not create the question exposure ledger.");
         }
 
-        var lease = await attemptsHome.CheckoutAsync(id, "Question exposure claim");
+        var lease = await records.CheckoutAsync<StoredAttempt>("Exams", "Attempts", id, "Question exposure claim");
         try
         {
             var ledger = lease.WorkingCopy;
@@ -126,13 +111,13 @@ public sealed class BrowserExamStore(
             if (requested.Any(known.Contains)) return false;
             ledger.QuestionIds.AddRange(requested);
             ledger.QuestionIds = ledger.QuestionIds.Distinct(StringComparer.Ordinal).ToList();
-            var returned = await attemptsHome.ReturnAsync(lease, ledger);
+            var returned = await records.ReturnAsync("Exams", "Attempts", lease, ledger, x => x.Id);
             if (!returned.Success) throw new RecordConcurrencyConflictException(id);
             return true;
         }
         finally
         {
-            if (!lease.IsReleased) await attemptsHome.ReleaseWithoutChangesAsync(lease);
+            if (!lease.IsReleased) await records.ReleaseWithoutChangesAsync(lease);
         }
     }
     public async Task SaveAttemptAsync(StoredAttempt attempt)
@@ -145,9 +130,9 @@ public sealed class BrowserExamStore(
         // reading the shelf once to discover that it does not exist.
         if (string.Equals(attempt.Status, "InProgress", StringComparison.OrdinalIgnoreCase))
         {
-            var created = await attemptsCreate.CreateAsync(attempt);
-            if (created.Success) return;
-            if (!created.ConflictDetected)
+            var created = await CreateRecordAsync("Exams", "Attempts", attempt, x => x.Id);
+            if (created.IsSuccess) return;
+            if (created.Status != RecordSaveStatus.Conflict)
                 throw new IOException($"Could not create exam attempt '{attempt.Id}'.");
         }
 
@@ -155,15 +140,15 @@ public sealed class BrowserExamStore(
         try
         {
             // Checkout returns both the record and the write version in one storage read.
-            lease = await attemptsHome.CheckoutAsync(attempt.Id, "Exam workspace");
+            lease = await records.CheckoutAsync<StoredAttempt>("Exams", "Attempts", attempt.Id, "Exam workspace");
         }
         catch (KeyNotFoundException)
         {
-            var created = await attemptsCreate.CreateAsync(attempt);
+            var created = await CreateRecordAsync("Exams", "Attempts", attempt, x => x.Id);
             if (created.Success) return;
             if (!created.ConflictDetected)
                 throw new IOException($"Could not create exam attempt '{attempt.Id}'.");
-            lease = await attemptsHome.CheckoutAsync(attempt.Id, "Exam workspace");
+            lease = await records.CheckoutAsync<StoredAttempt>("Exams", "Attempts", attempt.Id, "Exam workspace");
         }
 
         try
@@ -184,15 +169,15 @@ public sealed class BrowserExamStore(
             }
 
             CopyInto(attempt, lease.WorkingCopy);
-            var returned = await attemptsHome.ReturnAsync(lease, lease.WorkingCopy);
+            var returned = await records.ReturnAsync("Exams", "Attempts", lease, lease.WorkingCopy, x => x.Id);
             if (!returned.Success) throw new RecordConcurrencyConflictException(attempt.Id);
         }
         finally
         {
-            if (!lease.IsReleased) await attemptsHome.ReleaseWithoutChangesAsync(lease);
+            if (!lease.IsReleased) await records.ReleaseWithoutChangesAsync(lease);
         }
     }
-    public Task<List<StoredCertificate>> GetCertificatesAsync() => certificatesCatalog.ReadAllPagesAsync();
+    public Task<List<StoredCertificate>> GetCertificatesAsync() => ReadAllAsync<StoredCertificate>("Exams", "Certificates", x => x.Id);
 
     public async Task<List<StoredCertificate>> GetCertificatesForOwnerAsync(string ownerId, CancellationToken ct = default)
     {
@@ -202,26 +187,26 @@ public sealed class BrowserExamStore(
         var offset = 0;
         while (true)
         {
-            var page = await certificatesCatalog.ReadPageAsync(offset, pageSize, ct);
+            var page = await ReadPageAsync("Exams", "Certificates", x => x.Id, offset, pageSize, ct);
             owned.AddRange(page.Items.Where(item => string.Equals(item.OwnerId, ownerId, StringComparison.Ordinal)));
             if (!page.HasMore || page.Items.Count == 0) break;
             offset += page.Items.Count;
         }
         return owned;
     }
-    public Task SaveCertificateAsync(StoredCertificate certificate) => SaveOwnedEntityAsync(certificate, certificate.Id, certificate.OwnerId, certificatesHome, certificatesCreate);
+    public Task SaveCertificateAsync(StoredCertificate certificate) => SaveOwnedEntityAsync("Exams", "Certificates", certificate, certificate.Id, certificate.OwnerId, x => x.Id);
     public async Task RemoveCertificateAsync(string id, string ownerId)
     {
         if (string.IsNullOrWhiteSpace(ownerId))
             throw new ArgumentException("An owner is required to remove a certificate.", nameof(ownerId));
 
-        var certificate = await certificatesHome.LocateAsync(id);
+        var certificate = await records.GetAsync<StoredCertificate>("Exams", "Certificates", id);
         if (certificate is null)
             return;
         if (!string.Equals(certificate.OwnerId, ownerId, StringComparison.Ordinal))
             throw new UnauthorizedAccessException("A certificate can only be removed by its owner.");
 
-        await DeleteEntityAsync(id, certificatesHome, certificatesDelete);
+        await DeleteEntityAsync<StoredCertificate>("Exams", "Certificates", id);
     }
     public async Task PrintCertificateAsync(StoredCertificate certificate) => await (await GetModuleAsync()).InvokeVoidAsync("printCertificate", certificate);
     public async Task PrepareResultEmailAsync(object result, string recipient, string password) => await (await GetModuleAsync()).InvokeVoidAsync("prepareResultEmail", result, recipient, password);
@@ -236,7 +221,7 @@ public sealed class BrowserExamStore(
         var offset = 0;
         while (true)
         {
-            var page = await attemptsCatalog.ReadPageAsync(offset, pageSize);
+            var page = await ReadPageAsync("Exams", "Attempts", x => x.Id, offset, pageSize);
             foreach (var attempt in page.Items.Where(attempt =>
                 string.Equals(attempt.OwnerId, ownerId, StringComparison.Ordinal)
                 && !string.Equals(attempt.Status, "ExposureLedger", StringComparison.OrdinalIgnoreCase)
@@ -260,7 +245,7 @@ public sealed class BrowserExamStore(
                 throw new IOException($"Could not clear {failed.Length} exam attempt record(s): {string.Join("; ", failed.Select(x => $"{x.RecordId}: {x.Error ?? x.Status.ToString()}"))}");
         }
     }
-    public Task<List<StoredScheduledExam>> GetScheduledExamsAsync() => scheduledCatalog.ReadAllPagesAsync();
+    public Task<List<StoredScheduledExam>> GetScheduledExamsAsync() => ReadAllAsync<StoredScheduledExam>("Exams", "Scheduled", x => x.Id);
 
     public async Task<List<StoredScheduledExam>> GetScheduledExamsForOwnerAsync(string ownerId, CancellationToken ct = default)
     {
@@ -270,26 +255,26 @@ public sealed class BrowserExamStore(
         var offset = 0;
         while (true)
         {
-            var page = await scheduledCatalog.ReadPageAsync(offset, pageSize, ct);
+            var page = await ReadPageAsync("Exams", "Scheduled", x => x.Id, offset, pageSize, ct);
             owned.AddRange(page.Items.Where(item => string.Equals(item.OwnerId, ownerId, StringComparison.Ordinal)));
             if (!page.HasMore || page.Items.Count == 0) break;
             offset += page.Items.Count;
         }
         return owned;
     }
-    public Task SaveScheduledExamAsync(StoredScheduledExam scheduled) => SaveOwnedEntityAsync(scheduled, scheduled.Id, scheduled.OwnerId, scheduledHome, scheduledCreate);
+    public Task SaveScheduledExamAsync(StoredScheduledExam scheduled) => SaveOwnedEntityAsync("Exams", "Scheduled", scheduled, scheduled.Id, scheduled.OwnerId, x => x.Id);
     public async Task RemoveScheduledExamAsync(string id, string ownerId)
     {
         if (string.IsNullOrWhiteSpace(ownerId))
             throw new ArgumentException("An owner is required to remove a scheduled exam.", nameof(ownerId));
 
-        var scheduled = await scheduledHome.LocateAsync(id);
+        var scheduled = await records.GetAsync<StoredScheduledExam>("Exams", "Scheduled", id);
         if (scheduled is null)
             return;
         if (!string.Equals(scheduled.OwnerId, ownerId, StringComparison.Ordinal))
             throw new UnauthorizedAccessException("A scheduled exam can only be removed by its owner.");
 
-        await DeleteEntityAsync(id, scheduledHome, scheduledDelete);
+        await DeleteEntityAsync<StoredScheduledExam>("Exams", "Scheduled", id);
     }
 
     public async Task<string?> GetSettingAsync(string key)
@@ -356,14 +341,36 @@ public sealed class BrowserExamStore(
             throw new IOException(result.Error ?? "Candidate profile settings could not be saved.");
     }
 
-    private static async Task SaveOwnedEntityAsync<T>(T item, string id, string ownerId,
-        ICanonicalHome<string,T> home, ICanonicalCreatableHome<string,T> createHome)
+    private async Task<List<T>> ReadAllAsync<T>(string module, string entity, Func<T, string> idSelector)
+    {
+        var all = new List<T>();
+        var offset = 0;
+        while (true)
+        {
+            var page = await ReadPageAsync(module, entity, idSelector, offset, 100);
+            all.AddRange(page.Items);
+            if (!page.HasMore || page.Items.Count == 0) return all;
+            offset += page.Items.Count;
+        }
+    }
+
+    private ValueTask<YamlCollectionPage<T>> ReadPageAsync<T>(
+        string module, string entity, Func<T, string> idSelector,
+        int offset, int limit, CancellationToken ct = default) =>
+        records.ListPageAsync<T>(ModuleCollectionRegistry.GetRequiredFeatureFile(module, entity),
+            module, entity, idSelector, offset, limit, ct: ct);
+
+    private Task<RecordSaveResult> CreateRecordAsync<T>(
+        string module, string entity, T item, Func<T, string> idSelector) =>
+        records.CreateAsync(module, entity, item, idSelector);
+
+    private async Task SaveOwnedEntityAsync<T>(
+        string module, string entity, T item, string id, string ownerId, Func<T, string> idSelector)
         where T : class
     {
         if (string.IsNullOrWhiteSpace(ownerId))
             throw new ArgumentException("An owner is required to save this exam record.", nameof(ownerId));
-
-        var existing = await home.LocateAsync(id);
+        var existing = await records.GetAsync<T>(module, entity, id);
         if (existing is not null)
         {
             var ownerProperty = typeof(T).GetProperty("OwnerId");
@@ -371,43 +378,41 @@ public sealed class BrowserExamStore(
             if (!string.Equals(existingOwner, ownerId, StringComparison.Ordinal))
                 throw new UnauthorizedAccessException("This exam record belongs to another owner.");
         }
-
-        await SaveEntityAsync(item, id, home, createHome, existing is not null);
+        await SaveEntityAsync(module, entity, item, id, idSelector, existing is not null);
     }
 
-    private static async Task SaveEntityAsync<T>(T item, string id,
-        ICanonicalHome<string,T> home, ICanonicalCreatableHome<string,T> createHome,
-        bool alreadyExists) where T : class
+    private async Task SaveEntityAsync<T>(
+        string module, string entity, T item, string id, Func<T, string> idSelector, bool alreadyExists)
+        where T : class
     {
-        // The caller has already performed the ownership/existence read. Avoid
-        // locating the same canonical file again before checkout.
         if (!alreadyExists)
         {
-            var created=await createHome.CreateAsync(item);
-            if(created.Success)return;
-            if(!created.ConflictDetected)throw new IOException($"Could not create exam record '{id}'.");
+            var created = await records.CreateAsync(module, entity, item, idSelector);
+            if (created.IsSuccess) return;
+            if (created.Status != RecordSaveStatus.Conflict)
+                throw new IOException(created.Error ?? $"Could not create exam record '{id}'.");
         }
-        var lease=await home.CheckoutAsync(id,"Exam workspace");
+        var lease = await records.CheckoutAsync<T>(module, entity, id, "Exam workspace");
         try
         {
-            CopyInto(item,lease.WorkingCopy);
-            var returned=await home.ReturnAsync(lease,lease.WorkingCopy);
-            if(!returned.Success)throw new RecordConcurrencyConflictException(id);
+            CopyInto(item, lease.WorkingCopy);
+            var returned = await records.ReturnAsync(module, entity, lease, lease.WorkingCopy, idSelector);
+            if (!returned.Success) throw new RecordConcurrencyConflictException(id);
         }
         finally
         {
-            if(!lease.IsReleased)await home.ReleaseWithoutChangesAsync(lease);
+            if (!lease.IsReleased) await records.ReleaseWithoutChangesAsync(lease);
         }
     }
 
-    private static async Task DeleteEntityAsync<T>(string id,ICanonicalHome<string,T> home,ICanonicalDeletableHome<string,T> deleteHome) where T:class
+    private async Task DeleteEntityAsync<T>(string module, string entity, string id) where T : class
     {
-        if(await home.LocateAsync(id) is null)return;
-        var lease=await home.CheckoutAsync(id,"Exam workspace delete");
-        var version=lease.CheckoutVersionToken;
-        try { await home.ReleaseWithoutChangesAsync(lease); }
-        finally { if(!lease.IsReleased) await home.ReleaseWithoutChangesAsync(lease); }
-        await deleteHome.DeleteAsync(id,version);
+        var lease = await records.CheckoutAsync<T>(module, entity, id, "Exam workspace delete");
+        var version = lease.CheckoutVersionToken;
+        await records.ReleaseWithoutChangesAsync(lease);
+        var deleted = await records.DeleteAsync(module, entity, id, version);
+        if (!deleted.IsSuccess)
+            throw new IOException(deleted.Error ?? $"Could not delete exam record '{id}'.");
     }
 
     private static void CopyInto<T>(T source,T target) where T:class
