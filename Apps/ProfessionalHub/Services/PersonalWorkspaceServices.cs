@@ -528,10 +528,9 @@ public sealed class PersonalRecordsService(
             else creates.Add(item);
         }
 
-        var createTask = records.CreateBatchAsync(module, entity, creates, idSelector);
-        var updateTask = records.SaveBatchAsync(module, entity, updates);
-        await Task.WhenAll(createTask, updateTask);
-        var results = (await createTask).Concat(await updateTask).ToArray();
+        var createdResults = await records.CreateBatchAsync(module, entity, creates, idSelector);
+        var updatedResults = await records.SaveBatchAsync(module, entity, updates);
+        var results = createdResults.Concat(updatedResults).ToArray();
         var failed = results.FirstOrDefault(x => !x.IsSuccess);
         if (failed is not null)
             throw new IOException(failed.Error ?? $"Could not save module record '{failed.RecordId}'.");

@@ -179,11 +179,8 @@ public sealed partial class JobApplicationStore(IJSRuntime jsRuntime, ModuleReco
             else createItems.Add(imported);
         }
 
-        var createTask = records.CreateBatchAsync("Career", "Applications", createItems, x => x.Fingerprint);
-        var updateTask = records.SaveBatchAsync("Career", "Applications", updateItems);
-        await Task.WhenAll(createTask, updateTask);
-        var createdResults = await createTask;
-        var updatedResults = await updateTask;
+        var createdResults = await records.CreateBatchAsync("Career", "Applications", createItems, x => x.Fingerprint);
+        var updatedResults = await records.SaveBatchAsync("Career", "Applications", updateItems);
         var failure = createdResults.Concat(updatedResults).FirstOrDefault(x => !x.IsSuccess);
         if (failure is not null)
             throw new IOException(failure.Error ?? $"Could not restore applied job '{failure.RecordId}'.");
