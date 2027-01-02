@@ -1757,28 +1757,40 @@
         => !string.IsNullOrWhiteSpace(tab.Name)
             && !tab.Name.Trim().StartsWith("Untitled", StringComparison.OrdinalIgnoreCase);
 
-    private async Task CloseActiveWindowAsync()
+    private Task CloseActiveWindowAsync()
     {
-        if (activeModule is null || closingWindow) return;
-        closingWindow = true;
+        if (activeModule is null || closingWindow) return Task.CompletedTask;
+
+        // Close the editor surface immediately. Saving is deliberately detached
+        // from the window lifecycle: a slow Local Folder / Drive write must never
+        // leave a second "Saving…" editor visible or delay the close animation.
+        var closingModule = activeModule;
+        var document = tabs.FirstOrDefault(x => x.Id == activeTabId);
+        moduleWindows.TryGetValue(closingModule, out var window);
+        if (window is not null) window.Minimized = true;
+        activeModule = null;
+        closingWindow = false;
+        statusMessage = "";
+        StateHasChanged();
+
+        if (document is not null && !string.IsNullOrWhiteSpace(document.SelectedModule))
+            _ = PersistClosedWindowDraftAsync(document, document.SelectedModule);
+
+        return Task.CompletedTask;
+    }
+
+    private async Task PersistClosedWindowDraftAsync(EditorTab document, string module)
+    {
         try
         {
-            var closingModule = activeModule;
-            var document = tabs.FirstOrDefault(x => x.Id == activeTabId);
-            if (document is not null && !string.IsNullOrWhiteSpace(document.SelectedModule))
-                await PersistTabDraftAsync(document, document.SelectedModule);
-
-            // Closing the window only hides the editor. Keep its module identity
-            // and tab so the same canonical record can be reopened and edited.
-            moduleWindows.Remove(closingModule);
-            activeModule = null;
-            statusMessage = string.IsNullOrWhiteSpace(draftAutosaveMessage)
-                ? "Window closed."
-                : draftAutosaveMessage;
+            // PersistTabDraftAsync serializes this write with manual save and the
+            // periodic autosave, and uses the same canonical module record/ID.
+            await PersistTabDraftAsync(document, module);
         }
-        finally
+        catch (Exception ex)
         {
-            closingWindow = false;
+            Logger.LogWarning(ex, "Background Notepad save after closing {Module} did not complete.", module);
+            draftAutosaveMessage = $"{module} background save will retry: {ex.Message}";
         }
     }
 
