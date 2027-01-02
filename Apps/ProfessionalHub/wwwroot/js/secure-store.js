@@ -1,44 +1,46 @@
-// Provider and publishing settings use the shared per-record YAML envelope.
-// Other browser-managed search preferences/cache helpers retain their existing
-// feature-specific state adapters until their owning services migrate.
+// Browser-owned search preferences and cache are stored as module-owned records.
+// All reads and writes use the same versioned YAML-record provider as C# CRUD.
 window.professionalHub = window.professionalHub || {};
 window.professionalHub.secureStore = {
     fileFor(name) {
         const normalized = String(name || "").toLowerCase().replace(/[^a-z0-9-]/g, "-");
-        return ({ "job-providers":"provider-configuration.yaml", "publishing":"publishing-configuration.yaml" })[normalized] || `${normalized}.yaml`;
+        return ({
+            "job-providers": "provider-configuration.yaml",
+            "publishing": "publishing-configuration.yaml",
+            "job-search-settings": "job-search-settings.yaml",
+            "resume-preferences": "resume-preferences.yaml",
+            "job-cache-settings": "job-cache-settings.yaml",
+            "job-search-cache": "job-search-cache.yaml"
+        })[normalized] || `${normalized}.yaml`;
     },
     isModuleRecord(name) {
-        const normalized = String(name || "").toLowerCase();
-        return normalized === "job-providers" || normalized === "publishing";
+        return Boolean(window.professionalHub.sessionFolder.canonicalStates[this.fileFor(name)]);
     },
     async read(name) {
-        const payload = await window.professionalHub.sessionFolder.readYaml(this.fileFor(name));
-        if (!this.isModuleRecord(name) || !payload) return payload;
-        try {
-            const record = JSON.parse(payload);
-            return typeof record?.jsonPayload === "string" ? record.jsonPayload : payload;
-        } catch { return payload; }
+        const fileName = this.fileFor(name);
+        if (!this.isModuleRecord(name)) return null;
+        if (!(await window.professionalHub.sessionFolder.isFeatureEnabled(fileName))) return null;
+        const record = await window.professionalHub.sessionFolder.readCanonicalState(fileName);
+        return record == null ? null : JSON.stringify(record);
     },
     async write(name, text) {
-        const value = this.isModuleRecord(name) ? { jsonPayload: String(text ?? "") } : text;
-        await window.professionalHub.sessionFolder.writeYaml(this.fileFor(name), JSON.stringify(value));
+        const fileName = this.fileFor(name);
+        if (!this.isModuleRecord(name))
+            throw new Error(`No module-owned record is registered for '${name}'.`);
+        if (!(await window.professionalHub.sessionFolder.isFeatureEnabled(fileName)))
+            throw new Error("This feature is turned off. Enable it in Data Source Settings and apply your choices.");
+        const record = typeof text === "string" ? JSON.parse(text || "null") : text;
+        await window.professionalHub.sessionFolder.writeCanonicalState(fileName, record);
         return true;
     },
     async remove(name) {
-        if (this.isModuleRecord(name)) {
-            const fileName = this.fileFor(name);
-            const config = window.professionalHub.sessionFolder.canonicalStates[fileName];
-            if (!config) return true;
-            const [module, entity, id] = config;
-            const path = `${module}/${entity}/${window.professionalHub.sessionFolder.canonicalIdSegment(id)}.yaml`;
-            const current = await window.professionalHub.sessionFolder.readYamlRecord(path);
-            if (current) await window.professionalHub.sessionFolder.deleteYamlRecord(path, current.versionToken);
-            return true;
-        }
         const fileName = this.fileFor(name);
-        const directory = await window.professionalHub.sessionFolder.getDirectoryForFile(fileName, false);
-        if (!directory) return true;
-        try { await directory.removeEntry(fileName); } catch (error) { if (error?.name !== "NotFoundError") throw error; }
+        if (!this.isModuleRecord(name)) return true;
+        const config = window.professionalHub.sessionFolder.canonicalStates[fileName];
+        const [module, entity, id] = config;
+        const path = `${module}/${entity}/${window.professionalHub.sessionFolder.canonicalIdSegment(id)}.yaml`;
+        const current = await window.professionalHub.sessionFolder.readYamlRecord(path);
+        if (current) await window.professionalHub.sessionFolder.deleteYamlRecord(path, current.versionToken);
         return true;
     },
     async readSearchOptions() { return this.read("job-search-settings"); },
@@ -48,22 +50,22 @@ window.professionalHub.secureStore = {
     async readJobCacheSettings() { return this.read("job-cache-settings"); },
     async writeJobCacheSettings(json) { return this.write("job-cache-settings", json); },
     async loadJobCache(searchKey, retentionDays) {
-        const all = JSON.parse(await window.professionalHub.sessionFolder.readYaml("job-search-cache.yaml") || "{}");
+        const all = JSON.parse(await this.read("job-search-cache") || "{}");
         const entry = all[searchKey];
         if (!entry) return null;
         const age = Date.now() - Date.parse(entry.fetchedAtUtc || "");
         const days = Math.max(1, Math.min(90, Number(retentionDays) || 1));
         if (!Number.isFinite(age) || age > days * 86400000) {
             delete all[searchKey];
-            await window.professionalHub.sessionFolder.writeYaml("job-search-cache.yaml", JSON.stringify(all));
+            await this.write("job-search-cache", JSON.stringify(all));
             return null;
         }
         return JSON.stringify(entry);
     },
     async saveJobCache(searchKey, jobs, retentionDays) {
-        const all = JSON.parse(await window.professionalHub.sessionFolder.readYaml("job-search-cache.yaml") || "{}");
-        all[searchKey] = { fetchedAtUtc:new Date().toISOString(), retentionDays, jobs };
-        await window.professionalHub.sessionFolder.writeYaml("job-search-cache.yaml", JSON.stringify(all));
+        const all = JSON.parse(await this.read("job-search-cache") || "{}");
+        all[searchKey] = { fetchedAtUtc: new Date().toISOString(), retentionDays, jobs };
+        await this.write("job-search-cache", JSON.stringify(all));
         return true;
     }
 };
