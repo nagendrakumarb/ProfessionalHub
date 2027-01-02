@@ -186,7 +186,7 @@
         {
             try
             {
-                var latest=await DirectoryCatalog.ReadPageAsync(0,PeoplePageSize);
+                var latest=await RecordRepository.ListPageAsync("people-directory.yaml", "Directory", "People", person => person.Id, 0, PeoplePageSize);
                 people=latest.Items.ToList();
                 peopleOffset=latest.Items.Count;
                 peopleHasMore=latest.HasMore;
