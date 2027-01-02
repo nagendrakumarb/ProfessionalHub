@@ -75,6 +75,7 @@ public sealed class CanonicalShelfHome<T>(
                 Record = updated
             };
             var result = await storage.WriteAsync(PathFor(lease.EntityId), serializer.Serialize(document), lease.CheckoutVersionToken, ct);
+            if (result.Success) await VerifyPersistedAsync(lease.EntityId, updated, ct);
             return new ReturnResult(result.Success, result.ConflictDetected, result.NewVersionToken);
         }
         finally
@@ -116,6 +117,7 @@ public sealed class CanonicalShelfHome<T>(
             Record = item
         };
         var result = await storage.WriteAsync(PathFor(id), serializer.Serialize(document), null, ct);
+        if (result.Success) await VerifyPersistedAsync(id, item, ct);
         return new ReturnResult(result.Success, result.ConflictDetected, result.NewVersionToken);
     }
 
@@ -164,6 +166,29 @@ public sealed class CanonicalShelfHome<T>(
             throw new InvalidOperationException("The selected canonical data source is not ready.");
     }
 
+    private async Task VerifyPersistedAsync(string id, T expected, CancellationToken ct)
+    {
+        Exception? lastError = null;
+        var expectedYaml = serializer.Serialize(expected);
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                var read = await storage.ReadAsync(PathFor(id), ct);
+                if (!string.IsNullOrWhiteSpace(read.Yaml))
+                {
+                    var persisted = ReadDocument(read.Yaml, id).Record;
+                    if (string.Equals(serializer.Serialize(persisted), expectedYaml, StringComparison.Ordinal))
+                        return;
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { lastError = ex; }
+            if (attempt < 4) await Task.Delay(TimeSpan.FromMilliseconds(150 * (attempt + 1)), ct);
+        }
+        throw new IOException($"The {moduleName}/{entityFolder} record '{id}' was written but could not be read back from its canonical path.", lastError);
+    }
+
     private CanonicalCollectionDocument<T> ReadDocument(string yaml, string id)
     {
         var document = serializer.Deserialize<CanonicalCollectionDocument<T>>(yaml);
@@ -210,3 +235,4 @@ public static class CanonicalShelfCatalogExtensions
         }
     }
 }
+
