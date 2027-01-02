@@ -578,7 +578,9 @@
         var validIds = valid.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
         try
         {
-            foreach(var cleared in spreadsheetRows.Where(x=>!validIds.Contains(x.Id)))if(priorRows.TryGetValue(cleared.Id,out var old)){var monthRecords=await Records.GetMedicalMonthAsync(old.RecordedDate.Year,old.RecordedDate.Month);monthRecords.RemoveAll(x=>x.Id==old.Id);await Records.SaveMedicalMonthAsync(old.RecordedDate.Year,old.RecordedDate.Month,monthRecords);}
+            foreach (var cleared in spreadsheetRows.Where(x => !validIds.Contains(x.Id)))
+                if (priorRows.TryGetValue(cleared.Id, out var old))
+                    await Records.DeleteMedicalRecordAsync(old.Id);
             foreach (var row in valid) UpdateMedicalMemberName(row);
             var duplicateCount = 0;
             foreach (var group in valid.GroupBy(r => (r.RecordedDate.Year, r.RecordedDate.Month)))
@@ -632,7 +634,7 @@
         {
             var remove = ids.ToHashSet(StringComparer.Ordinal);
             var remaining = items.Where(item => !remove.Contains(item.Id)).ToList();
-            await Records.SaveMedicalMonthAsync(year, month, remaining);
+            foreach (var id in remove) await Records.DeleteMedicalRecordAsync(id);
             items = remaining;
             selectedRecordIds.Clear();
             SetMessage(ids.Length == 1 ? "Record deleted." : $"Deleted {ids.Length} record(s).");
@@ -977,3 +979,4 @@
 
     private static string MonthName(int value) => new DateTime(2000, value, 1).ToString("MMMM");
 }
+

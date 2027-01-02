@@ -347,28 +347,29 @@ public sealed class PersonalRecordsService(
         return records.OrderBy(x => x.TransactionDate).ThenBy(x => x.CreatedUtc).ToList();
     }
 
+    // Month APIs are query/view adapters. Saving a month is an upsert batch only;
+    // omission from a stale or partial view must never delete another canonical record.
     public async Task SaveFinanceMonthAsync(int year, int month, List<FinanceRecord> records)
     {
-        var existing = await GetFinanceMonthAsync(year, month);
-        var existingById = existing.ToDictionary(x => x.Id, StringComparer.Ordinal);
-        var incomingIds = records.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        var existingIds = (await GetFinanceMonthAsync(year, month)).Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var record in records)
         {
-            if (!existingById.ContainsKey(record.Id))
+            if (string.IsNullOrWhiteSpace(record.Id)) record.Id = Guid.NewGuid().ToString("N");
+            if (!existingIds.Contains(record.Id))
             {
                 var created = await financeCreateHome.CreateAsync(record);
-                if (!created.Success) throw new IOException($"Could not create finance record '{record.Id}'.");
+                if (!created.Success && !created.ConflictDetected)
+                    throw new IOException($"Could not create finance record '{record.Id}'.");
+                if (created.ConflictDetected)
+                    await UpdateWithLeaseAsync(financeHome, record.Id, "Income and expenditure", working => CopyInto(record, working));
                 continue;
             }
-
             await UpdateWithLeaseAsync(financeHome, record.Id, "Income and expenditure", working => CopyInto(record, working));
         }
-
-        foreach (var removed in existing.Where(x => !incomingIds.Contains(x.Id)))
-        {
-            await DeleteWithLeaseAsync(financeHome, financeDeleteHome, removed.Id, "Income and expenditure delete");
-        }
     }
+
+    public Task DeleteFinanceRecordAsync(string id) =>
+        DeleteWithLeaseAsync(financeHome, financeDeleteHome, id, "Income and expenditure delete");
 
     /// <summary>
     /// Saves one Finance entity directly by its stable ID. Monthly screens are views over
@@ -383,9 +384,23 @@ public sealed class PersonalRecordsService(
         if (existing is null)
         {
             var created = await financeCreateHome.CreateAsync(record);
-            if (!created.Success)
+            if (created.Success) return null;
+            if (!created.ConflictDetected)
                 throw new IOException($"Could not create finance record '{record.Id}'.");
-            return null;
+            var concurrent = await financeHome.LocateAsync(record.Id)
+                ?? throw new IOException($"Finance record '{record.Id}' reported a create conflict but could not be reloaded.");
+            await UpdateWithLeaseAsync(financeHome, record.Id, "Notepad Finance editor", working =>
+            {
+                record.Contributions = concurrent.Contributions;
+                record.BillItems = concurrent.BillItems;
+                record.BillPrintedTotal = concurrent.BillPrintedTotal;
+                record.PastedSourceText = concurrent.PastedSourceText;
+                record.Source = concurrent.Source;
+                record.PaymentSettlementId = concurrent.PaymentSettlementId;
+                record.CreatedUtc = concurrent.CreatedUtc;
+                CopyInto(record, working);
+            });
+            return concurrent.TransactionDate;
         }
 
         var previousDate = existing.TransactionDate;
@@ -409,13 +424,33 @@ public sealed class PersonalRecordsService(
         await contributorCatalog.ReadAllPagesAsync();
 
     public Task<DateTimeOffset> SaveFinanceContributorsAsync(List<FinanceContributor> contributors) =>
-        SaveShelfAsync(contributors, contributorCatalog, contributorHome, contributorCreateHome, contributorDeleteHome, x => x.Id);
+        SaveShelfAsync(contributors, contributorHome, contributorCreateHome, x => x.Id);
 
     public async Task<List<PaymentSettlement>> GetPaymentSettlementsAsync() =>
         await settlementCatalog.ReadAllPagesAsync();
 
+    public Task<PaymentSettlement?> GetPaymentSettlementAsync(string id) =>
+        settlementHome.LocateAsync(id);
+
+    public async Task<DateTimeOffset> SavePaymentSettlementAsync(PaymentSettlement settlement)
+    {
+        if (string.IsNullOrWhiteSpace(settlement.Id)) settlement.Id = Guid.NewGuid().ToString("N");
+        var existing = await settlementHome.LocateAsync(settlement.Id);
+        if (existing is null)
+        {
+            var created = await settlementCreateHome.CreateAsync(settlement);
+            if (!created.Success && !created.ConflictDetected)
+                throw new IOException($"Could not create payment settlement '{settlement.Id}'.");
+            if (created.ConflictDetected)
+                await UpdateWithLeaseAsync(settlementHome, settlement.Id, "Payment settlement editor", working => CopyInto(settlement, working));
+        }
+        else
+            await UpdateWithLeaseAsync(settlementHome, settlement.Id, "Payment settlement editor", working => CopyInto(settlement, working));
+        return DateTimeOffset.UtcNow;
+    }
+
     public Task<DateTimeOffset> SavePaymentSettlementsAsync(List<PaymentSettlement> settlements) =>
-        SaveShelfAsync(settlements, settlementCatalog, settlementHome, settlementCreateHome, settlementDeleteHome, x => x.Id);
+        SaveShelfAsync(settlements, settlementHome, settlementCreateHome, x => x.Id);
 
     public async Task<List<MedicalRecord>> GetMedicalMonthAsync(int year, int month)
     {
@@ -425,28 +460,29 @@ public sealed class PersonalRecordsService(
         return records.OrderBy(x => x.RecordedDate).ThenBy(x => x.CreatedUtc).ToList();
     }
 
+    // Month APIs are query/view adapters. Saving a month is an upsert batch only;
+    // explicit deletion is always performed against the stable canonical record ID.
     public async Task SaveMedicalMonthAsync(int year, int month, List<MedicalRecord> records)
     {
-        var existing = await GetMedicalMonthAsync(year, month);
-        var existingById = existing.ToDictionary(x => x.Id, StringComparer.Ordinal);
-        var incomingIds = records.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        var existingIds = (await GetMedicalMonthAsync(year, month)).Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var record in records)
         {
-            if (!existingById.ContainsKey(record.Id))
+            if (string.IsNullOrWhiteSpace(record.Id)) record.Id = Guid.NewGuid().ToString("N");
+            if (!existingIds.Contains(record.Id))
             {
                 var created = await medicalCreateHome.CreateAsync(record);
-                if (!created.Success) throw new IOException($"Could not create medical record '{record.Id}'.");
+                if (!created.Success && !created.ConflictDetected)
+                    throw new IOException($"Could not create medical record '{record.Id}'.");
+                if (created.ConflictDetected)
+                    await UpdateWithLeaseAsync(medicalHome, record.Id, "Medical records", working => CopyInto(record, working));
                 continue;
             }
-
             await UpdateWithLeaseAsync(medicalHome, record.Id, "Medical records", working => CopyInto(record, working));
         }
-
-        foreach (var removed in existing.Where(x => !incomingIds.Contains(x.Id)))
-        {
-            await DeleteWithLeaseAsync(medicalHome, medicalDeleteHome, removed.Id, "Medical records delete");
-        }
     }
+
+    public Task DeleteMedicalRecordAsync(string id) =>
+        DeleteWithLeaseAsync(medicalHome, medicalDeleteHome, id, "Medical records delete");
 
     /// <summary>
     /// Saves one Health/MedicalRecords entity directly by its stable ID. The month index
@@ -461,9 +497,20 @@ public sealed class PersonalRecordsService(
         if (existing is null)
         {
             var created = await medicalCreateHome.CreateAsync(record);
-            if (!created.Success)
+            if (created.Success) return null;
+            if (!created.ConflictDetected)
                 throw new IOException($"Could not create medical record '{record.Id}'.");
-            return null;
+            var concurrent = await medicalHome.LocateAsync(record.Id)
+                ?? throw new IOException($"Medical record '{record.Id}' reported a create conflict but could not be reloaded.");
+            await UpdateWithLeaseAsync(medicalHome, record.Id, "Notepad Medical Records editor", working =>
+            {
+                record.FamilyMemberId = concurrent.FamilyMemberId;
+                record.FamilyMemberName = concurrent.FamilyMemberName;
+                record.PastedReportText = concurrent.PastedReportText;
+                record.CreatedUtc = concurrent.CreatedUtc;
+                CopyInto(record, working);
+            });
+            return concurrent.RecordedDate;
         }
 
         var previousDate = existing.RecordedDate;
@@ -482,31 +529,26 @@ public sealed class PersonalRecordsService(
 
     private static async Task<DateTimeOffset> SaveShelfAsync<T>(
         List<T> records,
-        ICanonicalShelfCatalog<T> catalog,
         ICanonicalHome<string,T> home,
         ICanonicalCreatableHome<string,T> createHome,
-        ICanonicalDeletableHome<string,T> deleteHome,
         Func<T,string> idSelector) where T : class
     {
-        var existing = await catalog.ReadAllPagesAsync();
-        var existingIds = existing.Select(idSelector).ToHashSet(StringComparer.Ordinal);
-        var incomingIds = records.Select(idSelector).ToHashSet(StringComparer.Ordinal);
         foreach (var record in records)
         {
             var id = idSelector(record);
-            if (!existingIds.Contains(id))
+            if (string.IsNullOrWhiteSpace(id))
+                throw new InvalidDataException("A canonical record is missing its stable ID.");
+            var existing = await home.LocateAsync(id);
+            if (existing is null)
             {
                 var created = await createHome.CreateAsync(record);
-                if (!created.Success) throw new IOException($"Could not create canonical record '{id}'.");
+                if (!created.Success && !created.ConflictDetected)
+                    throw new IOException($"Could not create canonical record '{id}'.");
+                if (created.ConflictDetected)
+                    await UpdateWithLeaseAsync(home, id, "Personal records", working => CopyInto(record, working));
                 continue;
             }
-
             await UpdateWithLeaseAsync(home, id, "Personal records", working => CopyInto(record, working));
-        }
-
-        foreach (var removedId in existingIds.Where(id => !incomingIds.Contains(id)))
-        {
-            await DeleteWithLeaseAsync(home, deleteHome, removedId, "Personal records delete");
         }
         return DateTimeOffset.UtcNow;
     }
@@ -557,7 +599,7 @@ public sealed class PersonalRecordsService(
         await familyCatalog.ReadAllPagesAsync();
 
     public Task<DateTimeOffset> SaveMedicalFamilyMembersAsync(List<MedicalFamilyMember> members) =>
-        SaveShelfAsync(members, familyCatalog, familyHome, familyCreateHome, familyDeleteHome, x => x.Id);
+        SaveShelfAsync(members, familyHome, familyCreateHome, x => x.Id);
 
     public async Task<FinancialYearOptions> GetFinancialYearAsync() =>
         await financialYearHome.LocateAsync("current") ?? new FinancialYearOptions();

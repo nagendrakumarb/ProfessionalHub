@@ -985,14 +985,89 @@
             var jobState = await JobApplications.GetStateAsync();
             if (disposed) return;
             jobsReady = jobState.Configured && jobState.PermissionGranted;
+            await MigrateLegacyNotepadDraftsAsync();
         }
-        catch { jobsReady = false; }
+        catch (Exception ex)
+        {
+            jobsReady = false;
+            Logger.LogWarning(ex, "Notepad startup consolidation could not finish.");
+        }
         finally { loading = false; }
         if (!disposed && !string.IsNullOrWhiteSpace(requestedModule))
             await SelectModuleAsync(requestedModule);
 
         draftAutosaveCancellation = new CancellationTokenSource();
         draftAutosaveTask = RunDraftAutosaveLoopAsync(draftAutosaveCancellation.Token);
+    }
+
+    private async Task MigrateLegacyNotepadDraftsAsync()
+    {
+        try
+        {
+            var legacy = await YamlStore.ReadAsync<List<EditorTab>>("notepad-drafts.yaml");
+            if (legacy is null || legacy.Count == 0)
+            {
+                await JS.InvokeVoidAsync("professionalHub.sessionFolder.removeLegacyWorkspaceFile", "notepad-drafts.yaml");
+                return;
+            }
+
+            var incomplete = false;
+            foreach (var document in legacy)
+            {
+                var module = document.SelectedModule;
+                if (string.IsNullOrWhiteSpace(module)) { incomplete = true; continue; }
+                if (HasModuleRecordContent(document, module))
+                {
+                    if (!CanSaveModule(module)) { incomplete = true; continue; }
+                    if (!await MigrateLegacyNotepadRowAsync(document, module)) { incomplete = true; continue; }
+                    await YamlStore.WriteAsync("notepad-drafts.yaml", legacy);
+                }
+
+                foreach (var line in document.GetEntryLines(module))
+                {
+                    if (string.IsNullOrWhiteSpace(line.Text) && !HasModuleRecordContent(line.Record, module)) continue;
+                    line.Record.SelectedModule = module;
+                    if (!CanSaveModule(module)) { incomplete = true; continue; }
+                    if (!string.IsNullOrWhiteSpace(line.Text))
+                        ApplyFreeTextMapping(line.Record, module, line.Text, line.MappingMode);
+                    if (!await MigrateLegacyNotepadRowAsync(line.Record, module)) { incomplete = true; continue; }
+                    await YamlStore.WriteAsync("notepad-drafts.yaml", legacy);
+                }
+            }
+
+            if (!incomplete)
+            {
+                await JS.InvokeVoidAsync("professionalHub.sessionFolder.removeLegacyWorkspaceFile", "notepad-drafts.yaml");
+                Logger.LogInformation("Migrated and retired the old Notepad-only draft file.");
+            }
+        }
+        catch (Exception ex)
+        {
+            // Keep the source file intact on any partial failure. Successful rows
+            // retain their canonical IDs, making the next run idempotent.
+            Logger.LogWarning(ex, "Legacy Notepad draft consolidation will retry on the next workspace open.");
+        }
+    }
+
+    private async Task<bool> MigrateLegacyNotepadRowAsync(EditorTab record, string module)
+    {
+        var previousOverride = activeEntryOverride;
+        var previousModule = record.SelectedModule;
+        try
+        {
+            record.SelectedModule = module;
+            activeEntryOverride = record;
+            canonicalAutosaveInProgress = true;
+            statusMessage = "";
+            await SaveCurrentEntryAsync();
+            return statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            canonicalAutosaveInProgress = false;
+            activeEntryOverride = previousOverride;
+            record.SelectedModule = previousModule;
+        }
     }
 
     private async Task PersistTabDraftAsync(EditorTab tab, string module)
@@ -1814,11 +1889,6 @@
             statusMessage = "Choose a career or identity document type first.";
             return;
         }
-        if (string.IsNullOrWhiteSpace(tab.CareerDocumentText))
-        {
-            statusMessage = "Enter the document text before saving.";
-            return;
-        }
         saving = true;
         ProfessionalHub.CanonicalWorkspace.CheckoutLease<string, ProfessionalHub.CanonicalWorkspace.CareerDocument>? lease = null;
         try
@@ -2182,7 +2252,6 @@ var expectedAmount = 0m;
         saving = true;
         try
         {
-            var settlements = await PersonalRecords.GetPaymentSettlementsAsync();
             PaymentSettlement settlement;
             if (string.IsNullOrWhiteSpace(tab.SavedPaymentId))
             {
@@ -2199,11 +2268,10 @@ var expectedAmount = 0m;
                     Notes = tab.Description,
                     ResultStatus = "Pending"
                 };
-                settlements.Add(settlement);
             }
             else
             {
-                settlement = settlements.FirstOrDefault(x => x.Id == tab.SavedPaymentId)
+                settlement = await PersonalRecords.GetPaymentSettlementAsync(tab.SavedPaymentId)
                     ?? throw new IOException("The pending payment setup could not be found.");
                 if (!string.Equals(settlement.ResultStatus, "Pending", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("This payment already has a submitted result. Create a new tab for another payment.");
@@ -2216,7 +2284,7 @@ var expectedAmount = 0m;
                 settlement.HostedCheckoutUrl = tab.PaymentCheckoutUrl.Trim();
                 settlement.Notes = tab.Description;
             }
-            await PersonalRecords.SavePaymentSettlementsAsync(settlements);
+            await PersonalRecords.SavePaymentSettlementAsync(settlement);
             tab.SavedPaymentId = settlement.Id;
             tab.Name = tab.PaymentDescription.Trim();
             statusMessage = $"Pending payment setup saved to Payments (record {settlement.Id}). Resume it in the Payments module to submit the confirmed result.";
@@ -2354,7 +2422,9 @@ saving = true;
             if (string.IsNullOrWhiteSpace(tab.FinanceDate)) transactionDate = DateOnly.FromDateTime(DateTime.Today);
             else { statusMessage = "Choose a valid transaction date."; return; }
         }
-        var amountValid = decimal.TryParse(tab.FinanceAmount, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var amount) && amount >= 0;
+        decimal amount = 0;
+        var amountValid = string.IsNullOrWhiteSpace(tab.FinanceAmount)
+            || (decimal.TryParse(tab.FinanceAmount, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out amount) && amount >= 0);
         if (!amountValid && !canonicalAutosaveInProgress)
         {
             statusMessage = "Enter an amount greater than or equal to zero.";

@@ -291,7 +291,7 @@
         {
             var ids = selectedRecordIds.ToHashSet(StringComparer.Ordinal);
             var remaining = items.Where(x => !ids.Contains(x.Id)).ToList();
-            await Records.SaveFinanceMonthAsync(year, month, remaining);
+            foreach (var id in ids) await Records.DeleteFinanceRecordAsync(id);
             await SyncBalanceRemindersAsync(remaining, year, month);
             items = remaining; selectedRecordIds.Clear();
             SetMessage($"Deleted {ids.Count} financial record(s).");
@@ -517,7 +517,13 @@
         financeGridRows = ReadFinanceWorkbookRows();
         var valid = financeGridRows.Where(x => x.Amount > 0 && (!string.IsNullOrWhiteSpace(x.Category) || !string.IsNullOrWhiteSpace(x.Merchant))).ToList();
         var rowsToDelete=deletedFinanceGridIds.Concat(financeGridRows.Where(x=>x.Amount<=0||string.IsNullOrWhiteSpace(x.Category)&&string.IsNullOrWhiteSpace(x.Merchant)).Select(x=>x.Id)).Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal);
-        foreach (var id in rowsToDelete) if (priorRows.TryGetValue(id, out var deleted)) { var monthRecords = await Records.GetFinanceMonthAsync(deleted.TransactionDate.Year, deleted.TransactionDate.Month); monthRecords.RemoveAll(x => x.Id == id); await Records.SaveFinanceMonthAsync(deleted.TransactionDate.Year, deleted.TransactionDate.Month, monthRecords); await SyncBalanceRemindersAsync(monthRecords, deleted.TransactionDate.Year, deleted.TransactionDate.Month); }
+        foreach (var id in rowsToDelete)
+            if (priorRows.TryGetValue(id, out var deleted))
+            {
+                await Records.DeleteFinanceRecordAsync(id);
+                var monthRecords = await Records.GetFinanceMonthAsync(deleted.TransactionDate.Year, deleted.TransactionDate.Month);
+                await SyncBalanceRemindersAsync(monthRecords, deleted.TransactionDate.Year, deleted.TransactionDate.Month);
+            }
         var duplicateCount = 0;
         try
         {
@@ -634,7 +640,7 @@
         try
         {
             var remaining = items.Where(x => x.Id != record.Id).ToList();
-            await Records.SaveFinanceMonthAsync(year, month, remaining);
+            await Records.DeleteFinanceRecordAsync(record.Id);
             await SyncBalanceRemindersAsync(remaining, year, month);
             items = remaining; selectedRecordIds.Remove(record.Id);
             SetMessage("Record deleted.");
