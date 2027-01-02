@@ -593,7 +593,7 @@
                 .SelectMany(pair => FeatureFiles[pair.Key]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             if (configuration.Features.GetValueOrDefault("Appearance and theme"))
             {
-                var preferences = await YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml") ?? new(StringComparer.OrdinalIgnoreCase);
+                var preferences = await Records.GetAsync<Dictionary<string, string>>("Settings", "Preferences", "current") ?? new(StringComparer.OrdinalIgnoreCase);
                                 preferences["themePreset"] = selectedThemePreset;
                 preferences["accent"] = selectedAccent;
                 preferences["foreground"] = selectedForeground;

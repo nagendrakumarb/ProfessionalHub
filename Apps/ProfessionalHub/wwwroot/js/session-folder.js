@@ -996,7 +996,14 @@ window.professionalHub.sessionFolder = {
     async readCanonicalState(fileName) {
         const config=this.canonicalStates[fileName];if(!config)throw new Error(`No canonical state is registered for ${fileName}.`);
         const [module,entity,id]=config,path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`,saved=await this.readYamlRecord(path);
-        if(!saved)return null;
+        if(!saved){
+            // Adopt legacy root-level settings without deleting the original file.
+            const legacy=await this.readYamlRecord(fileName);
+            if(!legacy)return null;
+            const record=window.professionalHub.yaml.parse(legacy.yaml);
+            await this.writeCanonicalState(fileName,record);
+            return record;
+        }
         const record=this.parseCanonicalState(saved.yaml,module,entity,id,fileName);
         this.canonicalCollectionVersions.set(path,saved.versionToken);return record;
     },
