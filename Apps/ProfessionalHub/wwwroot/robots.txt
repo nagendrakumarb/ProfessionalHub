@@ -2,6 +2,8 @@
 # transactional and application-control screens from search/ad inventory review.
 User-agent: Mediapartners-Google
 Allow: /
+Disallow: /app-shell.html
+Disallow: /404.html
 Disallow: /resume-analysis
 Disallow: /signin
 Disallow: /auth/
@@ -33,6 +35,8 @@ Disallow: /feedback
 
 User-agent: AdsBot-Google
 Allow: /
+Disallow: /app-shell.html
+Disallow: /404.html
 Disallow: /resume-analysis
 Disallow: /signin
 Disallow: /auth/
@@ -64,6 +68,8 @@ Disallow: /feedback
 
 User-agent: *
 Allow: /
+Disallow: /app-shell.html
+Disallow: /404.html
 Disallow: /resume-analysis
 Disallow: /signin
 Disallow: /auth/

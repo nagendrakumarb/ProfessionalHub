@@ -48,10 +48,13 @@ jobs:
         run: |
           PUBLISH_DIR="artifacts/professionalhub/wwwroot"
           test -s "$PUBLISH_DIR/index.html"
+          test -s "$PUBLISH_DIR/app-shell.html"
           test -s "$PUBLISH_DIR/exams/index.json"
           test -s "$PUBLISH_DIR/providers/index.json"
           test -d "$PUBLISH_DIR/_framework"
-          grep -Eq '<base href="/"' "$PUBLISH_DIR/index.html"
+          grep -Eq '<base href="/"' "$PUBLISH_DIR/app-shell.html"
+          grep -q 'google-adsense-account' "$PUBLISH_DIR/index.html"
+          if grep -Eiq 'pagead2\.googlesyndication|adsbygoogle' "$PUBLISH_DIR/app-shell.html"; then echo "Ad code must not be loaded in the application shell."; exit 1; fi
           node scripts/verify-v4-release.mjs
           echo "Professional Hub V4 publish payload verified."
 
@@ -75,7 +78,7 @@ jobs:
       - name: Prepare V4 website files
         run: |
           PUBLISH_DIR="artifacts/professionalhub/wwwroot"
-          cp "$PUBLISH_DIR/index.html" "$PUBLISH_DIR/404.html"
+          cp "$PUBLISH_DIR/app-shell.html" "$PUBLISH_DIR/404.html"
           rsync -a --delete \
             --exclude='.git' \
             --exclude='CNAME' \
