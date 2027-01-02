@@ -1026,12 +1026,6 @@
 
     private static List<string> ParseLines(string value) => value.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
-    private async Task<string> PreferenceKeyAsync(string name)
-    {
-        var state = await AuthState.GetAuthenticationStateAsync();
-        var subject = state.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "anonymous";
-        return $"professionalHub.{subject}.{name}";
-    }
 
     private void ImportPlainText()
     {
@@ -1092,10 +1086,7 @@
         BeginAction("Encrypting and preparing your backup…");
         try
         {
-            var result = await SettingsBackup.ExportAsync(
-                backupPassword,
-                await PreferenceKeyAsync("searchOptions"),
-                await PreferenceKeyAsync("resumePreferences"));
+            var result = await SettingsBackup.ExportAsync(backupPassword);
             backupPassword = "";
             backupPasswordConfirm = "";
             CompleteAction($"Encrypted backup downloaded. It includes {result.ApplicationsIncluded} application record(s), {result.ResumesIncluded} tailored resume(s), provider settings: {(result.ProviderSettingsIncluded ? "yes" : "none saved")}. Store the backup password separately.");
@@ -1130,11 +1121,7 @@
         BeginAction("Verifying and restoring your backup…");
         try
         {
-            var result = await SettingsBackup.ImportAsync(
-                backupFileText,
-                restoreBackupPassword,
-                await PreferenceKeyAsync("searchOptions"),
-                await PreferenceKeyAsync("resumePreferences"));
+            var result = await SettingsBackup.ImportAsync(backupFileText, restoreBackupPassword);
             backupFileText = null;
             backupFileName = null;
             restoreBackupPassword = "";

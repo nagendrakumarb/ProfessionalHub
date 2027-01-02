@@ -138,6 +138,48 @@ public sealed partial class JobApplicationStore(IJSRuntime jsRuntime, ModuleReco
         }
     }
 
+    public async ValueTask<PortableAppliedJobs> ExportPortableAsync()
+    {
+        var records = await ReadAllAsync();
+        var documents = records.Where(x => !string.IsNullOrWhiteSpace(x.ResumeBase64))
+            .ToDictionary(x => x.Fingerprint, x => x.ResumeBase64, StringComparer.Ordinal);
+        return new PortableAppliedJobs
+        {
+            Records = records.Select(x => x with { ResumeBase64 = "" }).ToList(),
+            Documents = documents
+        };
+    }
+
+    public async ValueTask<JobSaveResult> ImportPortableAsync(PortableAppliedJobs portable)
+    {
+        ArgumentNullException.ThrowIfNull(portable);
+        var recordsToImport = portable.Records ?? [];
+        var documents = portable.Documents ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        var ids = recordsToImport.Select(x => x.Fingerprint).ToHashSet(StringComparer.Ordinal);
+        if (recordsToImport.Any(x => string.IsNullOrWhiteSpace(x.Fingerprint))
+            || recordsToImport.Select(x => x.Fingerprint).Distinct(StringComparer.Ordinal).Count() != recordsToImport.Count
+            || documents.Keys.Any(id => !ids.Contains(id)))
+            throw new InvalidDataException("The applied-job backup contains invalid record identities.");
+        foreach (var pair in documents)
+            _ = Convert.FromBase64String(pair.Value);
+
+        var created = 0;
+        var updated = 0;
+        foreach (var item in recordsToImport)
+        {
+            var resume = documents.GetValueOrDefault(item.Fingerprint) ?? "";
+            var imported = item with { ResumeBase64 = resume, LastModifiedUtc = DateTimeOffset.UtcNow };
+            var existed = await records.GetAsync<AppliedJobRecord>("Career", "Applications", imported.Fingerprint) is not null;
+            var saved = await records.UpsertAsync("Career", "Applications", imported.Fingerprint,
+                imported, x => x.Fingerprint, "Settings backup import");
+            if (!saved.IsSuccess)
+                throw new IOException(saved.Error ?? $"Could not restore applied job '{imported.Fingerprint}'.");
+            if (existed) updated++; else created++;
+        }
+        var count = await records.ListPageAsync<AppliedJobRecord>("applied-jobs.yaml", "Career", "Applications", x => x.Fingerprint, 0, 1);
+        return new JobSaveResult(created, updated, count.Total ?? created + updated, "Applied-job backup restored.");
+    }
+
     public static string Fingerprint(NormalizedJob job)
     {
         // Notepad rows are module-owned records. Their stable row ID must
@@ -205,4 +247,10 @@ public sealed class AppliedJobsPage
     public AppliedJobReview[] Items { get; set; } = [];
     public int Total { get; set; }
     public bool HasMore { get; set; }
+}
+
+public sealed class PortableAppliedJobs
+{
+    public List<AppliedJobRecord> Records { get; set; } = [];
+    public Dictionary<string, string> Documents { get; set; } = new(StringComparer.Ordinal);
 }

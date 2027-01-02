@@ -61,33 +61,21 @@ function validatePayload(payload) {
         throw new Error('A resume in the backup does not match an application record.');
 }
 
-export async function exportBackup(password, searchOptionsKey, resumePreferencesKey) {
+export async function exportBackup(password, data) {
     if (typeof password !== 'string' || password.length < 12)
         throw new Error('Create a backup password with at least 12 characters.');
-
-    const state = await window.professionalHub.jobLedger.getState();
-    let providerConfiguration = null;
-    let appliedJobs = { records: [], documents: {} };
-    let searchOptions = null;
-    let jobCacheSettings = null;
-    if (state.configured) {
-        if (!state.permissionGranted)
-            throw new Error('The mapped folder is not available. Choose Map local folder to restore access before backing it up.');
-        providerConfiguration = await window.professionalHub.secureStore.read('job-providers');
-        appliedJobs = await window.professionalHub.jobLedger.exportPortable();
-        searchOptions = parseOptionalJson(await window.professionalHub.secureStore.readSearchOptions(), 'search options');
-        jobCacheSettings = parseOptionalJson(await window.professionalHub.secureStore.readJobCacheSettings(), 'job cache settings');
-    }
 
     const payload = {
         magic: BACKUP_MAGIC,
         version: BACKUP_VERSION,
         createdUtc: new Date().toISOString(),
-        searchOptions,
-        jobCacheSettings,
-        providerConfiguration,
-        appliedJobs
+        searchOptions: data?.searchOptions ?? null,
+        jobCacheSettings: data?.jobCacheSettings ?? null,
+        providerConfiguration: data?.providerConfiguration ?? null,
+        appliedJobs: data?.appliedJobs ?? { records: [], documents: {} }
     };
+    validatePayload(payload);
+
     const plaintext = new TextEncoder().encode(window.professionalHub.yaml.stringify(payload));
     if (plaintext.length > MAX_PLAINTEXT_BYTES)
         throw new Error('The backup is larger than 64 MiB. Remove large tailored resume records and try again.');
@@ -125,7 +113,7 @@ export async function exportBackup(password, searchOptionsKey, resumePreferences
     };
 }
 
-export async function importBackup(encryptedText, password, searchOptionsKey, resumePreferencesKey) {
+export async function importBackup(encryptedText, password) {
     if (typeof password !== 'string' || password.length < 1)
         throw new Error('Enter the password used to create this backup.');
     if (typeof encryptedText !== 'string' || encryptedText.length > MAX_BACKUP_TEXT_CHARS)
@@ -151,48 +139,5 @@ export async function importBackup(encryptedText, password, searchOptionsKey, re
     catch { throw new Error('The decrypted backup content is invalid.'); }
     validatePayload(payload);
 
-    const needsFolder = !!payload.searchOptions || !!payload.jobCacheSettings ||
-        !!payload.providerConfiguration || payload.appliedJobs.records.length > 0 ||
-        Object.keys(payload.appliedJobs.documents).length > 0;
-    const state = await window.professionalHub.jobLedger.getState();
-    if (state.configured && !state.permissionGranted)
-        throw new Error('The mapped folder is remembered but access is not granted. Choose Map local folder before restoring.');
-    if (needsFolder && (!state.configured || !state.permissionGranted))
-        throw new Error('Map the destination folder and grant access before restoring provider keys or application records.');
-
-    if (payload.appliedJobs.records.length || Object.keys(payload.appliedJobs.documents).length)
-        await window.professionalHub.jobLedger.importPortable(payload.appliedJobs);
-    if (payload.providerConfiguration)
-        await window.professionalHub.secureStore.write('job-providers', payload.providerConfiguration);
-
-    let searchOptionsSavedToFolder = false;
-    if (payload.searchOptions) {
-        const groups = payload.searchOptions.roleGroups ?? payload.searchOptions.RoleGroups;
-        const locations = payload.searchOptions.locations ?? payload.searchOptions.Locations;
-        const normalized = {
-            RoleGroups: groups.map(group => ({
-                Name: group.name ?? group.Name ?? 'My roles',
-                Roles: group.roles ?? group.Roles ?? []
-            })),
-            Locations: locations
-        };
-        const value = JSON.stringify(normalized);
-        if (state.configured && state.permissionGranted) {
-            await window.professionalHub.secureStore.writeSearchOptions(value);
-            searchOptionsSavedToFolder = true;
-        }
-    }
-    if (payload.jobCacheSettings)
-        await window.professionalHub.secureStore.writeJobCacheSettings(JSON.stringify(payload.jobCacheSettings));
-
-    return {
-        searchOptionsImported: !!payload.searchOptions,
-        searchOptionsSavedToFolder,
-        resumePreferencesImported: false,
-        jobCacheSettingsImported: !!payload.jobCacheSettings,
-        providerSettingsImported: !!payload.providerConfiguration,
-        applicationsImported: payload.appliedJobs.records.length,
-        resumesImported: Object.keys(payload.appliedJobs.documents).length,
-        createdUtc: payload.createdUtc || ''
-    };
+    return payload;
 }
