@@ -109,7 +109,7 @@ public sealed class ScheduledExamReconciliationService(
             working.CancellationReason = changedItem.CancellationReason;
             working.LastReminderUtc = changedItem.LastReminderUtc;
             var returned = await home.ReturnAsync(lease, working);
-            if (!returned.Success) throw new CanonicalConflictException(changedItem.Id);
+            if (!returned.Success) throw new RecordConcurrencyConflictException(changedItem.Id);
         }
         finally
         {

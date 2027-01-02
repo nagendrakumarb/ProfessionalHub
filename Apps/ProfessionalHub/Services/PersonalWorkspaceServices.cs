@@ -573,7 +573,7 @@ public sealed class PersonalRecordsService(
         {
             update(lease.WorkingCopy);
             var returned = await home.ReturnAsync(lease, lease.WorkingCopy);
-            if (!returned.Success) throw new CanonicalConflictException(id);
+            if (!returned.Success) throw new RecordConcurrencyConflictException(id);
         }
         finally
         {

@@ -37,7 +37,7 @@ public sealed class StorageFeatureDisabledException(string featureFile)
     public string FeatureFile { get; } = featureFile;
 }
 
-public sealed class StorageProviderNotReadyException()
+public sealed class RecordConcurrencyConflictException(object? recordId) : Exception($"Record '{recordId}' changed after it was read.\n")\n{\n}\n\npublic sealed class StorageProviderNotReadyException()
     : InvalidOperationException("The selected records data source is not ready.");
 
 public sealed class ModuleRecordRepository(YamlRecordStore records)
@@ -121,7 +121,7 @@ public sealed class ModuleRecordRepository(YamlRecordStore records)
             var version = await records.SaveAsync(module, entity, record, id, expectedVersionToken, ct);
             return new(RecordSaveStatus.Saved, id, version);
         }
-        catch (CanonicalConflictException ex)
+        catch (RecordConcurrencyConflictException ex)
         {
             return new(RecordSaveStatus.Conflict, id, Error: ex.Message);
         }
@@ -152,7 +152,7 @@ public sealed class ModuleRecordRepository(YamlRecordStore records)
             await records.DeleteAsync(module, entity, id, expectedVersionToken, ct);
             return new(RecordSaveStatus.Saved, id, expectedVersionToken);
         }
-        catch (CanonicalConflictException ex)
+        catch (RecordConcurrencyConflictException ex)
         {
             return new(RecordSaveStatus.Conflict, id, Error: ex.Message);
         }

@@ -127,7 +127,7 @@ public sealed class BrowserExamStore(
             ledger.QuestionIds.AddRange(requested);
             ledger.QuestionIds = ledger.QuestionIds.Distinct(StringComparer.Ordinal).ToList();
             var returned = await attemptsHome.ReturnAsync(lease, ledger);
-            if (!returned.Success) throw new CanonicalConflictException(id);
+            if (!returned.Success) throw new RecordConcurrencyConflictException(id);
             return true;
         }
         finally
@@ -185,7 +185,7 @@ public sealed class BrowserExamStore(
 
             CopyInto(attempt, lease.WorkingCopy);
             var returned = await attemptsHome.ReturnAsync(lease, lease.WorkingCopy);
-            if (!returned.Success) throw new CanonicalConflictException(attempt.Id);
+            if (!returned.Success) throw new RecordConcurrencyConflictException(attempt.Id);
         }
         finally
         {
@@ -392,7 +392,7 @@ public sealed class BrowserExamStore(
         {
             CopyInto(item,lease.WorkingCopy);
             var returned=await home.ReturnAsync(lease,lease.WorkingCopy);
-            if(!returned.Success)throw new CanonicalConflictException(id);
+            if(!returned.Success)throw new RecordConcurrencyConflictException(id);
         }
         finally
         {

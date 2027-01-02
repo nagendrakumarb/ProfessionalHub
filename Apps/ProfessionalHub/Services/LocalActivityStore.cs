@@ -87,7 +87,7 @@ public sealed class LocalActivityStore(ModuleRecordRepository records, IJSRuntim
                     throw new IOException(created.Error ?? "Dashboard activity could not be created.");
             }
         }
-        throw new CanonicalConflictException(RecordId);
+        throw new RecordConcurrencyConflictException(RecordId);
     }
 
     private async Task ReplaceAsync(LocalActivityData data)
@@ -119,7 +119,7 @@ public sealed class LocalActivityStore(ModuleRecordRepository records, IJSRuntim
                     throw new IOException(created.Error ?? "Dashboard activity could not be imported.");
             }
         }
-        throw new CanonicalConflictException(RecordId);
+        throw new RecordConcurrencyConflictException(RecordId);
     }
 
     private static LocalActivitySummary Summary(LocalActivityData state, string ownerId) => new()
