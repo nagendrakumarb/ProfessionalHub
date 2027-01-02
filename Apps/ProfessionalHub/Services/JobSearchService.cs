@@ -155,7 +155,7 @@ public sealed class JobSearchService(HttpClient httpClient, ModuleRecordReposito
         var version = lease.CheckoutVersionToken;
         await records.ReleaseWithoutChangesAsync(lease);
         var deleted = await records.DeleteAsync("Career", "JobSearchCache", cacheId, version);
-        if (!deleted.IsSuccess && deleted.Status != RecordSaveStatus.NotFound)
+        if (!deleted.IsSuccess)
             throw new IOException(deleted.Error ?? "Could not remove expired job search cache.");
     }
 
