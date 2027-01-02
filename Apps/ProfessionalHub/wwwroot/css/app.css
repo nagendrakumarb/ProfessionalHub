@@ -7834,3 +7834,37 @@ body .ph-progress-dialog .ph-action-spinner {
     body .ph-progress-mask { inset: 1rem auto auto 50% !important; transform: translateX(-50%) !important; }
     body .ph-progress-dialog { width: min(320px, calc(100vw - 1.5rem)) !important; }
 }
+
+
+/* Notepad save action: keep a clear pointer and visible hover/press feedback
+   despite the global theme button-hover rules. */
+.ph-notepad-footer button.ph-config-primary {
+    cursor: pointer;
+    transition: background-color .16s ease, border-color .16s ease,
+                color .16s ease, box-shadow .16s ease, transform .16s ease,
+                filter .16s ease;
+}
+.ph-notepad-footer button.ph-config-primary:hover:not(:disabled) {
+    background: var(--ph-button, var(--ph-user-accent, #147d72)) !important;
+    border-color: var(--ph-button, var(--ph-user-accent, #147d72)) !important;
+    color: var(--ph-button-text, #fff) !important;
+    filter: brightness(1.14);
+    box-shadow: 0 5px 14px rgba(0, 0, 0, .2);
+    transform: translateY(-1px);
+    cursor: pointer;
+}
+.ph-notepad-footer button.ph-config-primary:active:not(:disabled) {
+    filter: brightness(.94);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .16);
+    transform: translateY(0);
+}
+.ph-notepad-footer button.ph-config-primary:focus-visible {
+    outline: 3px solid var(--ph-focus, #2563eb) !important;
+    outline-offset: 3px;
+}
+.ph-notepad-footer button.ph-config-primary:disabled {
+    cursor: not-allowed;
+    filter: none;
+    transform: none;
+    box-shadow: none;
+}
