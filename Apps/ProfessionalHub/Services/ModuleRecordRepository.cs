@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Globalization;
 using ProfessionalHub.Storage;
 
 namespace ProfessionalHub.Services;
@@ -45,26 +47,38 @@ public sealed class RecordConcurrencyConflictException(object? recordId)
 public sealed class StorageProviderNotReadyException()
     : InvalidOperationException("The selected records data source is not ready.");
 
-public sealed class ModuleRecordRepository(YamlRecordStore records)
+public sealed partial class ModuleRecordRepository
 {
-    private readonly YamlRecordStore store = records;
-    public int ActiveLeaseCount => records.ActiveLeaseCount;
+    private readonly SessionFolderService sessionStore;
+    private readonly IYamlRecordProvider storage;
+    private readonly IYamlRecordSerializer serializer;
+    private readonly ConcurrentDictionary<Guid, ActiveLease> activeLeases = new();
+
+    public ModuleRecordRepository(SessionFolderService sessionStore, IYamlRecordProvider storage, IYamlRecordSerializer serializer)
+    {
+        this.sessionStore = sessionStore;
+        this.storage = storage;
+        this.serializer = serializer;
+    }
+
+    private sealed record ActiveLease(IDisposable Lease, string Module, string EntityFolder);
+    public int ActiveLeaseCount => activeLeases.Count;
 
     public async Task<T?> GetAsync<T>(
         string module, string entity, string id, CancellationToken ct = default)
         where T : class =>
-        await records.LocateAsync<T>(module, entity, id, ct);
+        await ReadRecordAsync<T>(module, entity, id, ct);
 
-    public async Task<YamlRecordStore.Snapshot<T>> ListAsync<T>(
+    public async Task<Snapshot<T>> ListAsync<T>(
         string featureFile, string module, string entity, Func<T, string> idSelector,
         CancellationToken ct = default) =>
-        await records.LoadAsync(featureFile, module, entity, idSelector, ct);
+        await LoadRecordsAsync(featureFile, module, entity, idSelector, ct);
 
-    public async Task<YamlCollectionPage<T>> ListPageAsync<T>(
+    public async Task<ModuleRecordPage<T>> ListPageAsync<T>(
         string featureFile, string module, string entity, Func<T, string> idSelector,
         int offset = 0, int pageSize = 30, string? minimumModifiedUtc = null,
         CancellationToken ct = default) =>
-        await records.LoadPageAsync(featureFile, module, entity, idSelector,
+        await LoadPageRecordsAsync(featureFile, module, entity, idSelector,
             offset, pageSize, minimumModifiedUtc, ct);
 
     /// <summary>
@@ -74,16 +88,16 @@ public sealed class ModuleRecordRepository(YamlRecordStore records)
     public Task<CheckoutLease<string, T>> CheckoutAsync<T>(
         string module, string entity, string id, string borrower, CancellationToken ct = default)
         where T : class =>
-        records.CheckoutAsync<T>(module, entity, id, borrower, ct);
+        CheckoutRecordAsync<T>(module, entity, id, borrower, ct);
 
     public Task<ReturnResult> ReturnAsync<T>(
         string module, string entity, CheckoutLease<string, T> lease, T updated,
         Func<T, string> idSelector, CancellationToken ct = default)
         where T : class =>
-        records.ReturnAsync(module, entity, lease, updated, idSelector, ct);
+        ReturnRecordAsync(module, entity, lease, updated, idSelector, ct);
 
     public ValueTask ReleaseWithoutChangesAsync<T>(CheckoutLease<string, T> lease)
-        => records.ReleaseWithoutChangesAsync(lease);
+        => ReleaseRecordWithoutChangesAsync(lease);
 
     /// <summary>Creates one module-owned record through the shared CRUD boundary.</summary>
     public async Task<RecordSaveResult> CreateAsync<T>(
@@ -98,7 +112,7 @@ public sealed class ModuleRecordRepository(YamlRecordStore records)
             return new(RecordSaveStatus.Failed, id ?? "", Error: "A stable record ID is required.");
         try
         {
-            var result = await records.CreateAsync(module, entity, record, idSelector, ct);
+            var result = await CreateRecordAsync(module, entity, record, idSelector, ct);
             return result.Success
                 ? new(RecordSaveStatus.Saved, id, result.NewVersionToken)
                 : result.ConflictDetected
@@ -123,7 +137,7 @@ public sealed class ModuleRecordRepository(YamlRecordStore records)
 
         try
         {
-            var version = await records.SaveAsync(module, entity, record, id, expectedVersionToken, ct);
+            var version = await SaveRecordAsync(module, entity, record, id, expectedVersionToken, ct);
             return new(RecordSaveStatus.Saved, id, version);
         }
         catch (RecordConcurrencyConflictException ex)
@@ -154,7 +168,7 @@ public sealed class ModuleRecordRepository(YamlRecordStore records)
     {
         try
         {
-            await records.DeleteAsync(module, entity, id, expectedVersionToken, ct);
+            await DeleteRecordAsync(module, entity, id, expectedVersionToken, ct);
             return new(RecordSaveStatus.Saved, id, expectedVersionToken);
         }
         catch (RecordConcurrencyConflictException ex)
@@ -192,15 +206,15 @@ public sealed class ModuleRecordRepository(YamlRecordStore records)
         {
             try
             {
-                var lease = await records.CheckoutAsync<T>(module, entity, id, borrower, ct);
+                var lease = await CheckoutRecordAsync<T>(module, entity, id, borrower, ct);
                 try
                 {
-                    var returned = await records.ReturnAsync(module, entity, lease, record, idSelector, ct);
+                    var returned = await ReturnRecordAsync(module, entity, lease, record, idSelector, ct);
                     if (returned.Success) return new(RecordSaveStatus.Saved, id, returned.NewVersionToken);
                     if (returned.ConflictDetected) continue;
                     return new(RecordSaveStatus.Failed, id, Error: "The storage provider did not confirm the record update.");
                 }
-                finally { if (!lease.IsReleased) await records.ReleaseWithoutChangesAsync(lease); }
+                finally { if (!lease.IsReleased) await ReleaseRecordWithoutChangesAsync(lease); }
             }
             catch (KeyNotFoundException)
             {
@@ -226,8 +240,8 @@ public sealed class ModuleRecordRepository(YamlRecordStore records)
         var items = records.ToArray(); if (items.Length == 0) return [];
         try
         {
-            var writes = items.Select(item => new YamlRecordWriteRequest<T>(item, idSelector(item), null)).ToArray();
-            return MapBatch(await store.WriteBatchAsync(module, entity, writes, ct), writes.Select(x => x.RecordId).ToArray());
+            var writes = items.Select(item => new RecordStorageWriteRequest<T>(item, idSelector(item), null)).ToArray();
+            return MapBatch(await WriteRecordBatchAsync(module, entity, writes, ct), writes.Select(x => x.RecordId).ToArray());
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex) { return items.Select(item => new RecordSaveResult(
@@ -243,8 +257,8 @@ public sealed class ModuleRecordRepository(YamlRecordStore records)
         ArgumentNullException.ThrowIfNull(requests); var items = requests.ToArray(); if (items.Length == 0) return [];
         try
         {
-            var writes = items.Select(item => new YamlRecordWriteRequest<T>(item.Record, item.RecordId, item.ExpectedVersionToken)).ToArray();
-            return MapBatch(await records.WriteBatchAsync(module, entity, writes, ct), items.Select(x => x.RecordId).ToArray());
+            var writes = items.Select(item => new RecordStorageWriteRequest<T>(item.Record, item.RecordId, item.ExpectedVersionToken)).ToArray();
+            return MapBatch(await WriteRecordBatchAsync(module, entity, writes, ct), items.Select(x => x.RecordId).ToArray());
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex) { return items.Select(item => new RecordSaveResult(
@@ -260,7 +274,7 @@ public sealed class ModuleRecordRepository(YamlRecordStore records)
         ArgumentNullException.ThrowIfNull(requests); var items = requests.ToArray(); if (items.Length == 0) return [];
         try
         {
-            var results = await records.DeleteBatchAsync(module, entity,
+            var results = await DeleteRecordBatchAsync(module, entity,
                 items.Select(item => (item.RecordId, (string?)item.ExpectedVersionToken)).ToArray(), ct);
             return MapBatch(results, items.Select(x => x.RecordId).ToArray());
         }

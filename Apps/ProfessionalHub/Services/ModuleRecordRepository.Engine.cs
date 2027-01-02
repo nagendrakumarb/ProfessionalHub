@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using ProfessionalHub.Storage;
 
@@ -26,19 +25,14 @@ public sealed class YamlRecordDocument<T>
 /// Per-record module record store. It uses deterministic entity paths and
 /// optimistic storage versions; it never copies data between storage formats.
 /// </summary>
-public sealed record YamlCollectionPage<T>(IReadOnlyList<T> Items,int? Total,bool HasMore,IReadOnlyDictionary<string,string?> Versions);
-public sealed record YamlRecordWriteRequest<T>(T Record, string RecordId, string? ExpectedVersionToken) where T : class;
+public sealed record ModuleRecordPage<T>(IReadOnlyList<T> Items,int? Total,bool HasMore,IReadOnlyDictionary<string,string?> Versions);
+public sealed record RecordStorageWriteRequest<T>(T Record, string RecordId, string? ExpectedVersionToken) where T : class;
 
-public sealed class YamlRecordStore(
-    SessionFolderService sessionStore,
-    IYamlRecordProvider storage,
-    IYamlRecordSerializer serializer)
+public sealed partial class ModuleRecordRepository
 {
-    private sealed record ActiveLease(IDisposable Lease, string Module, string EntityFolder);
-    private readonly ConcurrentDictionary<Guid, ActiveLease> activeLeases = new();
 
     /// <summary>Resolves one entity by its deterministic record path; unrelated records are never enumerated.</summary>
-    public async Task<T?> LocateAsync<T>(string module, string entityFolder, string id, CancellationToken cancellationToken = default)
+    public async Task<T?> ReadRecordAsync<T>(string module, string entityFolder, string id, CancellationToken cancellationToken = default)
         where T : class
     {
         var entry = await ReadOneAsync<T>(module, entityFolder, id, cancellationToken);
@@ -46,7 +40,7 @@ public sealed class YamlRecordStore(
     }
 
     /// <summary>Creates an isolated working copy and tracks its lease until returned or released.</summary>
-    public async Task<CheckoutLease<string, T>> CheckoutAsync<T>(
+    public async Task<CheckoutLease<string, T>> CheckoutRecordAsync<T>(
         string module, string entityFolder, string id, string borrowerComponent, CancellationToken cancellationToken = default)
         where T : class
     {
@@ -60,7 +54,7 @@ public sealed class YamlRecordStore(
     }
 
     /// <summary>Returns a checked-out working copy using its checkout version for conflict detection.</summary>
-    public async Task<ReturnResult> ReturnAsync<T>(
+    public async Task<ReturnResult> ReturnRecordAsync<T>(
         string module, string entityFolder, CheckoutLease<string, T> lease, T updated,
         Func<T, string> idSelector, CancellationToken cancellationToken = default)
         where T : class
@@ -98,7 +92,7 @@ public sealed class YamlRecordStore(
         }
     }
 
-    public ValueTask ReleaseWithoutChangesAsync<T>(CheckoutLease<string, T> lease)
+    public ValueTask ReleaseRecordWithoutChangesAsync<T>(CheckoutLease<string, T> lease)
     {
         ArgumentNullException.ThrowIfNull(lease);
         if (lease.IsReleased)
@@ -156,7 +150,7 @@ public sealed class YamlRecordStore(
     public sealed record Snapshot<T>(IReadOnlyList<T> Items, IReadOnlyDictionary<string, string?> Versions);
 
     /// <summary>Reads only one bounded page from a module collection. No other record payloads are opened.</summary>
-    public async Task<YamlCollectionPage<T>> LoadPageAsync<T>(
+    public async Task<ModuleRecordPage<T>> LoadPageRecordsAsync<T>(
         string featureFile, string module, string entityFolder, Func<T, string> idSelector,
         int offset = 0, int pageSize = 30, string? minimumModifiedUtc = null,
         CancellationToken cancellationToken = default)
@@ -192,10 +186,10 @@ public sealed class YamlRecordStore(
                 throw new InvalidDataException($"Record page did not return a version token for '{expectedPath}'.");
             versions.Add(id, versionToken);
         }
-        return new YamlCollectionPage<T>(page.Items, page.Total, page.HasMore, versions);
+        return new ModuleRecordPage<T>(page.Items, page.Total, page.HasMore, versions);
     }
 
-    public async Task<Snapshot<T>> LoadAsync<T>(
+    public async Task<Snapshot<T>> LoadRecordsAsync<T>(
         string featureFile,
         string module,
         string entityFolder,
@@ -260,7 +254,7 @@ public sealed class YamlRecordStore(
             throw new StorageProviderNotReadyException();
     }
 
-    public async Task<string?> SaveAsync<T>(
+    public async Task<string?> SaveRecordAsync<T>(
         string module,
         string entityFolder,
         T item,
@@ -278,7 +272,7 @@ public sealed class YamlRecordStore(
         return result.NewVersionToken;
     }
 
-    public async Task DeleteAsync(
+    public async Task DeleteRecordAsync(
         string module,
         string entityFolder,
         string id,
@@ -289,11 +283,11 @@ public sealed class YamlRecordStore(
         if (string.IsNullOrWhiteSpace(expectedVersionToken))
             throw new InvalidOperationException("A version token is required before deleting a module record. Reload the record and try again.");
         await EnsureReadyAsyncForCollection(module, entityFolder, cancellationToken);
-        await storage.DeleteAsync(BuildPath(module, entityFolder, id), expectedVersionToken, cancellationToken);
+        await storage.DeleteRecordAsync(BuildPath(module, entityFolder, id), expectedVersionToken, cancellationToken);
     }
 
     /// <summary>Creates exactly one module record; it never rewrites the containing collection.</summary>
-    public async Task<ReturnResult> CreateAsync<T>(
+    public async Task<ReturnResult> CreateRecordAsync<T>(
         string module, string entityFolder, T item, Func<T, string> idSelector,
         CancellationToken cancellationToken = default)
         where T : class
@@ -313,8 +307,8 @@ public sealed class YamlRecordStore(
     }
 
     /// <summary>Writes many independent records through one provider batch call.</summary>
-    public async Task<IReadOnlyList<YamlRecordBatchResult>> WriteBatchAsync<T>(
-        string module, string entityFolder, IReadOnlyCollection<YamlRecordWriteRequest<T>> requests,
+    public async Task<IReadOnlyList<YamlRecordBatchResult>> WriteRecordBatchAsync<T>(
+        string module, string entityFolder, IReadOnlyCollection<RecordStorageWriteRequest<T>> requests,
         CancellationToken cancellationToken = default) where T : class
     {
         if (requests.Count == 0) return [];
@@ -338,7 +332,7 @@ public sealed class YamlRecordStore(
         return fallback;
     }
 
-    public async Task<IReadOnlyList<YamlRecordBatchResult>> DeleteBatchAsync(
+    public async Task<IReadOnlyList<YamlRecordBatchResult>> DeleteRecordBatchAsync(
         string module, string entityFolder, IReadOnlyCollection<(string RecordId, string? ExpectedVersionToken)> requests,
         CancellationToken cancellationToken = default)
     {
@@ -349,10 +343,10 @@ public sealed class YamlRecordStore(
         var deletes = requests.Select(request => new YamlRecordBatchDelete(
             BuildPath(module, entityFolder, request.RecordId), request.ExpectedVersionToken)).ToArray();
         if (storage is IYamlRecordBatchProvider batch)
-            return await batch.DeleteBatchAsync(deletes, cancellationToken);
+            return await batch.DeleteRecordBatchAsync(deletes, cancellationToken);
         return await Task.WhenAll(deletes.Select(async item =>
         {
-            try { await storage.DeleteAsync(item.RelativePath, item.ExpectedVersionToken, cancellationToken);
+            try { await storage.DeleteRecordAsync(item.RelativePath, item.ExpectedVersionToken, cancellationToken);
                 return new YamlRecordBatchResult(item.RelativePath, true, false); }
             catch (Exception ex) when (ex is not OperationCanceledException) { return new YamlRecordBatchResult(item.RelativePath, false, ex.Message.Contains("changed", StringComparison.OrdinalIgnoreCase), Error: ex.Message); }
         }));

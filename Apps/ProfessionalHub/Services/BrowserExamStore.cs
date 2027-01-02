@@ -17,7 +17,7 @@ public sealed class BrowserExamStore(
         : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(subject)));
 
     public Task<List<StoredExam>> GetExamsAsync() => ReadAllAsync<StoredExam>("Exams", "Library", x => x.Id);
-    public Task<YamlCollectionPage<StoredExam>> GetExamsPageAsync(
+    public Task<ModuleRecordPage<StoredExam>> GetExamsPageAsync(
         int offset = 0, int limit = 100, CancellationToken ct = default) =>
         ReadPageAsync<StoredExam>("Exams", "Library", x => x.Id, offset, limit, ct);
     public Task<StoredExam?> GetExamAsync(string id) => records.GetAsync<StoredExam>("Exams", "Library", id);
@@ -353,7 +353,7 @@ public sealed class BrowserExamStore(
         }
     }
 
-    private Task<YamlCollectionPage<T>> ReadPageAsync<T>(
+    private Task<ModuleRecordPage<T>> ReadPageAsync<T>(
         string module, string entity, Func<T, string> idSelector,
         int offset, int limit, CancellationToken ct = default) =>
         records.ListPageAsync<T>(ModuleCollectionRegistry.GetRequiredFeatureFile(module, entity),

@@ -80,7 +80,7 @@ public sealed class ModuleRecordRepositoryTests
         provider = new InMemoryYamlRecordProvider();
         var session = new SessionFolderService(new EnabledFeatureJsRuntime());
         var serializer = new JsonRecordSerializer();
-        return new ModuleRecordRepository(new YamlRecordStore(session, provider, serializer));
+        return new ModuleRecordRepository(session, provider, serializer);
     }
 
     private sealed class TestFinanceRecord

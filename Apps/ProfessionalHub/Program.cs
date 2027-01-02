@@ -31,7 +31,6 @@ builder.Services.AddScoped<ProfessionalHub.Storage.IngestionService>();
 builder.Services.AddScoped<ProfessionalHub.Storage.ExceptionEngine>();
 builder.Services.AddScoped<ProfessionalHub.Storage.IYamlRecordProvider, BrowserYamlRecordProvider>();
 builder.Services.AddSingleton<ProfessionalHub.Storage.IYamlRecordSerializer, YamlDotNetRecordSerializer>();
-builder.Services.AddScoped<YamlRecordStore>();
 builder.Services.AddScoped<ModuleRecordRepository>();
 foreach(var extension in new[]{".pdf",".doc",".docx",".xls",".xlsx",".csv",".txt",".png",".jpg",".jpeg",".webp",".bmp",".gif"})
     builder.Services.AddScoped<ProfessionalHub.Storage.IFileContentExtractor>(sp=>new ProfessionalHubFileExtractor(extension,sp.GetRequiredService<ResumeParserService>(),sp.GetRequiredService<IJSRuntime>(),sp.GetRequiredService<ProfessionalHub.Storage.IngestionService>()));
