@@ -15,8 +15,8 @@
 
 @inject PersonalRecordsService PersonalRecords
 @inject FinanceBalanceReminderService FinanceBalanceReminders
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,QuickCaptureItem> CaptureHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,QuickCaptureItem> CaptureCreateHome
+
+
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<QuickCaptureItem> CaptureCatalog
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,HouseholdStockItem> StockHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,HouseholdStockItem> StockCreateHome
@@ -2467,24 +2467,24 @@ DateOnly? capturedDate = null;
                     KeyName = string.IsNullOrWhiteSpace(tab.CaptureKey) ? "Custom" : tab.CaptureKey,
                     KeyValue = captureText
                 };
-                var created = await CaptureCreateHome.CreateAsync(item);
-                if (!created.Success) throw new IOException("The quick capture could not be saved to the selected Data Source.");
+                var created = await RecordRepository.SaveAsync("Notes", "Captures", item, item.Id);
+                if (!created.IsSuccess) throw new IOException(created.Error ?? "The quick capture could not be saved to the selected Data Source.");
                 tab.SavedCaptureId = item.Id;
             }
             else
             {
-                var lease = await CaptureHome.CheckoutAsync(tab.SavedCaptureId, "Notepad quick capture editor");
+                var lease = await RecordRepository.CheckoutAsync<QuickCaptureItem>("Notes", "Captures", tab.SavedCaptureId, "Notepad quick capture editor");
                 try
                 {
                     lease.WorkingCopy.Date = capturedDate;
                     lease.WorkingCopy.KeyName = string.IsNullOrWhiteSpace(tab.CaptureKey) ? "Custom" : tab.CaptureKey;
                     lease.WorkingCopy.KeyValue = captureText;
-                    var returned = await CaptureHome.ReturnAsync(lease, lease.WorkingCopy);
+                    var returned = await RecordRepository.ReturnAsync("Notes", "Captures", lease, lease.WorkingCopy, item => item.Id);
                     if (!returned.Success) throw new IOException("This capture changed elsewhere. Reload it before saving again.");
                 }
                 finally
                 {
-                    if (!lease.IsReleased) await CaptureHome.ReleaseWithoutChangesAsync(lease);
+                    if (!lease.IsReleased) await RecordRepository.ReleaseWithoutChangesAsync(lease);
                 }
             }
             tab.Name = tab.CaptureKey == "Custom" ? "Quick capture" : tab.CaptureKey;
