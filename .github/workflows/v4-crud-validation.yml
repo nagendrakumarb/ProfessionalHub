@@ -95,4 +95,4 @@ jobs:
           fi
           grep -q 'class ModuleRecordRepository' Apps/ProfessionalHub/Services/ModuleRecordRepository.cs
           grep -q 'recordMetadata' Apps/ProfessionalHub/wwwroot/js/session-folder.js
-          grep -q 'RecordMetadata RecordMetadata' Apps/ProfessionalHub/Services/YamlRecordStore.cs
+          grep -q 'RecordMetadata RecordMetadata' Apps/ProfessionalHub/Services/ModuleRecordRepository.Engine.cs
