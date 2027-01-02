@@ -85,6 +85,7 @@ public sealed class YamlRecordStore(
             if (!string.Equals(idSelector(updated), lease.EntityId, StringComparison.Ordinal))
                 throw new InvalidOperationException("A canonical entity cannot change its identity while checked out.");
             ValidateOwnership(updated, module, entityFolder, lease.EntityId);
+            await EnsureReadyAsyncForCollection(module, entityFolder, cancellationToken);
             var result = await storage.WriteAsync(
                 BuildPath(module, entityFolder, lease.EntityId),
                 serializer.Serialize(CreateDocument(module, entityFolder, lease.EntityId, updated)),
