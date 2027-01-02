@@ -16,40 +16,40 @@ window.professionalHub.sessionFolder = {
     featureConfigLoadTask: null,
     authorizationBridge: null,
     progressBridge: null,
-    canonicalDrivePageTokens: new Map(),
-    canonicalLocalMetadataCache: new Map(),
-    canonicalChangeChannel: null,
-    canonicalChangeListeners: new Map(),
+    yamlRecordDrivePageTokens: new Map(),
+    yamlRecordLocalMetadataCache: new Map(),
+    yamlRecordChangeChannel: null,
+    yamlRecordChangeListeners: new Map(),
 
-    ensureCanonicalChangeChannel() {
-        if (this.canonicalChangeChannel || typeof BroadcastChannel === "undefined") return;
+    ensureYamlRecordChangeChannel() {
+        if (this.yamlRecordChangeChannel || typeof BroadcastChannel === "undefined") return;
         try {
             const channel = new BroadcastChannel("professionalhub-canonical-changes");
-            channel.onmessage = event => this.dispatchCanonicalChange(String(event.data?.relativePath || ""));
-            this.canonicalChangeChannel = channel;
+            channel.onmessage = event => this.dispatchYamlRecordChange(String(event.data?.relativePath || ""));
+            this.yamlRecordChangeChannel = channel;
         } catch { /* Cross-tab cache notifications are an optimization, not a storage dependency. */ }
     },
 
-    dispatchCanonicalChange(relativePath) {
+    dispatchYamlRecordChange(relativePath) {
         const parts = String(relativePath || "").split("/").filter(Boolean);
         if (parts.length < 2) return;
         const prefix = parts.slice(0, 2).join("/");
-        this.canonicalLocalMetadataCache.delete(prefix);
-        for (const key of this.canonicalDrivePageTokens.keys())
-            if (key.startsWith(`${prefix}|`)) this.canonicalDrivePageTokens.delete(key);
-        for (const [subscriptionId, listener] of this.canonicalChangeListeners)
-            listener.invokeMethodAsync("OnCanonicalChanged", relativePath).catch(() => this.canonicalChangeListeners.delete(subscriptionId));
+        this.yamlRecordLocalMetadataCache.delete(prefix);
+        for (const key of this.yamlRecordDrivePageTokens.keys())
+            if (key.startsWith(`${prefix}|`)) this.yamlRecordDrivePageTokens.delete(key);
+        for (const [subscriptionId, listener] of this.yamlRecordChangeListeners)
+            listener.invokeMethodAsync("OnYamlRecordChanged", relativePath).catch(() => this.yamlRecordChangeListeners.delete(subscriptionId));
     },
 
-    subscribeCanonicalChanges(listener) {
-        this.ensureCanonicalChangeChannel();
+    subscribeYamlRecordChanges(listener) {
+        this.ensureYamlRecordChangeChannel();
         const subscriptionId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
-        this.canonicalChangeListeners.set(subscriptionId, listener);
+        this.yamlRecordChangeListeners.set(subscriptionId, listener);
         return subscriptionId;
     },
 
-    unsubscribeCanonicalChanges(subscriptionId) {
-        return this.canonicalChangeListeners.delete(String(subscriptionId || ""));
+    unsubscribeYamlRecordChanges(subscriptionId) {
+        return this.yamlRecordChangeListeners.delete(String(subscriptionId || ""));
     },
 
     focusGoogleDriveButton() {
@@ -203,8 +203,8 @@ window.professionalHub.sessionFolder = {
         this.handle = null;
         this.permissionGranted = false;
         this.provider = "";
-        this.canonicalDrivePageTokens.clear();
-        this.canonicalLocalMetadataCache.clear();
+        this.yamlRecordDrivePageTokens.clear();
+        this.yamlRecordLocalMetadataCache.clear();
         this.invalidateFeatureConfig();
         window.professionalHub.googleDrive?.clear();
         this.accountId = accountId;
@@ -271,7 +271,7 @@ window.professionalHub.sessionFolder = {
         return this.status();
     },
 
-    clearActive() { this.handle = null; this.accountId = null; this.activated = false; this.activationTask = null; this.permissionGranted = false; this.provider = ""; this.canonicalDrivePageTokens.clear(); this.canonicalLocalMetadataCache.clear();   this.invalidateFeatureConfig(); window.professionalHub.googleDrive?.clear(); window.professionalHub.googleDrive?.clearSessionToken?.(); },
+    clearActive() { this.handle = null; this.accountId = null; this.activated = false; this.activationTask = null; this.permissionGranted = false; this.provider = ""; this.yamlRecordDrivePageTokens.clear(); this.yamlRecordLocalMetadataCache.clear();   this.invalidateFeatureConfig(); window.professionalHub.googleDrive?.clear(); window.professionalHub.googleDrive?.clearSessionToken?.(); },
 
     isSupported: function () { return typeof window.showDirectoryPicker === "function"; },
 
@@ -468,7 +468,7 @@ window.professionalHub.sessionFolder = {
     // IndexedDB is reserved for restoring folder mappings; it is not a record store.
     // A saved handle means the user already selected a source. Permission is
     // checked by requireRoot(), which can request a reconnect without losing the mapping.
-    canonicalStorageReady() { return !!this.handle; },
+    yamlRecordStorageReady() { return !!this.handle; },
     async canonicalKey(relativePath) {
         const owner = this.accountId || "anonymous";
         const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(owner));
@@ -523,7 +523,7 @@ window.professionalHub.sessionFolder = {
         if (!/^Exams\/Library\/pub-[^/]+\.yaml$/i.test(String(path || "")) || !saved) return;
         try {
             // User explicitly authorized losing the contents of malformed published-exam records.
-            await this.deleteCanonicalYaml(path, saved.versionToken, false);
+            await this.deleteYamlRecord(path, saved.versionToken, false);
             console.warn("[ProfessionalHub] Discarded unreadable published exam record:", path);
         } catch (error) {
             console.error("[ProfessionalHub] Could not discard unreadable published exam record:", path, error);
@@ -543,9 +543,9 @@ window.professionalHub.sessionFolder = {
     // IndexedDB is used only for browser connection handles and transient local
     // attempt-recovery drafts. Canonical feature records remain YAML files in the
     // selected Local Folder or Drive.
-    async readCanonicalYaml(relativePath) {
+    async readYamlRecord(relativePath) {
         const parts=this.canonicalPath(relativePath);
-        if (!this.canonicalStorageReady())
+        if (!this.yamlRecordStorageReady())
             throw new Error("Connect your Local Folder or Google Drive in Data Source Settings before reading canonical YAML files.");
         let directory=await this.userDataDirectory(false);
         if (!directory) { this.canonicalCollectionVersions.delete(relativePath); return null; }
@@ -574,7 +574,7 @@ window.professionalHub.sessionFolder = {
         const collectionKey = await this.canonicalKey(`${parts[0]}/${parts[1]}`);
         return window.navigator.locks.request(`ph-canonical-collection:${collectionKey}`, { mode: "exclusive" }, operation);
     },
-    async writeCanonicalYaml(relativePath, yaml, expectedVersion = null, nextRecord = null) {
+    async writeYamlRecord(relativePath, yaml, expectedVersion = null, nextRecord = null) {
         const path = String(relativePath || "");
         const indexedCollection = Object.entries(this.canonicalCollections).some(([fileName, entry]) =>
             this.monthlyFiles.has(fileName)
@@ -584,8 +584,8 @@ window.professionalHub.sessionFolder = {
             // Only monthly-indexed collections need the previous YAML payload. Profile,
             // attempt-independent state, and ordinary canonical records avoid this
             // redundant full-file read and SHA-256 calculation.
-            const previous = indexedCollection ? await this.readCanonicalYaml(relativePath) : null;
-            const result = await this.writeCanonicalYamlRaw(relativePath, yaml, expectedVersion);
+            const previous = indexedCollection ? await this.readYamlRecord(relativePath) : null;
+            const result = await this.writeYamlRecordRaw(relativePath, yaml, expectedVersion);
             if (result?.success && indexedCollection)
                 await this.updateCanonicalMonthIndexForPath(relativePath, previous?.yaml ?? null, yaml, nextRecord);
             return result;
@@ -598,7 +598,7 @@ window.professionalHub.sessionFolder = {
     },
 
     async readCanonicalMonthIndex(fileName) {
-        const saved=await this.readCanonicalYaml(this.monthIndexPath(fileName));
+        const saved=await this.readYamlRecord(this.monthIndexPath(fileName));
         if(!saved)return {};
         try {
             const document=window.professionalHub.yaml.parse(saved.yaml);
@@ -609,11 +609,11 @@ window.professionalHub.sessionFolder = {
     async writeCanonicalMonthIndex(fileName, months) {
         const path=this.monthIndexPath(fileName);
         for(let attempt=0;attempt<4;attempt++) {
-            const current=await this.readCanonicalYaml(path);
+            const current=await this.readYamlRecord(path);
             const id=`month-index-${String(fileName).replace(/[^A-Za-z0-9._-]/g,"-")}`;
             const now=new Date().toISOString();
             const yaml=this.serializeCanonicalDocument({canonical:{moduleName:"Indexes",entityFolder:"Monthly",entityId:id,lastModifiedUtc:now},months});
-            const result=await this.writeCanonicalYaml(path,yaml,current?.versionToken??null);
+            const result=await this.writeYamlRecord(path,yaml,current?.versionToken??null);
             if(result?.success)return;
             if(!result?.conflictDetected)throw new Error(`Could not update the monthly index for '${fileName}'.`);
         }
@@ -727,7 +727,7 @@ window.professionalHub.sessionFolder = {
         const parts = this.canonicalPath(relativePath);
         if (!this.isVersionedCanonicalPath(parts))
             throw new Error("Version history is available only for registered canonical feature collections.");
-        const current = await this.readCanonicalYaml(relativePath);
+        const current = await this.readYamlRecord(relativePath);
         const history = await this.canonicalHistoryDirectory(relativePath, false);
         const versions = [];
         let highest = 0;
@@ -750,7 +750,7 @@ window.professionalHub.sessionFolder = {
         const number = Number(versionNumber);
         if (!Number.isInteger(number) || number < 1)
             throw new Error("Choose a valid version number.");
-        const current = await this.readCanonicalYaml(relativePath);
+        const current = await this.readYamlRecord(relativePath);
         const history = await this.canonicalHistoryDirectory(relativePath, false);
         let highest = 0;
         if (history) {
@@ -777,11 +777,11 @@ window.professionalHub.sessionFolder = {
         const handle = await history.getFileHandle(`V${number}.yaml`);
         const file = await handle.getFile();
         const yaml = this.validateCanonicalVersionYaml(relativePath, await file.text());
-        return this.writeCanonicalYaml(relativePath, yaml, expectedCurrentVersion);
+        return this.writeYamlRecord(relativePath, yaml, expectedCurrentVersion);
     },
-    async writeCanonicalYamlRaw(relativePath, yaml, expectedVersion = null) {
+    async writeYamlRecordRaw(relativePath, yaml, expectedVersion = null) {
         const parts=this.canonicalPath(relativePath);
-        if (!this.canonicalStorageReady())
+        if (!this.yamlRecordStorageReady())
             throw new Error("Connect your Local Folder or Google Drive in Data Source Settings before writing canonical YAML files.");
 
         // The File System Access API has no compare-and-swap primitive. Serialize
@@ -791,7 +791,7 @@ window.professionalHub.sessionFolder = {
             let directory=await this.userDataDirectory(true);
             for(const segment of parts.slice(0,-1))directory=await this.childDirectory(directory,segment,true);
             let handle=null,current=null;
-            try { handle=await directory.getFileHandle(parts.at(-1)); current=await this.readCanonicalYaml(relativePath); }
+            try { handle=await directory.getFileHandle(parts.at(-1)); current=await this.readYamlRecord(relativePath); }
             catch(error) { if(error?.name!=="NotFoundError")throw error; }
             if((expectedVersion===null&&current)||(expectedVersion!==null&&(!current||current.versionToken!==expectedVersion)))return {success:false,conflictDetected:true,newVersionToken:current?.versionToken||null};
             if(!handle)handle=await directory.getFileHandle(parts.at(-1),{create:true});
@@ -818,7 +818,7 @@ window.professionalHub.sessionFolder = {
             let saved = null, readError = null;
             for (let attempt = 0; attempt < 5; attempt++) {
                 try {
-                    saved = await this.readCanonicalYaml(relativePath);
+                    saved = await this.readYamlRecord(relativePath);
                     if (saved && saved.yaml === writtenYaml) break;
                 } catch (error) { readError = error; }
                 if (attempt < 4) await new Promise(resolve => setTimeout(resolve, 150 * (attempt + 1)));
@@ -834,14 +834,14 @@ window.professionalHub.sessionFolder = {
             ? await window.navigator.locks.request(`ph-canonical:${lockKey}`,{mode:"exclusive"},commit)
             : await commit();
     },
-    async deleteCanonicalYaml(relativePath, expectedVersion = null, preserveVersion = true) {
+    async deleteYamlRecord(relativePath, expectedVersion = null, preserveVersion = true) {
         let deletedYaml=null;
         const commit=async()=>{
-            const current=await this.readCanonicalYaml(relativePath);
+            const current=await this.readYamlRecord(relativePath);
             if(!current)return;
             if(expectedVersion!==null&&current.versionToken!==expectedVersion)throw new Error("This canonical record changed after checkout. Reload before deleting it.");
             deletedYaml=current.yaml;
-            if(!this.canonicalStorageReady())
+            if(!this.yamlRecordStorageReady())
                 throw new Error("Connect your Local Folder or Google Drive in Data Source Settings before deleting canonical YAML files.");
             // A delete is also a destructive record change. Preserve its final
             // contents in the same version history before removing the live file.
@@ -866,24 +866,24 @@ window.professionalHub.sessionFolder = {
         const parts = String(relativePath || "").split("/").filter(Boolean);
         if (parts.length < 2) return;
         const prefix = parts.slice(0, 2).join("/");
-        this.ensureCanonicalChangeChannel();
-        this.dispatchCanonicalChange(relativePath);
-        try { this.canonicalChangeChannel?.postMessage({ relativePath }); } catch { }
+        this.ensureYamlRecordChangeChannel();
+        this.dispatchYamlRecordChange(relativePath);
+        try { this.yamlRecordChangeChannel?.postMessage({ relativePath }); } catch { }
         // Drive page tokens encode the sort order at the time they were fetched.
         // A write can move a record to the newest page, so discard every token
         // for that collection before the next scroll request.
-        for (const key of this.canonicalDrivePageTokens.keys())
-            if (key.startsWith(`${prefix}|`)) this.canonicalDrivePageTokens.delete(key);
+        for (const key of this.yamlRecordDrivePageTokens.keys())
+            if (key.startsWith(`${prefix}|`)) this.yamlRecordDrivePageTokens.delete(key);
     },
     async readCanonicalCollection(fileName) {
         if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
         const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
-        const [module,entity]=config,prefix=`${module}/${entity}`,paths=(await this.listCanonicalYaml(prefix)).filter(path=>!this.isOperationalExposureLedgerPath(path)),records=[];
+        const [module,entity]=config,prefix=`${module}/${entity}`,paths=(await this.listYamlRecords(prefix)).filter(path=>!this.isOperationalExposureLedgerPath(path)),records=[];
         // Read in bounded batches: avoid both serial file round-trips and an
         // unbounded Promise.all when a collection contains many records.
         const savedEntries=[];
         for(let offset=0;offset<paths.length;offset+=12)
-            savedEntries.push(...await Promise.all(paths.slice(offset,offset+12).map(path=>this.readCanonicalYaml(path))));
+            savedEntries.push(...await Promise.all(paths.slice(offset,offset+12).map(path=>this.readYamlRecord(path))));
         for(let index=0;index<paths.length;index++){
             const path=paths[index],saved=savedEntries[index];if(!saved)continue;
             const parsed=this.tryParseCanonicalEntity(saved.yaml,module,entity,config[2],path);
@@ -893,14 +893,14 @@ window.professionalHub.sessionFolder = {
         }
         return records;
     },
-    async readCanonicalCollectionPage(fileName, offset = 0, limit = 30, minimumModifiedUtc = "") {
+    async readYamlRecordPage(fileName, offset = 0, limit = 30, minimumModifiedUtc = "") {
         const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
-        this.ensureCanonicalChangeChannel();
+        this.ensureYamlRecordChangeChannel();
         if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
         const start=Math.max(0,Number(offset)||0),size=Math.max(1,Math.min(100,Number(limit)||30));
         // Local Folder and Google Drive use file metadata for paging. Canonical records
         // are never paged from browser databases.
-        if(!this.canonicalStorageReady())
+        if(!this.yamlRecordStorageReady())
             throw new Error("Connect your Local Folder or Google Drive in Data Source Settings before loading canonical records.");
         const [module,entity]=config,prefix=`${module}/${entity}`,parts=prefix.split("/");let directory=await this.userDataDirectory(false);
         for(const part of parts){if(!directory)return {items:[],total:0,hasMore:false,versions:{}};directory=await this.childDirectory(directory,part,false);}
@@ -912,21 +912,21 @@ window.professionalHub.sessionFolder = {
             const cutoffStamp = Date.parse(minimumModifiedUtc) || 0;
             const pageKey = `${prefix}|${size}|${cutoffStamp}`;
             let cursorOffset = 0;
-            let pageToken = this.canonicalDrivePageTokens.get(`${pageKey}|0`) || "";
+            let pageToken = this.yamlRecordDrivePageTokens.get(`${pageKey}|0`) || "";
             while (cursorOffset < start) {
                 const priorPage = await directory.entriesPage(pageToken, size, minimumModifiedUtc);
                 if (!priorPage.items.length || !priorPage.nextPageToken)
                     return { items: [], total: null, hasMore: false };
                 cursorOffset += priorPage.items.length;
                 pageToken = priorPage.nextPageToken;
-                this.canonicalDrivePageTokens.set(`${pageKey}|${cursorOffset}`, pageToken);
+                this.yamlRecordDrivePageTokens.set(`${pageKey}|${cursorOffset}`, pageToken);
             }
             const page = await directory.entriesPage(pageToken, size, minimumModifiedUtc);
             const items = [], versions = {};
             const collectionItems=page.items.filter(([name])=>!this.isOperationalExposureLedgerPath(`${prefix}/${name}`));
             const readPageRecord = async ([name]) => {
                 const path = prefix + "/" + name;
-                const saved = await this.readCanonicalYaml(path);
+                const saved = await this.readYamlRecord(path);
                 if (!saved) return null;
                 const parsed = this.tryParseCanonicalEntity(saved.yaml, module, entity, config[2], path);
                 if (!parsed) { await this.discardUnreadablePublishedExam(path, saved); return null; }
@@ -940,14 +940,14 @@ window.professionalHub.sessionFolder = {
                 items.push(...batch.filter(Boolean));
             }
             if (page.nextPageToken)
-                this.canonicalDrivePageTokens.set(`${pageKey}|${start + page.items.length}`, page.nextPageToken);
+                this.yamlRecordDrivePageTokens.set(`${pageKey}|${start + page.items.length}`, page.nextPageToken);
             return { items, total: null, hasMore: page.hasMore, versions };
         }
         // The File System Access API exposes async directory iteration but no
         // server-side page token. Cache the lightweight filename/modified-time
         // index once, then fetch and parse only the YAML files in the requested page.
         // Writes through this session invalidate the index immediately.
-        let metadata = this.canonicalLocalMetadataCache.get(prefix);
+        let metadata = this.yamlRecordLocalMetadataCache.get(prefix);
         // A fresh first-page request is a workspace entry/return boundary. Always
         // rescan lightweight file metadata so records created by another module or
         // another tab appear immediately; subsequent pages reuse this same snapshot.
@@ -971,14 +971,14 @@ window.professionalHub.sessionFolder = {
             }
             entries.sort((a, b) => b.modified - a.modified || a.path.localeCompare(b.path));
             metadata = { entries, expiresAt: Date.now() + 15000 };
-            this.canonicalLocalMetadataCache.set(prefix, metadata);
+            this.yamlRecordLocalMetadataCache.set(prefix, metadata);
         }
         const cutoff = Date.parse(minimumModifiedUtc) || 0;
         let eligible = metadata.entries;
         if (cutoff) eligible = eligible.filter(entry => entry.modified >= cutoff);
         const selected = eligible.slice(start, start + size), items = [], versions = {};
         const readLocalPageRecord = async entry => {
-            const saved = await this.readCanonicalYaml(entry.path);
+            const saved = await this.readYamlRecord(entry.path);
             if (!saved) return null;
             const parsed = this.tryParseCanonicalEntity(saved.yaml, module, entity, config[2], entry.path);
             if (!parsed) { await this.discardUnreadablePublishedExam(entry.path, saved); return null; }
@@ -995,17 +995,17 @@ window.professionalHub.sessionFolder = {
     },
     async readCanonicalState(fileName) {
         const config=this.canonicalStates[fileName];if(!config)throw new Error(`No canonical state is registered for ${fileName}.`);
-        const [module,entity,id]=config,path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`,saved=await this.readCanonicalYaml(path);
+        const [module,entity,id]=config,path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`,saved=await this.readYamlRecord(path);
         if(!saved)return null;
         const record=this.parseCanonicalState(saved.yaml,module,entity,id,fileName);
         this.canonicalCollectionVersions.set(path,saved.versionToken);return record;
     },
     async writeCanonicalState(fileName, record) {
         const config=this.canonicalStates[fileName];if(!config)throw new Error(`No canonical state is registered for ${fileName}.`);
-        const [module,entity,id]=config,path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`,current=await this.readCanonicalYaml(path),known=this.canonicalCollectionVersions.get(path),expected=known??current?.versionToken??null,now=new Date().toISOString();
+        const [module,entity,id]=config,path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`,current=await this.readYamlRecord(path),known=this.canonicalCollectionVersions.get(path),expected=known??current?.versionToken??null,now=new Date().toISOString();
         if(current)this.parseCanonicalState(current.yaml,module,entity,id,fileName);
         if(current&&known&&known!==current.versionToken)throw new Error(`Settings '${fileName}' changed in another window. Reload before saving.`);
-        const yaml=this.serializeCanonicalDocument({canonical:{moduleName:module,entityFolder:entity,entityId:id,lastModifiedUtc:now},record}),result=await this.writeCanonicalYaml(path,yaml,expected);
+        const yaml=this.serializeCanonicalDocument({canonical:{moduleName:module,entityFolder:entity,entityId:id,lastModifiedUtc:now},record}),result=await this.writeYamlRecord(path,yaml,expected);
         if(!result.success)throw new Error(result.conflictDetected?`Settings '${fileName}' changed in another window. Reload before saving.`:`Could not save canonical settings '${fileName}'.`);
         this.canonicalCollectionVersions.set(path,result.newVersionToken);this.lastSavedUtc=now;return now;
     },
@@ -1080,7 +1080,7 @@ window.professionalHub.sessionFolder = {
         const [module,entity,idField]=config;
         if(fileName==="career-documents.yaml"&&!String(id).startsWith("career/"))id="career/"+id;
         const path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`;
-        const saved=await this.readCanonicalYaml(path);
+        const saved=await this.readYamlRecord(path);
         if(!saved)return null;
         const {record}=this.parseCanonicalEntity(saved.yaml,module,entity,idField,path);
         this.canonicalCollectionVersions.set(path,saved.versionToken);
@@ -1095,7 +1095,7 @@ window.professionalHub.sessionFolder = {
         if(id==null||String(id).trim()==="")throw new Error(`A ${entity} record is missing its stable ${idField}.`);
         if(fileName==="career-documents.yaml"&&!String(id).startsWith("career/")){id="career/"+id;record[idField]=id;}
         const path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`;
-        const current=await this.readCanonicalYaml(path),known=this.canonicalCollectionVersions.get(path);
+        const current=await this.readYamlRecord(path),known=this.canonicalCollectionVersions.get(path);
         const expected=known??current?.versionToken??null;
         if(current&&known&&known!==current.versionToken)throw new Error(`Record '${id}' changed in another window. Reload the latest data before saving.`);
         const stable=value=>Array.isArray(value)?`[${value.map(stable).join(",")}]`:value&&typeof value==="object"?`{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`:JSON.stringify(value);
@@ -1112,7 +1112,7 @@ window.professionalHub.sessionFolder = {
         }
         const now=new Date().toISOString();
         const yaml=this.serializeCanonicalDocument({canonical:{moduleName:module,entityFolder:entity,entityId:String(id),lastModifiedUtc:now},record});
-        const result=await this.writeCanonicalYaml(path,yaml,expected,record);
+        const result=await this.writeYamlRecord(path,yaml,expected,record);
         if(!result.success){if(result.conflictDetected)throw new Error(`Record '${id}' changed in storage. Reload the latest data before saving.`);throw new Error(`Could not save canonical ${entity} record '${id}'.`);}
         this.canonicalCollectionVersions.set(path,result.newVersionToken);
         this.lastSavedUtc=now;
@@ -1125,11 +1125,11 @@ window.professionalHub.sessionFolder = {
         const [module,entity]=config;
         if(fileName==="career-documents.yaml"&&!String(id).startsWith("career/"))id="career/"+id;
         const path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`;
-        const current=await this.readCanonicalYaml(path);
+        const current=await this.readYamlRecord(path);
         if(!current)return false;
         const known=this.canonicalCollectionVersions.get(path);
         if(known&&known!==current.versionToken)throw new Error(`Record '${id}' changed in another window. Reload before deleting it.`);
-        const result=await this.deleteCanonicalYaml(path,known??current.versionToken);
+        const result=await this.deleteYamlRecord(path,known??current.versionToken);
         this.canonicalCollectionVersions.delete(path);
         return result;
     },
@@ -1141,13 +1141,13 @@ window.professionalHub.sessionFolder = {
         for(const record of records){let id=record?.[idField];if(id==null||String(id).trim()==="")throw new Error(`A ${entity} record is missing its stable ${idField}.`);if(fileName==="career-documents.yaml"&&!String(id).startsWith("career/")){id="career/"+id;record[idField]=id;}const path=`${folder}/${this.canonicalIdSegment(id)}.yaml`;if(incoming.has(path))throw new Error(`Duplicate ${entity} key '${id}' in one save.`);incoming.set(path,{id:String(id),record});}
         const now=new Date().toISOString();
         const stable=value=>Array.isArray(value)?`[${value.map(stable).join(",")}]`:value&&typeof value==="object"?`{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`:JSON.stringify(value);
-        for(const [path,{id,record}] of incoming){const current=await this.readCanonicalYaml(path),known=this.canonicalCollectionVersions.get(path),expected=known??current?.versionToken??null;if(current&&known&&current.versionToken!==known)throw new Error(`Record '${id}' changed in another window. Reload the latest data before saving.`);if(current){const prior=this.parseCanonicalEntity(current.yaml,module,entity,idField,path).record;if(stable(prior)===stable(record)){this.canonicalCollectionVersions.set(path,current.versionToken);continue;}}const yaml=this.serializeCanonicalDocument({canonical:{moduleName:module,entityFolder:entity,entityId:id,lastModifiedUtc:now},record});const result=await this.writeCanonicalYaml(path,yaml,expected,record);if(!result.success){if(result.conflictDetected)throw new Error(`Record '${id}' changed in storage. Reload the latest data before saving.`);throw new Error(`Could not save canonical ${entity} record '${id}'.`);}this.canonicalCollectionVersions.set(path,result.newVersionToken);}
+        for(const [path,{id,record}] of incoming){const current=await this.readYamlRecord(path),known=this.canonicalCollectionVersions.get(path),expected=known??current?.versionToken??null;if(current&&known&&current.versionToken!==known)throw new Error(`Record '${id}' changed in another window. Reload the latest data before saving.`);if(current){const prior=this.parseCanonicalEntity(current.yaml,module,entity,idField,path).record;if(stable(prior)===stable(record)){this.canonicalCollectionVersions.set(path,current.versionToken);continue;}}const yaml=this.serializeCanonicalDocument({canonical:{moduleName:module,entityFolder:entity,entityId:id,lastModifiedUtc:now},record});const result=await this.writeYamlRecord(path,yaml,expected,record);if(!result.success){if(result.conflictDetected)throw new Error(`Record '${id}' changed in storage. Reload the latest data before saving.`);throw new Error(`Could not save canonical ${entity} record '${id}'.`);}this.canonicalCollectionVersions.set(path,result.newVersionToken);}
         // Bulk writes are upserts, not implicit collection replacement.
         this.lastSavedUtc=now;return now;
     },
-    async listCanonicalYaml(folderPrefix = "") {
+    async listYamlRecords(folderPrefix = "") {
         const base=folderPrefix?folderPrefix.replace(/\/$/,"")+"/":"";
-        if(!this.canonicalStorageReady())
+        if(!this.yamlRecordStorageReady())
             throw new Error("Connect your Local Folder or Google Drive in Data Source Settings before listing canonical YAML files.");
         const out=[];
         const root=await this.userDataDirectory(false);
@@ -1461,7 +1461,7 @@ window.professionalHub.sessionFolder = {
     },
 
     async listYamlFiles() {
-        if (!this.handle) return (await this.listCanonicalYaml()).map(path => `UserData/${path}`).sort();
+        if (!this.handle) return (await this.listYamlRecords()).map(path => `UserData/${path}`).sort();
         const root = await this.requireRoot(false);
         const names = [];
         for await (const [configName, configEntry] of root.entries()) {

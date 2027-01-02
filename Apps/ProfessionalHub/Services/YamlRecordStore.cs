@@ -30,8 +30,8 @@ public sealed record YamlCollectionPage<T>(IReadOnlyList<T> Items,int? Total,boo
 
 public sealed class YamlRecordStore(
     SessionYamlStore sessionStore,
-    ICanonicalStorageProvider storage,
-    ICanonicalYamlSerializer serializer)
+    IYamlRecordProvider storage,
+    IYamlRecordSerializer serializer)
 {
     private sealed record ActiveLease(IDisposable Lease, string Module, string EntityFolder);
     private readonly ConcurrentDictionary<Guid, ActiveLease> activeLeases = new();
@@ -165,7 +165,7 @@ public sealed class YamlRecordStore(
         // reading the same settings file twice on a page navigation.
         if (!await storage.IsReadyAsync(cancellationToken))
             throw new StorageProviderNotReadyException();
-        if (storage is not ICanonicalPagedStorageProvider pagedStorage)
+        if (storage is not IPagedYamlRecordProvider pagedStorage)
             throw new NotSupportedException("The selected canonical provider does not support bounded collection paging.");
 
         var page = await pagedStorage.ReadCollectionPageAsync<T>(
@@ -339,7 +339,7 @@ public sealed class YamlRecordStore(
     };
 
     private static string BuildPath(string module, string entityFolder, string id)
-        => CanonicalRecordPath.Build(module, entityFolder, id);
+        => YamlRecordPath.Build(module, entityFolder, id);
 }
 
 

@@ -4,13 +4,13 @@ using System.Text;
 
 namespace ProfessionalHub.CanonicalWorkspace;
 
-public interface ICanonicalYamlSerializer
+public interface IYamlRecordSerializer
 {
     string Serialize<T>(T value);
     T? Deserialize<T>(string yaml);
 }
 
-public static class CanonicalRecordPath
+public static class YamlRecordPath
 {
     public static string Build(string module, string entityFolder, string id)
     {
@@ -194,28 +194,28 @@ public sealed class CheckoutLease<TKey, TItem> : IDisposable where TKey : notnul
     { LeaseId=leaseId;Key=key;this.workingCopy=workingCopy;Version=version;this.onRelease=onRelease??(_=>{});Borrower=borrower; }
     public void Dispose(){if(IsReleased)return;IsReleased=true;workingCopy=default!;onRelease(LeaseId);}
 }
-public sealed record CanonicalStorageRead(string? Yaml, string? VersionToken);
-public sealed record CanonicalStorageWrite(bool Success, bool ConflictDetected, string? NewVersionToken);
+public sealed record YamlRecordRead(string? Yaml, string? VersionToken);
+public sealed record YamlRecordWrite(bool Success, bool ConflictDetected, string? NewVersionToken);
 public sealed record ReturnResult(bool Success, bool ConflictDetected, string? NewVersionToken);
-public interface ICanonicalStorageProvider
+public interface IYamlRecordProvider
 {
     string ProviderName { get; }
     ValueTask<bool> IsReadyAsync(CancellationToken ct = default);
-    ValueTask<CanonicalStorageRead> ReadAsync(string relativePath, CancellationToken ct = default);
-    ValueTask<CanonicalStorageWrite> WriteAsync(string relativePath, string yaml, string? expectedVersionToken, CancellationToken ct = default);
+    ValueTask<YamlRecordRead> ReadAsync(string relativePath, CancellationToken ct = default);
+    ValueTask<YamlRecordWrite> WriteAsync(string relativePath, string yaml, string? expectedVersionToken, CancellationToken ct = default);
     ValueTask DeleteAsync(string relativePath, string? expectedVersionToken = null, CancellationToken ct = default);
     ValueTask<IReadOnlyList<string>> ListAsync(string folderPrefix, CancellationToken ct = default);
 }
-public sealed record CanonicalStoragePage<T>(
+public sealed record YamlRecordPage<T>(
     IReadOnlyList<T> Items,
     int? Total,
     bool HasMore,
     IReadOnlyDictionary<string, string?> Versions);
 
 /// <summary>Optional provider capability for bounded canonical shelf reads.</summary>
-public interface ICanonicalPagedStorageProvider : ICanonicalStorageProvider
+public interface IPagedYamlRecordProvider : IYamlRecordProvider
 {
-    ValueTask<CanonicalStoragePage<T>> ReadCollectionPageAsync<T>(
+    ValueTask<YamlRecordPage<T>> ReadCollectionPageAsync<T>(
         string fileName, int offset, int limit, string? minimumModifiedUtc = null,
         CancellationToken ct = default);
 }
@@ -244,9 +244,9 @@ public interface ICanonicalCreatableHome<TKey, TItem> where TKey : notnull
 /// <summary>Read-only paged catalog contract published by the owner of one canonical shelf.</summary>
 public interface ICanonicalShelfCatalog<TItem>
 {
-    ValueTask<CanonicalStoragePage<TItem>> ReadPageAsync(int offset = 0, int limit = 30, CancellationToken ct = default);
+    ValueTask<YamlRecordPage<TItem>> ReadPageAsync(int offset = 0, int limit = 30, CancellationToken ct = default);
 }
-public sealed class CanonicalYamlHome<TKey,TItem>(ICanonicalStorageProvider storage,ICanonicalYamlSerializer serializer,Func<TKey,string> pathForKey,Func<TItem,TKey> keyForItem) : ICanonicalHome<TKey,TItem> where TKey:notnull
+public sealed class CanonicalYamlHome<TKey,TItem>(IYamlRecordProvider storage,IYamlRecordSerializer serializer,Func<TKey,string> pathForKey,Func<TItem,TKey> keyForItem) : ICanonicalHome<TKey,TItem> where TKey:notnull
 {
     private readonly ConcurrentDictionary<Guid,CheckoutLease<TKey,TItem>> leases=new();
     public async ValueTask<TItem?> LocateAsync(TKey key,CancellationToken ct=default)

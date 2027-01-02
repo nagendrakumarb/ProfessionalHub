@@ -7,7 +7,7 @@ using YamlDotNet.Serialization.NamingConventions;
 
 namespace ProfessionalHub.CanonicalInfrastructure.Yaml;
 
-public sealed class YamlDotNetCanonicalSerializer : ICanonicalYamlSerializer
+public sealed class YamlDotNetRecordSerializer : IYamlRecordSerializer
 {
     private static readonly ISerializer Serializer = new SerializerBuilder()
         .WithNamingConvention(CamelCaseNamingConvention.Instance)

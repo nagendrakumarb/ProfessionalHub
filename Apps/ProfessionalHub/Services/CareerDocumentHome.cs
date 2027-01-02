@@ -17,8 +17,8 @@ public sealed class CareerDocumentHome : ICanonicalHome<string, CareerDocument>,
     private readonly CanonicalShelfHome<CareerDocument> home;
 
     public CareerDocumentHome(
-        ICanonicalStorageProvider storage,
-        ICanonicalYamlSerializer serializer,
+        IYamlRecordProvider storage,
+        IYamlRecordSerializer serializer,
         SessionYamlStore sessionStore)
     {
         home = new CanonicalShelfHome<CareerDocument>(

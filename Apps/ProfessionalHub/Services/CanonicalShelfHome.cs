@@ -40,7 +40,7 @@ public sealed class CanonicalShelfHome<T>(
     public async ValueTask DeleteAsync(string key, string? expectedVersionToken, CancellationToken ct = default)
         => await DeleteThroughRepositoryAsync(key, expectedVersionToken, ct);
 
-    public async ValueTask<CanonicalStoragePage<T>> ReadPageAsync(
+    public async ValueTask<YamlRecordPage<T>> ReadPageAsync(
         int offset = 0, int limit = 30, CancellationToken ct = default)
     {
         var registeredFeatureFile = CanonicalCollectionRegistry.GetRequiredFeatureFile(moduleName, entityFolder);
@@ -49,7 +49,7 @@ public sealed class CanonicalShelfHome<T>(
         var page = await records.ListPageAsync(
             registeredFeatureFile, moduleName, entityFolder, idSelector,
             offset, limit, cancellationToken: ct);
-        return new CanonicalStoragePage<T>(page.Items, page.Total, page.HasMore, page.Versions);
+        return new YamlRecordPage<T>(page.Items, page.Total, page.HasMore, page.Versions);
     }
 
     private async ValueTask<ReturnResult> CreateThroughRepositoryAsync(T item, CancellationToken ct)

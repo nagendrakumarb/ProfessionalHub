@@ -114,8 +114,8 @@ builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.ICanonicalCreatabl
 builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<QuickCaptureItem>>(sp=>sp.GetRequiredService<ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,QuickCaptureItem>>() as ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<QuickCaptureItem> ?? throw new InvalidOperationException("Canonical shelf home does not expose a catalog."));
 builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.IngestionService>();
 builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.ExceptionEngine>();
-builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.ICanonicalStorageProvider, BrowserCanonicalStorageProvider>();
-builder.Services.AddSingleton<ProfessionalHub.CanonicalWorkspace.ICanonicalYamlSerializer, YamlDotNetCanonicalSerializer>();
+builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.IYamlRecordProvider, BrowserYamlRecordProvider>();
+builder.Services.AddSingleton<ProfessionalHub.CanonicalWorkspace.IYamlRecordSerializer, YamlDotNetRecordSerializer>();
 builder.Services.AddScoped<YamlRecordStore>();
 builder.Services.AddScoped<ModuleRecordRepository>();
 builder.Services.AddScoped<CareerDocumentHome>();
