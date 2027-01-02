@@ -1,6 +1,6 @@
 @page "/insights"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
-@inject SessionYamlStore YamlStore
+@inject SessionFolderService YamlStore
 @inject AnalysisHistoryService AnalysisHistory
 @inject ModuleRecordRepository Records
 @inject IJSRuntime JS

@@ -2,7 +2,7 @@
 @inherits RecordComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @implements IDisposable
-@inject SessionYamlStore YamlStore
+@inject SessionFolderService YamlStore
 @inject ModuleRecordRepository ModuleRecords
 @inject ModuleRecordRepository RecordRepository
 @inject IJSRuntime JS
