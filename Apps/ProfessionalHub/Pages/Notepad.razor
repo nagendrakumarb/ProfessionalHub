@@ -2921,17 +2921,16 @@ DateTime? scheduled = null;
                 || !string.Equals(persistedReminder.Title, ActiveTab.Title.Trim(), StringComparison.Ordinal)
                 || !string.Equals(persistedReminder.Body, ActiveTab.Description, StringComparison.Ordinal))
                 throw new IOException("The reminder write completed, but its saved record could not be verified. It may not appear in Reminders yet; please retry after checking the selected data source.");
-            // Force the Reminders shelf to discard any cached directory/page snapshot,
-            // then verify through the same paged catalog used by the Reminders UI.
-            // A direct LocateAsync read alone is not sufficient: it can find the YAML
-            // file even when the collection index shown by the module has not refreshed.
+            // The canonical LocateAsync read above verifies the exact record by its
+            // stable ID. Do not make save success depend on Drive's eventually
+            // consistent paged directory listing: the Reminders screen handles this
+            // change by locating the same ID and merging it into its live collection.
+            // Re-announce after verification so an open Reminders tab gets a fresh
+            // notification even if its first callback raced the completed write.
             var canonicalReminderPath = $"Reminders/Sticky/{Uri.EscapeDataString(reminderId)}.yaml";
             await JS.InvokeVoidAsync("professionalHub.sessionFolder.invalidateCanonicalMetadata", canonicalReminderPath);
-            var visibleRecords = await ReminderCatalog.ReadAllPagesAsync();
-            if (!visibleRecords.Any(item => string.Equals(item.Id, reminderId, StringComparison.Ordinal)))
-                throw new IOException("The reminder was written, but it is not yet discoverable in the Reminders collection. Refresh the Reminders workspace and retry.");
 
-            statusMessage = "Reminder saved, verified, and visible in the Reminders workspace. The complete document text and schedule are stored.";
+            statusMessage = "Reminder saved and verified in canonical storage. The Reminders workspace has been notified to display it.";
             ActiveTab.Name = string.IsNullOrWhiteSpace(ActiveTab.Title) ? "Saved reminder" : ActiveTab.Title.Trim();
         }
         catch (Exception ex) { statusMessage = $"Could not save the reminder: {ex.Message}"; }

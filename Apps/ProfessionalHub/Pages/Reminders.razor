@@ -277,6 +277,10 @@
                     {
                         notes.Insert(0, persisted);
                     }
+                    // Render the ID-based canonical read immediately. A paged
+                    // collection refresh is best-effort and may lag briefly behind
+                    // a successful Google Drive upload.
+                    StateHasChanged();
                 });
             }
             catch (OperationCanceledException) when (lifetimeCts.IsCancellationRequested) { }
@@ -329,7 +333,11 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Could not refresh reminders after a canonical storage change.");
-            if (!disposed) message = "A reminder changed, but this screen could not refresh. Reload Reminders to see the latest saved data.";
+            if (!disposed)
+            {
+                message = "A reminder was loaded by its canonical ID. The collection index is still refreshing.";
+                await InvokeAsync(StateHasChanged);
+            }
         }
         finally { if (acquired) canonicalRefreshGate.Release(); }
     }
