@@ -151,6 +151,10 @@ public sealed class ModuleRecordRepository(CanonicalCollectionStore canonical)
             await canonical.DeleteAsync(module, entity, id, expectedVersionToken, ct);
             return new(RecordSaveStatus.Saved, id, expectedVersionToken);
         }
+        catch (CanonicalConflictException ex)
+        {
+            return new(RecordSaveStatus.Conflict, id, Error: ex.Message);
+        }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;

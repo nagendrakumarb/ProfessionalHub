@@ -804,6 +804,7 @@
     private EditorTab? activeEntryOverride;
     private string SelectedModule => ActiveTab.SelectedModule;
     private string statusMessage = "";
+    private bool lastModuleSaveSucceeded;
     private bool ready, directoryReady, captureReady, financeReady, medicalReady, stockReady, communicationsReady, jobsReady, vaultReady, careerReady, loading = true, saving;
     private bool saveOperationInProgress;
     private bool canonicalAutosaveInProgress;
@@ -1014,7 +1015,7 @@
                 canonicalAutosaveInProgress = true;
                 statusMessage = "";
                 await SaveCurrentEntryAsync();
-                if (IsSuccessfulModuleSave(statusMessage))
+                if (lastModuleSaveSucceeded)
                 {
                     lastDraftSnapshots[tab.Id] = System.Text.Json.JsonSerializer.Serialize(tab);
                     draftAutosaveMessage = $"{module} record autosaved · {DateTime.Now:HH:mm:ss}";
@@ -1877,6 +1878,7 @@
             var index = careerDocuments.FindIndex(x => x.Key == updated.Key);
             if (index >= 0) careerDocuments[index] = updated;
             tab.Name = template.Title;
+            lastModuleSaveSucceeded = true;
             statusMessage = $"{template.Title} saved to Career & Documents.";
         }
         catch (Exception ex)
@@ -2012,6 +2014,7 @@ if (!canonicalAutosaveInProgress && (tab.VaultCategory.Length > 100 || tab.Vault
                 tab.VaultRecordId = record.Id;
             }
             tab.Name = tab.VaultName.Trim();
+            lastModuleSaveSucceeded = true;
             statusMessage = $"Vault record '{tab.VaultName.Trim()}' saved.";
         }
         catch (Exception ex)
@@ -2129,6 +2132,7 @@ DateOnly? birthday = null;
                 }
             }
             tab.Name = tab.DirectoryName.Trim();
+            lastModuleSaveSucceeded = true;
             statusMessage = "Directory record saved to your existing People directory. The complete document text is stored in Notes.";
         }
         catch (Exception ex) { statusMessage = $"Could not save the directory record: {ex.Message}"; }
@@ -2166,6 +2170,7 @@ DateOnly? birthday = null;
                 await UpdateCommunicationsAsync();
             }
             ActiveTab.Name = string.IsNullOrWhiteSpace(ActiveTab.CommunicationSenderName) ? "Communications" : ActiveTab.CommunicationSenderName.Trim();
+            lastModuleSaveSucceeded = true;
             statusMessage = "Communications settings saved to your existing settings record. The complete document text is stored as your email signature.";
         }
         catch (Exception ex) { statusMessage = $"Could not save Communications settings: {ex.Message}"; }
@@ -2254,6 +2259,7 @@ var expectedAmount = 0m;
             await PersonalRecords.SavePaymentSettlementAsync(settlement);
             tab.SavedPaymentId = settlement.Id;
             tab.Name = tab.PaymentDescription.Trim();
+            lastModuleSaveSucceeded = true;
             statusMessage = $"Pending payment setup saved to Payments (record {settlement.Id}). Resume it in the Payments module to submit the confirmed result.";
         }
         catch (Exception ex) { statusMessage = $"Could not save the payment setup: {ex.Message}"; }
@@ -2319,6 +2325,7 @@ saving = true;
             }
             catch { /* The canonical stock record is saved even if browser alerts cannot refresh. */ }
             tab.Name = tab.StockName.Trim();
+            lastModuleSaveSucceeded = true;
             statusMessage = "Stock item saved to your existing Household Stock inventory. The complete document text is stored in Notes.";
         }
         catch (Exception ex) { statusMessage = $"Could not save the stock item: {ex.Message}"; }
@@ -2375,6 +2382,7 @@ saving = true;
             tab.SavedMedicalDate = recordedDate.ToString("yyyy-MM-dd");
             tab.SavedMedicalStorageMonth = destinationMonthDate;
             tab.Name = string.IsNullOrWhiteSpace(tab.MedicalTest) ? "Medical record" : tab.MedicalTest.Trim();
+            lastModuleSaveSucceeded = true;
             statusMessage = "Medical record saved to your existing Health / MedicalRecords collection. The full document text is stored in Notes.";
         }
         catch (Exception ex) { statusMessage = $"Could not save the medical record: {ex.Message}"; }
@@ -2432,6 +2440,7 @@ saving = true;
             tab.SavedFinanceDate = transactionDate.ToString("yyyy-MM-dd");
             tab.SavedFinanceStorageMonth = destinationMonthDate;
             tab.Name = string.IsNullOrWhiteSpace(tab.FinanceMerchant) ? $"{tab.FinanceType} · {amount:N2}" : tab.FinanceMerchant.Trim();
+            lastModuleSaveSucceeded = true;
             statusMessage = "Transaction saved to your existing Finance ledger. The full document text is stored in Notes.";
         }
         catch (Exception ex) { statusMessage = $"Could not save the transaction: {ex.Message}"; }
@@ -2484,6 +2493,7 @@ DateOnly? capturedDate = null;
                 }
             }
             tab.Name = tab.CaptureKey == "Custom" ? "Quick capture" : tab.CaptureKey;
+            lastModuleSaveSucceeded = true;
             statusMessage = "Quick capture saved to your existing Notes / Captures collection. The text is stored in its Value field.";
         }
         catch (Exception ex) { statusMessage = $"Could not save the quick capture: {ex.Message}"; }
@@ -2728,7 +2738,7 @@ DateOnly? capturedDate = null;
                 activeEntryOverride = record;
                 statusMessage = "";
                 await SaveCurrentEntryAsync();
-                if (!IsSuccessfulModuleSave(statusMessage))
+                if (!lastModuleSaveSucceeded)
                 {
                     statusMessage = $"This {module} record is not yet valid for its module workspace: {statusMessage}";
                     return;
@@ -2754,33 +2764,6 @@ DateOnly? capturedDate = null;
                 : $"{saved} {module} record{(saved == 1 ? "" : "s")} saved to the module; {alreadyCurrent} unchanged record{(alreadyCurrent == 1 ? " was" : "s were")} skipped.";
     }
 
-    // All module adapters report through the same status channel. Treat only an
-    // affirmative save result as success; validation, access, conflict and
-    // persistence errors must leave the draft dirty so the autosave can retry.
-    private static bool IsSuccessfulModuleSave(string message)
-    {
-        if (string.IsNullOrWhiteSpace(message)) return false;
-
-        var value = message.Trim();
-        var failureSignals = new[]
-        {
-            "could not", "couldn't", "not saved", "unsaved", "unavailable",
-            "will retry", "retry", "failed", "failure", "error", "invalid",
-            "not yet valid", "choose a valid", "enter a valid", "enter an amount",
-            "changed elsewhere", "reopen", "reload it", "not found",
-            "could not be found", "protected details", "no record was saved",
-            "connect and authorize", "enable the module"
-        };
-        if (failureSignals.Any(signal => value.Contains(signal, StringComparison.OrdinalIgnoreCase)))
-            return false;
-
-        // The module-specific handlers use these affirmative results only after
-        // their create/update operation has completed. Reminder additionally
-        // verifies the canonical record by stable ID before reaching this point.
-        return value.Contains("saved", StringComparison.OrdinalIgnoreCase)
-            || value.Contains("already saved", StringComparison.OrdinalIgnoreCase);
-    }
-
     private static string ModuleSnapshotKey(EditorTab document, EntryLine? line, string module)
         => $"{document.Id:N}:{(line is null ? "main" : line.Id.ToString("N"))}:{module}";
 
@@ -2799,6 +2782,7 @@ DateOnly? capturedDate = null;
             if (HasCustomTabName(ActiveTab)) ActiveTab.Title = ActiveTab.Name.Trim();
             if (string.IsNullOrWhiteSpace(ActiveTab.Title)) ActiveTab.Title = "Reminder";
         }
+        lastModuleSaveSucceeded = false;
         var narrative = GetEntryNarrative(SelectedModule);
         ActiveTab.Description = narrative;
         statusMessage = $"Saving {SelectedModule} record to its workspace…";
@@ -2938,6 +2922,7 @@ DateTime? scheduled = null;
             var canonicalReminderPath = $"Reminders/Sticky/{Uri.EscapeDataString(reminderId)}.yaml";
             await JS.InvokeVoidAsync("professionalHub.sessionFolder.invalidateCanonicalMetadata", canonicalReminderPath);
 
+            lastModuleSaveSucceeded = true;
             statusMessage = "Reminder saved and verified in canonical storage. The Reminders workspace has been notified to display it.";
             ActiveTab.Name = string.IsNullOrWhiteSpace(ActiveTab.Title) ? "Saved reminder" : ActiveTab.Title.Trim();
         }

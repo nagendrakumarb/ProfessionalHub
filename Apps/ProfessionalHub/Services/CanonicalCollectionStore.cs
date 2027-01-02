@@ -269,7 +269,7 @@ public sealed class CanonicalCollectionStore(
     private async Task EnsureReadyAsync(string featureFile,CancellationToken cancellationToken)
     {
         if (!await sessionStore.IsFeatureEnabledAsync(featureFile))
-            throw new InvalidOperationException("This feature is turned off in Data Source Settings.");
+            throw new CanonicalFeatureDisabledException(featureFile);
         if (!await storage.IsReadyAsync(cancellationToken))
             throw new CanonicalStorageNotReadyException();
     }
@@ -335,7 +335,7 @@ public sealed class CanonicalCollectionStore(
     {
         var fileName = CanonicalCollectionRegistry.GetRequiredFeatureFile(module, entityFolder);
         if(!await sessionStore.IsFeatureEnabledAsync(fileName))
-            throw new InvalidOperationException("This feature is turned off in Data Source Settings.");
+            throw new CanonicalFeatureDisabledException(fileName);
     }
 
     private static void ValidateOwnership<T>(T item, string module, string entityFolder, string id)
