@@ -36,6 +36,8 @@ window.professionalHub.secureStore = {
     async remove(name) {
         const fileName = this.fileFor(name);
         if (!this.isModuleRecord(name)) return true;
+        if (!(await window.professionalHub.sessionFolder.isFeatureEnabled(fileName)))
+            throw new Error("This feature is turned off in Data Source Settings.");
         const config = window.professionalHub.sessionFolder.canonicalStates[fileName];
         const [module, entity, id] = config;
         const path = `${module}/${entity}/${window.professionalHub.sessionFolder.canonicalIdSegment(id)}.yaml`;
@@ -49,23 +51,42 @@ window.professionalHub.secureStore = {
     async writeResumePreferences(json) { return this.write("resume-preferences", json); },
     async readJobCacheSettings() { return this.read("job-cache-settings"); },
     async writeJobCacheSettings(json) { return this.write("job-cache-settings", json); },
+    async mutateJobCache(mutator) {
+        const operation = async () => {
+            for (let attempt = 0; attempt < 5; attempt++) {
+                const all = JSON.parse(await this.read("job-search-cache") || "{}");
+                const result = mutator(all);
+                try {
+                    await this.write("job-search-cache", JSON.stringify(all));
+                    return result;
+                } catch (error) {
+                    if (attempt === 4 || !/changed in another window|conflict|version/i.test(String(error?.message || error)))
+                        throw error;
+                }
+            }
+            throw new Error("Job cache changed repeatedly in another window. Retry the operation.");
+        };
+        return window.navigator?.locks?.request
+            ? window.navigator.locks.request("ph-module-record:Career/JobSearchCache/current", { mode: "exclusive" }, operation)
+            : operation();
+    },
     async loadJobCache(searchKey, retentionDays) {
-        const all = JSON.parse(await this.read("job-search-cache") || "{}");
-        const entry = all[searchKey];
-        if (!entry) return null;
-        const age = Date.now() - Date.parse(entry.fetchedAtUtc || "");
-        const days = Math.max(1, Math.min(90, Number(retentionDays) || 1));
-        if (!Number.isFinite(age) || age > days * 86400000) {
-            delete all[searchKey];
-            await this.write("job-search-cache", JSON.stringify(all));
-            return null;
-        }
-        return JSON.stringify(entry);
+        return this.mutateJobCache(all => {
+            const entry = all[searchKey];
+            if (!entry) return null;
+            const age = Date.now() - Date.parse(entry.fetchedAtUtc || "");
+            const days = Math.max(1, Math.min(90, Number(retentionDays) || 1));
+            if (!Number.isFinite(age) || age > days * 86400000) {
+                delete all[searchKey];
+                return null;
+            }
+            return JSON.stringify(entry);
+        });
     },
     async saveJobCache(searchKey, jobs, retentionDays) {
-        const all = JSON.parse(await this.read("job-search-cache") || "{}");
-        all[searchKey] = { fetchedAtUtc: new Date().toISOString(), retentionDays, jobs };
-        await this.write("job-search-cache", JSON.stringify(all));
-        return true;
+        return this.mutateJobCache(all => {
+            all[searchKey] = { fetchedAtUtc: new Date().toISOString(), retentionDays, jobs };
+            return true;
+        });
     }
 };
