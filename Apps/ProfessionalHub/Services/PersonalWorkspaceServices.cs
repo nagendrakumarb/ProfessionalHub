@@ -315,6 +315,7 @@ public sealed class HouseholdStockItem : ICanonicalEntity<string>
 
 public sealed class PersonalRecordsService(
     SessionYamlStore json,
+    ModuleRecordRepository records,
     ICanonicalHome<string,FinancialYearOptions> financialYearHome,
     ICanonicalCreatableHome<string,FinancialYearOptions> financialYearCreateHome,
     ICanonicalHome<string,FinanceRecord> financeHome,
@@ -353,19 +354,24 @@ public sealed class PersonalRecordsService(
     {
         var existingIds = (await GetFinanceMonthAsync(year, month)).Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var record in records)
-        {
             if (string.IsNullOrWhiteSpace(record.Id)) record.Id = Guid.NewGuid().ToString("N");
-            if (!existingIds.Contains(record.Id))
+
+        var creates = records.Where(record => !existingIds.Contains(record.Id)).ToArray();
+        if (creates.Length > 0)
+        {
+            var results = await this.records.CreateBatchAsync("Finance", "Transactions", creates, record => record.Id);
+            for (var index = 0; index < creates.Length; index++)
             {
-                var created = await financeCreateHome.CreateAsync(record);
-                if (!created.Success && !created.ConflictDetected)
-                    throw new IOException($"Could not create finance record '{record.Id}'.");
-                if (created.ConflictDetected)
-                    await UpdateWithLeaseAsync(financeHome, record.Id, "Income and expenditure", working => CopyInto(record, working));
-                continue;
+                var result = results[index];
+                if (result.IsSuccess) continue;
+                if (result.Status == RecordSaveStatus.Conflict)
+                    await UpdateWithLeaseAsync(financeHome, creates[index].Id, "Income and expenditure", working => CopyInto(creates[index], working));
+                else throw new IOException(result.Error ?? $"Could not create finance record '{creates[index].Id}'.");
             }
-            await UpdateWithLeaseAsync(financeHome, record.Id, "Income and expenditure", working => CopyInto(record, working));
         }
+
+        foreach (var record in records.Where(record => existingIds.Contains(record.Id)))
+            await UpdateWithLeaseAsync(financeHome, record.Id, "Income and expenditure", working => CopyInto(record, working));
     }
 
     public Task DeleteFinanceRecordAsync(string id) =>
@@ -466,19 +472,24 @@ public sealed class PersonalRecordsService(
     {
         var existingIds = (await GetMedicalMonthAsync(year, month)).Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var record in records)
-        {
             if (string.IsNullOrWhiteSpace(record.Id)) record.Id = Guid.NewGuid().ToString("N");
-            if (!existingIds.Contains(record.Id))
+
+        var creates = records.Where(record => !existingIds.Contains(record.Id)).ToArray();
+        if (creates.Length > 0)
+        {
+            var results = await this.records.CreateBatchAsync("Health", "MedicalRecords", creates, record => record.Id);
+            for (var index = 0; index < creates.Length; index++)
             {
-                var created = await medicalCreateHome.CreateAsync(record);
-                if (!created.Success && !created.ConflictDetected)
-                    throw new IOException($"Could not create medical record '{record.Id}'.");
-                if (created.ConflictDetected)
-                    await UpdateWithLeaseAsync(medicalHome, record.Id, "Medical records", working => CopyInto(record, working));
-                continue;
+                var result = results[index];
+                if (result.IsSuccess) continue;
+                if (result.Status == RecordSaveStatus.Conflict)
+                    await UpdateWithLeaseAsync(medicalHome, creates[index].Id, "Medical records", working => CopyInto(creates[index], working));
+                else throw new IOException(result.Error ?? $"Could not create medical record '{creates[index].Id}'.");
             }
-            await UpdateWithLeaseAsync(medicalHome, record.Id, "Medical records", working => CopyInto(record, working));
         }
+
+        foreach (var record in records.Where(record => existingIds.Contains(record.Id)))
+            await UpdateWithLeaseAsync(medicalHome, record.Id, "Medical records", working => CopyInto(record, working));
     }
 
     public Task DeleteMedicalRecordAsync(string id) =>

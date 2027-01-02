@@ -231,33 +231,33 @@ public sealed class BrowserExamStore(
         if (string.IsNullOrWhiteSpace(ownerId))
             throw new ArgumentException("An owner is required to clear candidate attempt history.", nameof(ownerId));
 
-        // Scan bounded pages rather than materializing every candidate's attempt
-        // history. Keep only IDs owned by this candidate and never remove live
-        // attempts or exposure ledgers.
         const int pageSize = 100;
-        var ownedIds = new List<string>();
+        var deletes = new List<RecordDeleteRequest>();
         var offset = 0;
         while (true)
         {
             var page = await attemptsCatalog.ReadPageAsync(offset, pageSize);
-            ownedIds.AddRange(page.Items
-                .Where(attempt => string.Equals(attempt.OwnerId, ownerId, StringComparison.Ordinal)
-                    && !string.Equals(attempt.Status, "ExposureLedger", StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(attempt.Status, "InProgress", StringComparison.OrdinalIgnoreCase))
-                .Select(attempt => attempt.Id)
-                .Where(id => !string.IsNullOrWhiteSpace(id)));
-
+            foreach (var attempt in page.Items.Where(attempt =>
+                string.Equals(attempt.OwnerId, ownerId, StringComparison.Ordinal)
+                && !string.Equals(attempt.Status, "ExposureLedger", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(attempt.Status, "InProgress", StringComparison.OrdinalIgnoreCase)))
+            {
+                if (string.IsNullOrWhiteSpace(attempt.Id)) continue;
+                if (!page.Versions.TryGetValue(attempt.Id, out var version) || string.IsNullOrWhiteSpace(version))
+                    throw new InvalidDataException($"Attempt '{attempt.Id}' has no current version token; reload before deleting history.");
+                deletes.Add(new RecordDeleteRequest(attempt.Id, version));
+            }
             if (!page.HasMore || page.Items.Count == 0) break;
             offset += page.Items.Count;
         }
 
-        // Canonical deletes are independent per record. Bounded concurrency avoids
-        // serial provider round-trips without overwhelming Drive or the local folder.
-        const int deleteBatchSize = 8;
-        for (var index = 0; index < ownedIds.Count; index += deleteBatchSize)
+        const int batchSize = 100;
+        for (var index = 0; index < deletes.Count; index += batchSize)
         {
-            var batch = ownedIds.Skip(index).Take(deleteBatchSize);
-            await Task.WhenAll(batch.Select(id => DeleteEntityAsync(id, attemptsHome, attemptsDelete)));
+            var results = await records.DeleteBatchAsync("Exams", "Attempts", deletes.Skip(index).Take(batchSize).ToArray());
+            var failed = results.Where(result => !result.IsSuccess).ToArray();
+            if (failed.Length > 0)
+                throw new IOException($"Could not clear {failed.Length} exam attempt record(s): {string.Join("; ", failed.Select(x => $"{x.RecordId}: {x.Error ?? x.Status.ToString()}"))}");
         }
     }
     public Task<List<StoredScheduledExam>> GetScheduledExamsAsync() => scheduledCatalog.ReadAllPagesAsync();
