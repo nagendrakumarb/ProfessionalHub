@@ -3,7 +3,7 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @implements IDisposable
 @implements IAsyncDisposable
-@inject SessionYamlStore YamlStore
+@inject SessionFolderService YamlStore
 @inject ModuleRecordRepository ModuleRecords
 @inject IJSRuntime JS
 @inject MultiFormatIngestionRouter FileIngestion
