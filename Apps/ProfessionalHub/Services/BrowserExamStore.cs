@@ -195,16 +195,34 @@ public sealed class BrowserExamStore(
         if (string.IsNullOrWhiteSpace(ownerId))
             throw new ArgumentException("An owner is required to clear candidate attempt history.", nameof(ownerId));
 
-        // Attempt history is shared in the canonical collection. Only remove records
-        // belonging to the currently signed-in candidate; never clear another profile.
-        var ownedAttempts = (await GetAttemptsAsync())
-            .Where(attempt => string.Equals(attempt.OwnerId, ownerId, StringComparison.Ordinal)
-                && !string.Equals(attempt.Status, "ExposureLedger", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(attempt.Status, "InProgress", StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        // Scan bounded pages rather than materializing every candidate's attempt
+        // history. Keep only IDs owned by this candidate and never remove live
+        // attempts or exposure ledgers.
+        const int pageSize = 100;
+        var ownedIds = new List<string>();
+        var offset = 0;
+        while (true)
+        {
+            var page = await attemptsCatalog.ReadPageAsync(offset, pageSize);
+            ownedIds.AddRange(page.Items
+                .Where(attempt => string.Equals(attempt.OwnerId, ownerId, StringComparison.Ordinal)
+                    && !string.Equals(attempt.Status, "ExposureLedger", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(attempt.Status, "InProgress", StringComparison.OrdinalIgnoreCase))
+                .Select(attempt => attempt.Id)
+                .Where(id => !string.IsNullOrWhiteSpace(id)));
 
-        foreach (var attempt in ownedAttempts)
-            await DeleteEntityAsync(attempt.Id, attemptsHome, attemptsDelete);
+            if (!page.HasMore || page.Items.Count == 0) break;
+            offset += page.Items.Count;
+        }
+
+        // Canonical deletes are independent per record. Bounded concurrency avoids
+        // serial provider round-trips without overwhelming Drive or the local folder.
+        const int deleteBatchSize = 8;
+        for (var index = 0; index < ownedIds.Count; index += deleteBatchSize)
+        {
+            var batch = ownedIds.Skip(index).Take(deleteBatchSize);
+            await Task.WhenAll(batch.Select(id => DeleteEntityAsync(id, attemptsHome, attemptsDelete)));
+        }
     }
     public Task<List<StoredScheduledExam>> GetScheduledExamsAsync() => scheduledCatalog.ReadAllPagesAsync();
     public Task SaveScheduledExamAsync(StoredScheduledExam scheduled) => SaveOwnedEntityAsync(scheduled, scheduled.Id, scheduled.OwnerId, scheduledHome, scheduledCreate);
