@@ -33,8 +33,6 @@ builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.IYamlRecordProvide
 builder.Services.AddSingleton<ProfessionalHub.CanonicalWorkspace.IYamlRecordSerializer, YamlDotNetRecordSerializer>();
 builder.Services.AddScoped<YamlRecordStore>();
 builder.Services.AddScoped<ModuleRecordRepository>();
-builder.Services.AddScoped<CareerDocumentHome>();
-builder.Services.AddScoped<ICareerDocumentCatalog>(sp=>sp.GetRequiredService<CareerDocumentHome>());
 foreach(var extension in new[]{".pdf",".doc",".docx",".xls",".xlsx",".csv",".txt",".png",".jpg",".jpeg",".webp",".bmp",".gif"})
     builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.IFileContentExtractor>(sp=>new ProfessionalHubFileExtractor(extension,sp.GetRequiredService<ResumeParserService>(),sp.GetRequiredService<IJSRuntime>(),sp.GetRequiredService<ProfessionalHub.CanonicalWorkspace.IngestionService>()));
 builder.Services.AddScoped<ProfessionalHub.CanonicalWorkspace.MultiFormatIngestionRouter>(sp=>new(sp.GetServices<ProfessionalHub.CanonicalWorkspace.IFileContentExtractor>()));

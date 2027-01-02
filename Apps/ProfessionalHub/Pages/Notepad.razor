@@ -17,8 +17,6 @@
 @inject JobApplicationStore JobApplications
 @inject ProfessionalHub.Services.ResumeParserService ResumeParser
 @inject ProfessionalHub.Services.AtsCompatibilityService AtsCompatibility
-@inject ProfessionalHub.Services.ICareerDocumentCatalog CareerDocuments
-@inject CareerDocumentHome CareerDocumentsRepository
 
 <PageTitle>Intelligent Notepad | Professional Hub</PageTitle>
 <main class="ph-notepad">
@@ -938,11 +936,11 @@
         {
             if (careerReady)
             {
-                var savedCareerKeys = await CareerDocuments.ListKeysAsync();
+                var savedCareerKeys = (await ReadAllAsync<ProfessionalHub.CanonicalWorkspace.CareerDocument>("Career","Documents",x=>x.Key)).Select(x=>x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 if (disposed) return;
                 foreach (var document in careerDocuments.Where(x => savedCareerKeys.Contains(x.Key)).ToArray())
                 {
-                    var stored = await CareerDocumentsRepository.LocateAsync(document.Key);
+                    var stored = await Records.GetAsync<ProfessionalHub.CanonicalWorkspace.CareerDocument>("Career","Documents",document.Key);
                     if (disposed) return;
                     if (stored is not null)
                     {
@@ -1841,11 +1839,17 @@
             return;
         }
         saving = true;
-        ProfessionalHub.CanonicalWorkspace.CheckoutLease<string, ProfessionalHub.CanonicalWorkspace.CareerDocument>? lease = null;
+        CheckoutLease<string, ProfessionalHub.CanonicalWorkspace.CareerDocument>? lease = null;
         try
         {
-            await CareerDocuments.EnsureAsync(template);
-            lease = await CareerDocumentsRepository.CheckoutAsync(template.Key, "Notepad");
+            var existing = await Records.GetAsync<ProfessionalHub.CanonicalWorkspace.CareerDocument>("Career","Documents",template.Key);
+            if(existing is null)
+            {
+                var created = await Records.CreateAsync("Career","Documents",template,x=>x.Key);
+                if(!created.IsSuccess && created.Status != RecordSaveStatus.Conflict)
+                    throw new IOException(created.Error ?? "Could not initialize the career document.");
+            }
+            lease = await Records.CheckoutAsync<ProfessionalHub.CanonicalWorkspace.CareerDocument>("Career","Documents",template.Key,"Notepad");
             var updated = lease.WorkingCopy with
             {
                 Text = string.Join(Environment.NewLine, new[] { tab.CareerDocumentText.Trim(), tab.Description.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x))),
@@ -1855,8 +1859,8 @@
             {
                 FileContentBase64 = string.IsNullOrWhiteSpace(updated.AttachmentPath) ? updated.FileContentBase64 : null
             };
-            var returned = await CareerDocumentsRepository.ReturnAsync(lease, canonicalRecord);
-            if (!lease.IsReleased) await CareerDocumentsRepository.ReleaseWithoutChangesAsync(lease);
+            var returned = await Records.ReturnAsync("Career","Documents",lease,canonicalRecord,x=>x.Key);
+            if (!lease.IsReleased) await Records.ReleaseWithoutChangesAsync(lease);
             lease = null;
             if (!returned.Success) throw new InvalidOperationException("The career document changed elsewhere. Reopen it before saving.");
             var index = careerDocuments.FindIndex(x => x.Key == updated.Key);
@@ -1871,7 +1875,7 @@
         }
         finally
         {
-            if (lease is not null && !lease.IsReleased) try { await CareerDocumentsRepository.ReleaseWithoutChangesAsync(lease); } catch { }
+            if (lease is not null && !lease.IsReleased) try { await Records.ReleaseWithoutChangesAsync(lease); } catch { }
             saving = false;
         }
     }
