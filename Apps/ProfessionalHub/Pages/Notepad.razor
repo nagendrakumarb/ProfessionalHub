@@ -2287,7 +2287,7 @@ saving = true;
                 try
                 {
                     item = lease.WorkingCopy;
-                    ApplyStockValues(item, tab, quantity, threshold, dailyUse, leadDays);
+                    ApplyStockValues(item, tab, quantity, threshold, dailyUse, leadDays, moduleRecordAutosaveInProgress && !stockValuesValid);
                     var returned = await Records.ReturnAsync("Stock","Items",lease,item,x=>x.Id);
                     if (!returned.Success) throw new IOException("This stock item changed elsewhere. Reload it before saving again.");
                 }
@@ -2298,7 +2298,7 @@ saving = true;
             }
             if (string.IsNullOrWhiteSpace(tab.SavedStockId))
             {
-                ApplyStockValues(item, tab, quantity, threshold, dailyUse, leadDays);
+                ApplyStockValues(item, tab, quantity, threshold, dailyUse, leadDays, moduleRecordAutosaveInProgress && !stockValuesValid);
                 var created = await Records.CreateAsync("Stock","Items",item,x=>x.Id);
                 if (!created.IsSuccess) throw new IOException(created.Error ?? "The stock item could not be saved to the selected Data Source.");
                 tab.SavedStockId = item.Id;
@@ -2323,7 +2323,7 @@ saving = true;
         finally { saving = false; }
     }
 
-    private static void ApplyStockValues(HouseholdStockItem item, EditorTab tab, decimal quantity, decimal threshold, decimal dailyUse, int leadDays)
+    private static void ApplyStockValues(HouseholdStockItem item, EditorTab tab, decimal quantity, decimal threshold, decimal dailyUse, int leadDays, bool preserveInvalidValues)
     {
         item.Name = tab.StockName.Trim();
         item.Category = tab.StockCategory;
@@ -2334,7 +2334,7 @@ saving = true;
         item.DailyUseRate = dailyUse;
         item.SupplierLeadDays = leadDays;
         item.PersonName = string.IsNullOrWhiteSpace(tab.StockPersonName) ? "YOU" : tab.StockPersonName.Trim();
-        item.Context = stockValuesValid || !moduleRecordAutosaveInProgress
+        item.Context = !preserveInvalidValues
             ? tab.Description
             : string.Join(Environment.NewLine, new[]
             {
