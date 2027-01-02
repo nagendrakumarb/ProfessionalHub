@@ -1,7 +1,14 @@
-// Browser-owned search preferences and cache are stored as module-owned records.
-// All reads and writes use the same versioned YAML-record provider as C# CRUD.
+// Browser-side settings bridge over the same versioned module-record provider used by .NET CRUD.
 window.professionalHub = window.professionalHub || {};
 window.professionalHub.secureStore = {
+    locations: {
+        "job-providers": ["Settings", "JobProviders", "current"],
+        "publishing": ["Communications", "PublishingConfiguration", "current"],
+        "job-search-settings": ["Career", "JobSearchSettings", "current"],
+        "resume-preferences": ["Career", "ResumePreferences", "current"],
+        "job-cache-settings": ["Career", "JobCacheSettings", "current"],
+        "job-search-cache": ["Career", "JobSearchCache", "current"]
+    },
     fileFor(name) {
         const normalized = String(name || "").toLowerCase().replace(/[^a-z0-9-]/g, "-");
         return ({
@@ -13,34 +20,62 @@ window.professionalHub.secureStore = {
             "job-search-cache": "job-search-cache.yaml"
         })[normalized] || `${normalized}.yaml`;
     },
-    isModuleRecord(name) {
-        return Boolean(window.professionalHub.sessionFolder.recordStates[this.fileFor(name)]);
+    locationFor(name) {
+        const key = String(name || "").toLowerCase().replace(/[^a-z0-9-]/g, "-");
+        return this.locations[key] || null;
+    },
+    pathFor(name) {
+        const location = this.locationFor(name);
+        if (!location) throw new Error(`No module record is registered for '${name}'.`);
+        const [module, entity, id] = location;
+        return `${module}/${entity}/${window.professionalHub.sessionFolder.recordIdSegment(id)}.yaml`;
+    },
+    parseRecord(name, saved) {
+        if (!saved) return null;
+        const [module, entity, id] = this.locationFor(name);
+        const payload = window.professionalHub.sessionFolder.parseRecordDocument(saved.yaml);
+        const metadata = payload?.recordMetadata;
+        if (!metadata || metadata.moduleName !== module || metadata.entityFolder !== entity
+            || String(metadata.entityId) !== String(id)
+            || !Object.prototype.hasOwnProperty.call(payload, "record"))
+            throw new Error(`Stored settings record '${name}' has invalid module identity metadata.`);
+        return payload.record;
     },
     async read(name) {
         const fileName = this.fileFor(name);
-        if (!this.isModuleRecord(name)) return null;
+        if (!this.locationFor(name)) return null;
         if (!(await window.professionalHub.sessionFolder.isFeatureEnabled(fileName))) return null;
-        const record = await window.professionalHub.sessionFolder.readRecordState(fileName);
+        const saved = await window.professionalHub.sessionFolder.readYamlRecord(this.pathFor(name));
+        const record = this.parseRecord(name, saved);
         return record == null ? null : JSON.stringify(record);
     },
     async write(name, text) {
         const fileName = this.fileFor(name);
-        if (!this.isModuleRecord(name))
-            throw new Error(`No module-owned record is registered for '${name}'.`);
+        const location = this.locationFor(name);
+        if (!location) throw new Error(`No module record is registered for '${name}'.`);
         if (!(await window.professionalHub.sessionFolder.isFeatureEnabled(fileName)))
             throw new Error("This feature is turned off. Enable it in Data Source Settings and apply your choices.");
         const record = typeof text === "string" ? JSON.parse(text || "null") : text;
-        await window.professionalHub.sessionFolder.writeRecordState(fileName, record);
+        if (record == null || typeof record !== "object" || Array.isArray(record))
+            throw new Error("Module settings must be a JSON object.");
+        const [module, entity, id] = location;
+        const path = this.pathFor(name);
+        const current = await window.professionalHub.sessionFolder.readYamlRecord(path);
+        if (current) this.parseRecord(name, current);
+        const yaml = window.professionalHub.sessionFolder.serializeRecordDocument({
+            recordMetadata: { moduleName: module, entityFolder: entity, entityId: id, lastModifiedUtc: new Date().toISOString() },
+            record
+        });
+        const saved = await window.professionalHub.sessionFolder.writeYamlRecord(path, yaml, current?.versionToken ?? null, record);
+        if (!saved?.success)
+            throw new Error(saved?.conflictDetected
+                ? `Settings '${name}' changed in another window. Reload before saving.`
+                : `Could not save settings '${name}'.`);
         return true;
     },
     async remove(name) {
-        const fileName = this.fileFor(name);
-        if (!this.isModuleRecord(name)) return true;
-        if (!(await window.professionalHub.sessionFolder.isFeatureEnabled(fileName)))
-            throw new Error("This feature is turned off in Data Source Settings.");
-        const config = window.professionalHub.sessionFolder.recordStates[fileName];
-        const [module, entity, id] = config;
-        const path = `${module}/${entity}/${window.professionalHub.sessionFolder.recordIdSegment(id)}.yaml`;
+        if (!this.locationFor(name)) return true;
+        const path = this.pathFor(name);
         const current = await window.professionalHub.sessionFolder.readYamlRecord(path);
         if (current) await window.professionalHub.sessionFolder.deleteYamlRecord(path, current.versionToken);
         return true;
