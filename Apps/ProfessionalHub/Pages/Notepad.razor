@@ -1101,7 +1101,9 @@
             {
                 var tab = new EditorTab
                 {
-                    Name = string.IsNullOrWhiteSpace(reminder.Title) ? "Untitled reminder" : reminder.Title,
+                    Name = string.IsNullOrWhiteSpace(reminder.Title)
+                        ? (reminder.ScheduledAtLocal.HasValue ? $"Reminder · {reminder.ScheduledAtLocal.Value:dd MMM yyyy}" : "Reminder")
+                        : reminder.Title,
                     SelectedModule = "Reminders",
                     SavedReminderId = reminder.Id,
                     Title = reminder.Title ?? "",
@@ -1114,8 +1116,21 @@
                 tabs.Add(tab);
                 loadedTabs.Add(tab);
             }
-            if (tabs.Count == 0) tabs.Add(new EditorTab { SelectedModule = "Reminders", Name = "New reminder" });
             if (loadedTabs.Count > 0) activeTabId = loadedTabs[0].Id;
+            else
+            {
+                var newReminderTab = tabs.FirstOrDefault(tab => tab.SelectedModule == "Reminders")
+                    ?? tabs.FirstOrDefault(tab => string.IsNullOrWhiteSpace(tab.SelectedModule));
+                if (newReminderTab is null)
+                {
+                    newReminderTab = new EditorTab { SelectedModule = "Reminders", Name = "New reminder" };
+                    tabs.Add(newReminderTab);
+                }
+                newReminderTab.SelectedModule = "Reminders";
+                if (string.IsNullOrWhiteSpace(newReminderTab.Name) || newReminderTab.Name.StartsWith("Untitled", StringComparison.OrdinalIgnoreCase))
+                    newReminderTab.Name = "New reminder";
+                activeTabId = newReminderTab.Id;
+            }
             activeModule = "Reminders";
             canonicalReminderTabsLoaded = true;
             statusMessage = reminders.Count == 0
@@ -2771,10 +2786,11 @@ DateOnly? capturedDate = null;
     private async Task SaveCurrentEntryAsync()
     {
         if (!CanSaveSelectedModule) return;
-        if (SelectedModule == "Reminders"
-            && string.IsNullOrWhiteSpace(ActiveTab.Title)
-            && HasCustomTabName(ActiveTab))
-            ActiveTab.Title = ActiveTab.Name.Trim();
+        if (SelectedModule == "Reminders" && string.IsNullOrWhiteSpace(ActiveTab.Title))
+        {
+            if (HasCustomTabName(ActiveTab)) ActiveTab.Title = ActiveTab.Name.Trim();
+            if (string.IsNullOrWhiteSpace(ActiveTab.Title)) ActiveTab.Title = "Reminder";
+        }
         var narrative = GetEntryNarrative(SelectedModule);
         ActiveTab.Description = narrative;
         statusMessage = $"Saving {SelectedModule} record to its workspace…";
