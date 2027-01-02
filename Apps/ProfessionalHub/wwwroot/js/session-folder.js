@@ -302,7 +302,7 @@ window.professionalHub.sessionFolder = {
         return this.status();
     },
 
-    clearActive() { this.handle = null; this.accountId = null; this.activated = false; this.activationTask = null; this.permissionGranted = false; this.provider = ""; this.canonicalDrivePageTokens.clear(); this.canonicalLocalMetadataCache.clear(); this.canonicalMigrationCompleted.clear(); this.canonicalMigrationTasks.clear(); this.invalidateFeatureConfig(); window.professionalHub.googleDrive?.clear(); window.professionalHub.googleDrive?.clearSessionToken?.(); },
+    clearActive() { this.handle = null; this.accountId = null; this.activated = false; this.activationTask = null; this.permissionGranted = false; this.provider = ""; this.canonicalDrivePageTokens.clear(); this.canonicalLocalMetadataCache.clear();   this.invalidateFeatureConfig(); window.professionalHub.googleDrive?.clear(); window.professionalHub.googleDrive?.clearSessionToken?.(); },
 
     isSupported: function () { return typeof window.showDirectoryPicker === "function"; },
 
@@ -436,9 +436,6 @@ window.professionalHub.sessionFolder = {
         "notification-deduplication.yaml": ["Notifications","Deduplication","current"], "communication-settings.yaml": ["Communications","Settings","current"],
     },
     canonicalCollectionVersions: new Map(),
-    canonicalMigrationTasks: new Map(),
-    canonicalMigrationActive: new Set(),
-    canonicalMigrationCompleted: new Set(),
 
     async getDirectoryForFile(fileName, create = false, yearMonth = null) {
         const root = await this.requireRoot(false);
@@ -589,162 +586,7 @@ window.professionalHub.sessionFolder = {
     // IndexedDB is used only for browser connection handles and transient local
     // attempt-recovery drafts. Canonical feature records remain YAML files in the
     // selected Local Folder or Drive.
-    canonicalFileForPath(relativePath) {
-        const parts = String(relativePath || "").split("/").filter(Boolean);
-        if (parts.length !== 3) return null;
-        for (const [fileName, entry] of Object.entries(this.canonicalCollections))
-            if (parts[0] === entry[0] && parts[1] === entry[1]) return fileName;
-        for (const [fileName, entry] of Object.entries(this.canonicalStates))
-            if (parts[0] === entry[0] && parts[1] === entry[1] && parts[2] === this.canonicalIdSegment(entry[2]) + ".yaml") return fileName;
-        return null;
-    },
-
-    async migrateLegacyCareerDocumentFiles() {
-        const userData = await this.userDataDirectory(false);
-        if (!userData) return;
-        const career = await this.childDirectory(userData, "Career", false);
-        if (!career) return;
-        const documents = await this.childDirectory(career, "Documents", false);
-        if (!documents) return;
-        const files = [];
-        for await (const [name, entry] of documents.entries())
-            if (entry.kind === "file" && /\\.yaml$/i.test(name)) files.push({ name, entry });
-        for (const { name, entry } of files) {
-            const yaml = await (await entry.getFile()).text();
-            const parsed = window.professionalHub.yaml.parse(yaml);
-            if (parsed && (parsed.canonical || parsed.Canonical) && (parsed.record || parsed.Record)) continue;
-            if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-                throw new Error("Legacy Career/Documents file '" + name + "' is not a document record. The original file was retained.");
-            const keyProperty = Object.keys(parsed).find(key => key.toLowerCase() === "key");
-            let id = keyProperty ? parsed[keyProperty] : null;
-            if (id == null || String(id).trim() === "") {
-                const encoded = name.slice(0, -5);
-                try { id = decodeURIComponent(encoded); } catch { id = encoded; }
-            }
-            if (!String(id).startsWith("career/")) id = "career/" + id;
-            if (keyProperty && keyProperty !== "key") delete parsed[keyProperty];
-            parsed.key = id;
-            const targetName = this.canonicalIdSegment(id) + ".yaml";
-            const targetPath = "Career/Documents/" + targetName;
-            const existing = await this.readCanonicalYaml(targetPath);
-            if (existing) {
-                try { this.parseCanonicalEntity(existing.yaml, "Career", "Documents", "key", targetPath); }
-                catch { await this.writeCanonicalCollectionItem("career-documents.yaml", parsed, true); }
-            } else {
-                await this.writeCanonicalCollectionItem("career-documents.yaml", parsed, true);
-            }
-            if (name !== targetName) await documents.removeEntry(name);
-        }
-    },
-
-    async ensureCanonicalMigration(fileName) {
-        if (!fileName || (!this.canonicalCollections[fileName] && !this.canonicalStates[fileName])) return;
-        if (this.canonicalMigrationCompleted.has(fileName) || !this.canonicalStorageReady()) return;
-        if (fileName !== "storage-config.yaml" && !(await this.isFeatureEnabled(fileName))) return;
-        if (this.canonicalMigrationActive.has(fileName)) return;
-        const running = this.canonicalMigrationTasks.get(fileName);
-        if (running) return running;
-        const task = (async () => {
-            this.canonicalMigrationActive.add(fileName);
-            try {
-                const sources = [];
-                if (this.monthlyFiles.has(fileName)) {
-                    const userData = await this.userDataDirectory(false);
-                    if (userData) {
-                        for await (const [month, entry] of userData.entries()) {
-                            if (entry.kind === "directory" && /^\d{4}-(0[1-9]|1[0-2])$/.test(month))
-                                sources.push({ directory: entry, month });
-                        }
-                    }
-                    sources.sort((left, right) => (right.month || "").localeCompare(left.month || ""));
-                } else {
-                    const directory = await this.getDirectoryForFile(fileName, false);
-                    if (directory) sources.push({ directory, month: null });
-                }
-
-                for (const source of sources) {
-                    let legacyText;
-                    try {
-                        legacyText = await (await (await source.directory.getFileHandle(fileName)).getFile()).text();
-                    } catch (error) {
-                        if (error && error.name === "NotFoundError") continue;
-                        throw error;
-                    }
-                    const legacy = window.professionalHub.yaml.parse(legacyText);
-                    if (this.canonicalCollections[fileName]) {
-                        const [, , idField] = this.canonicalCollections[fileName];
-                        let records;
-                        if (Array.isArray(legacy)) records = legacy;
-                        else if (legacy && typeof legacy === "object") {
-                            const hasIdentity = Object.keys(legacy).some(key => key.toLowerCase() === idField.toLowerCase());
-                            records = hasIdentity ? [legacy] : Object.values(legacy).filter(value => value && typeof value === "object");
-                        } else if (legacy == null) records = [];
-                        else throw new Error("Legacy data in '" + fileName + "' is not a record collection. The original file was retained.");
-
-                        for (let index = 0; index < records.length; index++) {
-                            const record = records[index];
-                            if (!record || typeof record !== "object" || Array.isArray(record))
-                                throw new Error("Legacy '" + fileName + "' contains an invalid record at row " + (index + 1) + ". The original file was retained.");
-                            const identityKey = Object.keys(record).find(key => key.toLowerCase() === idField.toLowerCase());
-                            let id = identityKey ? record[identityKey] : null;
-                            if (id == null || String(id).trim() === "") {
-                                if (idField.toLowerCase() === "createdat") {
-                                    const base = source.month ? new Date(source.month + "-01T00:00:00.000Z") : new Date("2000-01-01T00:00:00.000Z");
-                                    id = new Date(base.getTime() + index * 1000).toISOString();
-                                } else {
-                                    const seed = fileName + "|" + (source.month || "workspace") + "|" + index + "|" + JSON.stringify(record);
-                                    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(seed));
-                                    id = "migrated-" + Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
-                                }
-                            }
-                            if (fileName === "career-documents.yaml" && !String(id).startsWith("career/")) id = "career/" + id;
-                            if (identityKey && identityKey !== idField) delete record[identityKey];
-                            record[idField] = id;
-                            const path = this.canonicalCollections[fileName][0] + "/" + this.canonicalCollections[fileName][1] + "/" + this.canonicalIdSegment(id) + ".yaml";
-                            const existing = await this.readCanonicalYaml(path);
-                            if (existing) {
-                                if (this.monthlyFiles.has(fileName))
-                                    await this.updateCanonicalMonthIndexForPath(path, null, existing.yaml);
-                                continue;
-                            }
-                            await this.writeCanonicalCollectionItem(fileName, record, true);
-                        }
-                    } else {
-                        if (legacy == null || typeof legacy !== "object" || Array.isArray(legacy))
-                            throw new Error("Legacy settings in '" + fileName + "' are invalid. The original file was retained.");
-                        const config = this.canonicalStates[fileName];
-                        const path = config[0] + "/" + config[1] + "/" + this.canonicalIdSegment(config[2]) + ".yaml";
-                        if (!(await this.readCanonicalYaml(path)))
-                            await this.writeCanonicalState(fileName, legacy, true);
-                    }
-                    await source.directory.removeEntry(fileName);
-                    if (source.month) {
-                        let empty = true;
-                        for await (const _ of source.directory.entries()) { empty = false; break; }
-                        if (empty) {
-                            const userData = await this.userDataDirectory(false);
-                            if (userData) {
-                                try { await userData.removeEntry(source.month); }
-                                catch (error) { if (!error || error.name !== "NotFoundError") throw error; }
-                            }
-                        }
-                    }
-                }
-                if (fileName === "career-documents.yaml")
-                    await this.migrateLegacyCareerDocumentFiles();
-                this.canonicalMigrationCompleted.add(fileName);
-            } finally {
-                this.canonicalMigrationActive.delete(fileName);
-            }
-        })().finally(() => this.canonicalMigrationTasks.delete(fileName));
-        this.canonicalMigrationTasks.set(fileName, task);
-        return task;
-    },
-
     async readCanonicalYaml(relativePath) {
-        const fileName = this.canonicalFileForPath(relativePath);
-        if (fileName && !this.canonicalMigrationActive.has(fileName))
-            await this.ensureCanonicalMigration(fileName);
         const parts=this.canonicalPath(relativePath);
         if (!this.canonicalStorageReady())
             throw new Error("Connect your Local Folder or Google Drive in Data Source Settings before reading canonical YAML files.");
@@ -1066,7 +908,6 @@ window.professionalHub.sessionFolder = {
             if (key.startsWith(`${prefix}|`)) this.canonicalDrivePageTokens.delete(key);
     },
     async readCanonicalCollection(fileName) {
-        await this.ensureCanonicalMigration(fileName);
         if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
         const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
         const [module,entity]=config,prefix=`${module}/${entity}`,paths=(await this.listCanonicalYaml(prefix)).filter(path=>!this.isOperationalExposureLedgerPath(path)),records=[];
@@ -1085,7 +926,6 @@ window.professionalHub.sessionFolder = {
         return records;
     },
     async readCanonicalCollectionPage(fileName, offset = 0, limit = 30, minimumModifiedUtc = "") {
-        await this.ensureCanonicalMigration(fileName);
         const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
         this.ensureCanonicalChangeChannel();
         if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
@@ -1190,8 +1030,7 @@ window.professionalHub.sessionFolder = {
         const record=this.parseCanonicalState(saved.yaml,module,entity,id,fileName);
         this.canonicalCollectionVersions.set(path,saved.versionToken);return record;
     },
-    async writeCanonicalState(fileName, record, skipMigration = false) {
-        if (!skipMigration) await this.ensureCanonicalMigration(fileName);
+    async writeCanonicalState(fileName, record) {
         const config=this.canonicalStates[fileName];if(!config)throw new Error(`No canonical state is registered for ${fileName}.`);
         const [module,entity,id]=config,path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`,current=await this.readCanonicalYaml(path),known=this.canonicalCollectionVersions.get(path),expected=known??current?.versionToken??null,now=new Date().toISOString();
         if(current)this.parseCanonicalState(current.yaml,module,entity,id,fileName);
@@ -1201,7 +1040,6 @@ window.professionalHub.sessionFolder = {
         this.canonicalCollectionVersions.set(path,result.newVersionToken);this.lastSavedUtc=now;return now;
     },
     async readCanonicalCollectionItem(fileName, id) {
-        await this.ensureCanonicalMigration(fileName);
         const config=this.canonicalCollections[fileName];
         if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
         if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
@@ -1214,8 +1052,7 @@ window.professionalHub.sessionFolder = {
         this.canonicalCollectionVersions.set(path,saved.versionToken);
         return record;
     },
-    async writeCanonicalCollectionItem(fileName, record, skipMigration = false) {
-        if (!skipMigration) await this.ensureCanonicalMigration(fileName);
+    async writeCanonicalCollectionItem(fileName, record) {
         const config=this.canonicalCollections[fileName];
         if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
         if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
@@ -1248,7 +1085,6 @@ window.professionalHub.sessionFolder = {
         return now;
     },
     async deleteCanonicalCollectionItem(fileName, id) {
-        await this.ensureCanonicalMigration(fileName);
         if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
         const config=this.canonicalCollections[fileName];
         if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
@@ -1264,7 +1100,6 @@ window.professionalHub.sessionFolder = {
         return result;
     },
     async writeCanonicalCollection(fileName, records) {
-        await this.ensureCanonicalMigration(fileName);
         if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
         const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
         if(!Array.isArray(records))throw new Error("A canonical collection must be an array.");
@@ -1318,6 +1153,34 @@ window.professionalHub.sessionFolder = {
         return Number.isNaN(parsed.valueOf()) ? new Date().toISOString().slice(0, 7) : parsed.toISOString().slice(0, 7);
     },
 
+    async resetUserDataForTesting(accountRoot) {
+        const config = await this.childDirectory(accountRoot, "Configuration", true);
+        const markerName = "test-data-reset.yaml";
+        try {
+            const marker = window.professionalHub.yaml.parse(await (await (await config.getFileHandle(markerName)).getFile()).text());
+            if (marker?.resetVersion === 1) return false;
+        } catch (error) {
+            if (error?.name !== "NotFoundError") throw error;
+        }
+        const data = await this.childDirectory(accountRoot, "UserData", true);
+        const removeContents = async directory => {
+            for await (const [name, entry] of directory.entries()) {
+                if (entry.kind === "directory") await removeContents(entry);
+                await directory.removeEntry(name, { recursive: true });
+            }
+        };
+        await removeContents(data);
+        await this.writeYamlInDirectory(config, markerName, {
+            resetVersion: 1,
+            reason: "Fresh application test phase; previous test records intentionally discarded.",
+            resetUtc: new Date().toISOString()
+        });
+        this.canonicalDrivePageTokens.clear();
+        this.canonicalLocalMetadataCache.clear();
+        this.canonicalCollectionVersions.clear();
+        return true;
+    },
+
     async map() {
         if (!this.isSupported()) throw new Error("A local data source is not available in this browser. Connect Google Drive or use a browser that supports local data sources.");
         if (!this.accountId) throw new Error("Sign in before choosing a local data source.");
@@ -1353,9 +1216,10 @@ window.professionalHub.sessionFolder = {
             this.permissionGranted = await this.probeReadAccess(handle);
             if (!this.permissionGranted) throw new Error("The selected location could not be opened. Allow access and try again.");
         }
-        if (previousHandle !== handle || previousProvider !== "local") this.canonicalMigrationCompleted.clear();
+        if (previousHandle !== handle || previousProvider !== "local") 
         await this.handleRecord(this.accountId, "readwrite", { ...saved, accountId: this.accountId, provider: "local", handle, localHandle: handle, savedAtUtc: new Date().toISOString() });
         const accountRoot = await this.accountRoot(true);
+        await this.resetUserDataForTesting(accountRoot);
         const config = await this.childDirectory(accountRoot, "Configuration", true);
         const data = await this.childDirectory(accountRoot, "UserData", true);
         await this.childDirectory(data, new Date().toISOString().slice(0, 7), true);
@@ -1372,13 +1236,14 @@ window.professionalHub.sessionFolder = {
         this.handle = root;
         this.provider = "google-drive";
         this.permissionGranted = true;
-        if (previous.handle !== root || previous.provider !== "google-drive") this.canonicalMigrationCompleted.clear();
+        if (previous.handle !== root || previous.provider !== "google-drive") 
         try {
             this.reportProgress("Step 4 of 8 · Preparing ProfessionalHub/Accounts/…", 48);
             const accounts = await this.childDirectory(root, "Accounts", true);
             this.reportProgress("Step 5 of 8 · Preparing your account folder…", 58);
             const accountName = await this.accountDirectoryName();
             const accountRoot = await this.childDirectory(accounts, accountName, true);
+            await this.resetUserDataForTesting(accountRoot);
             this.reportProgress("Step 6 of 8 · Preparing Configuration/…", 68);
             const config = await this.childDirectory(accountRoot, "Configuration", true);
             this.reportProgress("Step 7 of 8 · Preparing UserData/ and this month’s folder…", 78);
@@ -1494,8 +1359,8 @@ window.professionalHub.sessionFolder = {
     async readYaml(fileName, skipFeatureCheck = false) {
         this.validateName(fileName);
         if (!skipFeatureCheck && fileName !== "storage-config.yaml" && !(await this.isFeatureEnabled(fileName))) return null;
-        if(this.canonicalStates[fileName]){await this.ensureCanonicalMigration(fileName);const record=await this.readCanonicalState(fileName);return record==null?null:JSON.stringify(record);}
-        if(this.canonicalCollections[fileName]){await this.ensureCanonicalMigration(fileName);return JSON.stringify(await this.readCanonicalCollection(fileName));}
+        if(this.canonicalStates[fileName]){const record=await this.readCanonicalState(fileName);return record==null?null:JSON.stringify(record);}
+        if(this.canonicalCollections[fileName]){return JSON.stringify(await this.readCanonicalCollection(fileName));}
         if (this.monthlyFiles.has(fileName)) {
             const userData = await this.userDataDirectory(false);
             if (!userData) return "[]";
@@ -1529,10 +1394,9 @@ window.professionalHub.sessionFolder = {
         const value = JSON.parse(json);
         if (!skipFeatureCheck && fileName !== "storage-config.yaml" && !(await this.isFeatureEnabled(fileName)))
             throw new Error("This feature is turned off. Enable it in Data Source Settings and apply your choices.");
-        if(this.canonicalStates[fileName]){await this.ensureCanonicalMigration(fileName);const saved=await this.writeCanonicalState(fileName,value);if(fileName==="storage-config.yaml")this.invalidateFeatureConfig(value);return saved;}
+        if(this.canonicalStates[fileName]){const saved=await this.writeCanonicalState(fileName,value);if(fileName==="storage-config.yaml")this.invalidateFeatureConfig(value);return saved;}
         if(this.canonicalCollections[fileName]){
-            await this.ensureCanonicalMigration(fileName);
-            await this.writeCanonicalCollection(fileName,value);
+                await this.writeCanonicalCollection(fileName,value);
             if(fileName==="storage-config.yaml")this.invalidateFeatureConfig(value);
             return this.lastSavedUtc;
         }
@@ -1564,8 +1428,7 @@ window.professionalHub.sessionFolder = {
         this.validateName(fileName);
         if (!(await this.isFeatureEnabled(fileName))) return null;
         if(this.canonicalCollections[fileName]){
-            await this.ensureCanonicalMigration(fileName);
-            const months=await this.readCanonicalMonthIndex(fileName);
+                const months=await this.readCanonicalMonthIndex(fileName);
             const ids=(Array.isArray(months[yearMonth])?months[yearMonth]:[]).map(String);
             const records=[];
             for(let offset=0;offset<ids.length;offset+=12){
@@ -1585,8 +1448,7 @@ window.professionalHub.sessionFolder = {
         const value = JSON.parse(json);
         if (!(await this.isFeatureEnabled(fileName))) throw new Error("This feature is turned off in Data Source Settings.");
         if(this.canonicalCollections[fileName]){
-            await this.ensureCanonicalMigration(fileName);
-            const incoming=Array.isArray(value)?value:[];
+                const incoming=Array.isArray(value)?value:[];
             for(const record of incoming)await this.writeCanonicalCollectionItem(fileName,record);
             this.lastSavedUtc=new Date().toISOString();
             return this.lastSavedUtc;
