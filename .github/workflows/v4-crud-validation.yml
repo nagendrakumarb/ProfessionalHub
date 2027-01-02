@@ -59,11 +59,28 @@ jobs:
             node --check "$file"
           done
 
-      - name: Verify removed legacy collection engine
+      - name: Verify module-owned CRUD architecture and retired legacy removal
         shell: bash
         run: |
           set -euo pipefail
-          if find Apps/ProfessionalHub Dependencies/ProfessionalHub -type f \( -name 'CanonicalCollectionStore.cs' -o -name 'CanonicalCollectionRegistry.cs' \) | grep -q .; then
-            echo "The retired whole-collection engine is still present."
+          source_roots=(Apps/ProfessionalHub Dependencies/ProfessionalHub Tests/ProfessionalHub)
+          legacy_pattern='ICanonical(Home|DeletableHome|CreatableHome|ShelfCatalog|Entity)|CanonicalShelfHome|CanonicalYamlHome|InMemoryCanonicalHome|CanonicalComponentBase|CanonicalConflictException|CanonicalCollection(Store|Registry)|ProfessionalHub\.CanonicalWorkspace'
+          if grep -R -n -E "$legacy_pattern" "${source_roots[@]}" --include='*.cs' --include='*.razor' --include='*.js' --include='*.csproj'; then
+            echo "Retired canonical CRUD contracts or adapters are still referenced."
             exit 1
           fi
+          if find Apps/ProfessionalHub Dependencies/ProfessionalHub -type f -iname '*canonical*' | grep -q .; then
+            echo "A retired canonical source file or project remains."
+            exit 1
+          fi
+          if grep -n -E 'ReadAsync<[^>]+>|WriteAsync<[^>]+>' Apps/ProfessionalHub/Services/SessionYamlStore.cs; then
+            echo "Generic SessionYamlStore CRUD is not allowed; use ModuleRecordRepository."
+            exit 1
+          fi
+          if grep -R -n -E 'readRecordCollectionPage|writeRecordCollectionItem|deleteRecordCollectionItem' Apps/ProfessionalHub/wwwroot/js --include='*.js'; then
+            echo "A generic browser collection CRUD wrapper is still exposed."
+            exit 1
+          fi
+          grep -q 'class ModuleRecordRepository' Apps/ProfessionalHub/Services/ModuleRecordRepository.cs
+          grep -q 'recordMetadata' Apps/ProfessionalHub/wwwroot/js/session-folder.js
+          grep -q 'RecordMetadata RecordMetadata' Apps/ProfessionalHub/Services/YamlRecordStore.cs
