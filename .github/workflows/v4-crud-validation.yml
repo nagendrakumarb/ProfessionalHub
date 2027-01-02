@@ -9,6 +9,7 @@ on:
       - 'Dependencies/ProfessionalHub/**'
       - 'Dependencies/Exams/**'
       - 'Dependencies/OmniFlow/**'
+      - 'Tests/**'
       - 'ProfessionalHub-V4.slnx'
       - '.github/workflows/v4-crud-validation.yml'
   pull_request:
