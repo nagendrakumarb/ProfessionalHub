@@ -10,7 +10,7 @@ window.professionalHub = window.professionalHub || {};
 Object.assign(window.professionalHub, {
     moduleRecords: {
         bridge:null,
-        async attach(bridge){this.bridge=bridge||null;if(!bridge)return true;await Promise.all([
+        async attach(bridge){this.bridge=bridge||null;if(!bridge)return true;const status=await window.professionalHub.sessionFolder.status();if(!status.mapped||!status.permissionGranted)return true;await Promise.all([
             window.professionalHub.tasks.attachRepository(bridge),
             window.professionalHub.reminderHistory.attachRepository(bridge),
             window.professionalHub.vaultFiles.attachRepository()

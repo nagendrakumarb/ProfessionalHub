@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 namespace ProfessionalHub.Services;
 
 /// <summary>Persisted background work item owned by TaskCenter/Tasks.</summary>

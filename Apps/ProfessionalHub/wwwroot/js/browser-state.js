@@ -2,6 +2,10 @@
 window.professionalHub = window.professionalHub || {};
 window.professionalHub.browserState = {
     files: {
+        // Read-only compatibility sources used once to migrate old collection files.
+        tasks: "background-tasks.yaml",
+        missed: "missed-reminder-history.yaml",
+        vaultMedia: "vault-media.yaml",
         preferences: "browser-preferences.yaml",
         weather: "weather-preferences.yaml",
         notifications: "notification-deduplication.yaml"
