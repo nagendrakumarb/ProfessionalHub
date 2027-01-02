@@ -1,0 +1,200 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.JSInterop;
+using ProfessionalHub.Models;
+using ProfessionalHub.CanonicalWorkspace;
+
+namespace ProfessionalHub.Services;
+
+public sealed partial class JobApplicationStore(
+    IJSRuntime jsRuntime,
+    ICanonicalShelfCatalog<AppliedJobRecord> catalog,
+    ICanonicalHome<string,AppliedJobRecord> home,
+    ICanonicalCreatableHome<string,AppliedJobRecord> createHome)
+{
+    public ValueTask<JobFolderState> GetStateAsync() =>
+        jsRuntime.InvokeAsync<JobFolderState>("professionalHub.jobLedger.getState");
+
+    public async ValueTask<string[]> LoadFingerprintsAsync() =>
+        (await catalog.ReadAllPagesAsync()).Select(x=>x.Fingerprint).Where(x=>!string.IsNullOrWhiteSpace(x))
+            .Distinct(StringComparer.Ordinal).ToArray();
+
+    public async ValueTask<AppliedJobReview[]> ListAsync() =>
+        (await catalog.ReadAllPagesAsync()).OrderByDescending(x=>x.RecordedAt,StringComparer.Ordinal)
+            .Select(ToReview).ToArray();
+
+    public async ValueTask<AppliedJobsPage> ListPageAsync(int offset, int limit)
+    {
+        var page=await catalog.ReadPageAsync(offset,limit);
+        return new AppliedJobsPage
+        {
+            Items=page.Items.Select(ToReview).ToArray(),
+            Total=page.Total??0,
+            HasMore=page.HasMore
+        };
+    }
+
+    public async ValueTask<StoredJobResume> GetResumeAsync(string postedDate, string fingerprint)
+    {
+        var record=await home.LocateAsync(fingerprint);
+        if(record is null||string.IsNullOrWhiteSpace(record.ResumeBase64))
+            throw new InvalidOperationException("No tailored resume is stored for this job.");
+        return new StoredJobResume(
+            string.IsNullOrWhiteSpace(record.ResumeFileName)?"Job-Tailored-Resume.docx":record.ResumeFileName,
+            record.ResumeBase64);
+    }
+
+    public async ValueTask<JobSaveResult> SaveAsync(
+        IEnumerable<NormalizedJob> jobs,
+        string status,
+        byte[]? resumeBytes = null,
+        string resumeFileName = "")
+    {
+        var resumeBase64 = resumeBytes is { Length: > 0 } ? Convert.ToBase64String(resumeBytes) : "";
+        var incoming = jobs.Select(job => ToRecord(job, status, resumeFileName, resumeBase64)).ToArray();
+        if(incoming.Length==0)throw new InvalidOperationException("No valid job records were supplied for saving.");
+        var saved=0;var updated=0;
+        foreach(var record in incoming)
+        {
+            var prior=await home.LocateAsync(record.Fingerprint);
+            if(prior is null)
+            {
+                var created=await createHome.CreateAsync(record);
+                if(created.Success){saved++;continue;}
+                if(!created.ConflictDetected)throw new IOException($"Could not create applied job '{record.Fingerprint}'.");
+            }
+            var lease=await home.CheckoutAsync(record.Fingerprint,"Applied jobs");
+            try
+            {
+                var returned=await home.ReturnAsync(lease,record);
+                if(!returned.Success)throw new CanonicalConflictException(record.Fingerprint);
+                updated++;
+            }
+            finally
+            {
+                if(!lease.IsReleased)await home.ReleaseWithoutChangesAsync(lease);
+            }
+        }
+        var count=await catalog.ReadPageAsync(0,1);
+        var total=count.Total??(saved+updated);
+        return new JobSaveResult(saved,updated,total,$"{saved} job(s) saved and {updated} updated in applied jobs.");
+    }
+
+    public async ValueTask<JobSaveResult> UpdateExistingAsync(string fingerprint, NormalizedJob job, string status)
+    {
+        if (string.IsNullOrWhiteSpace(fingerprint))
+            throw new ArgumentException("A canonical applied-job fingerprint is required.", nameof(fingerprint));
+
+        var lease = await home.CheckoutAsync(fingerprint, "Applied jobs Notepad editor");
+        try
+        {
+            var previous = lease.WorkingCopy;
+            var updated = ToRecord(job, status, previous.ResumeFileName, previous.ResumeBase64) with
+            {
+                Fingerprint = fingerprint,
+                RecordedAt = previous.RecordedAt
+            };
+            var returned = await home.ReturnAsync(lease, updated);
+            if (!returned.Success) throw new CanonicalConflictException(fingerprint);
+            var count = await catalog.ReadPageAsync(0, 1);
+            return new JobSaveResult(0, 1, count.Total ?? 1, "Applied job updated and saved in the existing Career / Applications record.");
+        }
+        finally
+        {
+            if (!lease.IsReleased) await home.ReleaseWithoutChangesAsync(lease);
+        }
+    }
+
+    public async ValueTask<JobSaveResult> UpdateStatusAsync(IEnumerable<string> fingerprints, string status)
+    {
+        var updated=0;
+        foreach(var fingerprint in fingerprints.Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal))
+        {
+            var lease=await home.CheckoutAsync(fingerprint,"Applied jobs status");
+            try
+            {
+                var current=lease.WorkingCopy;
+                if(current.Status.Equals(status,StringComparison.OrdinalIgnoreCase))continue;
+                var changed=current with{Status=status,RecordedAt=DateTimeOffset.UtcNow.ToString("O")};
+                var returned=await home.ReturnAsync(lease,changed);
+                if(!returned.Success)throw new CanonicalConflictException(fingerprint);
+                updated++;
+            }
+            finally
+            {
+                if(!lease.IsReleased)await home.ReleaseWithoutChangesAsync(lease);
+            }
+        }
+        var count=await catalog.ReadPageAsync(0,1);
+        return new JobSaveResult(0,updated,count.Total??updated,$"{updated} record(s) set to {status}.");
+    }
+
+    public static string Fingerprint(NormalizedJob job)
+    {
+        // Notepad rows are canonical module records. Their stable row ID must
+        // survive edits to title/company/location; imported jobs retain the
+        // content-based identity used for de-duplication.
+        var identity = job.Id.StartsWith("notepad:", StringComparison.Ordinal)
+            ? string.Join("|", Normalize(job.Source), Normalize(job.Id))
+            : string.Join("|",
+                Normalize(job.Source),
+                Normalize(job.Id),
+                Normalize(job.Url),
+                Normalize(job.Title),
+                Normalize(job.Company),
+                Normalize(job.Location),
+                NormalizeDate(job.PostedAt));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))).ToLowerInvariant();
+    }
+
+    private static AppliedJobRecord ToRecord(
+        NormalizedJob job,
+        string status,
+        string resumeFileName,
+        string resumeBase64)
+    {
+        var postedDate = NormalizeDate(job.PostedAt);
+        return new AppliedJobRecord(
+            Fingerprint(job), job.Id, job.Title, job.Company, job.Location, job.Url, job.Source,
+            job.PostedAt, postedDate, job.Description, ExtractSkills(job), status,
+            DateTimeOffset.UtcNow.ToString("O"), resumeFileName, resumeBase64);
+    }
+
+    private static AppliedJobReview ToReview(AppliedJobRecord record) =>
+        new(record.Fingerprint,record.ProviderJobId,record.Title,record.Company,record.Location,
+            record.Url,record.Source,record.PostedAt,record.PostedDate,record.Skills,record.Status,
+            record.RecordedAt,!string.IsNullOrWhiteSpace(record.ResumeBase64),record.ResumeFileName);
+
+    private static string Normalize(string value) =>
+        WhitespaceRegex().Replace(value ?? "", " ").Trim().ToLowerInvariant();
+
+    private static string NormalizeDate(string value) =>
+        DateTimeOffset.TryParse(value, out var date)
+            ? date.UtcDateTime.ToString("yyyy-MM-dd")
+            : DateTimeOffset.UtcNow.UtcDateTime.ToString("yyyy-MM-dd");
+
+    private static string[] ExtractSkills(NormalizedJob job)
+    {
+        var text = $"{job.Title} {JobTextSanitizer.RelevantDescription(job.Description)}".ToLowerInvariant();
+        var known = new[]
+        {
+            ".net", "asp.net", "c#", "java", "python", "javascript", "typescript", "node.js", "react", "angular",
+            "azure", "aws", "gcp", "sql", "mongodb", "cosmos db", "redis", "docker", "kubernetes", "terraform",
+            "microservices", "rest", "graphql", "devops", "ci/cd", "git", "machine learning", "data engineering",
+            "dynamodb", "authentication", "authorization", "identity", "sdk", "observability", "incident response"
+        };
+        return known.Where(skill => text.Contains(skill, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhitespaceRegex();
+}
+
+public sealed class AppliedJobsPage
+{
+    public AppliedJobReview[] Items { get; set; } = [];
+    public int Total { get; set; }
+    public bool HasMore { get; set; }
+}

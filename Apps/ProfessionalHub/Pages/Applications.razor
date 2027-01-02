@@ -1,0 +1,185 @@
+@page "/applications"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@implements IAsyncDisposable
+@inject JobApplicationStore JobApplications
+@inject IJSRuntime JS
+
+<PageTitle>Applied Jobs & Tailored Resumes | Professional Hub</PageTitle>
+
+<main class="applications-page">
+    <header class="applications-hero">
+        <p class="eyebrow">Private · Your data source</p>
+        <h1>Applied jobs and resumes</h1>
+        <p>Review jobs and download the tailored resumes saved to your selected Data Source.</p>
+    </header>
+    <GlobalProgressDialog Visible="@busy" Message="Loading your saved applications…" Label="Applied jobs" />
+
+    <section class="applications-toolbar">
+        <div><strong>Data Source</strong><small>@folderMessage</small></div>
+        <a class="applications-map-link" href="/storage-settings">Open Data Source Settings</a>
+        <button @onclick="LoadAsync" disabled="@(!folderReady || busy)">Refresh</button>
+        <input @bind="filter" @bind:event="oninput" placeholder="Filter jobs, companies, locations, skills" />
+        <button type="button" @onclick="SearchAllAsync" disabled="@(!folderReady || busy)">Search all saved applications</button>
+        <select @bind="statusFilter" aria-label="Filter by application status">
+            <option value="">All statuses</option>
+            <option>Applied</option>
+            <option>Completed</option>
+        </select>
+    </section>
+
+    @if (!string.IsNullOrWhiteSpace(error))
+    {
+        <p class="alert alert-danger">@error</p>
+    }
+    else if (!busy && !VisibleJobs.Any())
+    {
+        <p class="applications-empty">@(folderReady ? "No saved applications match this view." : "Choose or reconnect your Data Source in Settings to view saved applications.")</p>
+    }
+    else if (!busy)
+    {
+        <section class="application-grid">
+            @foreach (var job in VisibleJobs)
+            {
+                <article class="application-card">
+                    <div class="application-card-heading">
+                        <div>
+                            <span class="application-status status-@job.Status.ToLowerInvariant()">@job.Status</span>
+                            <h2>@job.Title</h2>
+                            <p>@job.Company @(!string.IsNullOrWhiteSpace(job.Location) ? $"— {job.Location}" : "")</p>
+                        </div>
+                        <time datetime="@job.RecordedAt">@FormatDate(job.RecordedAt)</time>
+                    </div>
+                    <dl>
+                        <div><dt>Posted</dt><dd>@EmptyAs(job.PostedAt, job.PostedDate)</dd></div>
+                        <div><dt>Source</dt><dd>@EmptyAs(job.Source, "Unknown")</dd></div>
+                        <div><dt>Job ID</dt><dd>@EmptyAs(job.ProviderJobId, "Not supplied")</dd></div>
+                    </dl>
+                    @if (job.Skills.Length > 0)
+                    {
+                        <ul class="application-skills">@foreach (var skill in job.Skills) { <li>@skill</li> }</ul>
+                    }
+                    <div class="application-actions">
+                        @if (ValidUrl(job.Url))
+                        {
+                            <a href="@job.Url" target="_blank" rel="noopener noreferrer">Open application ↗</a>
+                        }
+                        <button @onclick="() => DownloadResumeAsync(job)" disabled="@(!job.HasResume || busy)">
+                            @(job.HasResume ? $"Download {job.ResumeFileName}" : "No tailored resume stored")
+                        </button>
+                    </div>
+                </article>
+            }
+        </section>
+        <p class="ph-dash-hint">@(globalSearchActive ? $"Search checked all saved applications and found {totalJobs} match(es)." : $"Showing {jobs.Length} of {totalJobs} newest saved applications. Quick filters apply to loaded records; use Search all saved applications to search your complete history.")</p>
+        @if(hasMoreJobs){<div @ref="jobsSentinel" class="ph-task-page-sentinel"><span>Scroll to load older applications</span><button type="button" class="ph-config-secondary" disabled="@loadingMore" @onclick="LoadMoreAsync">Load older applications</button></div>}
+    }
+</main>
+
+@code {
+    private AppliedJobReview[] jobs = [];
+    private string filter = "";
+    private string statusFilter = "";
+    private bool globalSearchActive;
+    private string folderMessage = "Choose a Data Source to view your saved applications.";
+    private string? error;
+    private bool busy = true;
+    private bool folderReady;
+    private int totalJobs, pageSize=30; private bool hasMoreJobs, loadingMore;
+    private ElementReference jobsSentinel; private DotNetObjectReference<Applications>? pagingBridge; private bool sentinelAttached;
+
+    private IEnumerable<AppliedJobReview> VisibleJobs => jobs
+        .Where(job => string.IsNullOrWhiteSpace(statusFilter) ||
+                      job.Status.Equals(statusFilter, StringComparison.OrdinalIgnoreCase))
+        .Where(job => string.IsNullOrWhiteSpace(filter) ||
+                      $"{job.Title} {job.Company} {job.Location} {job.Source} {string.Join(' ', job.Skills)}"
+                          .Contains(filter, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            pageSize=await JS.InvokeAsync<int>("professionalHub.viewerPaging.pageSize");
+            ApplyState(await JobApplications.GetStateAsync());
+            if (folderReady) await LoadAsync();
+        }
+        catch (Exception) { error = "Could not access your saved applications. Reconnect your Data Source in Settings, then refresh."; }
+        finally { busy = false; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if(hasMoreJobs&&!sentinelAttached){try{pagingBridge??=DotNetObjectReference.Create(this);sentinelAttached=await JS.InvokeAsync<bool>("professionalHub.viewerPaging.attach",jobsSentinel,pagingBridge,"LoadMoreAsync");}catch{sentinelAttached=false;}}
+        else if(!hasMoreJobs&&sentinelAttached){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",jobsSentinel);}catch{}sentinelAttached=false;}
+    }
+
+    private async Task LoadAsync()
+    {
+        busy = true; error = null; globalSearchActive=false;
+        try { jobs = []; totalJobs=0; hasMoreJobs=false; offset=0; await LoadPageAsync(false); }
+        catch (JSException) { error = "Could not load your saved applications. Check your Data Source connection in Settings and try again."; }
+        finally { busy = false; }
+    }
+
+    private async Task SearchAllAsync()
+    {
+        if(!folderReady||busy)return;
+        var query=filter.Trim();
+        var status=statusFilter;
+        if(string.IsNullOrWhiteSpace(query)&&string.IsNullOrWhiteSpace(status)){error="Enter a search term or choose an application status before searching all records.";return;}
+        busy=true;error=null;globalSearchActive=false;
+        try
+        {
+            var matches=new List<AppliedJobReview>();
+            var searchOffset=0;
+            const int searchPageSize=100;
+            while(true)
+            {
+                var page=await JobApplications.ListPageAsync(searchOffset,searchPageSize);
+                matches.AddRange(page.Items.Where(job=>
+                    (string.IsNullOrWhiteSpace(status)||job.Status.Equals(status,StringComparison.OrdinalIgnoreCase))
+                    &&(string.IsNullOrWhiteSpace(query)||$"{job.Title} {job.Company} {job.Location} {job.Source} {string.Join(' ',job.Skills)}".Contains(query,StringComparison.OrdinalIgnoreCase))));
+                searchOffset+=page.Items.Length;
+                if(!page.HasMore||page.Items.Length==0)break;
+            }
+            jobs=matches.ToArray();totalJobs=matches.Count;hasMoreJobs=false;offset=searchOffset;globalSearchActive=true;
+        }
+        catch { error="Could not search saved applications. Check your Data Source access and try again."; }
+        finally{busy=false;await InvokeAsync(StateHasChanged);}
+    }
+
+    private int offset;
+    private async Task LoadPageAsync(bool append){var page=await JobApplications.ListPageAsync(offset,pageSize);if(!append)jobs=page.Items;else jobs=jobs.Concat(page.Items).ToArray();offset+=page.Items.Length;totalJobs=page.Total;hasMoreJobs=page.HasMore;}
+    [JSInvokable] public async Task LoadMoreAsync(){if(loadingMore||!hasMoreJobs)return;loadingMore=true;try{await LoadPageAsync(true);await InvokeAsync(StateHasChanged);}catch{error="Could not load older applications. Refresh and try again.";}finally{loadingMore=false;}}
+
+    private async Task DownloadResumeAsync(AppliedJobReview job)
+    {
+        busy = true; error = null;
+        try
+        {
+            var resume = await JobApplications.GetResumeAsync(job.PostedDate, job.Fingerprint);
+            var downloaded = await JS.InvokeAsync<bool>("professionalHub.files.downloadBase64", resume.FileName,
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document", resume.Base64);
+            if (!downloaded) throw new InvalidOperationException("The browser could not create the resume download.");
+        }
+        catch { error = "Could not download this tailored resume. Check your browser's download settings and Data Source connection, then try again."; }
+        finally { busy = false; }
+    }
+
+    private void ApplyState(JobFolderState state)
+    {
+        folderReady = state.Configured && state.PermissionGranted;
+        folderMessage = !state.Supported ? "Data Sources are not supported by this browser." :
+            !state.Configured ? "Choose a Data Source to view your saved applications." :
+            !state.PermissionGranted ? "Reconnect your Data Source to continue." :
+            "Connected and ready.";
+    }
+
+    private static bool ValidUrl(string value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
+    private static string EmptyAs(string value, string fallback) =>
+        string.IsNullOrWhiteSpace(value) ? fallback : value;
+    private static string FormatDate(string value) =>
+        DateTimeOffset.TryParse(value, out var date) ? date.LocalDateTime.ToString("g") : value;
+
+    public async ValueTask DisposeAsync(){try{await JS.InvokeVoidAsync("professionalHub.viewerPaging.detach",jobsSentinel);}catch{}pagingBridge?.Dispose();}
+}

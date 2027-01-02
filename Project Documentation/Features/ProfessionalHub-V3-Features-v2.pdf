@@ -1,0 +1,191 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 5261 >>
+stream
+BT /F1 19 Tf 0.09 0.30 0.35 rg 42 755 Td (ProfessionalHub V3 - Feature Catalogue) Tj ET
+BT /F1 9 Tf 0.13 0.18 0.22 rg 42 728 Td (Current implementation reference | Version 2 | 12 December 2026) Tj ET
+BT /F1 13 Tf 0.08 0.42 0.40 rg 42 701 Td (Product overview) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 682 Td (ProfessionalHub is a static Blazor WebAssembly career, learning, and personal-record) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 670 Td (workspace covering resume analysis, job search, career documents, examinations, finance,) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 658 Td (health, reminders, reporting, imports, and optional AI-assisted learning. Windows) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 646 Td (Creator authors and publishes examination content.) Tj ET
+BT /F1 13 Tf 0.08 0.42 0.40 rg 42 629 Td (1. Resume analysis and career tools) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 610 Td (ATS compatibility scans PDF/DOCX resumes for readability, contact details, standard) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 598 Td (sections, length, skills, and measurable achievements; outputs score, findings,) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 586 Td (printable report.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 574 Td (Job match compares a job URL or pasted description with the resume and identifies) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 562 Td (matched terms and gaps.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 550 Td (Resume improvement provides evidence-backed suggestions for user review before applying) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 538 Td (and rechecking.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 526 Td (Resume heading styling updates saved DOCX and archives previous copy; exam) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 514 Td (recommendations use resume/job-match skills without changing scores.) Tj ET
+BT /F1 13 Tf 0.08 0.42 0.40 rg 42 497 Td (2. Job search and applications) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 478 Td (Search built-in public and optional credential-based providers; configure role groups,) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 466 Td (locations, sources, and credentials.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 454 Td (Filter jobs locally, inspect postings, save applications, track status, and associate) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 442 Td (tailored resumes; provider availability/quotas are external.) Tj ET
+BT /F1 13 Tf 0.08 0.42 0.40 rg 42 425 Td (3. Career and document workspace) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 406 Td (Organize career/identity records by category and folder group; search, filter, reorder) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 394 Td (within groups.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 382 Td (Upload supported PDF, image, Word, Excel, CSV; preview on demand, edit) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 370 Td (searchable/extracted text, save, print, inspect versions.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 358 Td (Resume generator templates: Executive / Classic, Modern Two-Column, Technical / Compact;) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 346 Td (choose sections/photo, edit, preview, print, save.) Tj ET
+BT /F1 13 Tf 0.08 0.42 0.40 rg 42 329 Td (4. Open Exam Suite and Creator) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 310 Td (Candidate profile, published exam library, search/filter, grid/list views, eligible real) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 298 Td (exams and practice attempts.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 286 Td (Attempt history, results, certificates, shareable achievement pages, print/save) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 274 Td (certificates, schedule/reschedule/cancel exams and configure reminders.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 262 Td (Windows Avalonia Creator: new/open/save/save-as, JSON/XML import/export, PDF export,) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 250 Td (exam properties, section/question editing, preview, validation, undo/redo, themes,) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 238 Td (GitHub publishing.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 226 Td (Owner signing key protected with Windows DPAPI; Creator signs readable appsettings.json.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 214 Td (Signing proves origin/integrity, not confidentiality.) Tj ET
+BT /F1 13 Tf 0.08 0.42 0.40 rg 42 197 Td (5. Personal Workspace and Directory) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 178 Td (Unified overview, cross-workspace search, recent activity, needs-attention cues,) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 166 Td (specialist navigation; specialist modules retain their own rules/history.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 154 Td (Directory people/organizations, spreadsheet import, photo gallery, links to finance,) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 142 Td (health, and vault records.) Tj ET
+BT /F1 13 Tf 0.08 0.42 0.40 rg 42 125 Td (6. Income and expenditure) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 106 Td (Monthly income, cash, household/vehicle expenses, imported bank/payment records,) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 94 Td (spreadsheet entry, templates, supported imports, monthly CSV export.) Tj ET
+BT /F1 7 Tf 0.4 0.45 0.5 rg 42 24 Td (ProfessionalHub V3 Feature Catalogue | Version 2 | Page 1 of 3) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 5231 >>
+stream
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 755 Td (Bill OCR review includes merchant/date, line items, tax, discounts, and printed-total) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 743 Td (reconciliation before saving.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 731 Td (Contributors create/archive; assign transactions/bill lines singly or in groups; split) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 719 Td (transactions, track upfront payer, due dates, balances, settlements, financial-year) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 707 Td (start.) Tj ET
+BT /F1 13 Tf 0.08 0.42 0.40 rg 42 690 Td (7. Personal Health Journal) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 671 Td (Prescription medicines, family profiles, clinical groups, care visits, lab measurements,) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 659 Td (values, units, reference ranges, notes.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 647 Td (Template imports with preview, family assignment, monthly history, export, and version) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 635 Td (history. For personal tracking, not diagnosis.) Tj ET
+BT /F1 13 Tf 0.08 0.42 0.40 rg 42 618 Td (8. Household stock and Personal Vault) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 599 Td (Stock inventory, quantity/unit/category, usage rate, supplier lead time,) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 587 Td (low-stock/projected alerts; restock, snooze, dismiss, import.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 575 Td (Vault identity, career, finance, household, vehicle, appliance, access records;) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 563 Td (passphrase unlock in current tab; proof attachments/previews.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 551 Td (Vault maturity/expiry/renewal milestones, audit trail, integrity hash-chain) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 539 Td (verification.) Tj ET
+BT /F1 13 Tf 0.08 0.42 0.40 rg 42 522 Td (9. Quick Capture, Reminders, Scheduling) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 503 Td (Quick Capture short-lived reference notes, spreadsheet entry, filter/sort, formatting,) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 491 Td (undo/redo, auto-save, import.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 479 Td (Reminders color-coded rich notes, date/time links, one-time/repeating schedules,) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 467 Td (optional browser alerts, missed history.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 455 Td (Reminders persist when alerts are disabled; browser alerts are not guaranteed while app) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 443 Td (is closed.) Tj ET
+BT /F1 13 Tf 0.08 0.42 0.40 rg 42 426 Td (10. Communications and Payments) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 407 Td (Gmail composition after Google permission; LinkedIn post preparation/settings.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 395 Td (Preparing/copying is distinct from publishing.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 383 Td (Manual payment details, pending setup/resume, transaction submission, payment history,) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 371 Td (settlement versions.) Tj ET
+BT /F1 13 Tf 0.08 0.42 0.40 rg 42 354 Td (11. Imports, OCR, Task Center, Exception Reports) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 335 Td (Shared spreadsheet import: saved templates/mappers, file validation, header matching,) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 323 Td (review before saving.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 311 Td (Supported formats vary by feature: PDF, DOC/DOCX, XLS/XLSX, CSV, TXT, common images.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 299 Td (Browser-side Rust/WebAssembly OCR for image/PDF extraction without Python OCR service or) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 287 Td (Ollama dependency.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 275 Td (Task Center: queued/pending/running/completed/failed/interrupted tasks, progress, result) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 263 Td (review, source navigation, refresh, paging, history.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 251 Td (Exception Reports: selected checks on stored data, filter/group/sort findings, save) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 239 Td (report definitions/severity alerts, export CSV/JSON, print; no source mutation.) Tj ET
+BT /F1 13 Tf 0.08 0.42 0.40 rg 42 222 Td (12. Insights and Reports) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 203 Td (Browser-generated resume, finance, health reports; domain/chart selection,) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 191 Td (summary/narrative, questions about current report, print/Save as PDF.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 179 Td (Power BI-style presentation; no Microsoft Power BI service connection.) Tj ET
+BT /F1 13 Tf 0.08 0.42 0.40 rg 42 162 Td (13. Configuration, Settings, Experience) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 143 Td (Separate Google sign-in and Data Source selection; explicit Local Folder/Drive choice;) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 131 Td (IndexedDB and localStorage fallback.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 119 Td (Configure job providers/credentials, role groups, locations, import templates/mappers,) Tj ET
+BT /F1 7 Tf 0.4 0.45 0.5 rg 42 24 Td (ProfessionalHub V3 Feature Catalogue | Version 2 | Page 2 of 3) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 4806 >>
+stream
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 755 Td (AI connection, LinkedIn settings.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 743 Td (General preferences, Data & Features, connectivity, viewer initial page size, financial) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 731 Td (year, appearance.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 719 Td (Coordinated themes, independent accent/foreground/background colours, grouped) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 707 Td (navigation, contextual help, shared toast and global progress.) Tj ET
+BT /F1 13 Tf 0.08 0.42 0.40 rg 42 690 Td (14. Advertising and AdSense - current status) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 671 Td (Published HTML has publisher meta tag ca-pub-8487728962349258; /ads.txt has publisher) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 659 Td (declaration.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 647 Td (Global AdSense loader intentionally absent; no visible advertisements enabled.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 635 Td (ProfessionalHub.Advertising is an isolated inactive prototype. Complete Creator -> Web) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 623 Td (Settings -> Advertising controls and live placements are not completed user-facing) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 611 Td (features.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 599 Td (Meta tag and ads.txt do not equal Google approval. Future placements must be eligible) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 587 Td (public editorial content, never private application screens.) Tj ET
+BT /F1 13 Tf 0.08 0.42 0.40 rg 42 570 Td (15. Data architecture and storage) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 551 Td (Canonical YAML entities; one shelf owner; Locate, isolated Checkout, version-checked) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 539 Td (Return, ReleaseWithoutChanges, Create/Delete where exposed, read-only paged catalogs.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 527 Td (Local Folder via File System Access API; Google Drive via OAuth; IndexedDB fallback;) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 515 Td (localStorage last resort.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 503 Td (Newest-first bounded paging; Finance/Health month indexes; direct path lookup;) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 491 Td (reports/exports use bounded batches.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 479 Td (Providers are explicit, not synchronized; changing source does not automatically) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 467 Td (move/copy data; permissions may need reconnection.) Tj ET
+BT /F1 13 Tf 0.08 0.42 0.40 rg 42 450 Td (16. Deployment and limitations) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 431 Td (Static Blazor WebAssembly Progressive Web App hosted by GitHub Pages; no hosted Web API) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 419 Td (persistence backend.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 407 Td (Network services require internet and separate permissions; browser features vary by) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 395 Td (platform.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 383 Td (Background work/alerts not guaranteed after browser close; no sub-millisecond physical) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 371 Td (storage/network I/O guarantee.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 359 Td (Optional AI uses configured local Ollama or supported cloud connection; learning) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 347 Td (assistant, not app-action executor; private records not automatically ingested into) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 335 Td (persistent RAG.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 323 Td (Users review OCR/imports, finance allocations, resume suggestions, and health records.) Tj ET
+BT /F1 13 Tf 0.08 0.42 0.40 rg 42 306 Td (17. Source map) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 287 Td (SmnticEdtn-II/src/Apps/WebApp - browser application.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 275 Td (SmnticEdtn-II/src/Apps/Creator - Windows exam-authoring/publishing application.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 263 Td (SmnticEdtn-II/src/Dependencies/ProfessionalHub - canonical infrastructure, domain, AI,) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 251 Td (portable runtime, advertising prototype.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 239 Td (SmnticEdtn-II/src/Dependencies/OmniFlow - agent runtime, retrieval/RAG, Blazor chat.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 227 Td (SmnticEdtn-II/src/Dependencies/OpenExam - exam authoring, simulation, storage, file) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 215 Td (formats.) Tj ET
+BT /F1 8.5 Tf 0.13 0.18 0.22 rg 42 203 Td (SmnticEdtn-II/src/Tests - automated tests for ProfessionalHub, OmniFlow, OpenExam.) Tj ET
+BT /F1 7 Tf 0.4 0.45 0.5 rg 42 24 Td (ProfessionalHub V3 Feature Catalogue | Version 2 | Page 3 of 3) Tj ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000323 00000 n 
+0000005636 00000 n 
+0000005762 00000 n 
+0000011045 00000 n 
+0000011171 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+16029
+%%EOF

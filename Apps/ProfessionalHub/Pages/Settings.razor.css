@@ -1,0 +1,19 @@
+.ph-settings-workspace{max-width:1200px;margin:2rem auto 4rem;padding:0 1.25rem;color:var(--ph-text,#172b4d)}
+.ph-settings-heading{margin-bottom:1.35rem}
+.ph-settings-heading .oes-eyebrow{color:var(--ph-accent,#117c79);font-size:.76rem;font-weight:800;letter-spacing:.13em}
+.ph-settings-heading h1{margin:.45rem 0;font-size:clamp(2rem,4vw,2.8rem);color:var(--ph-text,#172b4d)}
+.ph-settings-heading p{margin:0;color:var(--ph-muted,#62748b);line-height:1.55}
+.ph-settings-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;padding:.55rem;margin:1.25rem 0 1.15rem;border:1px solid var(--ph-border,#d7e1ed);border-radius:1rem;background:var(--ph-panel,#f4f7fb)}
+.ph-settings-tab{display:flex;align-items:center;gap:.8rem;min-width:0;padding:.85rem 1rem;border:1px solid transparent;border-radius:.75rem;background:transparent;color:var(--ph-text,#294253);text-align:left;cursor:pointer;transition:background .16s ease,border-color .16s ease,box-shadow .16s ease}
+.ph-settings-tab:hover{background:var(--ph-surface,#fff);border-color:var(--ph-border,#d7e1ed)}
+.ph-settings-tab.active{background:var(--ph-surface,#fff);border-color:var(--ph-accent,#117c79);box-shadow:0 3px 12px rgba(15,35,52,.08)}
+.ph-settings-tab-icon{display:grid;place-items:center;flex:0 0 2.35rem;width:2.35rem;height:2.35rem;border-radius:.7rem;background:var(--ph-panel,#edf3f8);color:var(--ph-accent,#087c78);font-size:1.15rem;font-weight:800}
+.ph-settings-tab>span:last-child{display:grid;gap:.18rem;min-width:0}
+.ph-settings-tab strong{font-size:.95rem}
+.ph-settings-tab small{color:var(--ph-muted,#718096);font-size:.76rem;line-height:1.3}
+.ph-settings-tab-panel{min-width:0}
+.ph-settings-tab-panel>.ph-config-section{margin:1rem 0}
+.ph-settings-inline-link{padding:0;border:0;background:none;color:var(--ph-accent,#087c78);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.ph-settings-inline-link:focus-visible,.ph-settings-tab:focus-visible{outline:3px solid color-mix(in srgb,var(--ph-accent,#087c78) 45%,transparent);outline-offset:3px}
+@media(max-width:760px){.ph-settings-tabs{grid-template-columns:1fr;gap:.4rem}.ph-settings-tab{padding:.7rem .8rem}.ph-settings-tab-icon{flex-basis:2.1rem;width:2.1rem;height:2.1rem}}
+@media(min-width:761px) and (max-width:980px){.ph-settings-tab{padding:.7rem}.ph-settings-tab-icon{display:none}}

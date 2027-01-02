@@ -1,0 +1,18 @@
+@using System.Globalization
+@using Radzen.Blazor.Spreadsheet
+
+<RadzenNumeric TValue="decimal?" Value="@selectedNumber" Change="CommitNumberAsync" Format="0.########" ShowUpDown="false" Style="width:100%;min-width:8rem" />
+
+@code {
+    [Parameter, EditorRequired] public SpreadsheetCellEditContext Context { get; set; } = default!;
+    private decimal? selectedNumber;
+
+    protected override void OnParametersSet()
+    {
+        selectedNumber = decimal.TryParse(Context.FormattedValue, NumberStyles.Number, CultureInfo.InvariantCulture, out var value)
+            ? value
+            : null;
+    }
+
+    private Task CommitNumberAsync(decimal? value) => Context.CommitAsync(value);
+}

@@ -1,0 +1,2635 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R 18 0 R 20 0 R 22 0 R 24 0 R 26 0 R 28 0 R 30 0 R 32 0 R 34 0 R] /Count 15 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Length 5771 >>
+stream
+BT
+/F2 18 Tf
+1 0 0 1 56 748 Tm
+(ProfessionalHub V3 Complete Feature Catalogue) Tj
+/F1 8.3 Tf
+1 0 0 1 56 716 Tm
+(Document type: Product feature specification and implementation reference) Tj
+/F1 8.3 Tf
+1 0 0 1 56 705.5 Tm
+(Version: 3.0) Tj
+/F1 8.3 Tf
+1 0 0 1 56 695 Tm
+(Review date: 12 December 2026) Tj
+/F1 8.3 Tf
+1 0 0 1 56 684.5 Tm
+(Implementation baseline: completion/professionalhub-final) Tj
+/F1 8.3 Tf
+1 0 0 1 56 674 Tm
+(Deployment model: Static Blazor WebAssembly Progressive Web App on GitHub Pages) Tj
+/F1 8.3 Tf
+1 0 0 1 56 663.5 Tm
+(Companion documents: Canonical Collection Implementation Architecture and Browser Storage Review) Tj
+/F1 7 Tf
+1 0 0 1 56 649 Tm
+(________________________________________________________________________________) Tj
+/F2 13 Tf
+1 0 0 1 56 636 Tm
+(Document purpose and status language) Tj
+/F1 8.3 Tf
+1 0 0 1 56 611 Tm
+(This catalogue describes the user-facing capabilities, workflows, data ownership, integrations, operating) Tj
+/F1 8.3 Tf
+1 0 0 1 56 600.5 Tm
+(boundaries, and implementation status of ProfessionalHub V3. It expands the short feature summary into a product) Tj
+/F1 8.3 Tf
+1 0 0 1 56 590 Tm
+(reference suitable for implementation review, acceptance testing, maintenance, and future development.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 575.5 Tm
+(The catalogue is based on the current final working branch source inventory and the architecture/backlog) Tj
+/F1 8.3 Tf
+1 0 0 1 56 565 Tm
+(documentation available during this review. A capability marked Implemented source reviewed has a corresponding) Tj
+/F1 8.3 Tf
+1 0 0 1 56 554.5 Tm
+(implementation in the reviewed branch. It does not automatically mean that every browser, provider, external) Tj
+/F1 8.3 Tf
+1 0 0 1 56 544 Tm
+(account, or end-to-end scenario has passed user acceptance testing.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 529.5 Tm
+(Status meanings:) Tj
+/F1 8.3 Tf
+1 0 0 1 66 515 Tm
+(- Implemented source reviewed: the corresponding UI/service/source implementation is present.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 504.5 Tm
+(- Implemented with runtime boundary: the implementation exists, but behavior depends on browser permissions,) Tj
+/F1 8.3 Tf
+1 0 0 1 66 494 Tm
+(external providers, or real-world configuration.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 483.5 Tm
+(- Partial / prototype: some foundation or configuration exists, but the complete user-facing workflow is not) Tj
+/F1 8.3 Tf
+1 0 0 1 66 473 Tm
+(implemented.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 462.5 Tm
+(- Not enabled: intentionally not active in the current deployment.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 452 Tm
+(- Manual verification required: source-level checks are insufficient; a real browser, account, or device test is) Tj
+/F1 8.3 Tf
+1 0 0 1 66 441.5 Tm
+(required.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 427 Tm
+(Do not interpret a planned capability or a technical foundation as a completed user-facing feature.) Tj
+/F2 13 Tf
+1 0 0 1 56 412.5 Tm
+(1. Product overview) Tj
+/F1 8.3 Tf
+1 0 0 1 56 387.5 Tm
+(ProfessionalHub is a browser-based personal productivity workspace that brings career development, job) Tj
+/F1 8.3 Tf
+1 0 0 1 56 377 Tm
+(applications, examination preparation, personal records, household finance, health information, reminders, document) Tj
+/F1 8.3 Tf
+1 0 0 1 56 366.5 Tm
+(processing, and reporting into one application.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 352 Tm
+(The product has two principal applications:) Tj
+/F1 8.3 Tf
+1 0 0 1 66 337.5 Tm
+(- ProfessionalHub WebApp a static Blazor WebAssembly application for day-to-day use. It is hosted as a static) Tj
+/F1 8.3 Tf
+1 0 0 1 66 327 Tm
+(site and does not depend on a ProfessionalHub-hosted Web API for durable record storage.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 316.5 Tm
+(- ProfessionalHub Creator a Windows desktop application built with Avalonia. It is used to author examination) Tj
+/F1 8.3 Tf
+1 0 0 1 66 306 Tm
+(content, validate and preview it, publish exam files, and manage website configuration signing.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 291.5 Tm
+(Shared libraries provide canonical record ownership and storage, domain functionality, AI runtime components,) Tj
+/F1 8.3 Tf
+1 0 0 1 56 281 Tm
+(examination authoring/simulation, and related services.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 266.5 Tm
+(Product principles) Tj
+/F1 8.3 Tf
+1 0 0 1 66 246.5 Tm
+(- One recognizable workspace with specialist screens for workflows that need their own rules.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 236 Tm
+(- User-owned records stored in an explicitly selected data source.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 225.5 Tm
+(- Clear separation between Google identity sign-in and data-source authorization.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 215 Tm
+(- Direct record lookup and bounded list loading rather than loading entire collections before a screen can) Tj
+/F1 8.3 Tf
+1 0 0 1 66 204.5 Tm
+(render.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 194 Tm
+(- Review before committing extracted, imported, or AI-suggested content.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 183.5 Tm
+(- Explicit limitations for browser notifications, external integrations, and offline/background behavior.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 173 Tm
+(- No automatic transfer or conversion of records when a user changes data sources.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 162.5 Tm
+(- No sample personal records seeded into a user's data source.) Tj
+/F2 13 Tf
+1 0 0 1 56 148 Tm
+(2. Sign-in, identity, and session) Tj
+/F1 8.3 Tf
+1 0 0 1 56 123 Tm
+(Status: Implemented with runtime boundary) Tj
+/F2 10.5 Tf
+1 0 0 1 56 108.5 Tm
+(2.1 Google sign-in) Tj
+/F1 8.3 Tf
+1 0 0 1 66 88.5 Tm
+(- Users can start sign-in through the Google identity flow.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 78 Tm
+(- The callback route completes the browser sign-in process.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 67.5 Tm
+(- The application maintains browser authentication state for protected application pages.) Tj
+/F1 7 Tf
+1 0 0 1 56 28 Tm
+(ProfessionalHub V3 Feature Catalogue | Version 3.0 | Page 1 of 15) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
+endobj
+7 0 obj
+<< /Length 5412 >>
+stream
+BT
+/F1 8.3 Tf
+1 0 0 1 66 748 Tm
+(- A remembered, non-sensitive return-sign-in preference can support a later visit when Google and browser policy) Tj
+/F1 8.3 Tf
+1 0 0 1 66 737.5 Tm
+(permit it.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 727 Tm
+(- Sign-out clears the application's remembered return-sign-in preference.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 712.5 Tm
+(2.2 Identity and storage are separate) Tj
+/F1 8.3 Tf
+1 0 0 1 56 692.5 Tm
+(Signing in identifies the user. It does not, by itself, select or authorize a storage provider.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 678 Tm
+(- Google identity sign-in and Google Drive data access are separate permissions.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 667.5 Tm
+(- A Local Folder requires browser File System Access permission.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 657 Tm
+(- Google Drive access requires the relevant OAuth authorization and a usable access token.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 646.5 Tm
+(- A saved provider selection is not proof that its permission is still valid.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 636 Tm
+(- When access expires, the application should ask the user to reconnect the selected source rather than silently) Tj
+/F1 8.3 Tf
+1 0 0 1 66 625.5 Tm
+(selecting a different source.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 611 Tm
+(2.3 Session boundaries) Tj
+/F1 8.3 Tf
+1 0 0 1 66 591 Tm
+(- Short-lived authentication values and OAuth nonce/state are browser-session data.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 580.5 Tm
+(- Google Drive access tokens are short-lived browser-session values.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 570 Tm
+(- Durable feature records belong to the selected data source.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 559.5 Tm
+(- Browser permission handles and notification permission are browser-scoped.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 549 Tm
+(- Signing out of the application is not a request to delete user records from the selected data source.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 534.5 Tm
+(2.4 Runtime verification) Tj
+/F1 8.3 Tf
+1 0 0 1 56 514.5 Tm
+(Verify first sign-in, callback, refresh, same-browser return, sign-out, permission expiry, and reconnection in) Tj
+/F1 8.3 Tf
+1 0 0 1 56 504 Tm
+(supported browsers. Automatic return sign-in depends on Google account state, prior consent, and browser policy; it) Tj
+/F1 8.3 Tf
+1 0 0 1 56 493.5 Tm
+(is not guaranteed.) Tj
+/F2 13 Tf
+1 0 0 1 56 479 Tm
+(3. Dashboard and Personal Workspace) Tj
+/F1 8.3 Tf
+1 0 0 1 56 454 Tm
+(Status: Implemented source reviewed; runtime verification required) Tj
+/F2 10.5 Tf
+1 0 0 1 56 439.5 Tm
+(3.1 Dashboard) Tj
+/F1 8.3 Tf
+1 0 0 1 56 419.5 Tm
+(The dashboard is the top-level entry point for the application. It provides navigation to the available work areas) Tj
+/F1 8.3 Tf
+1 0 0 1 56 409 Tm
+(and summarizes selected information where the relevant feature is enabled and its data source is ready.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 394.5 Tm
+(Dashboard panels must not become a reason to load every record in every feature. They should use bounded summaries) Tj
+/F1 8.3 Tf
+1 0 0 1 56 384 Tm
+(or module-provided read-only catalog access.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 369.5 Tm
+(3.2 Personal Workspace) Tj
+/F1 8.3 Tf
+1 0 0 1 56 349.5 Tm
+(The Personal Workspace provides a consolidated overview across personal work areas. Its purpose is to help users) Tj
+/F1 8.3 Tf
+1 0 0 1 56 339 Tm
+(find recent activity, search across workspace areas, identify items needing attention, and navigate to the owning) Tj
+/F1 8.3 Tf
+1 0 0 1 56 328.5 Tm
+(specialist feature.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 314 Tm
+(It is a navigation and overview surface, not a replacement data owner. Specialist modules continue to enforce their) Tj
+/F1 8.3 Tf
+1 0 0 1 56 303.5 Tm
+(own validation, history, permissions, and business rules.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 289 Tm
+(3.3 Cross-workspace behavior) Tj
+/F1 8.3 Tf
+1 0 0 1 66 269 Tm
+(- Search and recent activity provide routes to the relevant record or feature where supported.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 258.5 Tm
+(- Needs-attention cues should link to the owning feature for review.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 248 Tm
+(- Cross-feature readers use published contracts or read-only catalogs.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 237.5 Tm
+(- A consolidated screen must not directly update another module's stored records.) Tj
+/F2 13 Tf
+1 0 0 1 56 223 Tm
+(4. Resume analysis and career tools) Tj
+/F1 8.3 Tf
+1 0 0 1 56 198 Tm
+(Status: Implemented source reviewed; document-quality verification remains user-reviewed) Tj
+/F2 10.5 Tf
+1 0 0 1 56 183.5 Tm
+(4.1 ATS compatibility analysis) Tj
+/F1 8.3 Tf
+1 0 0 1 66 163.5 Tm
+(- Accepts supported resume documents, including PDF and DOCX in the ATS workflow.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 153 Tm
+(- Extracts readable resume content for analysis.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 142.5 Tm
+(- Evaluates practical ATS factors such as contact information, standard section structure, document length,) Tj
+/F1 8.3 Tf
+1 0 0 1 66 132 Tm
+(skills, and measurable achievements.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 121.5 Tm
+(- Presents an overall score with findings and improvement guidance.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 111 Tm
+(- Provides a printable analysis result.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 96.5 Tm
+(The score is an application assessment, not a guarantee that an employer's ATS will rank or accept the resume.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 82 Tm
+(4.2 Job description matching) Tj
+/F1 8.3 Tf
+1 0 0 1 66 62 Tm
+(- Accepts a job URL or pasted job description, together with resume content.) Tj
+/F1 7 Tf
+1 0 0 1 56 28 Tm
+(ProfessionalHub V3 Feature Catalogue | Version 3.0 | Page 2 of 15) Tj
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 7 0 R >>
+endobj
+9 0 obj
+<< /Length 4918 >>
+stream
+BT
+/F1 8.3 Tf
+1 0 0 1 66 748 Tm
+(- Compares job requirements and resume evidence.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 737.5 Tm
+(- Identifies matching terms, relevant skills, and apparent gaps.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 727 Tm
+(- Presents results for the user to review.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 712.5 Tm
+(The quality of a match depends on the text available from the supplied job description and resume. A URL may be) Tj
+/F1 8.3 Tf
+1 0 0 1 56 702 Tm
+(inaccessible or incomplete because of external site restrictions.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 687.5 Tm
+(4.3 Resume improvement) Tj
+/F1 8.3 Tf
+1 0 0 1 66 667.5 Tm
+(- Presents evidence-based suggestions derived from the resume and job context.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 657 Tm
+(- Lets the user review and select proposed changes.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 646.5 Tm
+(- Does not silently rewrite or submit a resume without user review.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 636 Tm
+(- Supports rechecking after the user applies selected changes.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 621.5 Tm
+(Suggestions should remain grounded in the user's actual experience. The application must not invent qualifications,) Tj
+/F1 8.3 Tf
+1 0 0 1 56 611 Tm
+(employers, dates, or achievements.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 596.5 Tm
+(4.4 Resume heading styles) Tj
+/F1 8.3 Tf
+1 0 0 1 66 576.5 Tm
+(- Applies supported heading styles to a saved DOCX resume.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 566 Tm
+(- Preserves an archived previous copy before a replacement is made.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 555.5 Tm
+(- The resulting document remains subject to user review in a compatible document editor.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 541 Tm
+(4.5 Exam recommendations from career evidence) Tj
+/F1 8.3 Tf
+1 0 0 1 66 521 Tm
+(- Uses resume/job-match skills to suggest relevant examinations.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 510.5 Tm
+(- Recommendations are separate from ATS and job-match scoring.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 500 Tm
+(- Passed-exam filtering is available where the signed-in candidate context supports it.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 489.5 Tm
+(- Recommendations do not change exam results or candidate records.) Tj
+/F2 13 Tf
+1 0 0 1 56 475 Tm
+(5. Job search and applications) Tj
+/F1 8.3 Tf
+1 0 0 1 56 450 Tm
+(Status: Implemented with external-provider boundary) Tj
+/F2 10.5 Tf
+1 0 0 1 56 435.5 Tm
+(5.1 Search configuration) Tj
+/F1 8.3 Tf
+1 0 0 1 56 415.5 Tm
+(Users can configure job-search preferences including:) Tj
+/F1 8.3 Tf
+1 0 0 1 66 401 Tm
+(- Target role groups and job titles.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 390.5 Tm
+(- Preferred locations.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 380 Tm
+(- Selected job sources.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 369.5 Tm
+(- Optional provider credentials for sources that require them.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 359 Tm
+(- Personal search choices stored with the selected data source where applicable.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 344.5 Tm
+(Built-in public sources do not necessarily require a personal key. Credential-based providers depend on the user's) Tj
+/F1 8.3 Tf
+1 0 0 1 56 334 Tm
+(own account, key, quotas, and provider availability.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 319.5 Tm
+(5.2 Search and review) Tj
+/F1 8.3 Tf
+1 0 0 1 66 299.5 Tm
+(- Search selected sources for matching opportunities.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 289 Tm
+(- Filter fetched results locally.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 278.5 Tm
+(- Inspect job details and source information.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 268 Tm
+(- Handle provider failures and unavailable sources without treating them as successful searches.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 257.5 Tm
+(- Results depend on source freshness, query limits, network access, and provider terms.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 243 Tm
+(5.3 Application tracking) Tj
+/F1 8.3 Tf
+1 0 0 1 66 223 Tm
+(- Save selected jobs as applications.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 212.5 Tm
+(- Track the application status.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 202 Tm
+(- Associate a tailored resume or related career document.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 191.5 Tm
+(- Revisit saved applications through the applications workspace.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 177 Tm
+(Saving a job is not the same as submitting an application to an employer. External application submission remains) Tj
+/F1 8.3 Tf
+1 0 0 1 56 166.5 Tm
+(on the employer's site unless a specific supported integration says otherwise.) Tj
+/F2 13 Tf
+1 0 0 1 56 152 Tm
+(6. Career Workspace and document management) Tj
+/F1 8.3 Tf
+1 0 0 1 56 127 Tm
+(Status: Implemented source reviewed) Tj
+/F2 10.5 Tf
+1 0 0 1 56 112.5 Tm
+(6.1 Folder and category organization) Tj
+/F1 8.3 Tf
+1 0 0 1 66 92.5 Tm
+(- Organizes career and identity documents into configured categories and folder groups.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 82 Tm
+(- Supports subfolder organization within the configured workspace.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 71.5 Tm
+(- Supports search and filtering.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 61 Tm
+(- Supports reordering within a group.) Tj
+/F1 7 Tf
+1 0 0 1 56 28 Tm
+(ProfessionalHub V3 Feature Catalogue | Version 3.0 | Page 3 of 15) Tj
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 9 0 R >>
+endobj
+11 0 obj
+<< /Length 4782 >>
+stream
+BT
+/F1 8.3 Tf
+1 0 0 1 66 748 Tm
+(- Presents a unified document workspace without removing specialist career workflows.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 733.5 Tm
+(6.2 Document operations) Tj
+/F1 8.3 Tf
+1 0 0 1 56 713.5 Tm
+(For supported document types, the workspace provides the applicable operations:) Tj
+/F1 8.3 Tf
+1 0 0 1 66 699 Tm
+(- Add/upload a document.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 688.5 Tm
+(- Open a document in the in-app viewer when requested.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 678 Tm
+(- Preview the attachment.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 667.5 Tm
+(- Edit searchable or extracted text where supported.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 657 Tm
+(- Save the edited content.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 646.5 Tm
+(- Print the document.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 636 Tm
+(- Replace a document while retaining version history.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 625.5 Tm
+(- Inspect prior saved versions.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 611 Tm
+(The viewer loads document content on demand rather than requiring every attachment to be loaded with the initial) Tj
+/F1 8.3 Tf
+1 0 0 1 56 600.5 Tm
+(workspace list.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 586 Tm
+(6.3 Version handling) Tj
+/F1 8.3 Tf
+1 0 0 1 66 566 Tm
+(- A newly saved document begins its version sequence.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 555.5 Tm
+(- Subsequent accepted saves create a new version rather than silently overwriting the historical snapshot.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 545 Tm
+(- Historical versions can be opened for inspection or restored through the document version workflow.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 534.5 Tm
+(- The current document remains the active editable version.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 524 Tm
+(- A concurrent update must not silently overwrite a newer saved version.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 509.5 Tm
+(6.4 Resume generator) Tj
+/F1 8.3 Tf
+1 0 0 1 56 489.5 Tm
+(The resume generator includes supported presentation styles:) Tj
+/F1 8.3 Tf
+1 0 0 1 66 475 Tm
+(- Executive / Classic.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 464.5 Tm
+(- Modern Two-Column.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 454 Tm
+(- Technical / Compact.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 439.5 Tm
+(The user can choose sections and photo usage, edit resume text, preview the result, print, and save the generated) Tj
+/F1 8.3 Tf
+1 0 0 1 56 429 Tm
+(document. The generated output must be checked by the user for accuracy and layout before it is submitted) Tj
+/F1 8.3 Tf
+1 0 0 1 56 418.5 Tm
+(externally.) Tj
+/F2 13 Tf
+1 0 0 1 56 404 Tm
+(7. Open Exam Suite candidate experience) Tj
+/F1 8.3 Tf
+1 0 0 1 56 379 Tm
+(Status: Implemented source reviewed; external scheduling/payment dependencies apply where configured) Tj
+/F2 10.5 Tf
+1 0 0 1 56 364.5 Tm
+(7.1 Candidate profile and exam library) Tj
+/F1 8.3 Tf
+1 0 0 1 66 344.5 Tm
+(- Candidate profile and eligibility context.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 334 Tm
+(- Published exam library.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 323.5 Tm
+(- Search and filtering.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 313 Tm
+(- Grid and list presentation modes.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 302.5 Tm
+(- Exam details and applicable rules.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 288 Tm
+(7.2 Exam attempts) Tj
+/F1 8.3 Tf
+1 0 0 1 66 268 Tm
+(- Practice and real examination attempts, subject to the exam's configuration and candidate rules.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 257.5 Tm
+(- Attempt history.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 247 Tm
+(- Results and review information available for the exam type.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 236.5 Tm
+(- Candidate progress is distinct from the Creator's authoring workspace.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 222 Tm
+(7.3 Certificates and achievements) Tj
+/F1 8.3 Tf
+1 0 0 1 66 202 Tm
+(- Certificate generation for qualifying results.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 191.5 Tm
+(- Shareable achievement pages where enabled.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 181 Tm
+(- Print and save certificate output.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 170.5 Tm
+(- Achievement pages represent the result data published by the exam system; they are not an independent) Tj
+/F1 8.3 Tf
+1 0 0 1 66 160 Tm
+(accreditation authority.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 145.5 Tm
+(7.4 Examination scheduling) Tj
+/F1 8.3 Tf
+1 0 0 1 66 125.5 Tm
+(- Schedule a real examination where the exam configuration supports scheduling.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 115 Tm
+(- Reschedule or cancel an existing scheduled examination where allowed.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 104.5 Tm
+(- Configure reminder intervals.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 94 Tm
+(- Review active and closed scheduled examinations.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 83.5 Tm
+(- Inspect version history for scheduled examination records where exposed.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 69 Tm
+(Scheduling rules, availability, and any external booking or payment dependency are determined by the configured) Tj
+/F1 8.3 Tf
+1 0 0 1 56 58.5 Tm
+(exam workflow.) Tj
+/F1 7 Tf
+1 0 0 1 56 28 Tm
+(ProfessionalHub V3 Feature Catalogue | Version 3.0 | Page 4 of 15) Tj
+ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 11 0 R >>
+endobj
+13 0 obj
+<< /Length 4609 >>
+stream
+BT
+/F2 13 Tf
+1 0 0 1 56 748 Tm
+(8. ProfessionalHub Creator examination authoring) Tj
+/F1 8.3 Tf
+1 0 0 1 56 723 Tm
+(Status: Implemented source reviewed) Tj
+/F1 8.3 Tf
+1 0 0 1 56 708.5 Tm
+(Creator is a Windows Avalonia desktop application, separate from the static WebApp.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 694 Tm
+(8.1 Workspace and file operations) Tj
+/F1 8.3 Tf
+1 0 0 1 66 674 Tm
+(- Create a new examination definition.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 663.5 Tm
+(- Open an existing examination file.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 653 Tm
+(- Save and Save As.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 642.5 Tm
+(- Import/export JSON.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 632 Tm
+(- Import/export XML.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 621.5 Tm
+(- Export PDF.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 611 Tm
+(- Edit exam-level properties.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 596.5 Tm
+(8.2 Sections and questions) Tj
+/F1 8.3 Tf
+1 0 0 1 66 576.5 Tm
+(- Create and edit exam sections.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 566 Tm
+(- Create and edit questions.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 555.5 Tm
+(- Edit question content and supported answer/correction settings.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 545 Tm
+(- Navigate the exam structure through the authoring outline.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 534.5 Tm
+(- Preview questions and exam presentation.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 524 Tm
+(- Validate exam definitions and review validation findings.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 513.5 Tm
+(- Undo and redo supported editing actions.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 499 Tm
+(8.3 Presentation and authoring support) Tj
+/F1 8.3 Tf
+1 0 0 1 66 479 Tm
+(- Select supported Creator themes.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 468.5 Tm
+(- Use authoring dialogs for unsaved changes and other operations.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 458 Tm
+(- Access application information and changelog views.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 447.5 Tm
+(- Use localized/shared message and toast services where wired into the workflow.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 433 Tm
+(8.4 Publishing) Tj
+/F1 8.3 Tf
+1 0 0 1 66 413 Tm
+(- Configure GitHub repository owner, repository, branch, and destination path.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 402.5 Tm
+(- Publish examination files to the configured GitHub repository.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 392 Tm
+(- Publishing settings are stored on the Windows machine.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 381.5 Tm
+(- The GitHub publishing token is protected using Windows DPAPI for the current Windows user.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 371 Tm
+(- Publishing is an explicit Creator operation; it is not a background synchronization of the entire repository.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 356.5 Tm
+(The target branch and path are configurable. The current product workflow must not imply that publishing an exam) Tj
+/F1 8.3 Tf
+1 0 0 1 56 346 Tm
+(authorizes changes to unrelated branches or files.) Tj
+/F2 13 Tf
+1 0 0 1 56 331.5 Tm
+(9. Creator website configuration signing) Tj
+/F1 8.3 Tf
+1 0 0 1 56 306.5 Tm
+(Status: Implemented source reviewed) Tj
+/F2 10.5 Tf
+1 0 0 1 56 292 Tm
+(9.1 Owner signing key) Tj
+/F1 8.3 Tf
+1 0 0 1 66 272 Tm
+(- Create or rotate the owner signing key.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 261.5 Tm
+(- The private key is protected using Windows DPAPI with the current-user scope.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 251 Tm
+(- The private key is kept in the Creator user's local application-data directory.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 240.5 Tm
+(- Export the public key for the website's verification configuration.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 226 Tm
+(9.2 Sign website configuration) Tj
+/F1 8.3 Tf
+1 0 0 1 66 206 Tm
+(- Select a readable appsettings.json.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 195.5 Tm
+(- Select an output path for the signed configuration envelope.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 185 Tm
+(- Sign the original configuration bytes.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 174.5 Tm
+(- Produce a signed envelope containing the payload and signature.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 160 Tm
+(9.3 Security boundary) Tj
+/F1 8.3 Tf
+1 0 0 1 56 140 Tm
+(A digital signature proves origin and integrity when verified against the trusted public key. It does not encrypt) Tj
+/F1 8.3 Tf
+1 0 0 1 56 129.5 Tm
+(the configuration. Values in the payload remain readable to anyone who can access the published file. Do not place) Tj
+/F1 8.3 Tf
+1 0 0 1 56 119 Tm
+(passwords, private API keys, OAuth client secrets, or other confidential values in a static website configuration) Tj
+/F1 8.3 Tf
+1 0 0 1 56 108.5 Tm
+(file.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 94 Tm
+(The private signing key must never be included in the WebApp, website output, or GitHub publication.) Tj
+/F2 13 Tf
+1 0 0 1 56 79.5 Tm
+(10. Personal Workspace Directory) Tj
+/F1 7 Tf
+1 0 0 1 56 28 Tm
+(ProfessionalHub V3 Feature Catalogue | Version 3.0 | Page 5 of 15) Tj
+ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 13 0 R >>
+endobj
+15 0 obj
+<< /Length 4594 >>
+stream
+BT
+/F1 8.3 Tf
+1 0 0 1 56 748 Tm
+(Status: Implemented source reviewed) Tj
+/F2 10.5 Tf
+1 0 0 1 56 733.5 Tm
+(10.1 People and organizations) Tj
+/F1 8.3 Tf
+1 0 0 1 66 713.5 Tm
+(- Maintain people and organization records.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 703 Tm
+(- Import supported spreadsheet data.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 692.5 Tm
+(- Display contact photos in the gallery.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 682 Tm
+(- Search and browse directory entries.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 667.5 Tm
+(10.2 Cross-feature links) Tj
+/F1 8.3 Tf
+1 0 0 1 56 647.5 Tm
+(Directory entries can be associated with relevant finance, health, and vault information through supported links.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 637 Tm
+(The Directory remains the owner of its own contact records; linked feature records remain owned by their respective) Tj
+/F1 8.3 Tf
+1 0 0 1 56 626.5 Tm
+(modules.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 612 Tm
+(10.3 Photo boundary) Tj
+/F1 8.3 Tf
+1 0 0 1 56 592 Tm
+(Contact/profile photos are image assets, not general document imports. Their accepted formats and storage behavior) Tj
+/F1 8.3 Tf
+1 0 0 1 56 581.5 Tm
+(are specific to the photo workflow.) Tj
+/F2 13 Tf
+1 0 0 1 56 567 Tm
+(11. Income and Expenditure) Tj
+/F1 8.3 Tf
+1 0 0 1 56 542 Tm
+(Status: Implemented source reviewed; financial allocation requires user review) Tj
+/F2 10.5 Tf
+1 0 0 1 56 527.5 Tm
+(11.1 Financial records) Tj
+/F1 8.3 Tf
+1 0 0 1 66 507.5 Tm
+(- Record monthly income.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 497 Tm
+(- Record cash transactions.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 486.5 Tm
+(- Track household expenses.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 476 Tm
+(- Track vehicle expenses.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 465.5 Tm
+(- Review imported bank/payment records.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 455 Tm
+(- Use spreadsheet-style entry for supported transaction workflows.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 444.5 Tm
+(- Use saved import templates and mappings where configured.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 434 Tm
+(- Export monthly data to CSV.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 419.5 Tm
+(11.2 Bill OCR and reconciliation) Tj
+/F1 8.3 Tf
+1 0 0 1 66 399.5 Tm
+(- Upload supported bill documents or images through the finance workflow.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 389 Tm
+(- Extract merchant and date information.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 378.5 Tm
+(- Extract line items, taxes, and discounts where readable.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 368 Tm
+(- Present extracted values for review.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 357.5 Tm
+(- Reconcile the calculated/printed total before saving.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 347 Tm
+(- Flag differences for user correction rather than silently accepting an incorrect total.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 332.5 Tm
+(OCR is an extraction aid. The user remains responsible for confirming merchant, date, amounts, tax, discount, and) Tj
+/F1 8.3 Tf
+1 0 0 1 56 322 Tm
+(line-item accuracy.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 307.5 Tm
+(11.3 Contributors and allocation) Tj
+/F1 8.3 Tf
+1 0 0 1 66 287.5 Tm
+(- Create contributors.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 277 Tm
+(- Archive contributors without treating archive as deletion of historical financial activity.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 266.5 Tm
+(- Assign transactions or bill lines to contributors.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 256 Tm
+(- Support individual and grouped allocation workflows, including selection and drag-and-drop where provided.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 245.5 Tm
+(- Review balances and outstanding amounts.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 231 Tm
+(11.4 Splits and settlements) Tj
+/F1 8.3 Tf
+1 0 0 1 66 211 Tm
+(- Split a transaction across contributors or categories as supported by the record workflow.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 200.5 Tm
+(- Record who paid the amount upfront.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 190 Tm
+(- Track due dates and balances.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 179.5 Tm
+(- Record settlement/payment activity.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 169 Tm
+(- Review settlement history and version history.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 158.5 Tm
+(- Configure the financial-year start month.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 144 Tm
+(A multi-record save may consist of multiple individual canonical writes. Unless a transaction boundary is) Tj
+/F1 8.3 Tf
+1 0 0 1 56 133.5 Tm
+(explicitly implemented, a provider failure part-way through may leave earlier writes saved. Reload and review the) Tj
+/F1 8.3 Tf
+1 0 0 1 56 123 Tm
+(current records before retrying.) Tj
+/F2 13 Tf
+1 0 0 1 56 108.5 Tm
+(12. Personal Health Journal) Tj
+/F1 8.3 Tf
+1 0 0 1 56 83.5 Tm
+(Status: Implemented source reviewed; personal record-keeping only) Tj
+/F2 10.5 Tf
+1 0 0 1 56 69 Tm
+(12.1 Family profiles) Tj
+/F1 7 Tf
+1 0 0 1 56 28 Tm
+(ProfessionalHub V3 Feature Catalogue | Version 3.0 | Page 6 of 15) Tj
+ET
+endstream
+endobj
+16 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 15 0 R >>
+endobj
+17 0 obj
+<< /Length 4505 >>
+stream
+BT
+/F1 8.3 Tf
+1 0 0 1 66 748 Tm
+(- Maintain family member profiles.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 737.5 Tm
+(- Associate supported health records with the relevant person.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 727 Tm
+(- Browse and manage family records through the health workspace.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 712.5 Tm
+(12.2 Prescription medicines) Tj
+/F1 8.3 Tf
+1 0 0 1 66 692.5 Tm
+(- Maintain prescription medicine information.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 682 Tm
+(- Associate a medicine with a person.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 671.5 Tm
+(- Use the supported spreadsheet editing workflow.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 661 Tm
+(- Preserve date-cell selection and person selection behavior in the medicine workbook.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 650.5 Tm
+(- Review saved medicine records and their versions.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 640 Tm
+(- Share supported information using available email/WhatsApp hand-off links.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 625.5 Tm
+(12.3 Medical records and measurements) Tj
+/F1 8.3 Tf
+1 0 0 1 66 605.5 Tm
+(- Maintain clinical groups and medical records.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 595 Tm
+(- Record care visits.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 584.5 Tm
+(- Record lab measurements, values, units, reference ranges, and notes.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 574 Tm
+(- Import supported template-based files.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 563.5 Tm
+(- Preview parsed records before saving.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 553 Tm
+(- Assign imported records to family members.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 542.5 Tm
+(- Browse history by month.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 532 Tm
+(- Export supported records.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 521.5 Tm
+(- Inspect and restore versions where the record type exposes version history.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 507 Tm
+(12.4 Safety boundary) Tj
+/F1 8.3 Tf
+1 0 0 1 56 487 Tm
+(The Health Journal is for personal organization and tracking. It does not diagnose conditions, prescribe treatment,) Tj
+/F1 8.3 Tf
+1 0 0 1 56 476.5 Tm
+(validate a clinician's advice, or replace professional medical care. Users must verify imported values, units,) Tj
+/F1 8.3 Tf
+1 0 0 1 56 466 Tm
+(reference ranges, dates, and person assignment.) Tj
+/F2 13 Tf
+1 0 0 1 56 451.5 Tm
+(13. Household Stock) Tj
+/F1 8.3 Tf
+1 0 0 1 56 426.5 Tm
+(Status: Implemented source reviewed) Tj
+/F1 8.3 Tf
+1 0 0 1 66 412 Tm
+(- Maintain household stock items.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 401.5 Tm
+(- Record quantity, unit, and category.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 391 Tm
+(- Track usage rate and supplier lead time where provided.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 380.5 Tm
+(- Identify low-stock and projected replenishment needs.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 370 Tm
+(- Restock an item.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 359.5 Tm
+(- Snooze or dismiss an alert.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 349 Tm
+(- Import supported stock records.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 338.5 Tm
+(- Review version history where available.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 324 Tm
+(Stock alerts are estimates based on saved quantities and usage assumptions. They are not live supplier inventory or) Tj
+/F1 8.3 Tf
+1 0 0 1 56 313.5 Tm
+(purchase orders.) Tj
+/F2 13 Tf
+1 0 0 1 56 299 Tm
+(14. Personal Vault) Tj
+/F1 8.3 Tf
+1 0 0 1 56 274 Tm
+(Status: Implemented source reviewed; browser/session security boundary applies) Tj
+/F2 10.5 Tf
+1 0 0 1 56 259.5 Tm
+(14.1 Record categories) Tj
+/F1 8.3 Tf
+1 0 0 1 56 239.5 Tm
+(The Vault supports personal records across categories including:) Tj
+/F1 8.3 Tf
+1 0 0 1 66 225 Tm
+(- Identity.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 214.5 Tm
+(- Career.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 204 Tm
+(- Finance.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 193.5 Tm
+(- Household.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 183 Tm
+(- Vehicle.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 172.5 Tm
+(- Appliance.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 162 Tm
+(- Access information.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 147.5 Tm
+(14.2 Unlock and record handling) Tj
+/F1 8.3 Tf
+1 0 0 1 66 127.5 Tm
+(- Unlock the Vault using the configured passphrase workflow.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 117 Tm
+(- The current implementation's unlock state is limited to the current browser tab/session context.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 106.5 Tm
+(- Maintain vault entries and supported reminder state.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 96 Tm
+(- Attach proof files and open previews where supported.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 85.5 Tm
+(- Inspect maturity, expiry, and renewal milestones.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 75 Tm
+(- Review the Vault audit trail.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 64.5 Tm
+(- Verify the integrity hash chain.) Tj
+/F1 7 Tf
+1 0 0 1 56 28 Tm
+(ProfessionalHub V3 Feature Catalogue | Version 3.0 | Page 7 of 15) Tj
+ET
+endstream
+endobj
+18 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 17 0 R >>
+endobj
+19 0 obj
+<< /Length 4648 >>
+stream
+BT
+/F2 10.5 Tf
+1 0 0 1 56 748 Tm
+(14.3 Security boundary) Tj
+/F1 8.3 Tf
+1 0 0 1 56 728 Tm
+(The Vault is a personal record workspace, not a claim of a hardware-backed password manager or a certified) Tj
+/F1 8.3 Tf
+1 0 0 1 56 717.5 Tm
+(secrets-management service. Users should understand the current browser and storage-provider security boundaries) Tj
+/F1 8.3 Tf
+1 0 0 1 56 707 Tm
+(before storing highly sensitive credentials. Proof media has a dedicated storage area and should not be assumed to) Tj
+/F1 8.3 Tf
+1 0 0 1 56 696.5 Tm
+(synchronize identically to canonical YAML records across every provider.) Tj
+/F2 13 Tf
+1 0 0 1 56 682 Tm
+(15. Quick Capture) Tj
+/F1 8.3 Tf
+1 0 0 1 56 657 Tm
+(Status: Implemented source reviewed) Tj
+/F1 8.3 Tf
+1 0 0 1 66 642.5 Tm
+(- Create short-lived reference notes.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 632 Tm
+(- Use spreadsheet-style entry where available.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 621.5 Tm
+(- Filter and sort captures.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 611 Tm
+(- Apply supported text formatting.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 600.5 Tm
+(- Undo and redo supported edits.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 590 Tm
+(- Auto-save supported changes.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 579.5 Tm
+(- Import supported content.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 569 Tm
+(- Inspect record version history where exposed.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 554.5 Tm
+(Quick Capture is intended for transient notes and references, not as a substitute for specialist Finance, Health,) Tj
+/F1 8.3 Tf
+1 0 0 1 56 544 Tm
+(Career, or Vault records.) Tj
+/F2 13 Tf
+1 0 0 1 56 529.5 Tm
+(16. Reminders, reminder history, and scheduling) Tj
+/F1 8.3 Tf
+1 0 0 1 56 504.5 Tm
+(Status: Implemented with browser notification boundary) Tj
+/F2 10.5 Tf
+1 0 0 1 56 490 Tm
+(16.1 Reminder records) Tj
+/F1 8.3 Tf
+1 0 0 1 66 470 Tm
+(- Create color-coded reminder notes.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 459.5 Tm
+(- Use supported formatting and list tools.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 449 Tm
+(- Associate date/time information.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 438.5 Tm
+(- Configure one-time or repeating schedules.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 428 Tm
+(- Review missed reminder history.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 413.5 Tm
+(16.2 Notifications) Tj
+/F1 8.3 Tf
+1 0 0 1 66 393.5 Tm
+(- Browser notification permission is optional and controlled by the browser/user.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 383 Tm
+(- Scheduled reminder records can persist even when notification permission is off.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 372.5 Tm
+(- In-app reminders and browser notifications are distinct delivery mechanisms.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 362 Tm
+(- Device-level notification suppression and permission are browser-local.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 347.5 Tm
+(16.3 Background limitation) Tj
+/F1 8.3 Tf
+1 0 0 1 56 327.5 Tm
+(Browser-only alerts are not guaranteed when the application is closed, the browser is not running, the device is) Tj
+/F1 8.3 Tf
+1 0 0 1 56 317 Tm
+(asleep, or the browser restricts background execution. Do not describe these reminders as a guaranteed server-side) Tj
+/F1 8.3 Tf
+1 0 0 1 56 306.5 Tm
+(alarm service.) Tj
+/F2 13 Tf
+1 0 0 1 56 292 Tm
+(17. Communications and payments) Tj
+/F1 8.3 Tf
+1 0 0 1 56 267 Tm
+(Status: Implemented with external-account boundary) Tj
+/F2 10.5 Tf
+1 0 0 1 56 252.5 Tm
+(17.1 Gmail composition) Tj
+/F1 8.3 Tf
+1 0 0 1 66 232.5 Tm
+(- Prepare a Gmail message after the user grants the required Google permission.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 222 Tm
+(- The user remains in control of reviewing and sending the message.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 211.5 Tm
+(- Mail composition permission is separate from Google Drive data-source permission.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 197 Tm
+(17.2 LinkedIn post preparation) Tj
+/F1 8.3 Tf
+1 0 0 1 66 177 Tm
+(- Configure LinkedIn-related settings.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 166.5 Tm
+(- Prepare post content for review and copying.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 156 Tm
+(- Preparing or copying a post is not the same as publishing it to LinkedIn.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 145.5 Tm
+(- Do not claim a post was published unless a supported publish operation actually completes.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 131 Tm
+(17.3 Payment workflow) Tj
+/F1 8.3 Tf
+1 0 0 1 66 111 Tm
+(- Maintain manual payment details.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 100.5 Tm
+(- Configure pending payment setup where supported.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 90 Tm
+(- Resume pending items.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 79.5 Tm
+(- Submit transaction/payment details through the supported workflow.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 69 Tm
+(- Review payment history.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 58.5 Tm
+(- Inspect settlement version history.) Tj
+/F1 7 Tf
+1 0 0 1 56 28 Tm
+(ProfessionalHub V3 Feature Catalogue | Version 3.0 | Page 8 of 15) Tj
+ET
+endstream
+endobj
+20 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 19 0 R >>
+endobj
+21 0 obj
+<< /Length 4791 >>
+stream
+BT
+/F1 8.3 Tf
+1 0 0 1 56 748 Tm
+(Payment records and settlement records are not a payment processor or a bank ledger. External settlement) Tj
+/F1 8.3 Tf
+1 0 0 1 56 737.5 Tm
+(confirmation must be verified against the relevant provider or recipient.) Tj
+/F2 13 Tf
+1 0 0 1 56 723 Tm
+(18. Spreadsheet imports and document processing) Tj
+/F1 8.3 Tf
+1 0 0 1 56 698 Tm
+(Status: Implemented source reviewed; supported formats vary by feature) Tj
+/F2 10.5 Tf
+1 0 0 1 56 683.5 Tm
+(18.1 Shared import workflow) Tj
+/F1 8.3 Tf
+1 0 0 1 66 663.5 Tm
+(- Select the destination/feature.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 653 Tm
+(- Select a supported file or input method.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 642.5 Tm
+(- Validate the file signature/type.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 632 Tm
+(- Read supported spreadsheet or document content.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 621.5 Tm
+(- Match columns against a saved template or mapper where configured.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 611 Tm
+(- Review parsed rows and validation findings.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 600.5 Tm
+(- Correct or reject unsuitable content before saving.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 586 Tm
+(18.2 Saved templates and mappers) Tj
+/F1 8.3 Tf
+1 0 0 1 66 566 Tm
+(- Maintain reusable spreadsheet template definitions.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 555.5 Tm
+(- Maintain template mapper definitions.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 545 Tm
+(- Configure header matching and field mapping.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 534.5 Tm
+(- Reuse saved mappings in supported feature import workflows.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 524 Tm
+(- Review the destination data before committing imported rows.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 509.5 Tm
+(18.3 Supported formats) Tj
+/F1 8.3 Tf
+1 0 0 1 56 489.5 Tm
+(Across the application, supported formats include PDF, DOC/DOCX, XLS/XLSX, CSV, TXT, and common image formats. The) Tj
+/F1 8.3 Tf
+1 0 0 1 56 479 Tm
+(accepted formats are feature-specific; the presence of a format in one workflow does not mean every feature accepts) Tj
+/F1 8.3 Tf
+1 0 0 1 56 468.5 Tm
+(it.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 454 Tm
+(18.4 Document-purpose validation) Tj
+/F1 8.3 Tf
+1 0 0 1 56 434 Tm
+(Shared content-purpose assessment checks whether the submitted content is suitable for the selected destination.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 419.5 Tm
+(- Clearly mismatched content is rejected with an explanation.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 409 Tm
+(- Ambiguous content can require explicit user confirmation.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 398.5 Tm
+(- General-purpose destinations such as Quick Capture and general Vault proof attachments remain flexible.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 388 Tm
+(- Health/medical and finance/income destinations apply stricter purpose checks.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 377.5 Tm
+(- Cancelling a review must not silently discard the original file or the user's extracted content.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 367 Tm
+(- Image-only profile-photo pickers are separate from document-import workflows.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 352.5 Tm
+(Purpose assessment is a safeguard, not a perfect semantic classifier. Users must review the destination and) Tj
+/F1 8.3 Tf
+1 0 0 1 56 342 Tm
+(extracted data.) Tj
+/F2 13 Tf
+1 0 0 1 56 327.5 Tm
+(19. OCR browser-side extraction) Tj
+/F1 8.3 Tf
+1 0 0 1 56 302.5 Tm
+(Status: Implemented source reviewed; quality depends on input) Tj
+/F1 8.3 Tf
+1 0 0 1 66 288 Tm
+(- Rust/WebAssembly OCR is used for supported image/PDF extraction paths.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 277.5 Tm
+(- OCR runs in the browser-side processing architecture.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 267 Tm
+(- The application does not require a Python OCR service.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 256.5 Tm
+(- The OCR path does not require Ollama.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 246 Tm
+(- Extracted text can be reviewed and edited before it is submitted to the relevant processing/import workflow.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 235.5 Tm
+(- OCR output is not automatically treated as verified business data.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 221 Tm
+(Poor image quality, skew, low contrast, unusual fonts, tables, handwriting, and multi-page layouts can reduce) Tj
+/F1 8.3 Tf
+1 0 0 1 56 210.5 Tm
+(extraction accuracy. Users must verify the result.) Tj
+/F2 13 Tf
+1 0 0 1 56 196 Tm
+(20. Task Center) Tj
+/F1 8.3 Tf
+1 0 0 1 56 171 Tm
+(Status: Implemented source reviewed) Tj
+/F1 8.3 Tf
+1 0 0 1 56 156.5 Tm
+(Task Center is the shared view for submitted background document/import processing tasks.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 142 Tm
+(20.1 Task lifecycle) Tj
+/F1 8.3 Tf
+1 0 0 1 56 122 Tm
+(Task statuses include:) Tj
+/F1 8.3 Tf
+1 0 0 1 66 107.5 Tm
+(- Queued.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 97 Tm
+(- Pending.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 86.5 Tm
+(- Running.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 76 Tm
+(- Completed.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 65.5 Tm
+(- Failed.) Tj
+/F1 7 Tf
+1 0 0 1 56 28 Tm
+(ProfessionalHub V3 Feature Catalogue | Version 3.0 | Page 9 of 15) Tj
+ET
+endstream
+endobj
+22 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 21 0 R >>
+endobj
+23 0 obj
+<< /Length 4344 >>
+stream
+BT
+/F1 8.3 Tf
+1 0 0 1 66 748 Tm
+(- Interrupted.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 733.5 Tm
+(20.2 Progress and review) Tj
+/F1 8.3 Tf
+1 0 0 1 66 713.5 Tm
+(- View task type, title, file name, status, message, and timestamps.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 703 Tm
+(- View progress for running tasks where reported.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 692.5 Tm
+(- Review the result of a completed task when a result is available.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 682 Tm
+(- Reopen the source feature for failed or interrupted work.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 671.5 Tm
+(- Refresh the task list.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 661 Tm
+(- Load more history using bounded paging.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 650.5 Tm
+(- Clear completed, failed, and interrupted history while retaining queued, pending, and running work.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 636 Tm
+(20.3 Source-file retention boundary) Tj
+/F1 8.3 Tf
+1 0 0 1 56 616 Tm
+(Task history does not retain a copy of the original uploaded file. For failed or interrupted processing, the user) Tj
+/F1 8.3 Tf
+1 0 0 1 56 605.5 Tm
+(returns to the source feature and selects the original file again to restart the work.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 591 Tm
+(Task Center progress is operational state. It is not the authoritative owner of the business record that an import) Tj
+/F1 8.3 Tf
+1 0 0 1 56 580.5 Tm
+(or processing task may eventually create.) Tj
+/F2 13 Tf
+1 0 0 1 56 566 Tm
+(21. Exception Reports) Tj
+/F1 8.3 Tf
+1 0 0 1 56 541 Tm
+(Status: Implemented source reviewed; analysis does not mutate source records) Tj
+/F1 8.3 Tf
+1 0 0 1 56 526.5 Tm
+(Exception Reports provide a report builder for identifying saved records or operations that need attention.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 512 Tm
+(21.1 Record areas) Tj
+/F1 8.3 Tf
+1 0 0 1 56 492 Tm
+(The reviewed report builder exposes analysis areas including:) Tj
+/F1 8.3 Tf
+1 0 0 1 66 477.5 Tm
+(- Household Stock.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 467 Tm
+(- Income & Expenditure.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 456.5 Tm
+(- Medical Records.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 446 Tm
+(- Resume Analyses.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 435.5 Tm
+(- Application Operations.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 421 Tm
+(21.2 Check families) Tj
+/F1 8.3 Tf
+1 0 0 1 56 401 Tm
+(Supported report-builder checks include:) Tj
+/F1 8.3 Tf
+1 0 0 1 66 386.5 Tm
+(- Values above/below a threshold.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 376 Tm
+(- Low stock, availability, or activity.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 365.5 Tm
+(- Comparison against a reference or statistical value.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 355 Tm
+(- Highest/lowest ranking.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 344.5 Tm
+(- Failed or interrupted task/processing operations.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 330 Tm
+(21.3 Report controls) Tj
+/F1 8.3 Tf
+1 0 0 1 66 310 Tm
+(- Choose a record area.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 299.5 Tm
+(- Choose a check family.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 289 Tm
+(- Select the metric where applicable.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 278.5 Tm
+(- Configure the comparison condition and threshold.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 268 Tm
+(- Configure reference/average/median/best/worst comparison where applicable.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 257.5 Tm
+(- Configure top/bottom ranking and result count.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 247 Tm
+(- Set the lookback period where supported.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 236.5 Tm
+(- Run the report.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 226 Tm
+(- Filter report findings by status.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 215.5 Tm
+(- Save report definitions and configure severity alert rules where supported.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 205 Tm
+(- Export results to CSV or JSON.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 194.5 Tm
+(- Print the report.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 184 Tm
+(- Refresh results.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 173.5 Tm
+(- Navigate to Task Center for processing-task details.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 159 Tm
+(21.4 Data safety) Tj
+/F1 8.3 Tf
+1 0 0 1 56 139 Tm
+(Exception Reports read saved records and produce findings. They do not modify the source Finance, Health, Stock, or) Tj
+/F1 8.3 Tf
+1 0 0 1 56 128.5 Tm
+(Resume records. A finding is an item for user review, not an automatic correction.) Tj
+/F2 13 Tf
+1 0 0 1 56 114 Tm
+(22. Insights and reports) Tj
+/F1 8.3 Tf
+1 0 0 1 56 89 Tm
+(Status: Implemented source reviewed; browser-generated reports) Tj
+/F2 10.5 Tf
+1 0 0 1 56 74.5 Tm
+(22.1 Report domains) Tj
+/F1 7 Tf
+1 0 0 1 56 28 Tm
+(ProfessionalHub V3 Feature Catalogue | Version 3.0 | Page 10 of 15) Tj
+ET
+endstream
+endobj
+24 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 23 0 R >>
+endobj
+25 0 obj
+<< /Length 4332 >>
+stream
+BT
+/F1 8.3 Tf
+1 0 0 1 56 748 Tm
+(The Insights dashboard supports available report domains such as:) Tj
+/F1 8.3 Tf
+1 0 0 1 66 733.5 Tm
+(- Finance.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 723 Tm
+(- Household Stock.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 712.5 Tm
+(- Medical records.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 702 Tm
+(- Resume analysis.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 687.5 Tm
+(The available domains depend on feature enablement and data-source readiness.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 673 Tm
+(22.2 Report focus) Tj
+/F1 8.3 Tf
+1 0 0 1 56 653 Tm
+(Examples of report focus include:) Tj
+/F1 8.3 Tf
+1 0 0 1 66 638.5 Tm
+(- Finance net by category.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 628 Tm
+(- Monthly income versus expenditure.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 617.5 Tm
+(- Top expense categories.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 607 Tm
+(- Contributor balances due.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 596.5 Tm
+(- Current stock and low-stock gap.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 586 Tm
+(- Stock by category.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 575.5 Tm
+(- Medical measurements.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 565 Tm
+(- Medical visits and records by month.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 554.5 Tm
+(- Recent ATS score trends.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 540 Tm
+(22.3 Presentation) Tj
+/F1 8.3 Tf
+1 0 0 1 56 520 Tm
+(Supported visual/report styles include summary cards, KPI/scorecard/gauge presentations, tables/matrices, bar and) Tj
+/F1 8.3 Tf
+1 0 0 1 56 509.5 Tm
+(column charts, line and area charts, composition charts, and analytical/narrative report views where implemented.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 495 Tm
+(- Refresh report data.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 484.5 Tm
+(- Change report domain and focus.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 474 Tm
+(- Change visualization style.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 463.5 Tm
+(- Print or use the browser's Save as PDF workflow.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 453 Tm
+(- Ask questions about the current report where the report Q&A view is available.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 438.5 Tm
+(22.4 Product boundary) Tj
+/F1 8.3 Tf
+1 0 0 1 56 418.5 Tm
+(The dashboard offers Power BI-style presentation. It is not a connection to the Microsoft Power BI service and does) Tj
+/F1 8.3 Tf
+1 0 0 1 56 408 Tm
+(not imply a Power BI tenant, workspace, dataset, or license.) Tj
+/F2 13 Tf
+1 0 0 1 56 393.5 Tm
+(23. Settings and configuration) Tj
+/F1 8.3 Tf
+1 0 0 1 56 368.5 Tm
+(Status: Implemented source reviewed) Tj
+/F1 8.3 Tf
+1 0 0 1 56 354 Tm
+(Settings and Configuration are separate user-facing areas with distinct responsibilities.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 339.5 Tm
+(23.1 General settings) Tj
+/F1 8.3 Tf
+1 0 0 1 66 319.5 Tm
+(- Configure general preferences.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 309 Tm
+(- Configure financial-year start month.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 298.5 Tm
+(- Configure viewer initial page size where available.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 288 Tm
+(- Configure appearance.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 277.5 Tm
+(- Select a coordinated theme.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 267 Tm
+(- Adjust accent, foreground, and background colours independently where supported.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 252.5 Tm
+(23.2 Data & Features) Tj
+/F1 8.3 Tf
+1 0 0 1 66 232.5 Tm
+(- Choose enabled data categories/features.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 222 Tm
+(- Review the selected data source and connectivity state.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 211.5 Tm
+(- Manage Google Drive/data-source access.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 201 Tm
+(- Control which personal feature areas are enabled.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 190.5 Tm
+(- Review provider status and reconnect when permission is no longer valid.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 176 Tm
+(23.3 Job providers and personal search configuration) Tj
+/F1 8.3 Tf
+1 0 0 1 66 156 Tm
+(- Configure built-in and credential-based job providers.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 145.5 Tm
+(- Store provider credentials/settings through the supported configuration store.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 135 Tm
+(- Configure role groups and locations.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 124.5 Tm
+(- Configure personal search preferences.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 110 Tm
+(23.4 Import configuration) Tj
+/F1 8.3 Tf
+1 0 0 1 66 90 Tm
+(- Create and maintain spreadsheet templates.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 79.5 Tm
+(- Create and maintain template mappers.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 69 Tm
+(- Review the saved definitions used by shared import workflows.) Tj
+/F1 7 Tf
+1 0 0 1 56 28 Tm
+(ProfessionalHub V3 Feature Catalogue | Version 3.0 | Page 11 of 15) Tj
+ET
+endstream
+endobj
+26 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 25 0 R >>
+endobj
+27 0 obj
+<< /Length 5060 >>
+stream
+BT
+/F2 10.5 Tf
+1 0 0 1 56 748 Tm
+(23.5 AI and communication configuration) Tj
+/F1 8.3 Tf
+1 0 0 1 66 728 Tm
+(- Configure supported AI connection settings.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 717.5 Tm
+(- Configure LinkedIn communication/publishing preferences.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 707 Tm
+(- Configure Gmail/Google permissions through the relevant Google authorization flow.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 692.5 Tm
+(23.6 Help and feedback) Tj
+/F1 8.3 Tf
+1 0 0 1 66 672.5 Tm
+(- Contextual help is provided at screen, section, group, or field level where wired.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 662 Tm
+(- Shared toast notifications provide operation feedback.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 651.5 Tm
+(- Global progress UI indicates longer operations.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 641 Tm
+(- Notifications should not be confused with permanent page-level error text.) Tj
+/F2 13 Tf
+1 0 0 1 56 626.5 Tm
+(24. Appearance, navigation, and shared interaction) Tj
+/F1 8.3 Tf
+1 0 0 1 56 601.5 Tm
+(Status: Implemented source reviewed) Tj
+/F1 8.3 Tf
+1 0 0 1 66 587 Tm
+(- Grouped navigation for the major application areas.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 576.5 Tm
+(- Dashboard as the top-level landing screen.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 566 Tm
+(- Return navigation/breadcrumb paths from specialist screens where appropriate.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 555.5 Tm
+(- Contextual help without requiring a question-mark icon beside every field.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 545 Tm
+(- Shared toast notification service.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 534.5 Tm
+(- Global progress feedback for longer-running operations.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 524 Tm
+(- Coordinated theme presets.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 513.5 Tm
+(- Independent accent, foreground, and background colour settings.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 503 Tm
+(- Responsive layouts for supported desktop/tablet/mobile viewports.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 488.5 Tm
+(The selected theme and colours are presentation preferences. They must not change business rules, data ownership,) Tj
+/F1 8.3 Tf
+1 0 0 1 56 478 Tm
+(or the underlying saved record values.) Tj
+/F2 13 Tf
+1 0 0 1 56 463.5 Tm
+(25. Advertising and Google AdSense) Tj
+/F1 8.3 Tf
+1 0 0 1 56 438.5 Tm
+(Status: Partial / prototype; live advertising is not enabled) Tj
+/F2 10.5 Tf
+1 0 0 1 56 424 Tm
+(25.1 Current published assets) Tj
+/F1 8.3 Tf
+1 0 0 1 66 404 Tm
+(- The website contains the configured AdSense publisher verification meta tag.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 393.5 Tm
+(- The website contains an ads.txt publisher declaration.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 383 Tm
+(- The global AdSense loader is intentionally absent from the WebApp shell.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 372.5 Tm
+(- No visible live advertisements are enabled in the current application.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 358 Tm
+(25.2 Advertising project) Tj
+/F1 8.3 Tf
+1 0 0 1 56 338 Tm
+(The ProfessionalHub.Advertising dependency contains an isolated advertising configuration/loader prototype. The) Tj
+/F1 8.3 Tf
+1 0 0 1 56 327.5 Tm
+(Creator publishing settings model includes advertising-related configuration fields such as provider, publisher ID,) Tj
+/F1 8.3 Tf
+1 0 0 1 56 317 Tm
+(site approval, verification mode, and placement slots.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 302.5 Tm
+(25.3 Outstanding user-facing work) Tj
+/F1 8.3 Tf
+1 0 0 1 56 282.5 Tm
+(The complete Creator Web Settings Advertising workflow and approved public-page placements must not be described as) Tj
+/F1 8.3 Tf
+1 0 0 1 56 272 Tm
+(complete until the UI, configuration validation, publish behavior, and runtime behavior are implemented and) Tj
+/F1 8.3 Tf
+1 0 0 1 56 261.5 Tm
+(verified.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 247 Tm
+(25.4 Policy and privacy boundaries) Tj
+/F1 8.3 Tf
+1 0 0 1 66 227 Tm
+(- Do not load ads on sign-in, account, private dashboard, finance, health, personal records, or other private) Tj
+/F1 8.3 Tf
+1 0 0 1 66 216.5 Tm
+(application screens.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 206 Tm
+(- Any future placements must be limited to eligible public editorial content.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 195.5 Tm
+(- Publisher meta tag and ads.txt do not prove Google approval.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 185 Tm
+(- Live ads require verified site ownership, account approval, valid publisher/slot configuration, and applicable) Tj
+/F1 8.3 Tf
+1 0 0 1 66 174.5 Tm
+(privacy/consent behavior.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 164 Tm
+(- Advertising must remain optional and isolated so disabling it does not affect core application features.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 153.5 Tm
+(- Do not place secrets or private user information in static client configuration.) Tj
+/F2 13 Tf
+1 0 0 1 56 139 Tm
+(26. Canonical data architecture and record ownership) Tj
+/F1 8.3 Tf
+1 0 0 1 56 114 Tm
+(Status: Implemented source reviewed; browser/provider acceptance remains) Tj
+/F1 8.3 Tf
+1 0 0 1 56 99.5 Tm
+(The Canonical Return Architecture is the native record lifecycle and ownership model for ProfessionalHub feature) Tj
+/F1 8.3 Tf
+1 0 0 1 56 89 Tm
+(data.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 74.5 Tm
+(26.1 Canonical record format) Tj
+/F1 7 Tf
+1 0 0 1 56 28 Tm
+(ProfessionalHub V3 Feature Catalogue | Version 3.0 | Page 12 of 15) Tj
+ET
+endstream
+endobj
+28 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 27 0 R >>
+endobj
+29 0 obj
+<< /Length 5628 >>
+stream
+BT
+/F1 8.3 Tf
+1 0 0 1 66 748 Tm
+(- Feature records are serialized as YAML.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 737.5 Tm
+(- Logical paths use {Module}/{Entity}/{Id}.yaml.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 727 Tm
+(- Entity IDs are escaped as one path segment.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 716.5 Tm
+(- A canonical envelope records module, entity folder, stable entity ID, and last-modified UTC metadata.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 706 Tm
+(- Storage providers return version tokens for optimistic concurrency.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 691.5 Tm
+(26.2 One owner per entity shelf) Tj
+/F1 8.3 Tf
+1 0 0 1 56 671.5 Tm
+(Each registered entity shelf has one owning CanonicalShelfHome<T> or a specialized owner such as) Tj
+/F1 8.3 Tf
+1 0 0 1 56 661 Tm
+(CareerDocumentHome.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 646.5 Tm
+(The owner is responsible for the applicable operations:) Tj
+/F1 8.3 Tf
+1 0 0 1 66 632 Tm
+(- Locate direct lookup by stable entity ID.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 621.5 Tm
+(- Checkout obtain an isolated working copy, observed version token, and lease.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 611 Tm
+(- Use edit the isolated working copy.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 600.5 Tm
+(- Return validate lease ownership and entity identity, then save with the observed version token.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 590 Tm
+(- Release without changes cancel an edit without writing.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 579.5 Tm
+(- Create/Delete perform mutations through the owning shelf and expected version rules.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 569 Tm
+(- Catalog provide bounded read-only pages to list and cross-feature views.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 554.5 Tm
+(A conflict is reported instead of silently overwriting a newer record. Component disposal releases outstanding edit) Tj
+/F1 8.3 Tf
+1 0 0 1 56 544 Tm
+(leases where the canonical component lifecycle is used.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 529.5 Tm
+(26.3 Registered shelves) Tj
+/F1 8.3 Tf
+1 0 0 1 56 509.5 Tm
+(The reviewed architecture registers canonical shelves for:) Tj
+/F1 8.3 Tf
+1 0 0 1 66 495 Tm
+(- Settings feature configuration and enabled data categories.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 484.5 Tm
+(- Import spreadsheet templates and mappers.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 474 Tm
+(- Communications communication settings.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 463.5 Tm
+(- Reminders reminder schedules and records.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 453 Tm
+(- Directory people and address-book records.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 442.5 Tm
+(- Stock household stock items.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 432 Tm
+(- Vault vault entries, reminder state, and audit entries.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 421.5 Tm
+(- Health prescription medicines, medical records, and family members.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 411 Tm
+(- Notes quick captures.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 400.5 Tm
+(- Finance financial-year options, transactions, contributors, and payment settlements.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 390 Tm
+(- Exams exam library entries, attempts, certificates, and scheduled examinations.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 379.5 Tm
+(- Career resume-analysis history, applied-job records, and career documents.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 365 Tm
+(Not every shelf exposes every create/delete/catalog contract. The owning shelf's registered interfaces are) Tj
+/F1 8.3 Tf
+1 0 0 1 56 354.5 Tm
+(authoritative.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 340 Tm
+(26.4 Storage providers) Tj
+/F1 8.3 Tf
+1 0 0 1 66 320 Tm
+(- Local Folder YAML: browser File System Access API; requires browser support and user-granted folder permission.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 309.5 Tm
+(- Google Drive: browser OAuth and Drive file operations; cached file IDs target existing files for updates.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 299 Tm
+(- IndexedDB: browser-local fallback provider where configured.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 288.5 Tm
+(- localStorage: last-resort browser-local fallback where configured.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 274 Tm
+(Provider selection is explicit. Providers are not automatically synchronized. Selecting a different provider does) Tj
+/F1 8.3 Tf
+1 0 0 1 56 263.5 Tm
+(not copy or move existing records.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 249 Tm
+(26.5 Bounded reads and indexes) Tj
+/F1 8.3 Tf
+1 0 0 1 66 229 Tm
+(- Initial lists request bounded pages.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 218.5 Tm
+(- Growing lists generally show newest records first and provide load-more behavior.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 208 Tm
+(- Known-record lookup reads the deterministic record path rather than enumerating a collection.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 197.5 Tm
+(- Finance and Health month views use month-to-ID indexes.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 187 Tm
+(- Career document contents load when a viewer is opened.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 176.5 Tm
+(- Reports and explicit exports process data in bounded page batches.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 166 Tm
+(- Cross-module readers use read-only catalogs or explicit owning-module contracts.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 151.5 Tm
+(26.6 Browser-local and non-canonical state) Tj
+/F1 8.3 Tf
+1 0 0 1 56 131.5 Tm
+(OAuth nonce/state, short-lived tokens, browser permission handles, notification permissions, device-level) Tj
+/F1 8.3 Tf
+1 0 0 1 56 121 Tm
+(notification suppression, disposable caches, and active worker progress are not automatically equivalent to durable) Tj
+/F1 8.3 Tf
+1 0 0 1 56 110.5 Tm
+(canonical business records.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 96 Tm
+(Vault proof media uses a dedicated media area. Do not assume identical cross-provider or cross-device behavior for) Tj
+/F1 8.3 Tf
+1 0 0 1 56 85.5 Tm
+(media and canonical YAML records.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 71 Tm
+(26.7 Concurrency and partial operations) Tj
+/F1 7 Tf
+1 0 0 1 56 28 Tm
+(ProfessionalHub V3 Feature Catalogue | Version 3.0 | Page 13 of 15) Tj
+ET
+endstream
+endobj
+30 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 29 0 R >>
+endobj
+31 0 obj
+<< /Length 6641 >>
+stream
+BT
+/F1 8.3 Tf
+1 0 0 1 56 748 Tm
+(Version tokens protect record updates from stale writes. Browser same-origin coordination may use browser locking) Tj
+/F1 8.3 Tf
+1 0 0 1 56 737.5 Tm
+(mechanisms. This is not a distributed lock across devices or independent browsers.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 723 Tm
+(Multi-record workflows can perform multiple individual writes. Unless a transaction is explicitly implemented, a) Tj
+/F1 8.3 Tf
+1 0 0 1 56 712.5 Tm
+(failure midway through a multi-record operation may leave earlier writes committed. Reload and inspect the owning) Tj
+/F1 8.3 Tf
+1 0 0 1 56 702 Tm
+(feature before retrying.) Tj
+/F2 13 Tf
+1 0 0 1 56 687.5 Tm
+(27. AI and learning assistance) Tj
+/F1 8.3 Tf
+1 0 0 1 56 662.5 Tm
+(Status: Implemented with configured-runtime boundary; action execution is not implied) Tj
+/F1 8.3 Tf
+1 0 0 1 66 648 Tm
+(- Optional AI connection settings can be configured.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 637.5 Tm
+(- Supported local Ollama or supported cloud connections may be used by the configured AI/learning components.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 627 Tm
+(- AI assistance is intended for learning and explanation.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 616.5 Tm
+(- AI is not a general executor of ProfessionalHub business actions.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 606 Tm
+(- Private feature records are not automatically ingested into a persistent RAG index.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 595.5 Tm
+(- Uploaded references and model responses must not be represented as verified source-grounded answers unless) Tj
+/F1 8.3 Tf
+1 0 0 1 66 585 Tm
+(retrieval and citations were actually performed.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 570.5 Tm
+(AI availability depends on the configured endpoint, model, network, browser policy, and any local runtime. A) Tj
+/F1 8.3 Tf
+1 0 0 1 56 560 Tm
+(configured endpoint is not proof that the runtime is currently reachable.) Tj
+/F2 13 Tf
+1 0 0 1 56 545.5 Tm
+(28. Deployment, compatibility, and operational boundaries) Tj
+/F1 8.3 Tf
+1 0 0 1 56 520.5 Tm
+(Status: Implemented source reviewed; deployment/runtime verification required) Tj
+/F2 10.5 Tf
+1 0 0 1 56 506 Tm
+(28.1 Web deployment) Tj
+/F1 8.3 Tf
+1 0 0 1 66 486 Tm
+(- Static Blazor WebAssembly Progressive Web App.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 475.5 Tm
+(- Hosted through GitHub Pages.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 465 Tm
+(- No hosted ProfessionalHub Web API persistence backend is required for the current record architecture.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 454.5 Tm
+(- Published assets and routes must remain compatible with static hosting.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 440 Tm
+(28.2 External services) Tj
+/F1 8.3 Tf
+1 0 0 1 56 420 Tm
+(Google sign-in, Google Drive, Gmail, job providers, and configured AI endpoints are external services. Their) Tj
+/F1 8.3 Tf
+1 0 0 1 56 409.5 Tm
+(availability, authorization, quotas, and policies are outside the application's direct control.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 395 Tm
+(28.3 Browser capabilities) Tj
+/F1 8.3 Tf
+1 0 0 1 56 375 Tm
+(File System Access, notifications, local storage, background execution, and authentication behavior vary by browser) Tj
+/F1 8.3 Tf
+1 0 0 1 56 364.5 Tm
+(and platform. Unsupported capabilities require a clear fallback or user-facing limitation.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 350 Tm
+(28.4 Background execution) Tj
+/F1 8.3 Tf
+1 0 0 1 56 330 Tm
+(Browser-side processing and notifications are not guaranteed to continue after the browser or application is) Tj
+/F1 8.3 Tf
+1 0 0 1 56 319.5 Tm
+(closed. Do not describe the static site as a continuously running server-side scheduler.) Tj
+/F2 10.5 Tf
+1 0 0 1 56 305 Tm
+(28.5 Performance expectations) Tj
+/F1 8.3 Tf
+1 0 0 1 56 285 Tm
+(The architecture targets immediate page-shell rendering, direct known-record lookup, bounded collection reads, and) Tj
+/F1 8.3 Tf
+1 0 0 1 56 274.5 Tm
+(deferred loading of large document content. Sub-millisecond physical storage or network I/O is not guaranteed.) Tj
+/F2 13 Tf
+1 0 0 1 56 260 Tm
+(29. Verification and acceptance checklist) Tj
+/F1 8.3 Tf
+1 0 0 1 56 235 Tm
+(The following checks distinguish source-level implementation from runtime acceptance.) Tj
+/F1 7 Tf
+1 0 0 1 56 220.5 Tm
+(| Area | Source-level evidence | Required runtime / acceptance check |) Tj
+/F1 7 Tf
+1 0 0 1 56 211.5 Tm
+(| --- | --- | --- |) Tj
+/F1 7 Tf
+1 0 0 1 56 202.5 Tm
+(| Google sign-in | Sign-in and callback routes; browser auth provider | First sign-in, refresh, return, sign-out, expiry |) Tj
+/F1 7 Tf
+1 0 0 1 56 193.5 Tm
+(| Local Folder | Browser storage adapter and permission handling | Grant, refresh, reopen, revoke/reselect permission |) Tj
+/F1 7 Tf
+1 0 0 1 56 184.5 Tm
+(| Google Drive | OAuth and Drive provider implementation | Connect, create/update/read, token expiry, reconnect |) Tj
+/F1 7 Tf
+1 0 0 1 56 175.5 Tm
+(| Canonical CRUD | Shelf ownership, version tokens, lease lifecycle | Create/update/delete conflicts and concurrent tabs |) Tj
+/F1 7 Tf
+1 0 0 1 56 166.5 Tm
+(| Paging | Bounded catalog/page operations | Large datasets, newest-first ordering, load more |) Tj
+/F1 7 Tf
+1 0 0 1 56 157.5 Tm
+(| Career documents | Viewer and version workflow | Upload, replace, save, reopen historical version |) Tj
+/F1 7 Tf
+1 0 0 1 56 148.5 Tm
+(| Finance OCR | OCR/review and finance workflows | Validate merchant, date, line items, taxes, totals |) Tj
+/F1 7 Tf
+1 0 0 1 56 139.5 Tm
+(| Health import | Template-based import and person assignment | Verify values, units, dates, person association |) Tj
+/F1 7 Tf
+1 0 0 1 56 130.5 Tm
+(| Purpose validation | Shared destination assessment | Correct destination, mismatch rejection, ambiguous confirmation |) Tj
+/F1 7 Tf
+1 0 0 1 56 121.5 Tm
+(| Task Center | Task lifecycle, progress, result/history UI | Success, failure, interruption, retry from source |) Tj
+/F1 7 Tf
+1 0 0 1 56 112.5 Tm
+(| Exception Reports | Report builder and exports | Check findings against known test records; confirm no mutation |) Tj
+/F1 7 Tf
+1 0 0 1 56 103.5 Tm
+(| Insights | Browser-generated report views | Validate totals against source records |) Tj
+/F1 7 Tf
+1 0 0 1 56 94.5 Tm
+(| Reminders | Persistent schedules and optional browser alerts | Browser open/closed, permission denied/granted |) Tj
+/F1 7 Tf
+1 0 0 1 56 85.5 Tm
+(| Creator | Authoring, validation, signing, publishing source | Windows desktop workflow and GitHub target verification |) Tj
+/F1 7 Tf
+1 0 0 1 56 76.5 Tm
+(| AdSense | Meta tag, ads.txt, isolated prototype | Approval, consent, public placement, no private-screen requests |) Tj
+/F1 7 Tf
+1 0 0 1 56 67.5 Tm
+(| Responsive UI | Responsive component styles | Desktop, tablet, and phone viewport checks |) Tj
+/F1 7 Tf
+1 0 0 1 56 28 Tm
+(ProfessionalHub V3 Feature Catalogue | Version 3.0 | Page 14 of 15) Tj
+ET
+endstream
+endobj
+32 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 31 0 R >>
+endobj
+33 0 obj
+<< /Length 5738 >>
+stream
+BT
+/F1 8.3 Tf
+1 0 0 1 56 748 Tm
+(Automated CI builds, unit tests, and JavaScript syntax checks are useful evidence, but they do not replace the) Tj
+/F1 8.3 Tf
+1 0 0 1 56 737.5 Tm
+(runtime checks above. Do not mark browser/provider acceptance as passed unless it has actually been exercised.) Tj
+/F2 13 Tf
+1 0 0 1 56 723 Tm
+(30. Explicit exclusions and non-claims) Tj
+/F1 8.3 Tf
+1 0 0 1 56 698 Tm
+(The current product must not be described as providing the following unless a later implementation and verification) Tj
+/F1 8.3 Tf
+1 0 0 1 56 687.5 Tm
+(record changes the status:) Tj
+/F1 8.3 Tf
+1 0 0 1 66 673 Tm
+(- Guaranteed sub-millisecond disk or network I/O.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 662.5 Tm
+(- Guaranteed reminder delivery while the browser is closed.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 652 Tm
+(- A hosted ProfessionalHub Web API persistence service.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 641.5 Tm
+(- Automatic synchronization or automatic data transfer between Local Folder, Google Drive, IndexedDB, and) Tj
+/F1 8.3 Tf
+1 0 0 1 66 631 Tm
+(localStorage.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 620.5 Tm
+(- Distributed cross-device locking.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 610 Tm
+(- Automatic conversion or migration of old record layouts.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 599.5 Tm
+(- Automatic ingestion of all private records into persistent AI/RAG.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 589 Tm
+(- AI execution of arbitrary business actions.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 578.5 Tm
+(- A Microsoft Power BI service connection.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 568 Tm
+(- Automatic LinkedIn publishing merely because post preparation exists.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 557.5 Tm
+(- Guaranteed job-provider availability or unrestricted quotas.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 547 Tm
+(- Medical diagnosis or treatment advice.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 536.5 Tm
+(- Bank/payment processing or independently confirmed settlements.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 526 Tm
+(- Active AdSense ad serving or Google approval based solely on the publisher meta tag and ads.txt.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 515.5 Tm
+(- Encryption of signed website configuration; signing proves integrity/origin, not confidentiality.) Tj
+/F1 8.3 Tf
+1 0 0 1 66 505 Tm
+(- Retention of original uploaded files in Task Center history.) Tj
+/F2 13 Tf
+1 0 0 1 56 490.5 Tm
+(31. Repository source map) Tj
+/F1 8.3 Tf
+1 0 0 1 56 465.5 Tm
+(Paths are relative to SmnticEdtn-II unless otherwise stated.) Tj
+/F1 7 Tf
+1 0 0 1 56 451 Tm
+(| Area | Source location |) Tj
+/F1 7 Tf
+1 0 0 1 56 442 Tm
+(| --- | --- |) Tj
+/F1 7 Tf
+1 0 0 1 56 433 Tm
+(| Web application | `src/Apps/WebApp` |) Tj
+/F1 7 Tf
+1 0 0 1 56 424 Tm
+(| Candidate exam simulator and certificate pages | `src/Apps/WebApp/Pages/Exams` |) Tj
+/F1 7 Tf
+1 0 0 1 56 415 Tm
+(| Task Center | `src/Apps/WebApp/Pages/TaskCenter.razor` |) Tj
+/F1 7 Tf
+1 0 0 1 56 406 Tm
+(| Exception Reports | `src/Apps/WebApp/Pages/ExceptionReports.razor` |) Tj
+/F1 7 Tf
+1 0 0 1 56 397 Tm
+(| Settings | `src/Apps/WebApp/Pages/Settings.razor` |) Tj
+/F1 7 Tf
+1 0 0 1 56 388 Tm
+(| Configuration | `src/Apps/WebApp/Pages/Configuration.razor` |) Tj
+/F1 7 Tf
+1 0 0 1 56 379 Tm
+(| Data-source settings | `src/Apps/WebApp/Pages/StorageSettings.razor` |) Tj
+/F1 7 Tf
+1 0 0 1 56 370 Tm
+(| Career workspace | `src/Apps/WebApp/Pages/CareerWorkspace.razor` |) Tj
+/F1 7 Tf
+1 0 0 1 56 361 Tm
+(| Finance | `src/Apps/WebApp/Pages/IncomeExpenses.razor` |) Tj
+/F1 7 Tf
+1 0 0 1 56 352 Tm
+(| Health | `src/Apps/WebApp/Pages/MedicalRecords.razor` |) Tj
+/F1 7 Tf
+1 0 0 1 56 343 Tm
+(| Insights | `src/Apps/WebApp/Pages/Insights.razor` |) Tj
+/F1 7 Tf
+1 0 0 1 56 334 Tm
+(| Creator | `src/Apps/Creator` |) Tj
+/F1 7 Tf
+1 0 0 1 56 325 Tm
+(| Creator configuration signing | `src/Apps/Creator/Services/ConfigurationSigningService.cs` and `Views/ConfigurationSigningView.axaml` |) Tj
+/F1 7 Tf
+1 0 0 1 56 316 Tm
+(| Creator GitHub publishing | `src/Apps/Creator/Services/GitHubPublisher.cs` |) Tj
+/F1 7 Tf
+1 0 0 1 56 307 Tm
+(| Canonical YAML infrastructure | `src/Dependencies/ProfessionalHub/CanonicalInfrastructure.Yaml` |) Tj
+/F1 7 Tf
+1 0 0 1 56 298 Tm
+(| Canonical workspace contracts | `src/Dependencies/ProfessionalHub/CanonicalWorkspace` |) Tj
+/F1 7 Tf
+1 0 0 1 56 289 Tm
+(| Advertising prototype | `src/Dependencies/ProfessionalHub/ProfessionalHub.Advertising` |) Tj
+/F1 7 Tf
+1 0 0 1 56 280 Tm
+(| AI components | `src/Dependencies/ProfessionalHub/ProfessionalHub.AI.*` and related worker projects |) Tj
+/F1 7 Tf
+1 0 0 1 56 271 Tm
+(| Exam authoring/simulation | `src/Dependencies/OpenExam` |) Tj
+/F1 7 Tf
+1 0 0 1 56 262 Tm
+(| Agent and retrieval components | `src/Dependencies/OmniFlow` |) Tj
+/F1 7 Tf
+1 0 0 1 56 253 Tm
+(| Tests | `src/Tests` |) Tj
+/F1 7 Tf
+1 0 0 1 56 244 Tm
+(| Architecture references | `docs/Architecture` |) Tj
+/F1 7 Tf
+1 0 0 1 56 235 Tm
+(| Feature backlog | `docs/Features/IMPLEMENTATION-BACKLOG.md` |) Tj
+/F1 7 Tf
+1 0 0 1 56 222 Tm
+(________________________________________________________________________________) Tj
+/F2 13 Tf
+1 0 0 1 56 209 Tm
+(Change control) Tj
+/F1 8.3 Tf
+1 0 0 1 56 184 Tm
+(This catalogue is a description of the implementation reviewed on the stated branch and date. When a feature) Tj
+/F1 8.3 Tf
+1 0 0 1 56 173.5 Tm
+(changes, update the relevant section, status, acceptance checklist, and source map together. Record incomplete) Tj
+/F1 8.3 Tf
+1 0 0 1 56 163 Tm
+(browser/provider verification explicitly rather than promoting source presence to full acceptance.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 148.5 Tm
+(Branch restriction for this documentation update: changes are intended only for completion/professionalhub-final.) Tj
+/F1 8.3 Tf
+1 0 0 1 56 138 Tm
+(No change, merge, or deployment to main is authorized by this document.) Tj
+/F1 7 Tf
+1 0 0 1 56 28 Tm
+(ProfessionalHub V3 Feature Catalogue | Version 3.0 | Page 15 of 15) Tj
+ET
+endstream
+endobj
+34 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 33 0 R >>
+endobj
+xref
+0 35
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000213 00000 n 
+0000000283 00000 n 
+0000000358 00000 n 
+0000006181 00000 n 
+0000006317 00000 n 
+0000011781 00000 n 
+0000011917 00000 n 
+0000016887 00000 n 
+0000017024 00000 n 
+0000021859 00000 n 
+0000021997 00000 n 
+0000026659 00000 n 
+0000026797 00000 n 
+0000031444 00000 n 
+0000031582 00000 n 
+0000036140 00000 n 
+0000036278 00000 n 
+0000040979 00000 n 
+0000041117 00000 n 
+0000045961 00000 n 
+0000046099 00000 n 
+0000050496 00000 n 
+0000050634 00000 n 
+0000055019 00000 n 
+0000055157 00000 n 
+0000060270 00000 n 
+0000060408 00000 n 
+0000066089 00000 n 
+0000066227 00000 n 
+0000072921 00000 n 
+0000073059 00000 n 
+0000078850 00000 n 
+trailer
+<< /Size 35 /Root 1 0 R >>
+startxref
+78988
+%%EOF

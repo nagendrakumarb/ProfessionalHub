@@ -1,0 +1,120 @@
+@using OmniFlow.MAF.Agents.Razor.Contracts
+
+<section class="agent-interaction" aria-label="Assistant question">
+    <header>
+        <span class="agent-interaction__eyebrow">YOUR INPUT</span>
+        <h3>@Card.Title</h3>
+        @if (!string.IsNullOrWhiteSpace(Card.Description)) { <p>@Card.Description</p> }
+    </header>
+
+    @if (Card.Kind == AgentInteractionKind.SingleChoice)
+    {
+        <div class="agent-interaction__options">
+            @foreach (var option in Card.Options)
+            {
+                <label class="agent-interaction__option">
+                    <input type="radio" name="@Card.Id" value="@option.Value" checked="@IsSelected(option.Value)" @onchange="_ => SelectSingle(option.Value)" />
+                    <span><strong>@option.Label</strong>@if (!string.IsNullOrWhiteSpace(option.Description)) { <small>@option.Description</small> }</span>
+                </label>
+            }
+        </div>
+    }
+    else if (Card.Kind == AgentInteractionKind.MultiSelect)
+    {
+        <div class="agent-interaction__options">
+            @foreach (var option in Card.Options)
+            {
+                <label class="agent-interaction__option">
+                    <input type="checkbox" checked="@IsSelected(option.Value)" @onchange="args => Toggle(option.Value, args.Value)" />
+                    <span><strong>@option.Label</strong>@if (!string.IsNullOrWhiteSpace(option.Description)) { <small>@option.Description</small> }</span>
+                </label>
+            }
+        </div>
+    }
+    else if (Card.Kind == AgentInteractionKind.Form)
+    {
+        <div class="agent-interaction__fields">
+            @foreach (var field in Card.Fields)
+            {
+                <div class="agent-interaction__field">
+                    <label for="@(Card.Id)-@(field.Key)">@field.Label @if (field.Required) { <span aria-hidden="true">*</span> }</label>
+                    @switch (field.Kind)
+                    {
+                        case AgentInteractionFieldKind.TextArea:
+                            <textarea id="@(Card.Id)-@(field.Key)" value="@Value(field.Key)" placeholder="@field.Placeholder" required="@field.Required" @oninput="args => SetValue(field.Key, args.Value)" rows="3"></textarea>
+                            break;
+                        case AgentInteractionFieldKind.Select:
+                            <select id="@(Card.Id)-@(field.Key)" value="@Value(field.Key)" required="@field.Required" @onchange="args => SetValue(field.Key, args.Value)">
+                                <option value="">Choose an option</option>
+                                @foreach (var option in field.Options) { <option value="@option.Value">@option.Label</option> }
+                            </select>
+                            break;
+                        case AgentInteractionFieldKind.Checkbox:
+                            <input id="@(Card.Id)-@(field.Key)" type="checkbox" checked="@IsSelected(field.Key)" @onchange="args => SetValue(field.Key, args.Value)" />
+                            break;
+                        default:
+                            <input id="@(Card.Id)-@(field.Key)" type="@InputType(field.Kind)" value="@Value(field.Key)" placeholder="@field.Placeholder" required="@field.Required" @oninput="args => SetValue(field.Key, args.Value)" />
+                            break;
+                    }
+                </div>
+            }
+        </div>
+    }
+    else if (Card.Kind == AgentInteractionKind.Confirmation)
+    {
+        <div class="agent-interaction__confirm-note">This records your choice in the conversation. It does not change Professional Hub data.</div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(validationMessage)) { <p class="agent-interaction__validation" role="alert">@validationMessage</p> }
+    <button class="agent-interaction__submit" type="button" @onclick="SubmitAsync">@Card.SubmitLabel</button>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public AgentInteraction Card { get; set; } = default!;
+    [Parameter] public EventCallback<AgentInteractionSubmission> OnSubmit { get; set; }
+
+    private readonly Dictionary<string, string> answers = new(StringComparer.Ordinal);
+    private string? validationMessage;
+
+    protected override void OnParametersSet()
+    {
+        if (answers.Count == 0 && Card.Kind == AgentInteractionKind.Confirmation)
+            answers["confirmed"] = "true";
+    }
+
+    private string Value(string key) => answers.GetValueOrDefault(key, string.Empty);
+    private bool IsSelected(string key)
+    {
+        if (answers.TryGetValue(key, out string? value) && bool.TryParse(value, out bool enabled)) return enabled;
+        return string.Equals(Value("selection"), key, StringComparison.Ordinal);
+    }
+    private void SetValue(string key, object? value) => answers[key] = value?.ToString() ?? string.Empty;
+    private void SelectSingle(string value) { answers.Clear(); answers["selection"] = value; }
+    private void Toggle(string value, object? checkedValue)
+    {
+        bool enabled = string.Equals(checkedValue?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        if (enabled) answers[value] = "true"; else answers.Remove(value);
+    }
+
+    private async Task SubmitAsync()
+    {
+        validationMessage = null;
+        if (Card.Kind == AgentInteractionKind.SingleChoice && !answers.ContainsKey("selection"))
+            validationMessage = "Choose one option to continue.";
+        else if (Card.Kind == AgentInteractionKind.MultiSelect && answers.Count == 0)
+            validationMessage = "Choose at least one option to continue.";
+        else if (Card.Kind == AgentInteractionKind.Form && Card.Fields.Any(field => field.Required &&
+            (field.Kind == AgentInteractionFieldKind.Checkbox ? !IsSelected(field.Key) : string.IsNullOrWhiteSpace(Value(field.Key)))))
+            validationMessage = "Complete the required fields to continue.";
+
+        if (validationMessage is not null) return;
+        await OnSubmit.InvokeAsync(new AgentInteractionSubmission(Card.Id, new Dictionary<string, string>(answers)));
+    }
+
+    private static string InputType(AgentInteractionFieldKind kind) => kind switch
+    {
+        AgentInteractionFieldKind.Number => "number",
+        AgentInteractionFieldKind.Date => "date",
+        _ => "text"
+    };
+}

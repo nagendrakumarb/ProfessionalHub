@@ -1,0 +1,20 @@
+@using OmniFlow.MAF.Agents.Razor.Contracts
+
+@if (Sources.Count > 0)
+{
+    <section class="agent-citations" aria-label="Sources used">
+        <h4>Sources</h4>
+        @foreach (AgentCitation citation in Sources)
+        {
+            <article class="agent-citations__item">
+                <strong>@citation.Label</strong>
+                <span>@citation.Source</span>
+                @if (!string.IsNullOrWhiteSpace(citation.Excerpt)) { <p>@citation.Excerpt</p> }
+            </article>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<AgentCitation> Sources { get; set; } = Array.Empty<AgentCitation>();
+}

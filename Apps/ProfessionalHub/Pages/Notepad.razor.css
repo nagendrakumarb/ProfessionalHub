@@ -1,0 +1,194 @@
+.ph-notepad{max-width:1440px;margin:0 auto;padding:1.25rem;min-height:70vh;color:var(--ph-ink,#173042)}.ph-notepad-titlebar{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1rem}.ph-notepad-titlebar h1{margin:.2rem 0}.ph-notepad-titlebar p{margin:.25rem 0;color:var(--ph-muted,#647785)}.ph-notepad-tabs{display:flex;align-items:stretch;gap:.2rem;overflow-x:auto;border-bottom:1px solid #b8c5cc;background:#e9eef1;padding:.35rem .35rem 0}.ph-notepad-tab{display:flex;align-items:center;min-width:130px;background:#dce4e8;border:1px solid #b8c5cc;border-bottom:0;border-radius:.45rem .45rem 0 0}.ph-notepad-tab.active{background:#fff}.ph-notepad-tab button{border:0;background:transparent;padding:.65rem .75rem;color:inherit}.ph-notepad-tab button:first-child{flex:1;text-align:left}.ph-notepad-tab .close-tab{padding:.5rem}.ph-notepad-modulebar{display:flex;align-items:center;flex-wrap:wrap;gap:.7rem;padding:.85rem 1rem;background:#f4f7f8;border:1px solid #d5dfe4;border-top:0}.ph-notepad-radio{display:inline-flex;align-items:center;gap:.3rem;font-size:.88rem;white-space:nowrap}.ph-notepad-radio input{accent-color:#087f79}.ph-notepad-module-hint{flex-basis:100%;font-size:.78rem;color:#647785}.ph-notepad-radio.not-ready{color:#526875}.ph-notepad-editor-shell{border:1px solid #b9c7ce;background:#fff;box-shadow:0 8px 24px #163b4a12}.ph-notepad-toolbar{display:flex;justify-content:space-between;gap:1rem;padding:.55rem .9rem;background:#f2f5f6;border-bottom:1px solid #d6e0e4;font: .78rem ui-monospace,Consolas,monospace;color:#526875}.ph-notepad-document{padding:1.1rem 0;min-height:390px;font: .98rem/1.9 ui-monospace,Consolas,"Courier New",monospace}.ph-notepad-line{display:flex;align-items:center;gap:.7rem;padding:.35rem 1rem;min-height:3.1rem}.ph-notepad-line .line-no{width:1.5rem;text-align:right;color:#91a0a8;user-select:none}.line-prompt{color:#36596a;white-space:nowrap}.inline-text,.inline-date,.inline-time,.inline-select{min-width:0;border:1px solid #9db2bc;border-radius:4px;background:#f8fbfc;padding:.45rem .55rem;color:#163746;font:inherit}.inline-text{flex:1}.inline-date{width:160px}.inline-time{width:125px}.inline-select{width:190px}.description-line{align-items:flex-start}.description-line .line-no,.description-line .line-prompt{padding-top:.45rem}.inline-description{flex:1;min-width:0;resize:vertical;border:1px solid #9db2bc;border-radius:4px;background:#fff;padding:.65rem .75rem;min-height:190px;color:#172f3b;font:inherit;line-height:1.65}.ph-notepad-footer{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.85rem 1rem;border-top:1px solid #d6e0e4;background:#f7f9fa}.ph-notepad-footer span,.ph-notepad-status{font-size:.85rem;color:#526875}.ph-notepad-status{padding:.65rem .85rem;border-radius:.4rem;background:#edf5f4}.ph-notepad-unavailable{padding:2rem;color:#526875;min-height:260px}.ph-notepad-unavailable strong{color:#173d50}@media(max-width:700px){.ph-notepad{padding:.6rem}.ph-notepad-titlebar,.ph-notepad-footer{align-items:flex-start;flex-direction:column}.ph-notepad-line{flex-wrap:wrap;padding:.45rem .6rem}.ph-notepad-line .line-no{width:1rem}.inline-description{flex-basis:100%}.ph-notepad-toolbar{flex-wrap:wrap}.ph-notepad-modulebar{gap:.55rem}}
+/* Windows-style taskbar: pinned ProfessionalHub module shortcuts at the screen edge. */
+.ph-notepad{padding-bottom:5.5rem}
+.ph-notepad-module-dock{
+ position:fixed;left:0;right:0;bottom:0;z-index:1000;
+ min-height:64px;display:flex;align-items:center;justify-content:center;gap:.35rem;
+ overflow-x:auto;overflow-y:hidden;padding:.45rem 1rem calc(.45rem + env(safe-area-inset-bottom));
+ margin:0;background:rgba(244,247,250,.88);border-top:1px solid rgba(111,132,148,.38);
+ box-shadow:0 -5px 24px rgba(20,38,52,.12);backdrop-filter:blur(22px) saturate(1.35);
+}
+.ph-notepad-module-dock .dock-caption{display:none}
+.ph-notepad-module-item{
+ position:relative;display:flex;flex:0 0 48px;align-items:center;justify-content:center;
+ width:48px;height:48px;min-width:48px;padding:0;border:1px solid transparent;
+ border-radius:9px;background:transparent;color:#334b5d;cursor:pointer;
+ transition:background .14s,border-color .14s,transform .14s;
+}
+.ph-notepad-module-item:hover{background:rgba(255,255,255,.88);border-color:rgba(130,151,168,.42);transform:translateY(-2px)}
+.ph-notepad-module-item.active{background:rgba(255,255,255,.96);border-color:rgba(80,111,136,.42);box-shadow:0 2px 8px rgba(28,48,64,.12)}
+.ph-notepad-module-item.active::after{
+ content:"";position:absolute;left:14px;right:14px;bottom:-3px;height:3px;border-radius:3px;background:#1686d9;
+}
+.ph-notepad-module-item .module-icon{font-size:1.65rem;line-height:1}
+.ph-notepad-module-item .module-label{
+ position:absolute;left:50%;bottom:calc(100% + 11px);transform:translateX(-50%);
+ padding:.35rem .55rem;border-radius:5px;background:#263746;color:#fff;
+ font-size:.72rem;font-weight:600;white-space:nowrap;opacity:0;visibility:hidden;
+ pointer-events:none;box-shadow:0 3px 10px rgba(0,0,0,.2);transition:opacity .12s;
+}
+.ph-notepad-module-item:hover .module-label,.ph-notepad-module-item:focus-visible .module-label{opacity:1;visibility:visible}
+.ph-notepad-module-item:focus-visible{outline:2px solid #1686d9;outline-offset:2px}
+@media(max-width:700px){
+ .ph-notepad{padding-bottom:5rem}
+ .ph-notepad-module-dock{justify-content:flex-start;gap:.2rem;padding-left:.45rem;padding-right:.45rem;min-height:58px}
+ .ph-notepad-module-item{flex-basis:44px;width:44px;height:44px;min-width:44px}
+ .ph-notepad-module-item .module-icon{font-size:1.45rem}
+}
+@media(prefers-reduced-motion:reduce){.ph-notepad-module-item{transition:none}}
+
+/* Floating Notepad++ module workspace with taskbar window management. */
+.ph-notepad{position:relative;min-height:calc(100vh - 5rem)}
+.ph-notepad-desktop-hint{position:fixed;left:50%;top:48%;transform:translate(-50%,-50%);display:flex;flex-direction:column;gap:.45rem;align-items:center;text-align:center;color:#617586;pointer-events:none;padding:1rem;max-width:34rem}
+.ph-notepad-desktop-hint strong{font-size:1.1rem;color:#385365}
+.ph-notepad-window{position:fixed;z-index:900;left:50%;top:50%;transform:translate(-50%,-50%);width:min(1040px,82vw);height:min(760px,78vh);min-width:min(360px,calc(100vw - 1rem));min-height:300px;max-width:calc(100vw - 1rem);max-height:calc(100vh - 6rem);display:flex;flex-direction:column;resize:both;overflow:hidden;background:#fff;border:1px solid #8297a5;border-radius:9px;box-shadow:0 22px 70px rgba(16,34,48,.32)}
+.ph-notepad-window.maximized{left:.35rem;top:.35rem;transform:none;width:calc(100vw - .7rem);height:calc(100vh - 5.5rem);max-width:none;max-height:none;resize:none}
+.ph-notepad-window-titlebar{flex:0 0 42px;display:flex;align-items:center;justify-content:space-between;padding:0 .45rem 0 .85rem;background:linear-gradient(180deg,#f7fafc,#e7edf2);border-bottom:1px solid #c4d0d8;user-select:none}
+.ph-notepad-window-caption{display:flex;align-items:center;gap:.6rem;color:#2b4557;font-size:.86rem}
+.ph-notepad-window-caption .window-app-mark{display:inline-grid;place-items:center;width:25px;height:25px;border-radius:6px;background:#dce9f3;font-size:1.1rem}
+.ph-notepad-window-actions{display:flex;align-items:center;gap:.2rem}
+.ph-notepad-window-actions button{width:38px;height:30px;border:0;border-radius:4px;background:transparent;color:#344e60;font-size:1.1rem;line-height:1}
+.ph-notepad-window-actions button:hover{background:#d9e3e9}
+.ph-notepad-window-actions .window-close:hover{background:#d94a4a;color:#fff}
+.ph-notepad-window>.ph-notepad-editor-shell{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;border:0;border-radius:0;box-shadow:none}
+.ph-notepad-window .ph-notepad-editor-shell>.ph-notepad-toolbar{flex:0 0 auto}
+.ph-notepad-window .ph-notepad-editor-shell>.ph-notepad-document,.ph-notepad-window .ph-notepad-editor-shell>.ph-notepad-unavailable{flex:1;overflow:auto}
+.ph-notepad-window .ph-notepad-footer{flex:0 0 auto}
+.ph-notepad-module-item.window-open::before{content:"";position:absolute;left:19px;right:19px;bottom:2px;height:2px;border-radius:2px;background:#8b9aa5}
+.ph-notepad-module-item.active.window-open::before{display:none}
+@media(max-width:700px){.ph-notepad-window{left:.35rem;top:.35rem;transform:none;width:calc(100vw - .7rem);height:calc(100vh - 5.5rem);min-width:0;min-height:260px;resize:none}.ph-notepad-window.maximized{left:.2rem;top:.2rem;width:calc(100vw - .4rem);height:calc(100vh - 5.2rem)}}
+
+.ph-notepad-inline-note{margin:.4rem 3.2rem;padding:.6rem .8rem;border-left:3px solid #c49a43;background:#fff9e9;color:#68532b;font-size:.82rem;line-height:1.5}
+@media(max-width:700px){.ph-notepad-inline-note{margin:.5rem .75rem}}
+
+/* Make module controls read as a continuous, document-like text flow. */
+.ph-notepad-document{display:block;padding:1.1rem 1.4rem;line-height:2.35;white-space:normal}
+.ph-notepad-line{display:inline-flex;vertical-align:baseline;align-items:center;flex-wrap:wrap;gap:.35rem;padding:.1rem .3rem;min-height:2.25rem;border-radius:4px}
+.ph-notepad-line:hover{background:#f8fafb}
+.ph-notepad-line .line-no{display:none}
+.ph-notepad-line .line-prompt{font-size:.91rem;color:#38596b}
+.ph-notepad-line .inline-text,.ph-notepad-line .inline-date,.ph-notepad-line .inline-time,.ph-notepad-line .inline-select{border-color:transparent;background:transparent;box-shadow:none;padding:.25rem .35rem;border-radius:3px}
+.ph-notepad-line .inline-text:hover,.ph-notepad-line .inline-date:hover,.ph-notepad-line .inline-time:hover,.ph-notepad-line .inline-select:hover{background:#f3f7f9}
+.ph-notepad-line .inline-text:focus,.ph-notepad-line .inline-date:focus,.ph-notepad-line .inline-time:focus,.ph-notepad-line .inline-select:focus{outline:1px solid #7da6bb;background:#fff;border-color:#7da6bb}
+.ph-notepad-line.description-line{display:flex;align-items:flex-start;width:100%;margin:.3rem 0;padding:.35rem .3rem}
+.ph-notepad-line.description-line .inline-description{width:100%;min-height:150px;resize:vertical;border-color:transparent;background:transparent;box-shadow:none}
+.ph-notepad-line.description-line .inline-description:hover{background:#fbfcfd}
+.ph-notepad-line.description-line .inline-description:focus{background:#fff;border-color:#7da6bb;outline:1px solid #7da6bb}
+
+/* The complete module taskbar remains scrollable as the module set grows. */
+.ph-notepad-module-dock{justify-content:flex-start;scrollbar-width:thin}
+.ph-notepad-module-item{flex:0 0 48px}
+
+/* True free-flow Notepad canvas: prose is typed around native inline module tokens. */
+.ph-notepad-window .ph-notepad-titlebar{display:none}
+.ph-notepad-window .ph-notepad-editor-shell{background:#fff;overflow:auto}
+.ph-notepad-window .ph-notepad-toolbar{background:#fafbfc;color:#84919a;border-bottom:1px solid #edf0f2}
+.ph-notepad-document.prose-document{min-height:100%;padding:2rem 2.4rem 3rem;font:1.02rem/2.8 ui-monospace,Consolas,"Courier New",monospace;color:#263b49;white-space:normal}
+.ph-notepad-sentence{display:block;margin:0 0 1.35rem;line-height:3.2;max-width:100%;overflow-wrap:anywhere}
+.ph-notepad-sentence>span{display:inline;color:#526674}
+.ph-notepad-sentence input,.ph-notepad-sentence select{display:inline-block;vertical-align:baseline;margin:0 .18rem .2rem}
+.ph-notepad-sentence .notepad-prose{
+  width:clamp(8rem,16vw,20rem);min-width:7ch;max-width:min(38vw,34rem);
+  field-sizing:content;border:0;border-bottom:1px dotted #d4dce1;border-radius:0;
+  outline:0;background:transparent;padding:.12rem .08rem;color:#263b49;
+  font:inherit;line-height:1.65;box-shadow:none;
+}
+.ph-notepad-sentence .notepad-prose::placeholder{color:#a5b0b7;font-style:italic;opacity:1}
+.ph-notepad-sentence .notepad-prose:hover{border-bottom-color:#8fa4b1;background:#fbfcfd}
+.ph-notepad-sentence .notepad-prose:focus{border-bottom:1px solid #1686d9;background:#f8fbfd;outline:0}
+.ph-notepad-sentence .inline-text,.ph-notepad-sentence .inline-date,.ph-notepad-sentence .inline-time,.ph-notepad-sentence .inline-select{
+  width:auto;min-width:5.5rem;max-width:min(42vw,22rem);flex:0 1 auto;
+  border:0;border-bottom:1px solid #aabac3;border-radius:0;background:transparent;
+  box-shadow:none;padding:.12rem .28rem;color:#173c50;font:inherit;line-height:1.65;
+}
+.ph-notepad-sentence .inline-text{field-sizing:content;min-width:6ch}
+.ph-notepad-sentence .inline-text::placeholder{color:#9aa9b2;font-style:italic}
+.ph-notepad-sentence .inline-date,.ph-notepad-sentence .inline-time{min-width:9.5rem}
+.ph-notepad-sentence .inline-select{min-width:7rem;max-width:15rem;cursor:pointer}
+.ph-notepad-sentence .inline-text:hover,.ph-notepad-sentence .inline-date:hover,.ph-notepad-sentence .inline-time:hover,.ph-notepad-sentence .inline-select:hover{background:#f6f9fb;border-bottom-color:#7e9aaa}
+.ph-notepad-sentence .inline-text:focus,.ph-notepad-sentence .inline-date:focus,.ph-notepad-sentence .inline-time:focus,.ph-notepad-sentence .inline-select:focus{outline:0;background:#f4f9fc;border-bottom:2px solid #1686d9}
+.ph-notepad-inline-note{display:none}
+.ph-notepad-footer{background:#fbfcfd}
+@media(max-width:700px){
+ .ph-notepad-document.prose-document{padding:1.2rem .9rem;font-size:.94rem}
+ .ph-notepad-sentence{line-height:3.1;margin-bottom:1rem}
+ .ph-notepad-sentence .notepad-prose{width:clamp(7rem,40vw,15rem);max-width:75vw}
+ .ph-notepad-sentence .inline-text{max-width:80vw}
+}
+
+
+/* Workbook destination context: compact, editor-native navigation. */
+.ph-notepad-contextbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 1rem; padding: .45rem .9rem;
+    border-bottom: 1px solid var(--ph-border, #e5e7eb);
+    background: var(--ph-surface-muted, #f8fafc); min-height: 2.7rem;
+}
+.ph-notepad-period-nav { display: flex; align-items: center; gap: .65rem; }
+.ph-notepad-period-nav strong { font-variant-numeric: tabular-nums; min-width: 9.5rem; text-align: center; }
+.ph-notepad-period-nav .period-arrow {
+    border: 0; background: transparent; color: inherit; cursor: pointer;
+    font-size: 1.45rem; line-height: 1; width: 1.8rem; height: 1.8rem; border-radius: .35rem;
+}
+.ph-notepad-period-nav .period-arrow:hover { background: rgba(100,116,139,.14); }
+.ph-notepad-period-nav .period-fy { font-size: .78rem; opacity: .72; margin-left: .35rem; }
+.ph-notepad-contextbar .period-help { font-size: .76rem; opacity: .65; }
+@media (max-width: 640px) {
+    .ph-notepad-contextbar { align-items: flex-start; flex-direction: column; gap: .2rem; }
+    .ph-notepad-contextbar .period-help { padding-left: .3rem; }
+}
+
+/* Notepad free-flow line and mapping controls */
+.ph-notepad-modulebar{
+ display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:.8rem;
+ padding:.55rem 1rem;border-bottom:1px solid #edf0f2;background:#fcfdfe;
+}
+.ph-notepad-modulebar .mapping-caption{margin-right:auto;color:#526674;font-size:.78rem;font-weight:600}
+.ph-notepad-radio{display:inline-flex;align-items:center;gap:.3rem;color:#425a68;font-size:.78rem;cursor:pointer}
+.ph-notepad-radio input{accent-color:#1686d9}
+.ph-notepad-module-hint{flex-basis:100%;text-align:right;color:#8a989f;font-size:.72rem}
+.ph-notepad-entry-lines{padding:.35rem 2.4rem 1.25rem;border-top:1px dashed #e5ebef;background:#fff}
+.entry-lines-heading{display:flex;align-items:center;justify-content:space-between;color:#81909a;font:600 .72rem ui-sans-serif,system-ui;text-transform:uppercase;letter-spacing:.06em}
+.entry-line-add{border:0;background:transparent;color:#1674b5;font:600 .78rem ui-sans-serif,system-ui;padding:.35rem .55rem;border-radius:4px;cursor:pointer}
+.entry-line-add:hover{background:#eef6fb}
+.entry-line{display:flex;align-items:flex-start;gap:.55rem;padding:.4rem 0;border-bottom:1px solid #f0f3f5}
+.entry-line-number{flex:0 0 1.4rem;padding-top:.45rem;text-align:right;color:#b0bbc2;font: .72rem ui-monospace,monospace}
+.entry-line-text{flex:1;min-width:0;resize:vertical;min-height:2.1rem;max-height:12rem;border:0;border-bottom:1px dotted #d5dfe4;border-radius:0;background:transparent;padding:.4rem .2rem;color:#263b49;font: .91rem/1.65 ui-monospace,Consolas,monospace;outline:0}
+.entry-line-text:focus{border-bottom:1px solid #1686d9;background:#f8fbfd}
+.entry-line-text::placeholder{color:#a5b0b7;font-style:italic}
+.entry-line-map{flex:0 0 auto;padding:.38rem .4rem;color:#96a3aa;font: .67rem ui-sans-serif,system-ui}
+.entry-line>button:not(.entry-line-preview){flex:0 0 1.8rem;width:1.8rem;height:1.8rem;border:0;border-radius:4px;background:transparent;color:#81909a;cursor:pointer}
+.entry-line>button:hover{background:#edf3f6;color:#31566b}
+.entry-line>button.entry-line-remove:hover{background:#fff0f0;color:#b33a3a}
+.entry-line-preview{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:transparent;padding:.45rem .2rem;color:#617582;font: .85rem ui-monospace,Consolas,monospace;cursor:pointer}
+.entry-lines-help{margin:.55rem 0 0;color:#9aa6ad;font: .7rem/1.5 ui-sans-serif,system-ui}
+@media(max-width:700px){
+ .ph-notepad-modulebar{justify-content:flex-start;padding:.5rem .8rem;gap:.55rem}
+ .ph-notepad-module-hint{text-align:left}
+ .ph-notepad-entry-lines{padding:.35rem .85rem 1rem}
+ .entry-line{gap:.25rem}
+ .entry-line-map{display:none}
+}
+
+/* Independent Notepad records: each row owns its own module-specific fields. */
+.ph-notepad-entry-lines{padding:0 1.6rem 1.25rem;border-top:1px dashed #e5ebef;background:#fff}
+.entry-line-record{margin:.75rem 0 1rem;border:1px solid #e7edf0;border-radius:7px;background:#fff;overflow:hidden}
+.entry-line-record-header{display:flex;align-items:center;gap:.55rem;min-height:2.6rem;padding:.35rem .65rem;background:#fafcfd;border-bottom:1px solid #edf1f3}
+.entry-line-record-header strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#536875;font: .78rem ui-monospace,Consolas,monospace}
+.entry-line-record-header button{width:1.8rem;height:1.8rem;border:0;border-radius:4px;background:transparent;color:#71828d;cursor:pointer}
+.entry-line-record-header button:hover{background:#edf3f6;color:#31566b}
+.entry-line-record-header .entry-line-remove:hover{background:#fff0f0;color:#b33a3a}
+.entry-line-free-text{padding:.2rem .9rem .1rem}
+.entry-line-free-text .entry-line-text{width:100%;min-height:2.2rem}
+.entry-record-editor{padding:.4rem .5rem .8rem}
+.entry-record-editor .ph-notepad-document.prose-document{min-height:0;padding:.5rem 1rem 1rem;font-size:.94rem;line-height:2.45}
+.entry-record-editor .ph-notepad-sentence{margin-bottom:.55rem;line-height:2.7}
+.entry-line-record.collapsed .entry-line-record-header{border-bottom:0}
+.entry-lines-heading{padding:.5rem 0}
+.entry-line-map{font-size:.66rem;text-transform:uppercase;letter-spacing:.04em}
+@media(max-width:700px){
+ .ph-notepad-entry-lines{padding:0 .65rem 1rem}
+ .entry-record-editor{padding:.25rem .2rem .5rem}
+ .entry-record-editor .ph-notepad-document.prose-document{padding:.45rem .25rem .8rem}
+ .entry-line-record-header{gap:.25rem;padding:.3rem .4rem}
+}

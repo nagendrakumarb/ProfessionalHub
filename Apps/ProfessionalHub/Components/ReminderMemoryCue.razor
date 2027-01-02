@@ -1,0 +1,9 @@
+<span class="ph-memory-cue @CssClass" role="status" aria-live="polite">
+    <PaperclipAssistant CssClass="ph-memory-cue-assistant" />
+    <span class="ph-memory-cue-tooltip">@Message</span>
+</span>
+
+@code {
+    [Parameter] public string Message { get; set; } = "A future reminder to keep in mind.";
+    [Parameter] public string CssClass { get; set; } = "";
+}

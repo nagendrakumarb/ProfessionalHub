@@ -1,0 +1,4 @@
+.agent-tool-trace { display: grid; gap: .45rem; margin: .6rem 0; padding: 0; list-style: none; }
+.agent-tool-trace li { display: grid; grid-template-columns: auto auto 1fr; align-items: baseline; gap: .45rem; padding: .55rem .65rem; border: 1px solid #e0e8ef; border-radius: .55rem; background: #f8fafc; font-size: .75rem; }
+.agent-tool-trace__status { color: #087f75; font-weight: 800; }
+.agent-tool-trace li > span:last-child { color: #62788e; }

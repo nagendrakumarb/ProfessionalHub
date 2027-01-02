@@ -1,0 +1,212 @@
+.page {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+}
+
+main {
+    flex: 1;
+}
+
+.sidebar {
+    background-image: linear-gradient(180deg, rgb(5, 39, 103) 0%, #3a0647 70%);
+}
+
+.top-row {
+    background-color: #f7f7f7;
+    border-bottom: 1px solid #d6d5d5;
+    justify-content: flex-end;
+    height: 3.5rem;
+    display: flex;
+    align-items: center;
+}
+
+    .top-row ::deep a, .top-row ::deep .btn-link {
+        white-space: nowrap;
+        margin-left: 1.5rem;
+        text-decoration: none;
+    }
+
+    .top-row ::deep a:hover, .top-row ::deep .btn-link:hover {
+        text-decoration: underline;
+    }
+
+    .top-row ::deep a:first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+@media (max-width: 640.98px) {
+    .top-row {
+        justify-content: space-between;
+    }
+
+    .top-row ::deep a, .top-row ::deep .btn-link {
+        margin-left: 0;
+    }
+}
+
+@media (min-width: 641px) {
+    .page {
+        flex-direction: row;
+    }
+
+    .sidebar {
+        width: 250px;
+        height: 100vh;
+        position: sticky;
+        top: 0;
+    }
+
+    .top-row {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+    }
+
+    .top-row.auth ::deep a:first-child {
+        flex: 1;
+        text-align: right;
+        width: 0;
+    }
+
+    .top-row, article {
+        padding-left: 2rem !important;
+        padding-right: 1.5rem !important;
+    }
+}
+
+/* Compact, contextual Google Drive reconnect prompt. */
+.ph-drive-reconnect{
+    display:flex;align-items:center;gap:.8rem;
+    width:max-content;max-width:min(100%,620px);
+    margin:.85rem 1rem .25rem auto;padding:.62rem .75rem .62rem .7rem;
+    border:1px solid #dce8e8;border-radius:1rem;
+    background:linear-gradient(135deg,#fbfefd,#f3f8f8);
+    box-shadow:0 4px 16px rgba(20,48,68,.045);
+    color:#254556;
+}
+.ph-drive-reconnect-icon{
+    display:grid;place-items:center;flex:0 0 2rem;height:2rem;
+    border-radius:.7rem;background:#e7f2ef;color:#26776e;
+    font-size:1rem;font-weight:750;
+}
+.ph-drive-reconnect-copy{display:grid;gap:.08rem;min-width:0}
+.ph-drive-reconnect-copy strong{font-size:.78rem;font-weight:700;line-height:1.3}
+.ph-drive-reconnect-copy small{font-size:.7rem;color:#718391;line-height:1.35}
+.ph-drive-reconnect-action{
+    display:inline-flex;align-items:center;gap:.35rem;white-space:nowrap;
+    margin-left:.3rem;padding:.48rem .72rem;border-radius:.7rem;
+    background:#e8f3f1;border:1px solid #d4e7e3;color:#176d66;
+    font-size:.76rem;font-weight:750;text-decoration:none;
+    transition:background .16s ease,transform .16s ease,box-shadow .16s ease;
+}
+.ph-drive-reconnect-action:hover{
+    background:#dceeea;color:#105b55;transform:translateY(-1px);
+    box-shadow:0 3px 9px rgba(23,109,102,.1);
+}
+.ph-drive-reconnect-action:focus-visible{outline:3px solid #21877e55;outline-offset:2px}
+@media(max-width:560px){
+    .ph-drive-reconnect{width:auto;margin:.65rem .75rem .2rem;padding:.58rem;gap:.55rem}
+    .ph-drive-reconnect-copy small{max-width:190px}
+    .ph-drive-reconnect-action{padding:.45rem .58rem}
+}
+
+
+/* Keep the dashboard's first content row close to the primary menu. */
+.ph-screen-navigation{margin:.12rem auto 0;padding:.12rem 0;min-height:34px}
+.ph-screen-navigation .ph-screen-help{margin-left:auto}
+.ph-drive-reconnect{margin:.2rem 1rem .1rem auto;padding:.48rem .65rem;gap:.6rem}
+.ph-drive-reconnect-icon{flex-basis:1.8rem;height:1.8rem}
+.ph-drive-reconnect-action{padding:.4rem .62rem}
+@media(max-width:560px){.ph-drive-reconnect{margin:.2rem .65rem .1rem;padding:.45rem;gap:.45rem}}
+
+
+/* Dashboard uses the full space directly below the primary menu. */
+.ph-screen-navigation:has(+ .page-shell.ph-dashboard-shell){display:none!important}
+.page-shell.ph-dashboard-shell{margin:0!important;padding-top:0!important;align-self:stretch;max-width:none;width:100%}
+.page-shell.ph-dashboard-shell>.ph-drive-reconnect{margin:.25rem 1rem .15rem auto}
+@media(max-width:600px){.page-shell.ph-dashboard-shell>.ph-drive-reconnect{margin:.2rem .65rem .1rem}}
+
+
+/* Shared screen-level navigation: compact, quiet actions below the primary menu. */
+.ph-screen-navigation{
+    display:flex;align-items:center;gap:.5rem;
+    width:min(100% - 2rem,1440px);margin:.18rem auto 0;
+    min-height:34px;padding:.08rem 0;
+}
+.ph-screen-navigation .ph-screen-back,
+.ph-screen-navigation .ph-screen-dashboard{
+    display:inline-flex;align-items:center;justify-content:center;gap:.38rem;
+    min-height:30px;padding:.32rem .68rem;border:1px solid #dce8e7;
+    border-radius:.68rem;background:#fff;color:#31515b;
+    font-family:inherit;font-size:.76rem;font-weight:600;line-height:1.2;text-decoration:none;cursor:pointer;
+    transition:background .15s ease,border-color .15s ease,transform .15s ease;
+}
+.ph-screen-navigation .ph-screen-back:hover,
+.ph-screen-navigation .ph-screen-dashboard:hover{
+    background:#f0f7f5;border-color:#b9d7d1;color:#176b63;
+}
+.ph-screen-navigation .ph-screen-back:focus-visible,
+.ph-screen-navigation .ph-screen-dashboard:focus-visible{
+    outline:3px solid #21877e55;outline-offset:2px;
+}
+@media(max-width:560px){
+    .ph-screen-navigation{width:calc(100% - 1.25rem);margin-top:.12rem}
+}
+
+
+/* Application-wide taskbar: authenticated users only (rendered inside AuthorizeView). */
+
+/* Compact Windows-style application strip: one-line icons, horizontally scrollable. */
+.ph-app-taskbar{
+    position:fixed;left:0;right:0;bottom:0;z-index:1200;
+    height:50px;padding:4px 8px calc(4px + env(safe-area-inset-bottom));
+    background:rgba(244,247,250,.96);border-top:1px solid rgba(111,132,148,.42);
+    box-shadow:0 -3px 12px rgba(20,38,52,.12);backdrop-filter:blur(18px) saturate(1.25);
+    transform:translateY(0);transition:transform .18s ease;
+}
+.ph-app-taskbar.autohide{transform:translateY(calc(100% - 4px))}
+.ph-app-taskbar.autohide:hover,.ph-app-taskbar.autohide:focus-within{transform:translateY(0)}
+.ph-app-taskbar-peek{position:absolute;left:0;right:0;top:-4px;height:4px;cursor:pointer}
+.ph-app-taskbar-items{
+    display:flex;align-items:center;justify-content:center;gap:4px;
+    height:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;
+    scrollbar-width:thin;scrollbar-color:#9aabb7 transparent;padding:0 2px;
+}
+.ph-app-taskbar-item{
+    display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;
+    padding:0;border:1px solid transparent;border-radius:7px;
+    color:#334b5d;text-decoration:none;background:transparent;cursor:pointer;
+    transition:background .12s,border-color .12s,transform .12s;
+}
+.ph-app-taskbar-item .taskbar-icon{
+    display:grid;place-items:center;width:28px;height:28px;
+    font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;
+    font-size:1.35rem;line-height:1;
+}
+.ph-app-taskbar-item:hover,.ph-app-taskbar-item:focus-visible{
+    background:#fff;border-color:#cbd8df;transform:translateY(-1px);
+    box-shadow:0 2px 6px rgba(27,55,72,.10);outline:none;
+}
+.ph-app-taskbar-item:focus-visible{outline:2px solid #1686d9;outline-offset:1px}
+.ph-app-taskbar-autohide{
+    flex:0 0 34px;width:34px;height:34px;margin-left:5px;
+    border:1px solid #d4dfe5;border-radius:7px;background:#fff;color:#3d5869;
+    font-size:1rem;cursor:pointer;
+}
+.ph-app-taskbar-autohide:hover{background:#edf5f8}
+body:has(.ph-app-taskbar) .page-shell{padding-bottom:3.5rem}
+@media(max-width:700px){
+    .ph-app-taskbar{height:47px;padding-left:4px;padding-right:4px}
+    .ph-app-taskbar-item{flex-basis:37px;width:37px;height:37px}
+    .ph-app-taskbar-item .taskbar-icon{font-size:1.22rem}
+}
+@media(prefers-reduced-motion:reduce){.ph-app-taskbar{transition:none}}
+
+
+/* Center the complete icon group on wide screens; preserve left-origin scrolling
+   on compact screens where the full taskbar cannot fit in the viewport. */
+@media(max-width:1100px){
+    .ph-app-taskbar-items{justify-content:flex-start}
+}
