@@ -1,6 +1,6 @@
 using Microsoft.JSInterop;
 using System.Globalization;
-using ProfessionalHub.CanonicalWorkspace;
+using ProfessionalHub.Storage;
 
 namespace ProfessionalHub.Services;
 
@@ -37,7 +37,7 @@ public sealed class BrowserYamlRecordProvider(IJSRuntime js) : IPagedYamlRecordP
         catch (JSException ex) when (ex.Message.Contains("changed", StringComparison.OrdinalIgnoreCase)
             || ex.Message.Contains("conflict", StringComparison.OrdinalIgnoreCase)
             || ex.Message.Contains("version", StringComparison.OrdinalIgnoreCase))
-        { throw new CanonicalConflictException(relativePath); }
+        { throw new RecordConcurrencyConflictException(relativePath); }
     }
 
     public async ValueTask<YamlRecordPage<T>> ReadCollectionPageAsync<T>(
