@@ -534,7 +534,7 @@ window.professionalHub.sessionFolder = {
         try { payload = window.professionalHub.yaml.parse(yaml); }
         catch { throw new Error(`Canonical settings ${fileName} contains invalid YAML.`); }
         const metadata = payload?.recordMetadata;
-        if (!canonical || !Object.prototype.hasOwnProperty.call(payload, "record")
+        if (!metadata || !Object.prototype.hasOwnProperty.call(payload, "record")
             || metadata.moduleName !== module || metadata.entityFolder !== entity
             || String(metadata.entityId) !== String(id))
             throw new Error(`Canonical settings key mismatch for ${fileName}.`);

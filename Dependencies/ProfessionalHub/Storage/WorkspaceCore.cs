@@ -21,7 +21,7 @@ public static class ModuleRecordPath
             return segment.Trim();
         }
 
-        if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A canonical entity ID is required.", nameof(id));
+        if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A module record ID is required.", nameof(id));
         var encodedId = Uri.EscapeDataString(id)
             .Replace("!", "%21", StringComparison.Ordinal)
             .Replace("'", "%27", StringComparison.Ordinal)
@@ -212,7 +212,7 @@ public sealed record YamlRecordPage<T>(
     bool HasMore,
     IReadOnlyDictionary<string, string?> Versions);
 
-/// <summary>Optional provider capability for bounded canonical shelf reads.</summary>
+/// <summary>Optional provider capability for bounded module collection reads.</summary>
 public sealed record YamlRecordBatchWrite(string RelativePath, string Yaml, string? ExpectedVersionToken);
 public sealed record YamlRecordBatchDelete(string RelativePath, string? ExpectedVersionToken);
 public sealed record YamlRecordBatchResult(string RelativePath, bool Success, bool ConflictDetected, string? VersionToken = null, string? Error = null);
