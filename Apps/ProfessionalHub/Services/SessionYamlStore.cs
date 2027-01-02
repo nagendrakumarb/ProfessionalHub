@@ -1,4 +1,3 @@
-using ProfessionalHub.CanonicalWorkspace;
 using System.Text.Json;
 using Microsoft.JSInterop;
 
@@ -44,37 +43,11 @@ public sealed class SessionYamlStore(IJSRuntime js)
         return DateTimeOffset.TryParse(saved, out var timestamp) ? timestamp : DateTimeOffset.UtcNow;
     }
 
-    public async Task<T?> ReadAsync<T>(string fileName)
-    {
-        var json = await js.InvokeAsync<string?>("professionalHub.sessionFolder.readYaml", fileName);
-        return string.IsNullOrWhiteSpace(json) ? default : JsonSerializer.Deserialize<T>(json, JsonOptions);
-    }
-
-    public async Task<CanonicalRecordPage<T>> ReadCanonicalPageAsync<T>(string fileName, int offset, int limit)
-    {
-        return await js.InvokeAsync<CanonicalRecordPage<T>>("professionalHub.sessionFolder.readCanonicalCollectionPage", fileName, offset, limit)
-            ?? new CanonicalRecordPage<T>();
-    }
-
-    public async Task<DateTimeOffset> WriteAsync<T>(string fileName, T value, bool skipFeatureCheck = false)
-    {
-        var json = JsonSerializer.Serialize(value, JsonOptions);
-        var saved = await js.InvokeAsync<string>("professionalHub.sessionFolder.writeYaml", fileName, json, skipFeatureCheck);
-        return DateTimeOffset.TryParse(saved, out var timestamp) ? timestamp : DateTimeOffset.UtcNow;
-    }
-
     public async Task<DateTimeOffset> WriteEmptyAsync(string fileName, bool asArray, bool skipFeatureCheck = false)
     {
         var saved = await js.InvokeAsync<string>("professionalHub.sessionFolder.writeYaml", fileName, asArray ? "[]" : "{}", skipFeatureCheck);
         return DateTimeOffset.TryParse(saved, out var timestamp) ? timestamp : DateTimeOffset.UtcNow;
     }
-}
-
-public sealed class CanonicalRecordPage<T>
-{
-    public List<T> Items { get; set; } = [];
-    public int Total { get; set; }
-    public bool HasMore { get; set; }
 }
 
 public sealed class SessionFolderStatus
@@ -88,7 +61,7 @@ public sealed class SessionFolderStatus
     public string LastSavedUtc { get; set; } = "";
 }
 
-public sealed class UserStorageConfiguration : ICanonicalEntity<string>
+public sealed class UserStorageConfiguration
 {
     public string Id => "current";
     public string ModuleName => "Settings";

@@ -1,4 +1,4 @@
-@inject SessionYamlStore YamlStore
+@inject ModuleRecordRepository Records
 @inject ResumeParserService ResumeParser
 @inject IJSRuntime JS
 @inject MultiFormatIngestionRouter FileIngestion
@@ -333,11 +333,11 @@
     {
         try
         {
-            var templatesTask = YamlStore.ReadAsync<List<SpreadsheetTemplateDefinition>>("spreadsheet-import-templates.yaml");
-            var mappersTask = YamlStore.ReadAsync<List<SpreadsheetTemplateMapperDefinition>>("spreadsheet-template-mappers.yaml");
+            var templatesTask = ReadAllAsync<SpreadsheetTemplateDefinition>("Import","Templates",x=>x.Id);
+            var mappersTask = ReadAllAsync<SpreadsheetTemplateMapperDefinition>("Import","Mappers",x=>x.Id);
             await Task.WhenAll(templatesTask, mappersTask);
-            templates = await templatesTask ?? [];
-            mappers = await mappersTask ?? [];
+            templates = await templatesTask;
+            mappers = await mappersTask;
         }
         catch (Microsoft.JSInterop.JSException ex) when (ex.Message.Contains("unavailable in the selected source", StringComparison.OrdinalIgnoreCase))
         {
@@ -1284,4 +1284,17 @@
     }
     private sealed class TaskSheetResult { public string Module { get; set; } = ""; public string TemplateId { get; set; } = ""; public string TemplateName { get; set; } = ""; public List<string> Headers { get; set; } = []; public List<string[]> Rows { get; set; } = []; public List<string[]> WorkbookRows { get; set; } = []; public List<SpreadsheetFieldMapping> Mappings { get; set; } = []; public List<ImportReviewItem> ReviewItems { get; set; } = []; }
     private sealed class SavedTask { public string Kind { get; set; } = ""; public string Status { get; set; } = ""; public string ResultText { get; set; } = ""; public string DraftText { get; set; } = ""; }
+    private async Task<List<T>> ReadAllAsync<T>(string module,string entity,Func<T,string> idSelector) where T:class
+    {
+        var all=new List<T>();var offset=0;
+        while(true)
+        {
+            var page=await Records.ListPageAsync<T>(ModuleCollectionRegistry.GetRequiredFeatureFile(module,entity),module,entity,idSelector,offset,100);
+            all.AddRange(page.Items);
+            if(!page.HasMore||page.Items.Count==0)return all;
+            offset+=page.Items.Count;
+        }
+    }
+
+
 }

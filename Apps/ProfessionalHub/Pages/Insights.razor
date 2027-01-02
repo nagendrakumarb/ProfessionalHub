@@ -174,7 +174,7 @@
             sourcePermission = status.PermissionGranted;
             if (!sourceMapped || !sourcePermission) return;
 
-            var config = UserStorageConfiguration.WithDefaults(await YamlStore.ReadAsync<UserStorageConfiguration>("storage-config.yaml"));
+            var config = UserStorageConfiguration.WithDefaults(await Records.GetAsync<UserStorageConfiguration>("Settings","FeatureConfiguration","current"));
             financeEnabled = config.Features.GetValueOrDefault("Income and expenditure");
             medicalEnabled = config.Features.GetValueOrDefault("Doctor visits and medical reports");
             resumeEnabled = config.Features.GetValueOrDefault("Resume analysis and preferences");
@@ -199,7 +199,7 @@
         }
     }
     private async Task RefreshAsync(){loading=true;points=[];await InvokeAsync(StateHasChanged);try{if(domain=="Finance"){
-        var yearOptions=await YamlStore.ReadAsync<FinancialYearOptions>("financial-year.yaml")??new FinancialYearOptions();
+        var yearOptions=await Records.GetAsync<FinancialYearOptions>("Finance","Configuration","current")??new FinancialYearOptions();
         var startMonth=Math.Clamp(yearOptions.StartMonth,1,12);
         var today=DateOnly.FromDateTime(DateTime.Today);var startYear=today.Month>=startMonth?today.Year:today.Year-1;
         var start=new DateOnly(startYear,startMonth,1);var end=start.AddYears(1);

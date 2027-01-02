@@ -5,7 +5,6 @@
 @using ProfessionalHub.CanonicalWorkspace
 @inject IJSRuntime JS
 @inject ProfessionalHub.Services.GlobalToastService Toasts
-@inject SessionYamlStore YamlStore
 @inject AnalysisHistoryService AnalysisHistory
 @inject ModuleRecordRepository Records
 
@@ -91,7 +90,7 @@
     {
         try
         {
-            var preferences=await YamlStore.ReadAsync<Dictionary<string,string>>("user-preferences.yaml")??[];
+            var preferences=await await ReadPreferencesAsync();
             var json=preferences.GetValueOrDefault("exceptionReportRules");
             savedRules=string.IsNullOrWhiteSpace(json)?new List<ExceptionRulePreset>():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionRulePreset>>(json)??new List<ExceptionRulePreset>();
             var alertJson=preferences.GetValueOrDefault("exceptionAlertRules");
@@ -128,13 +127,13 @@
                 Threshold=threshold,Lookback=Math.Clamp(lookback,1,120),ComparisonMode=comparisonMode,
                 RankingMode=rankingMode,TopBottomCount=Math.Clamp(topBottomCount,1,100)
             };
-            var preferences=await YamlStore.ReadAsync<Dictionary<string,string>>("user-preferences.yaml")??[];
+            var preferences=await await ReadPreferencesAsync();
             var currentJson=preferences.GetValueOrDefault("exceptionReportRules");
             List<ExceptionRulePreset> current=string.IsNullOrWhiteSpace(currentJson)?new():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionRulePreset>>(currentJson)??new();
             current.RemoveAll(x=>x.Id==rule.Id||x.Name.Equals(name,StringComparison.OrdinalIgnoreCase));
             current.Insert(0,rule);
             preferences["exceptionReportRules"]=System.Text.Json.JsonSerializer.Serialize(current.Take(50));
-            await YamlStore.WriteAsync("user-preferences.yaml",preferences);
+            await SavePreferencesAsync(preferences);
             savedRules=current.Take(50).ToList();selectedRuleId=rule.Id;
             await Toasts.SuccessAsync($"Report rule ‘{name}’ saved.");
         }
@@ -145,14 +144,14 @@
         var name=ruleName.Trim();if(name.Length==0)return;
         try
         {
-            var preferences=await YamlStore.ReadAsync<Dictionary<string,string>>("user-preferences.yaml")??[];
+            var preferences=await await ReadPreferencesAsync();
             var json=preferences.GetValueOrDefault("exceptionAlertRules");
             var current=string.IsNullOrWhiteSpace(json)?new List<ExceptionAlertRule>():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionAlertRule>>(json)??new List<ExceptionAlertRule>();
             current.RemoveAll(x=>x.Name.Equals(name,StringComparison.OrdinalIgnoreCase));
             current.Insert(0,new ExceptionAlertRule(name,dataSet=="Operations"?reportFamilyFilter:family,alertMinimumSeverity,true));
             var updatedRules = current.Take(50).ToList();
             preferences["exceptionAlertRules"] = System.Text.Json.JsonSerializer.Serialize(updatedRules);
-            await YamlStore.WriteAsync("user-preferences.yaml", preferences);
+            await SavePreferencesAsync(preferences);
             alertRules = updatedRules;
             await Toasts.SuccessAsync($"Alert rule ‘{name}’ saved.");
         }
@@ -163,13 +162,13 @@
         if(string.IsNullOrWhiteSpace(selectedRuleId))return;
         try
         {
-            var preferences=await YamlStore.ReadAsync<Dictionary<string,string>>("user-preferences.yaml")??[];
+            var preferences=await await ReadPreferencesAsync();
             var currentJson=preferences.GetValueOrDefault("exceptionReportRules");
             var current=string.IsNullOrWhiteSpace(currentJson)?new List<ExceptionRulePreset>():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionRulePreset>>(currentJson)??new();
             var selected=current.FirstOrDefault(x=>x.Id==selectedRuleId);
             current.RemoveAll(x=>x.Id==selectedRuleId);
             preferences["exceptionReportRules"]=System.Text.Json.JsonSerializer.Serialize(current);
-            await YamlStore.WriteAsync("user-preferences.yaml",preferences);
+            await SavePreferencesAsync(preferences);
             savedRules=current;selectedRuleId="";reportRan=false;reportRecords=[];
             await Toasts.SuccessAsync($"Saved report ‘{selected?.Name??"Report"}’ deleted.");
         }
@@ -179,12 +178,12 @@
     {
         try
         {
-            var preferences=await YamlStore.ReadAsync<Dictionary<string,string>>("user-preferences.yaml")??[];
+            var preferences=await await ReadPreferencesAsync();
             var json=preferences.GetValueOrDefault("exceptionAlertRules");
             var current=string.IsNullOrWhiteSpace(json)?new List<ExceptionAlertRule>():System.Text.Json.JsonSerializer.Deserialize<List<ExceptionAlertRule>>(json)??new();
             current.RemoveAll(x=>x.Name.Equals(name,StringComparison.OrdinalIgnoreCase));
             preferences["exceptionAlertRules"]=System.Text.Json.JsonSerializer.Serialize(current);
-            await YamlStore.WriteAsync("user-preferences.yaml",preferences);
+            await SavePreferencesAsync(preferences);
             alertRules=current;
             await Toasts.SuccessAsync($"Alert rule ‘{name}’ deleted.");
         }
@@ -352,5 +351,15 @@
         while(true){var page=await Records.ListPageAsync<T>(ModuleCollectionRegistry.GetRequiredFeatureFile(module,entity),module,entity,idSelector,offset,100);all.AddRange(page.Items);if(!page.HasMore||page.Items.Count==0)return all;offset+=page.Items.Count;}
     }
 
+
+    private async Task<Dictionary<string,string>> ReadPreferencesAsync() =>
+        await Records.GetAsync<Dictionary<string,string>>("Settings","Preferences","current")
+        ?? new Dictionary<string,string>(StringComparer.Ordinal);
+
+    private async Task SavePreferencesAsync(Dictionary<string,string> preferences)
+    {
+        var result=await Records.UpsertAsync("Settings","Preferences","current",preferences,_=>"current","Exception report preferences");
+        if(!result.IsSuccess)throw new IOException(result.Error ?? "Could not save exception report preferences.");
+    }
 
 }
