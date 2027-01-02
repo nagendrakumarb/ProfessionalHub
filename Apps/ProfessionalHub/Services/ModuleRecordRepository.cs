@@ -172,4 +172,63 @@ public sealed class ModuleRecordRepository(CanonicalCollectionStore canonical)
             return new(RecordSaveStatus.Failed, id, Error: ex.Message);
         }
     }
+
+    /// <summary>
+    /// Executes independent record writes with bounded provider concurrency.
+    /// Every item retains its own version token and typed outcome; one conflict
+    /// does not turn unrelated successful writes into failures.
+    /// </summary>
+    public async Task<IReadOnlyList<RecordSaveResult>> SaveBatchAsync<T>(
+        string module, string entity, IReadOnlyCollection<RecordSaveRequest<T>> requests,
+        int maxConcurrency = 8, CancellationToken ct = default)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(requests);
+        var items = requests.ToArray();
+        if (items.Length == 0) return Array.Empty<RecordSaveResult>();
+        var results = new RecordSaveResult[items.Length];
+        using var gate = new SemaphoreSlim(Math.Clamp(maxConcurrency, 1, 16));
+        await Task.WhenAll(items.Select(async (request, index) =>
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                results[index] = await SaveAsync(module, entity, request.Record,
+                    request.RecordId, request.ExpectedVersionToken, ct);
+            }
+            finally { gate.Release(); }
+        }));
+        return results;
+    }
+
+    /// <summary>
+    /// Deletes independent records in bounded batches. Version tokens are
+    /// mandatory, preserving optimistic concurrency and preventing stale deletes.
+    /// </summary>
+    public async Task<IReadOnlyList<RecordSaveResult>> DeleteBatchAsync(
+        string module, string entity, IReadOnlyCollection<RecordDeleteRequest> requests,
+        int maxConcurrency = 8, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(requests);
+        var items = requests.ToArray();
+        if (items.Length == 0) return Array.Empty<RecordSaveResult>();
+        var results = new RecordSaveResult[items.Length];
+        using var gate = new SemaphoreSlim(Math.Clamp(maxConcurrency, 1, 16));
+        await Task.WhenAll(items.Select(async (request, index) =>
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                results[index] = await DeleteAsync(module, entity, request.RecordId,
+                    request.ExpectedVersionToken, ct);
+            }
+            finally { gate.Release(); }
+        }));
+        return results;
+    }
 }
+
+public sealed record RecordSaveRequest<T>(T Record, string RecordId, string? ExpectedVersionToken)
+    where T : class;
+
+public sealed record RecordDeleteRequest(string RecordId, string ExpectedVersionToken);
