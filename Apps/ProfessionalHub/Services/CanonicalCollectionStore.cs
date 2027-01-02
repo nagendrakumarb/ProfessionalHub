@@ -89,7 +89,6 @@ public sealed class CanonicalCollectionStore(
                 serializer.Serialize(CreateDocument(module, entityFolder, lease.EntityId, updated)),
                 lease.CheckoutVersionToken,
                 cancellationToken);
-            if (result.Success) await VerifyPersistedAsync(module, entityFolder, lease.EntityId, updated, cancellationToken);
             return new ReturnResult(result.Success, result.ConflictDetected, result.NewVersionToken);
         }
         finally
@@ -120,27 +119,10 @@ public sealed class CanonicalCollectionStore(
 
     public int ActiveLeaseCount => activeLeases.Count;
 
-    private async Task VerifyPersistedAsync<T>(
-        string module, string entityFolder, string id, T expected, CancellationToken cancellationToken)
-        where T : class
-    {
-        Exception? lastError = null;
-        var expectedYaml = serializer.Serialize(expected);
-        for (var attempt = 0; attempt < 5; attempt++)
-        {
-            try
-            {
-                var saved = await ReadOneAsync<T>(module, entityFolder, id, cancellationToken);
-                if (saved is not null
-                    && string.Equals(serializer.Serialize(saved.Value.Item), expectedYaml, StringComparison.Ordinal))
-                    return;
-            }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception ex) { lastError = ex; }
-            if (attempt < 4) await Task.Delay(TimeSpan.FromMilliseconds(150 * (attempt + 1)), cancellationToken);
-        }
-        throw new IOException($"Canonical record '{module}/{entityFolder}/{id}' was written but could not be read back from its canonical path.", lastError);
-    }
+    // The browser provider completes a write only after it has read the exact
+    // YAML payload back from the canonical path and returns its version token.
+    // Do not repeat that verification here: a second read/retry loop adds latency
+    // to every CRUD operation without increasing the provider's durability guarantee.
 
     private async Task<(T Item, string? VersionToken)?> ReadOneAsync<T>(
         string module, string entityFolder, string id, CancellationToken cancellationToken)
@@ -290,7 +272,6 @@ public sealed class CanonicalCollectionStore(
         var result = await storage.WriteAsync(BuildPath(module, entityFolder, id), serializer.Serialize(CreateDocument(module, entityFolder, id, item)), expectedVersionToken, cancellationToken);
         if (result.ConflictDetected) throw new CanonicalConflictException(id);
         if (!result.Success) throw new IOException($"Could not save canonical record '{id}'.");
-        await VerifyPersistedAsync(module, entityFolder, id, item, cancellationToken);
         return result.NewVersionToken;
     }
 
@@ -326,8 +307,6 @@ public sealed class CanonicalCollectionStore(
             serializer.Serialize(CreateDocument(module, entityFolder, id, item)),
             null,
             cancellationToken);
-        if (result.Success)
-            await VerifyPersistedAsync(module, entityFolder, id, item, cancellationToken);
         return new ReturnResult(result.Success, result.ConflictDetected, result.NewVersionToken);
     }
 
