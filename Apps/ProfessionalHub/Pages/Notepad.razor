@@ -2224,7 +2224,9 @@ var expectedAmount = 0m;
                     PaymentMode = tab.PaymentMode,
                     PayeeUpiId = tab.PaymentUpiId.Trim(),
                     HostedCheckoutUrl = tab.PaymentCheckoutUrl.Trim(),
-                    Notes = tab.Description,
+                    Notes = !paymentAmountValid && moduleRecordAutosaveInProgress
+                        ? string.Join(Environment.NewLine, new[] { tab.Description, $"[Unparsed expected amount retained from Notepad: {tab.PaymentExpectedAmount}]" }.Where(x => !string.IsNullOrWhiteSpace(x)))
+                        : tab.Description,
                     ResultStatus = "Pending"
                 };
             }
@@ -2241,7 +2243,9 @@ var expectedAmount = 0m;
                 settlement.PaymentMode = tab.PaymentMode;
                 settlement.PayeeUpiId = tab.PaymentUpiId.Trim();
                 settlement.HostedCheckoutUrl = tab.PaymentCheckoutUrl.Trim();
-                settlement.Notes = tab.Description;
+                settlement.Notes = !paymentAmountValid && moduleRecordAutosaveInProgress
+                    ? string.Join(Environment.NewLine, new[] { tab.Description, $"[Unparsed expected amount retained from Notepad: {tab.PaymentExpectedAmount}]" }.Where(x => !string.IsNullOrWhiteSpace(x)))
+                    : tab.Description;
             }
             await PersonalRecords.SavePaymentSettlementAsync(settlement);
             tab.SavedPaymentId = settlement.Id;
@@ -2330,7 +2334,13 @@ saving = true;
         item.DailyUseRate = dailyUse;
         item.SupplierLeadDays = leadDays;
         item.PersonName = string.IsNullOrWhiteSpace(tab.StockPersonName) ? "YOU" : tab.StockPersonName.Trim();
-        item.Context = tab.Description;
+        item.Context = stockValuesValid || !moduleRecordAutosaveInProgress
+            ? tab.Description
+            : string.Join(Environment.NewLine, new[]
+            {
+                tab.Description,
+                $"[Unparsed stock values retained from Notepad: quantity='{tab.StockQuantity}', threshold='{tab.StockThreshold}', dailyUse='{tab.StockDailyUseRate}', supplierLeadDays='{tab.StockSupplierLeadDays}']"
+            }.Where(x => !string.IsNullOrWhiteSpace(x)));
         item.UpdatedUtc = DateTimeOffset.UtcNow;
         var low = item.Quantity <= item.LowStockThreshold
             || item.DailyUseRate > 0 && item.Quantity - item.DailyUseRate * item.SupplierLeadDays <= item.LowStockThreshold;
@@ -2843,15 +2853,22 @@ DateOnly? capturedDate = null;
         }
         if (SelectedModule != "Reminders") return;
 DateTime? scheduled = null;
-        if (!string.IsNullOrWhiteSpace(ActiveTab.DueDate))
+        var invalidReminderSchedule = false;
+        if (!string.IsNullOrWhiteSpace(ActiveTab.DueDate) || ActiveTab.DueTime != "09:00")
         {
-            if (!DateOnly.TryParse(ActiveTab.DueDate, out var date) || !TimeOnly.TryParse(ActiveTab.DueTime, out var time))
+            var dateValid = DateOnly.TryParse(ActiveTab.DueDate, out var date);
+            var timeValid = TimeOnly.TryParse(ActiveTab.DueTime, out var time);
+            if (dateValid && timeValid) scheduled = date.ToDateTime(time);
+            else if (moduleRecordAutosaveInProgress) invalidReminderSchedule = true;
+            else
             {
                 statusMessage = "Choose a valid reminder date and time.";
                 return;
             }
-            scheduled = date.ToDateTime(time);
         }
+        var reminderBody = invalidReminderSchedule
+            ? string.Join(Environment.NewLine, new[] { ActiveTab.Description, $"[Unparsed reminder schedule retained from Notepad: date='{ActiveTab.DueDate}', time='{ActiveTab.DueTime}']" }.Where(x => !string.IsNullOrWhiteSpace(x)))
+            : ActiveTab.Description;
 
         saving = true;
         statusMessage = "Saving reminder to the Reminders workspace…";
@@ -2877,7 +2894,7 @@ DateTime? scheduled = null;
                 {
                     Id = reminderId,
                     Title = ActiveTab.Title.Trim(),
-                    Body = ActiveTab.Description,
+                    Body = reminderBody,
                     IsScheduled = scheduled.HasValue,
                     ScheduledAtLocal = scheduled,
                     RepeatMode = repeat,
@@ -2899,7 +2916,7 @@ DateTime? scheduled = null;
                 {
                     var reminder = lease.WorkingCopy;
                     reminder.Title = ActiveTab.Title.Trim();
-                    reminder.Body = ActiveTab.Description;
+                    reminder.Body = reminderBody;
                     reminder.IsScheduled = scheduled.HasValue;
                     reminder.ScheduledAtLocal = scheduled;
                     reminder.RepeatMode = repeat;
