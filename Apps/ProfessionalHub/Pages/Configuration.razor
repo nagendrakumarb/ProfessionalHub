@@ -1,9 +1,10 @@
 @page "/configuration"
-@inherits CanonicalComponentBase
+@inherits RecordComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @using System.Text.Json
 @using System.Text.Json.Nodes
 @inject HttpClient Http
+@inject ModuleRecordRepository ModuleRecords
 @inject IJSRuntime JS
 @inject JobSearchService JobSearch
 @inject JobApplicationStore JobApplications
@@ -588,9 +589,9 @@
             if(created.Success)return;
             if(!created.ConflictDetected)throw new IOException("Communications settings could not be created.");
         }
-        var lease=await BorrowAsync(CommunicationHome,"current","Configuration");
+        var lease=await CheckoutRecordAsync<CommunicationSettings>(ModuleRecords,"Communications","Settings","current","Configuration");
         var updated=JsonSerializer.Deserialize<CommunicationSettings>(JsonSerializer.Serialize(communicationSettings))!;
-        var returned=await ReturnBorrowedAsync(CommunicationHome,lease,updated);
+        var returned=await ReturnRecordAsync(ModuleRecords,"Communications","Settings",lease,updated,_=>"current");
         if(!returned.Success)throw new CanonicalConflictException("current");
     }
 
@@ -661,9 +662,9 @@
     {
         try
         {
-            var lease=await BorrowAsync(SpreadsheetTemplateHome,value.Id,"Configuration");
+            var lease=await CheckoutRecordAsync<SpreadsheetTemplateDefinition>(ModuleRecords,"Import","Templates",value.Id,"Configuration");
             var version=lease.CheckoutVersionToken;
-            await ReleaseBorrowedAsync(SpreadsheetTemplateHome,lease);
+            await ReleaseRecordAsync(ModuleRecords,lease);
             await SpreadsheetTemplateDeleteHome.DeleteAsync(value.Id,version);
             spreadsheetTemplates.Remove(value);
         }

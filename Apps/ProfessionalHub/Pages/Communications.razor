@@ -1,7 +1,8 @@
 @page "/communications"
-@inherits CanonicalComponentBase
+@inherits RecordComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
+@inject ModuleRecordRepository ModuleRecords
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,CommunicationSettings> CommunicationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,CommunicationSettings> CommunicationCreateHome
@@ -84,17 +85,17 @@
                     throw new IOException("The communications settings record could not be created.");
                 if(created.ConflictDetected)
                 {
-                    var lease=await BorrowAsync(CommunicationHome,"current","Communications");
+                    var lease=await CheckoutRecordAsync<CommunicationSettings>(ModuleRecords,"Communications","Settings","current","Communications");
                     var updated=System.Text.Json.JsonSerializer.Deserialize<CommunicationSettings>(System.Text.Json.JsonSerializer.Serialize(settings))!;
-                    var returned=await ReturnBorrowedAsync(CommunicationHome,lease,updated);
+                    var returned=await ReturnRecordAsync(ModuleRecords,"Communications","Settings",lease,updated,_=>"current");
                     if(!returned.Success)throw new CanonicalConflictException("current");
                 }
             }
             else
             {
-                var lease=await BorrowAsync(CommunicationHome,"current","Communications");
+                var lease=await CheckoutRecordAsync<CommunicationSettings>(ModuleRecords,"Communications","Settings","current","Communications");
                 var updated=System.Text.Json.JsonSerializer.Deserialize<CommunicationSettings>(System.Text.Json.JsonSerializer.Serialize(settings))!;
-                var returned=await ReturnBorrowedAsync(CommunicationHome,lease,updated);
+                var returned=await ReturnRecordAsync(ModuleRecords,"Communications","Settings",lease,updated,_=>"current");
                 if(!returned.Success)throw new CanonicalConflictException("current");
             }
             message = "Communications settings saved to your Data Source.";

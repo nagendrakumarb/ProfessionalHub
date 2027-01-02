@@ -1,8 +1,9 @@
 @page "/stock"
-@inherits CanonicalComponentBase
+@inherits RecordComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @implements IDisposable
 @inject SessionYamlStore YamlStore
+@inject ModuleRecordRepository ModuleRecords
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,HouseholdStockItem> StockHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,HouseholdStockItem> StockDeleteHome
@@ -218,7 +219,7 @@
             }
             else
             {
-                var lease=await BorrowAsync(StockHome, item.Id,"Stock inventory");
+                var lease=await CheckoutRecordAsync<HouseholdStockItem>(ModuleRecords,"Stock","Items",item.Id,"Stock inventory");
                 var working=lease.WorkingCopy;
                 working.Name=item.Name;working.Category=item.Category;working.CustomType=item.CustomType;
                 working.Quantity=item.Quantity;working.Unit=item.Unit;working.LowStockThreshold=item.LowStockThreshold;
@@ -226,7 +227,7 @@
                 working.PersonName=item.PersonName;working.Context=item.Context;
                 working.LinkedVaultItemId=item.LinkedVaultItemId;working.LinkedPrescriptionId=item.LinkedPrescriptionId;
                 working.AlertState=item.AlertState;working.SnoozedUntilUtc=item.SnoozedUntilUtc;working.UpdatedUtc=item.UpdatedUtc;
-                var returned=await ReturnBorrowedAsync(StockHome, lease,working);
+                var returned=await ReturnRecordAsync(ModuleRecords,"Stock","Items",lease,working,x=>x.Id);
                 if(!returned.Success)throw new CanonicalConflictException(item.Id);
                 canonicalVersions[item.Id]=returned.NewVersionToken;
             }

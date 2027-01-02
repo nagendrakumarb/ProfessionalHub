@@ -1,9 +1,10 @@
 @page "/income-expenses"
-@inherits CanonicalComponentBase
+@inherits RecordComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @implements IDisposable
 @using System.Globalization
 @inject PersonalRecordsService Records
+@inject ModuleRecordRepository ModuleRecords
 @inject FinanceBalanceReminderService BalanceReminders
 @inject SessionYamlStore YamlStore
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
@@ -345,10 +346,10 @@
                 }
                 else
                 {
-                    var lease=await BorrowAsync(DirectoryHome, person.Id,"Income and expenditure contributor sync");
+                    var lease=await CheckoutRecordAsync<DirectoryPerson>(ModuleRecords,"Directory","People",person.Id,"Income and expenditure contributor sync");
                     lease.WorkingCopy.EntityType=person.EntityType;
                     lease.WorkingCopy.UpdatedUtc=person.UpdatedUtc;
-                    var returned=await ReturnBorrowedAsync(DirectoryHome, lease,lease.WorkingCopy);
+                    var returned=await ReturnRecordAsync(ModuleRecords,"Directory","People",lease,lease.WorkingCopy,x=>x.Id);
                     if(!returned.Success)throw new CanonicalConflictException(person.Id);
                 }
             }

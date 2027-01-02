@@ -1,8 +1,9 @@
 @page "/medical-records"
-@inherits CanonicalComponentBase
+@inherits RecordComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @implements IDisposable
 @inject PersonalRecordsService Records
+@inject ModuleRecordRepository ModuleRecords
 @inject SessionYamlStore YamlStore
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,PrescriptionMedication> PrescriptionHome
@@ -432,13 +433,13 @@
             }
             else
             {
-                var lease=await BorrowAsync(PrescriptionHome, record.Id,"Medical records prescriptions");
+                var lease=await CheckoutRecordAsync<PrescriptionMedication>(ModuleRecords,"Health","Prescriptions",record.Id,"Medical records prescriptions");
                 var working=lease.WorkingCopy;
                 working.BrandName=record.BrandName;working.GenericName=record.GenericName;working.Composition=record.Composition;
                 working.Dosage=record.Dosage;working.Frequency=record.Frequency;working.Timing=record.Timing;
                 working.PersonId=record.PersonId;working.PersonName=record.PersonName;working.Prescriber=record.Prescriber;
                 working.PrescribedOn=record.PrescribedOn;working.Notes=record.Notes;
-                var returned=await ReturnBorrowedAsync(PrescriptionHome, lease,working);
+                var returned=await ReturnRecordAsync(ModuleRecords,"Health","Prescriptions",lease,working,x=>x.Id);
                 if(!returned.Success)throw new CanonicalConflictException(record.Id);
                 prescriptionVersions[record.Id]=returned.NewVersionToken;
             }
@@ -483,10 +484,10 @@
                     if(!created.Success)throw new IOException("Could not create the family directory record.");
                     continue;
                 }
-                var lease=await BorrowAsync(DirectoryHome, person.Id,"Medical family member sync");
+                var lease=await CheckoutRecordAsync<DirectoryPerson>(ModuleRecords,"Directory","People",person.Id,"Medical family member sync");
                 lease.WorkingCopy.Relationship=person.Relationship;
                 lease.WorkingCopy.UpdatedUtc=person.UpdatedUtc;
-                var returned=await ReturnBorrowedAsync(DirectoryHome, lease,lease.WorkingCopy);
+                var returned=await ReturnRecordAsync(ModuleRecords,"Directory","People",lease,lease.WorkingCopy,x=>x.Id);
                 if(!returned.Success)throw new CanonicalConflictException(person.Id);
             }
         }
