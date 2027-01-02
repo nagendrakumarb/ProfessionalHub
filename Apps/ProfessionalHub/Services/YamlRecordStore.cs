@@ -18,7 +18,7 @@ public sealed class RecordMetadata
 
 public sealed class YamlRecordDocument<T>
 {
-    public RecordMetadata Metadata { get; set; } = new();
+    public RecordMetadata RecordMetadata { get; set; } = new();
     public T Record { get; set; } = default!;
 }
 
@@ -135,11 +135,11 @@ public sealed class YamlRecordStore(
         var read = await storage.ReadAsync(path, cancellationToken);
         if (string.IsNullOrWhiteSpace(read.Yaml)) return null;
         var document = serializer.Deserialize<YamlRecordDocument<T>>(read.Yaml);
-        if (document?.Record is null || document.Metadata is null)
+        if (document?.Record is null || document.RecordMetadata is null)
             throw new InvalidDataException($"Module record '{path}' contains an invalid document.");
-        if (!string.Equals(document.Metadata.ModuleName, module, StringComparison.Ordinal)
-            || !string.Equals(document.Metadata.EntityFolder, entityFolder, StringComparison.Ordinal)
-            || !string.Equals(document.Metadata.EntityId, id, StringComparison.Ordinal))
+        if (!string.Equals(document.RecordMetadata.ModuleName, module, StringComparison.Ordinal)
+            || !string.Equals(document.RecordMetadata.EntityFolder, entityFolder, StringComparison.Ordinal)
+            || !string.Equals(document.RecordMetadata.EntityId, id, StringComparison.Ordinal))
             throw new InvalidDataException($"Module record '{path}' has inconsistent module identity.");
         return (document.Record, read.VersionToken);
     }
@@ -237,16 +237,16 @@ public sealed class YamlRecordStore(
             var read = await storage.ReadAsync(path, cancellationToken);
             if (string.IsNullOrWhiteSpace(read.Yaml)) return null;
             var document = serializer.Deserialize<YamlRecordDocument<T>>(read.Yaml);
-            if (document is null || document.Record is null || document.Metadata is null) return null;
-            if (!string.Equals(document.Metadata.ModuleName,module,StringComparison.Ordinal)
-                || !string.Equals(document.Metadata.EntityFolder,entityFolder,StringComparison.Ordinal))
+            if (document is null || document.Record is null || document.RecordMetadata is null) return null;
+            if (!string.Equals(document.RecordMetadata.ModuleName,module,StringComparison.Ordinal)
+                || !string.Equals(document.RecordMetadata.EntityFolder,entityFolder,StringComparison.Ordinal))
                 throw new InvalidDataException($"Module collection record '{path}' has mismatched collection metadata.");
-            var id = document.Metadata.EntityId;
+            var id = document.RecordMetadata.EntityId;
             if (string.IsNullOrWhiteSpace(id) || !string.Equals(idSelector(document.Record), id, StringComparison.Ordinal))
                 throw new InvalidDataException($"Module collection record '{path}' has inconsistent identity metadata.");
             if (!string.Equals(path, BuildPath(module, entityFolder, id), StringComparison.Ordinal))
                 throw new InvalidDataException($"Module collection record '{path}' does not match its deterministic key.");
-                var modified = DateTimeOffset.TryParse(document.Metadata.LastModifiedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp)
+                var modified = DateTimeOffset.TryParse(document.RecordMetadata.LastModifiedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp)
                 ? timestamp : DateTimeOffset.MinValue;
             return (document.Record, modified, id, read.VersionToken);
         }
@@ -367,7 +367,7 @@ public sealed class YamlRecordStore(
 
     private static YamlRecordDocument<T> CreateDocument<T>(string module, string entityFolder, string id, T item) => new()
     {
-        Metadata = new RecordMetadata
+        RecordMetadata = new RecordMetadata
         {
             ModuleName = module,
             EntityFolder = entityFolder,
