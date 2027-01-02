@@ -130,37 +130,6 @@ window.professionalHub.sessionFolder = {
             });
         } catch (error) { try { db.close(); } catch { } throw error; }
     },
-    async hasAttemptDraftMigration(ownerId) {
-        if (!ownerId) return false;
-        const db = await this.openAttemptDraftDb();
-        try {
-            return await new Promise((resolve, reject) => {
-                const tx = db.transaction("drafts", "readonly");
-                const request = tx.objectStore("drafts").get(`migration:${String(ownerId)}`);
-                request.onsuccess = () => resolve(request.result?.migrationComplete === true);
-                request.onerror = () => reject(request.error);
-                tx.oncomplete = () => db.close();
-                tx.onerror = () => reject(tx.error);
-            });
-        } catch (error) { try { db.close(); } catch { } throw error; }
-    },
-    async markAttemptDraftMigrationComplete(ownerId) {
-        if (!ownerId) return;
-        const db = await this.openAttemptDraftDb();
-        try {
-            await new Promise((resolve, reject) => {
-                const tx = db.transaction("drafts", "readwrite");
-                tx.objectStore("drafts").put({
-                    ownerId: `migration:${String(ownerId)}`,
-                    migrationComplete: true,
-                    savedUtc: new Date().toISOString()
-                });
-                tx.oncomplete = resolve;
-                tx.onerror = () => reject(tx.error);
-                tx.onabort = () => reject(tx.error || new Error("Attempt draft migration marker was aborted."));
-            });
-        } finally { try { db.close(); } catch { } }
-    },
     async saveAttemptDraft(ownerId, json) {
         if (!ownerId || typeof json !== "string" || !json)
             throw new Error("A candidate identity and non-empty attempt draft are required.");
@@ -415,7 +384,7 @@ window.professionalHub.sessionFolder = {
     configurationFiles: new Set(["storage-config.yaml", "storage-provider.yaml", "provider-configuration.yaml", "agent-settings.yaml", "job-search-settings.yaml", "job-cache-settings.yaml", "job-search-cache.yaml", "resume-preferences.yaml", "publishing-configuration.yaml", "user-preferences.yaml", "background-tasks.yaml", "missed-reminder-history.yaml", "browser-preferences.yaml", "weather-preferences.yaml", "notification-deduplication.yaml"]),
     userConfigurationFiles: new Set(["financial-year.yaml", "finance-contributors.yaml", "medical-family-members.yaml", "spreadsheet-import-templates.yaml", "spreadsheet-template-mappers.yaml"]),
     profileFiles: new Set(["candidate-profile.yaml"]),
-    workspaceFiles: new Set(["people-directory.yaml", "personal-vault.yaml", "career-documents.yaml", "vault-audit.yaml", "vault-reminder-state.yaml", "vault-media.yaml", "quick-capture.yaml", "prescriptions.yaml", "sticky-reminders.yaml", "scheduled-exams.yaml", "household-stock.yaml", "communication-settings.yaml", "notepad-drafts.yaml"]),
+    workspaceFiles: new Set(["people-directory.yaml", "personal-vault.yaml", "career-documents.yaml", "vault-audit.yaml", "vault-reminder-state.yaml", "vault-media.yaml", "quick-capture.yaml", "prescriptions.yaml", "sticky-reminders.yaml", "scheduled-exams.yaml", "household-stock.yaml", "communication-settings.yaml"]),
     activityFiles: new Set(["site-activity.yaml"]),
     monthlyFiles: new Set(["resume-analysis.yaml", "exam-library.yaml", "exam-attempts.yaml", "exam-certificates.yaml", "applied-jobs.yaml", "finance-records.yaml", "medical-records.yaml"]),
     canonicalCollections: {
@@ -452,18 +421,6 @@ window.professionalHub.sessionFolder = {
             return this.childDirectory(userData, key, create);
         }
         throw new Error("This data category is unavailable in the selected source. Review Data Source Settings and try again.");
-    },
-
-    async removeLegacyWorkspaceFile(fileName) {
-        if (fileName !== "notepad-drafts.yaml")
-            throw new Error("Only the retired Notepad draft file can be removed by this migration.");
-        const directory = await this.getDirectoryForFile(fileName, false);
-        if (directory) {
-            try { await directory.removeEntry(fileName); }
-            catch (error) { if (!error || error.name !== "NotFoundError") throw error; }
-        }
-        this.workspaceFiles.delete(fileName);
-        return true;
     },
 
     async writeYamlInDirectory(directory, fileName, value) {
