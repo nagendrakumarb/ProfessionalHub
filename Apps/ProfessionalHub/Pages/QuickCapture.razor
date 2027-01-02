@@ -105,7 +105,7 @@
                 if (previous is null)
                 {
                     var created=await RecordRepository.SaveAsync("Notes", "Captures", item, item.Id);
-                    if(!created.Success)throw new IOException("Could not create the quick capture record.");
+                    if(!created.IsSuccess)throw new IOException(created.Error ?? "Could not create the quick capture record.");
                     nextVersions[item.Id]=created.NewVersionToken;
                 }
                 else
@@ -136,7 +136,7 @@
         {
             try
             {
-                var latest=await CaptureCatalog.ReadPageAsync(0,CapturePageSize);
+                var latest=await RecordRepository.ListPageAsync("quick-capture.yaml", "Notes", "Captures", item => item.Id, 0, CapturePageSize);
                 items=latest.Items.ToList();
                 captureOffset=items.Count;captureHasMore=latest.HasMore;
                 canonicalVersions.Clear();foreach(var pair in latest.Versions)canonicalVersions[pair.Key]=pair.Value;
