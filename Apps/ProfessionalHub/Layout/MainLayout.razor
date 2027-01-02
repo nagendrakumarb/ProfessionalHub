@@ -189,6 +189,7 @@
         try { await JS.InvokeVoidAsync("professionalHub.navigation.recordCurrent"); } catch { }
         try { await JS.InvokeVoidAsync("professionalHub.footerMotion.attach"); } catch { }
         try { await JS.InvokeVoidAsync("professionalHub.googleDrive.prepare"); } catch { }
+        try { await JS.InvokeVoidAsync("professionalHub.moduleRecords.attach", schedulerRef); } catch (Exception ex) { Console.Error.WriteLine($"Module record bridge initialization failed: {ex.Message}"); }
         // The layout can render again during authentication/navigation updates.
         // Start the global scheduler bootstrap exactly once for this layout instance.
         if (Interlocked.Exchange(ref backgroundServicesStarted, 1) == 0)
@@ -395,6 +396,102 @@
         }
     }
 
+
+    // JavaScript features use this bridge for module-owned records. All reads are
+    // bounded pages and all mutations address one stable record ID.
+    [JSInvokable]
+    public async Task<object> TaskRecordPageAsync(int offset, int limit)
+    {
+        var page = await Records.ListPageAsync<BrowserTaskRecord>(
+            ModuleCollectionRegistry.GetRequiredFeatureFile("TaskCenter", "Tasks"),
+            "TaskCenter", "Tasks", x => x.Id, offset, limit);
+        return new { items = page.Items.Select(x => new {
+            id=x.Id, runtimeId=x.RuntimeId, kind=x.Kind, module=x.Module, mode=x.Mode,
+            tolerance=x.Tolerance, sourceType=x.SourceType, sourceFileName=x.SourceFileName,
+            draftText=x.DraftText, title=x.Title, fileName=x.FileName, destination=x.Destination,
+            useTemplate=x.UseTemplate, status=x.Status, progress=x.Progress, message=x.Message,
+            startedUtc=x.StartedUtc, updatedUtc=x.UpdatedUtc, hasResult=!string.IsNullOrEmpty(x.ResultText)
+        }), total=page.Total, hasMore=page.HasMore };
+    }
+
+    [JSInvokable]
+    public Task<BrowserTaskRecord?> GetTaskRecordAsync(string id) =>
+        Records.GetAsync<BrowserTaskRecord>("TaskCenter", "Tasks", id);
+
+    [JSInvokable]
+    public async Task<bool> SaveTaskRecordAsync(BrowserTaskRecord record)
+    {
+        var result = await Records.UpsertAsync("TaskCenter", "Tasks", record.Id, record, x => x.Id, "Background task");
+        if (!result.IsSuccess) throw new InvalidOperationException(result.Error ?? "Task record could not be saved.");
+        return true;
+    }
+
+    [JSInvokable]
+    public async Task<bool> DeleteTaskRecordAsync(string id)
+    {
+        var result = await Records.DeleteAsync("TaskCenter", "Tasks", id, null);
+        if (!result.IsSuccess) throw new InvalidOperationException(result.Error ?? "Task record could not be deleted.");
+        return true;
+    }
+
+    [JSInvokable]
+    public async Task<object> MissedReminderRecordPageAsync(int offset, int limit)
+    {
+        var page = await Records.ListPageAsync<BrowserMissedReminderRecord>(
+            ModuleCollectionRegistry.GetRequiredFeatureFile("Reminders", "Missed"),
+            "Reminders", "Missed", x => x.OccurrenceId, offset, limit);
+        return new { items=page.Items, total=page.Total, hasMore=page.HasMore };
+    }
+
+    [JSInvokable]
+    public Task<BrowserMissedReminderRecord?> GetMissedReminderRecordAsync(string id) =>
+        Records.GetAsync<BrowserMissedReminderRecord>("Reminders", "Missed", id);
+
+    [JSInvokable]
+    public async Task<bool> SaveMissedReminderRecordAsync(BrowserMissedReminderRecord record)
+    {
+        var result = await Records.UpsertAsync("Reminders", "Missed", record.OccurrenceId, record, x => x.OccurrenceId, "Missed reminder history");
+        if (!result.IsSuccess) throw new InvalidOperationException(result.Error ?? "Reminder history record could not be saved.");
+        return true;
+    }
+
+    [JSInvokable]
+    public async Task<bool> DeleteMissedReminderRecordAsync(string id)
+    {
+        var result = await Records.DeleteAsync("Reminders", "Missed", id, null);
+        if (!result.IsSuccess) throw new InvalidOperationException(result.Error ?? "Reminder history record could not be deleted.");
+        return true;
+    }
+
+    [JSInvokable]
+    public async Task<object> VaultMediaRecordPageAsync(int offset, int limit)
+    {
+        var page = await Records.ListPageAsync<BrowserVaultMediaRecord>(
+            ModuleCollectionRegistry.GetRequiredFeatureFile("Vault", "Media"),
+            "Vault", "Media", x => x.Id, offset, limit);
+        return new { items=page.Items, total=page.Total, hasMore=page.HasMore };
+    }
+
+    [JSInvokable]
+    public Task<BrowserVaultMediaRecord?> GetVaultMediaRecordAsync(string id) =>
+        Records.GetAsync<BrowserVaultMediaRecord>("Vault", "Media", id);
+
+    [JSInvokable]
+    public async Task<bool> SaveVaultMediaRecordAsync(BrowserVaultMediaRecord record)
+    {
+        var result = await Records.UpsertAsync("Vault", "Media", record.Id, record, x => x.Id, "Vault attachment");
+        if (!result.IsSuccess) throw new InvalidOperationException(result.Error ?? "Vault attachment could not be saved.");
+        return true;
+    }
+
+    [JSInvokable]
+    public async Task<bool> DeleteVaultMediaRecordAsync(string id)
+    {
+        var result = await Records.DeleteAsync("Vault", "Media", id, null);
+        if (!result.IsSuccess) throw new InvalidOperationException(result.Error ?? "Vault attachment could not be deleted.");
+        return true;
+    }
+
     [JSInvokable]
     public Task ReportDriveProgress(string currentStep, double percent)
     {
@@ -503,6 +600,7 @@
 
         try
         {
+            await JS.InvokeVoidAsync("professionalHub.moduleRecords.attach", (object?)null);
             await JS.InvokeVoidAsync("professionalHub.reminders.attachExamReconciler", (object?)null);
             await JS.InvokeVoidAsync("professionalHub.sessionFolder.setAuthorizationBridge", (object?)null);
         }

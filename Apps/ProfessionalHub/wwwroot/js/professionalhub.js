@@ -8,6 +8,15 @@ document.addEventListener("dragstart", event => {
 
 window.professionalHub = window.professionalHub || {};
 Object.assign(window.professionalHub, {
+    moduleRecords: {
+        bridge:null,
+        async attach(bridge){this.bridge=bridge||null;if(!bridge)return true;await Promise.all([
+            window.professionalHub.tasks.attachRepository(bridge),
+            window.professionalHub.reminderHistory.attachRepository(bridge),
+            window.professionalHub.vaultFiles.attachRepository()
+        ]);return true;},
+        async invoke(method,...args){if(!this.bridge)throw new Error("Module record storage is not initialized.");return await this.bridge.invokeMethodAsync(method,...args);}
+    },
     navigation: {
         _historyKey: "professionalHub.navigation.history.v1",
         _readHistory() {
@@ -267,17 +276,43 @@ Object.assign(window.professionalHub, {
     },
     vaultFiles: {
         _secret: null,
-        async _records() { return await window.professionalHub.browserState.get("vaultMedia"); },
+        async _page(offset=0,limit=100) { return await window.professionalHub.moduleRecords.invoke("VaultMediaRecordPageAsync",offset,limit); },
+        async _get(key) { return await window.professionalHub.moduleRecords.invoke("GetVaultMediaRecordAsync",key); },
+        async _save(row) { return await window.professionalHub.moduleRecords.invoke("SaveVaultMediaRecordAsync",row); },
+        async attachRepository() {
+            const rows=await window.professionalHub.browserState.get("vaultMedia");
+            for(const old of rows||[]) {
+                const row={...old,id:String(old.key||`${old.ownerId}:${old.fileId}`),ownerId:old.ownerId||"",fileId:old.fileId||"",
+                    fileName:old.fileName||"",contentType:old.contentType||"application/octet-stream",size:Number(old.size||0),
+                    label:old.label||"",personId:old.personId||"",blobBase64:old.blobBase64||"",
+                    cipher:old.cipher||"",iv:old.iv||"",salt:old.salt||"",encrypted:Boolean(old.encrypted)};
+                await this._save(row);
+            }
+            if((rows||[]).length) await window.professionalHub.browserState.set("vaultMedia",[]);
+            return true;
+        },
         async put(ownerId,fileId,metadata,base64,encrypt=false) {
             let stored;
             if (encrypt) { const encrypted=await this.encryptBytes(base64); stored={...metadata,cipher:encrypted.value,iv:encrypted.iv,salt:encrypted.salt,encrypted:true}; }
             else stored={...metadata,blobBase64:String(base64||""),encrypted:false};
-            stored.key=`${ownerId}:${fileId}`; stored.ownerId=ownerId; stored.fileId=fileId;
-            const rows=await this._records(),index=rows.findIndex(x=>x.key===stored.key);if(index>=0)rows[index]=stored;else rows.push(stored);await window.professionalHub.browserState.set("vaultMedia",rows);return true;
+            stored.id=`${ownerId}:${fileId}`;stored.ownerId=ownerId;stored.fileId=fileId;
+            stored.fileName=stored.fileName||"";stored.contentType=stored.contentType||"application/octet-stream";
+            stored.size=Number(stored.size||0);stored.label=stored.label||"";stored.personId=stored.personId||"";
+            await this._save(stored);return true;
         },
-        async list(ownerId) { return (await this._records()).filter(x=>x.ownerId===ownerId).map(({blobBase64,cipher,iv,salt,...meta})=>meta); },
-        async url(ownerId,fileId) { const row=(await this._records()).find(x=>x.key===`${ownerId}:${fileId}`);if(!row)return null;const base64=row.encrypted?await this.decryptBytes(row.cipher,row.iv,row.salt):row.blobBase64;const blob=new Blob([Uint8Array.from(atob(base64||""),c=>c.charCodeAt(0))],{type:row.contentType||"application/octet-stream"});return URL.createObjectURL(blob); },
-        async remove(ownerId,fileId) { const key=`${ownerId}:${fileId}`,rows=await this._records();await window.professionalHub.browserState.set("vaultMedia",rows.filter(x=>x.key!==key)); },
+        async list(ownerId) {
+            const result=[];let offset=0;
+            while(true){const page=await this._page(offset,100);for(const row of page.items||[])if(row.ownerId===ownerId){const {blobBase64,cipher,iv,salt,...meta}=row;meta.key=meta.id;result.push(meta);}
+                if(!page.hasMore)break;offset+=(page.items||[]).length;if(!page.items?.length)break;}
+            return result;
+        },
+        async url(ownerId,fileId) {
+            const row=await this._get(`${ownerId}:${fileId}`);if(!row)return null;
+            const base64=row.encrypted?await this.decryptBytes(row.cipher,row.iv,row.salt):row.blobBase64;
+            const blob=new Blob([Uint8Array.from(atob(base64||""),c=>c.charCodeAt(0))],{type:row.contentType||"application/octet-stream"});
+            return URL.createObjectURL(blob);
+        },
+        async remove(ownerId,fileId) { await window.professionalHub.moduleRecords.invoke("DeleteVaultMediaRecordAsync",`${ownerId}:${fileId}`); },
         async _key(salt) { if(!this._secret)throw new Error("Unlock the vault to read protected details.");const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(this._secret),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",salt:Uint8Array.from(atob(salt),c=>c.charCodeAt(0)),iterations:210000,hash:"SHA-256"},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]); },
         unlock(passphrase) { if(!passphrase)throw new Error("Enter a vault passphrase.");this._secret=passphrase;return true; },
         lock() { this._secret=null; },
@@ -327,131 +362,52 @@ Object.assign(window.professionalHub, {
         }
     },
     tasks: {
-        key: "tasks",
-        retentionKey: "taskRetentionDays",
-        pageSizeKey: "taskViewerPageSize",
-        runtimeId: crypto.randomUUID(),
-        async _read() { const value=await window.professionalHub.browserState.get(this.key);return Array.isArray(value)?value:[]; },
-        async _readOne(id) { return (await this._read()).find(item => item.id === id) || null; },
-        async _writeOne(task) {
-            const items = await this._read();
-            const index = items.findIndex(item => item.id === task.id);
-            if (index >= 0) items[index] = this._clone(task); else items.unshift(this._clone(task));
-            await this._write(items);
-            window.dispatchEvent(new CustomEvent("ph-task-change",{detail:{id:task.id,status:task.status,updatedUtc:task.updatedUtc}}));
-        },
-        _clone(value) { return JSON.parse(JSON.stringify(value)); },
-        async _write(items) {
-            const saved = items.slice(0, 200);
-            const resultItems = saved.filter(x => x.resultText).sort((a,b) => (b.updatedUtc || "").localeCompare(a.updatedUtc || ""));
-            for (const old of resultItems.slice(10)) old.resultText = "";
-            await window.professionalHub.browserState.set(this.key,saved);window.dispatchEvent(new CustomEvent("ph-task-change"));
-        },
-        async retentionDays() { const prefs=await window.professionalHub.browserState.get("preferences"),days=Number(prefs[this.retentionKey]);return [1,3,7,14,30].includes(days)?days:7; },
-        async pageSize() { const prefs=await window.professionalHub.browserState.get("preferences"),size=Number(prefs[this.pageSizeKey]);return [10,20,30,50].includes(size)?size:30; },
-        async setPageSize(size) { const value=Number(size);if(![10,20,30,50].includes(value))throw new Error("Choose a supported initial task count.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.pageSizeKey]:value}));return value; },
-        async setRetentionDays(days) { const value=Number(days);if(![1,3,7,14,30].includes(value))throw new Error("Choose a supported history duration.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.retentionKey]:value}));await this.list();return value; },
-        async _purge(items) { const cutoff=Date.now()-(await this.retentionDays())*86400000;const active=new Set(["Queued","Pending","Running"]);return items.filter(x=>active.has(String(x.status||"").trim())||Date.parse(x.updatedUtc||x.startedUtc)>=cutoff); },
-        _changeHandler: null,
-        _scrollObserver: null,
-        _scrollSentinel: null,
-        attach(bridge) {
-            this.detach();
-            this._changeHandler=()=>bridge?.invokeMethodAsync("OnTasksChanged").catch(()=>{});
-            window.addEventListener("ph-task-change",this._changeHandler);
-            return true;
-        },
-        detach() { if(this._changeHandler)window.removeEventListener("ph-task-change",this._changeHandler);this._changeHandler=null; },
-        attachScrollLoader(bridge) {
-            const sentinel = document.getElementById("ph-task-center-scroll-sentinel");
-            if (!sentinel || typeof IntersectionObserver === "undefined") {
-                this.detachScrollLoader();
-                return false;
-            }
-            if (this._scrollObserver && this._scrollSentinel === sentinel) return true;
-            this.detachScrollLoader();
-            const owner = this;
-            let requestPending = false;
-            const requestMore = () => {
-                if (requestPending || owner._scrollSentinel !== sentinel) return;
-                requestPending = true;
-                Promise.resolve(bridge?.invokeMethodAsync("OnLoadMoreRequested"))
-                    .then(() => {
-                        if (owner._scrollSentinel !== sentinel || document.getElementById("ph-task-center-scroll-sentinel") !== sentinel) return;
-                        const bounds = sentinel.getBoundingClientRect();
-                        if (bounds.top <= window.innerHeight + 280 && bounds.bottom >= -280)
-                            window.setTimeout(requestMore, 140);
-                    })
-                    .catch(() => {})
-                    .finally(() => { requestPending = false; });
-            };
-            this._scrollSentinel = sentinel;
-            this._scrollObserver = new IntersectionObserver(entries => {
-                if (entries.some(entry => entry.isIntersecting)) requestMore();
-            }, { rootMargin: "280px 0px" });
-            this._scrollObserver.observe(sentinel);
-            return true;
-        },
-        detachScrollLoader() {
-            this._scrollObserver?.disconnect();
-            this._scrollObserver = null;
-            this._scrollSentinel = null;
-        },
-        async initialize() { return await this.listPage(0,await this.pageSize()); },
-        async list() { const previous=await this._read(),items=await this._purge(previous);if(items.length!==previous.length)await this._write(items);return items.sort((a,b)=>(b.startedUtc||"").localeCompare(a.startedUtc||"")).map(({resultText,...item})=>({...item,hasResult:Boolean(resultText)})); },
-        async listPage(offset=0, limit=30) {
-            const all = await this.list();
-            const items = all.slice(offset, offset + limit).map(item => ({
-                ...item,
-                ...(item.status === "Running" && item.runtimeId !== this.runtimeId
-                    ? { status: "Interrupted", message: "The app closed before this task finished. Local processing stopped with the browser." }
-                    : {})
-            }));
-            return { items, total: all.length, hasMore: offset + items.length < all.length };
-        },
-        async start(title,fileName,handoff) { const now=new Date().toISOString(),task={id:crypto.randomUUID(),runtimeId:this.runtimeId,kind:handoff?.kind||"OCR",module:handoff?.module||"",mode:handoff?.mode||"",tolerance:handoff?.tolerance||"",sourceType:handoff?.sourceType||"",sourceFileName:handoff?.sourceFileName||"",draftText:String(handoff?.draftText||"").slice(0,100000),title:title||"Background task",fileName:fileName||"",destination:handoff?.destination||"income-expenses",useTemplate:Boolean(handoff?.useTemplate),status:"Running",progress:0,message:"Submitted to Task Center…",startedUtc:now,updatedUtc:now};await this._writeOne(task);return task.id; },
-        async update(id,message,progress) { const task=await this._readOne(id);if(task){task.message=message;if(Number.isFinite(Number(progress)))task.progress=Math.max(0,Math.min(100,Number(progress)));task.updatedUtc=new Date().toISOString();await this._writeOne(task);} },
-        async updateDraft(id,draftText) { const task=await this._readOne(id);if(task){task.draftText=String(draftText||"").slice(0,100000);task.updatedUtc=new Date().toISOString();await this._writeOne(task);} },
-        async updateResult(id,resultText) { const task=await this._readOne(id);if(task){task.resultText=String(resultText||"").slice(0,100000);task.updatedUtc=new Date().toISOString();await this._writeOne(task);} },
-        async finish(id,status,message,resultText) { const task=await this._readOne(id);if(task){task.status=status;task.progress=status==="Completed"?100:task.progress;task.message=message;if(typeof resultText==="string"&&resultText.trim())task.resultText=resultText.slice(0,100000);task.updatedUtc=new Date().toISOString();await this._writeOne(task);} },
-        async get(id) { return await this._readOne(id); },
-        async clearHistory() {
-            const items = await this._read();
-            const activeStatuses = new Set(["Queued", "Pending", "Running"]);
-            const retained = items.filter(task => activeStatuses.has(String(task.status || "").trim()));
-            const deleted = items.length - retained.length;
-            await this._write(retained);
-            window.dispatchEvent(new CustomEvent("ph-task-change"));
-            return { deleted };
-        }
+        key:"tasks",retentionKey:"taskRetentionDays",pageSizeKey:"taskViewerPageSize",runtimeId:crypto.randomUUID(),
+        _bridge:null,_migration:null,
+        async attachRepository(bridge){this._bridge=bridge;return this._migrateLegacy();},
+        async _invoke(method,...args){if(!this._bridge)throw new Error("Module record storage is not initialized.");return await this._bridge.invokeMethodAsync(method,...args);},
+        async _migrateLegacy(){if(this._migration)return this._migration;this._migration=(async()=>{const rows=await window.professionalHub.browserState.get(this.key);for(const row of rows||[]){const item={...row,id:String(row.id||crypto.randomUUID())};await this._invoke("SaveTaskRecordAsync",item);}if((rows||[]).length)await window.professionalHub.browserState.set(this.key,[]);})();try{return await this._migration;}catch(error){this._migration=null;throw error;}},
+        async _readOne(id){await this._migrateLegacy();return await this._invoke("GetTaskRecordAsync",id);},
+        async _writeOne(task){await this._migrateLegacy();await this._invoke("SaveTaskRecordAsync",this._clone(task));window.dispatchEvent(new CustomEvent("ph-task-change",{detail:{id:task.id,status:task.status,updatedUtc:task.updatedUtc}}));},
+        _clone(value){return JSON.parse(JSON.stringify(value));},
+        async retentionDays(){const prefs=await window.professionalHub.browserState.get("preferences"),days=Number(prefs[this.retentionKey]);return [1,3,7,14,30].includes(days)?days:7;},
+        async pageSize(){const prefs=await window.professionalHub.browserState.get("preferences"),size=Number(prefs[this.pageSizeKey]);return [10,20,30,50].includes(size)?size:30;},
+        async setPageSize(size){const value=Number(size);if(![10,20,30,50].includes(value))throw new Error("Choose a supported initial task count.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.pageSizeKey]:value}));return value;},
+        async setRetentionDays(days){const value=Number(days);if(![1,3,7,14,30].includes(value))throw new Error("Choose a supported history duration.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.retentionKey]:value}));await this.list();return value;},
+        async _purge(items){const cutoff=Date.now()-(await this.retentionDays())*86400000,active=new Set(["Queued","Pending","Running"]);const expired=(items||[]).filter(x=>!active.has(String(x.status||"").trim())&&Date.parse(x.updatedUtc||x.startedUtc)<cutoff);for(const item of expired)await this._invoke("DeleteTaskRecordAsync",item.id);return (items||[]).filter(x=>!expired.some(y=>y.id===x.id));},
+        _changeHandler:null,_scrollObserver:null,_scrollSentinel:null,
+        attach(bridge){this.detach();this._changeHandler=()=>bridge?.invokeMethodAsync("OnTasksChanged").catch(()=>{});window.addEventListener("ph-task-change",this._changeHandler);return true;},
+        detach(){if(this._changeHandler)window.removeEventListener("ph-task-change",this._changeHandler);this._changeHandler=null;},
+        attachScrollLoader(bridge){const sentinel=document.getElementById("ph-task-center-scroll-sentinel");if(!sentinel||typeof IntersectionObserver==="undefined"){this.detachScrollLoader();return false;}if(this._scrollObserver&&this._scrollSentinel===sentinel)return true;this.detachScrollLoader();const owner=this;let requestPending=false;const requestMore=()=>{if(requestPending||owner._scrollSentinel!==sentinel)return;requestPending=true;Promise.resolve(bridge?.invokeMethodAsync("OnLoadMoreRequested")).then(()=>{if(owner._scrollSentinel!==sentinel||document.getElementById("ph-task-center-scroll-sentinel")!==sentinel)return;const bounds=sentinel.getBoundingClientRect();if(bounds.top<=window.innerHeight+280&&bounds.bottom>=-280)window.setTimeout(requestMore,140);}).catch(()=>{}).finally(()=>{requestPending=false;});};this._scrollSentinel=sentinel;this._scrollObserver=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))requestMore();},{rootMargin:"280px 0px"});this._scrollObserver.observe(sentinel);return true;},
+        detachScrollLoader(){this._scrollObserver?.disconnect();this._scrollObserver=null;this._scrollSentinel=null;},
+        async initialize(){return await this.listPage(0,await this.pageSize());},
+        async list(){await this._migrateLegacy();let all=[],offset=0;while(true){const page=await this._invoke("TaskRecordPageAsync",offset,100);all.push(...(page.items||[]));if(!page.hasMore)break;offset+=(page.items||[]).length;if(!(page.items||[]).length)break;}const kept=await this._purge(all);return kept.sort((a,b)=>(b.startedUtc||"").localeCompare(a.startedUtc||"")).map(({resultText,...item})=>({...item,hasResult:Boolean(resultText)}));},
+        async listPage(offset=0,limit=30){await this._migrateLegacy();const page=await this._invoke("TaskRecordPageAsync",offset,limit);const items=(page.items||[]).map(item=>({...item,...(item.status==="Running"&&item.runtimeId!==this.runtimeId?{status:"Interrupted",message:"The app closed before this task finished. Local processing stopped with the browser."}:{})}));return {...page,items};},
+        async start(title,fileName,handoff){const now=new Date().toISOString(),task={id:crypto.randomUUID(),runtimeId:this.runtimeId,kind:handoff?.kind||"OCR",module:handoff?.module||"",mode:handoff?.mode||"",tolerance:handoff?.tolerance||"",sourceType:handoff?.sourceType||"",sourceFileName:handoff?.sourceFileName||"",draftText:String(handoff?.draftText||"").slice(0,100000),title:title||"Background task",fileName:fileName||"",destination:handoff?.destination||"income-expenses",useTemplate:Boolean(handoff?.useTemplate),status:"Running",progress:0,message:"Submitted to Task Center…",startedUtc:now,updatedUtc:now};await this._writeOne(task);return task.id;},
+        async update(id,message,progress){const task=await this._readOne(id);if(task){task.message=message;if(Number.isFinite(Number(progress)))task.progress=Math.max(0,Math.min(100,Number(progress)));task.updatedUtc=new Date().toISOString();await this._writeOne(task);}},
+        async updateDraft(id,draftText){const task=await this._readOne(id);if(task){task.draftText=String(draftText||"").slice(0,100000);task.updatedUtc=new Date().toISOString();await this._writeOne(task);}},
+        async updateResult(id,resultText){const task=await this._readOne(id);if(task){task.resultText=String(resultText||"").slice(0,100000);task.updatedUtc=new Date().toISOString();await this._writeOne(task);}},
+        async finish(id,status,message,resultText){const task=await this._readOne(id);if(task){task.status=status;task.progress=status==="Completed"?100:task.progress;task.message=message;if(typeof resultText==="string"&&resultText.trim())task.resultText=resultText.slice(0,100000);task.updatedUtc=new Date().toISOString();await this._writeOne(task);}},
+        async get(id){return await this._readOne(id);},
+        async clearHistory(){const all=[];let offset=0;while(true){const page=await this._invoke("TaskRecordPageAsync",offset,100);all.push(...(page.items||[]));if(!page.hasMore)break;offset+=(page.items||[]).length;if(!(page.items||[]).length)break;}const active=new Set(["Queued","Pending","Running"]),remove=all.filter(x=>!active.has(String(x.status||"").trim()));for(const item of remove)await this._invoke("DeleteTaskRecordAsync",item.id);window.dispatchEvent(new CustomEvent("ph-task-change"));return {deleted:remove.length};}
     },
     reminderHistory: {
-        key: "missed",
-        retentionKey: "reminderHistoryRetentionDays",
-        cueDaysKey: "reminderCueDays",
-        cueGapKey: "reminderCueGapDays",
-        cueLastShownKey: "reminderCueLastShown",
-        async cueDays() { const p=await window.professionalHub.browserState.get("preferences"),days=Number(p[this.cueDaysKey]);return [30,60,90,180].includes(days)?days:30; },
-        async setCueDays(days) { const value=Number(days);if(![30,60,90,180].includes(value))throw new Error("Choose a supported reminder cue threshold.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.cueDaysKey]:value}));return value; },
-        async cueGapDays() { const p=await window.professionalHub.browserState.get("preferences"),days=Number(p[this.cueGapKey]);return Number.isFinite(days)?days:14; },
-        async setCueGapDays(days) { const value=Number(days);if(!Number.isFinite(value))throw new Error("Enter a numeric number of days.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.cueGapKey]:value}));return value; },
-        async claimCue(ids, prefix) {
-            const prefs=await window.professionalHub.browserState.get("preferences"),now=Date.now(),scope=String(prefix||"reminder"),last=Number(prefs[this.cueLastShownKey]||0),gap=await this.cueGapDays();
-            if(!Array.isArray(ids)||now-last> -1 && now-last<gap*86400000)return null;
-            const visible=ids.filter(id=>{const element=document.getElementById(`${scope}-${id}`);if(!element)return false;const rect=element.getBoundingClientRect();return rect.bottom>0&&rect.top<window.innerHeight&&rect.right>0&&rect.left<window.innerWidth;});
-            if(!visible.length)return null;
-            const id=visible[Math.floor(Math.random()*visible.length)];
-            await window.professionalHub.browserState.update("preferences",p=>({...p,[this.cueLastShownKey]:now}));
-            return {id,delayMs:1000+Math.floor(Math.random()*1001)};
-        },
-        async retentionDays() { const p=await window.professionalHub.browserState.get("preferences"),days=Number(p[this.retentionKey]);return [7,14,30,90,180].includes(days)?days:90; },
-        async setRetentionDays(days) { const value=Number(days);if(![7,14,30,90,180].includes(value))throw new Error("Choose a supported history duration.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.retentionKey]:value}));await this.list();return value; },
-        async _read() { const items=await window.professionalHub.browserState.get(this.key);return Array.isArray(items)?items:[]; },
-        async _purge(items) { const cutoff=Date.now()-(await this.retentionDays())*86400000;return items.filter(x=>Date.parse(x.missedUtc)>=cutoff); },
-        async listPage(offset=0,limit=30) { const items=await this.list();return {items:items.slice(offset,offset+limit),total:items.length,hasMore:offset+limit<items.length}; },
-        async list() { const prior=await this._read(),items=await this._purge(prior);if(items.length!==prior.length)await window.professionalHub.browserState.set(this.key,items);return items.sort((a,b)=>(b.missedUtc||"").localeCompare(a.missedUtc||"")); },
-        async record(items) { const status=await window.professionalHub.sessionFolder.status();if(!status.mapped||!status.permissionGranted)return;const current=await this._purge(await this._read()),seen=new Set(current.map(x=>x.occurrenceId));for(const item of items||[]){const occurrenceId=`${item.id}:${item.scheduledLocal}`;if(seen.has(occurrenceId))continue;current.push({...item,occurrenceId,missedUtc:new Date().toISOString()});seen.add(occurrenceId);}await window.professionalHub.browserState.set(this.key,current.slice(-5000));window.dispatchEvent(new CustomEvent("ph-reminder-history-change")); },
-        async clear() { await window.professionalHub.browserState.set(this.key,[]); }
+        retentionKey:"reminderHistoryRetentionDays",cueDaysKey:"reminderCueDays",cueGapKey:"reminderCueGapDays",cueLastShownKey:"reminderCueLastShown",
+        _bridge:null,_migration:null,
+        async attachRepository(bridge){this._bridge=bridge;return this._migrateLegacy();},
+        async _invoke(method,...args){if(!this._bridge)throw new Error("Module record storage is not initialized.");return await this._bridge.invokeMethodAsync(method,...args);},
+        async _migrateLegacy(){if(this._migration)return this._migration;this._migration=(async()=>{const rows=await window.professionalHub.browserState.get("missed");for(const row of rows||[]){const item={...row,occurrenceId:String(row.occurrenceId||`${row.id}:${row.scheduledLocal}`)};await this._invoke("SaveMissedReminderRecordAsync",item);}if((rows||[]).length)await window.professionalHub.browserState.set("missed",[]);})();try{return await this._migration;}catch(error){this._migration=null;throw error;}},
+        async cueDays(){const p=await window.professionalHub.browserState.get("preferences"),days=Number(p[this.cueDaysKey]);return [30,60,90,180].includes(days)?days:30;},
+        async setCueDays(days){const value=Number(days);if(![30,60,90,180].includes(value))throw new Error("Choose a supported reminder cue threshold.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.cueDaysKey]:value}));return value;},
+        async cueGapDays(){const p=await window.professionalHub.browserState.get("preferences"),days=Number(p[this.cueGapKey]);return Number.isFinite(days)?days:14;},
+        async setCueGapDays(days){const value=Number(days);if(!Number.isFinite(value))throw new Error("Enter a numeric number of days.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.cueGapKey]:value}));return value;},
+        async claimCue(ids,prefix){const prefs=await window.professionalHub.browserState.get("preferences"),now=Date.now(),scope=String(prefix||"reminder"),last=Number(prefs[this.cueLastShownKey]||0),gap=await this.cueGapDays();if(!Array.isArray(ids)||now-last> -1&&now-last<gap*86400000)return null;const visible=ids.filter(id=>{const element=document.getElementById(`${scope}-${id}`);if(!element)return false;const rect=element.getBoundingClientRect();return rect.bottom>0&&rect.top<window.innerHeight&&rect.right>0&&rect.left<window.innerWidth;});if(!visible.length)return null;const id=visible[Math.floor(Math.random()*visible.length)];await window.professionalHub.browserState.update("preferences",p=>({...p,[this.cueLastShownKey]:now}));return {id,delayMs:1000+Math.floor(Math.random()*1001)};},
+        async retentionDays(){const p=await window.professionalHub.browserState.get("preferences"),days=Number(p[this.retentionKey]);return [7,14,30,90,180].includes(days)?days:90;},
+        async setRetentionDays(days){const value=Number(days);if(![7,14,30,90,180].includes(value))throw new Error("Choose a supported history duration.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.retentionKey]:value}));await this.list();return value;},
+        async listPage(offset=0,limit=30){await this._migrateLegacy();return await this._invoke("MissedReminderRecordPageAsync",offset,limit);},
+        async list(){let all=[],offset=0;while(true){const page=await this.listPage(offset,100);all.push(...(page.items||[]));if(!page.hasMore)break;offset+=(page.items||[]).length;if(!(page.items||[]).length)break;}const cutoff=Date.now()-(await this.retentionDays())*86400000,expired=all.filter(x=>Date.parse(x.missedUtc)<cutoff);for(const item of expired)await this._invoke("DeleteMissedReminderRecordAsync",item.occurrenceId);return all.filter(x=>!expired.includes(x)).sort((a,b)=>(b.missedUtc||"").localeCompare(a.missedUtc||""));},
+        async record(items){const status=await window.professionalHub.sessionFolder.status();if(!status.mapped||!status.permissionGranted)return;await this._migrateLegacy();for(const item of items||[]){const occurrenceId=`${item.id}:${item.scheduledLocal}`;const existing=await this._invoke("GetMissedReminderRecordAsync",occurrenceId);if(existing)continue;await this._invoke("SaveMissedReminderRecordAsync",{...item,occurrenceId,missedUtc:new Date().toISOString(),missedCount:1});}window.dispatchEvent(new CustomEvent("ph-reminder-history-change"));},
+        async clear(){let offset=0;while(true){const page=await this.listPage(offset,100);const items=page.items||[];for(const item of items)await this._invoke("DeleteMissedReminderRecordAsync",item.occurrenceId);if(!page.hasMore||!items.length)break;}}
     },
     ocr: {
         _rustoPromise: null,

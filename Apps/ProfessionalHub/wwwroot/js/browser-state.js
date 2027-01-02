@@ -2,12 +2,9 @@
 window.professionalHub = window.professionalHub || {};
 window.professionalHub.browserState = {
     files: {
-        tasks: "background-tasks.yaml",
-        missed: "missed-reminder-history.yaml",
         preferences: "browser-preferences.yaml",
         weather: "weather-preferences.yaml",
-        notifications: "notification-deduplication.yaml",
-        vaultMedia: "vault-media.yaml"
+        notifications: "notification-deduplication.yaml"
     },
     _cache: new Map(), _loading: new Map(), _lastError: "", _generation: 0,
     resetCache() { this._generation++; this._cache.clear(); this._loading.clear(); this._lastError = ""; },
