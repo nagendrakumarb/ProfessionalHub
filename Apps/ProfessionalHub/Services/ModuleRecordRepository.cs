@@ -120,7 +120,7 @@ public sealed class ModuleRecordRepository(YamlRecordStore records)
             var version = await records.SaveAsync(module, entity, record, id, expectedVersionToken, ct);
             return new(RecordSaveStatus.Saved, id, version);
         }
-        catch (YamlRecordConflictException ex)
+        catch (CanonicalConflictException ex)
         {
             return new(RecordSaveStatus.Conflict, id, Error: ex.Message);
         }
@@ -151,7 +151,7 @@ public sealed class ModuleRecordRepository(YamlRecordStore records)
             await records.DeleteAsync(module, entity, id, expectedVersionToken, ct);
             return new(RecordSaveStatus.Saved, id, expectedVersionToken);
         }
-        catch (YamlRecordConflictException ex)
+        catch (CanonicalConflictException ex)
         {
             return new(RecordSaveStatus.Conflict, id, Error: ex.Message);
         }
