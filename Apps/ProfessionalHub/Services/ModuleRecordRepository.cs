@@ -179,9 +179,16 @@ public sealed class ModuleRecordRepository(YamlRecordStore records)
     {
         ArgumentNullException.ThrowIfNull(records); ArgumentNullException.ThrowIfNull(idSelector);
         var items = records.ToArray(); if (items.Length == 0) return [];
-        var writes = items.Select(item => new YamlRecordWriteRequest<T>(item, idSelector(item), null)).ToArray();
-        var results = await recordsStoreBatchWrite(module, entity, writes, ct);
-        return results.Select((result, index) => ToResult(result, items[index] is null ? "" : idSelector(items[index]))).ToArray();
+        try
+        {
+            var writes = items.Select(item => new YamlRecordWriteRequest<T>(item, idSelector(item), null)).ToArray();
+            return MapBatch(await this.records.WriteBatchAsync(module, entity, writes, ct), writes.Select(x => x.RecordId).ToArray());
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) { return items.Select(item => new RecordSaveResult(
+            ex is StorageFeatureDisabledException ? RecordSaveStatus.FeatureDisabled :
+            ex is StorageProviderNotReadyException ? RecordSaveStatus.NotReady : RecordSaveStatus.Failed,
+            SafeId(item, idSelector), Error: ex.Message)).ToArray(); }
     }
 
     public async Task<IReadOnlyList<RecordSaveResult>> SaveBatchAsync<T>(
@@ -189,9 +196,16 @@ public sealed class ModuleRecordRepository(YamlRecordStore records)
         int maxConcurrency = 8, CancellationToken ct = default) where T : class
     {
         ArgumentNullException.ThrowIfNull(requests); var items = requests.ToArray(); if (items.Length == 0) return [];
-        var writes = items.Select(item => new YamlRecordWriteRequest<T>(item.Record, item.RecordId, item.ExpectedVersionToken)).ToArray();
-        var results = await recordsStoreBatchWrite(module, entity, writes, ct);
-        return results.Select((result, index) => ToResult(result, items[index].RecordId)).ToArray();
+        try
+        {
+            var writes = items.Select(item => new YamlRecordWriteRequest<T>(item.Record, item.RecordId, item.ExpectedVersionToken)).ToArray();
+            return MapBatch(await records.WriteBatchAsync(module, entity, writes, ct), items.Select(x => x.RecordId).ToArray());
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) { return items.Select(item => new RecordSaveResult(
+            ex is StorageFeatureDisabledException ? RecordSaveStatus.FeatureDisabled :
+            ex is StorageProviderNotReadyException ? RecordSaveStatus.NotReady : RecordSaveStatus.Failed,
+            item.RecordId, Error: ex.Message)).ToArray(); }
     }
 
     public async Task<IReadOnlyList<RecordSaveResult>> DeleteBatchAsync(
@@ -199,18 +213,33 @@ public sealed class ModuleRecordRepository(YamlRecordStore records)
         int maxConcurrency = 8, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(requests); var items = requests.ToArray(); if (items.Length == 0) return [];
-        var results = await records.DeleteBatchAsync(module, entity,
-            items.Select(item => (item.RecordId, (string?)item.ExpectedVersionToken)).ToArray(), ct);
-        return results.Select((result, index) => ToResult(result, items[index].RecordId)).ToArray();
+        try
+        {
+            var results = await records.DeleteBatchAsync(module, entity,
+                items.Select(item => (item.RecordId, (string?)item.ExpectedVersionToken)).ToArray(), ct);
+            return MapBatch(results, items.Select(x => x.RecordId).ToArray());
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) { return items.Select(item => new RecordSaveResult(
+            ex is StorageFeatureDisabledException ? RecordSaveStatus.FeatureDisabled :
+            ex is StorageProviderNotReadyException ? RecordSaveStatus.NotReady : RecordSaveStatus.Failed,
+            item.RecordId, Error: ex.Message)).ToArray(); }
     }
 
-    private Task<IReadOnlyList<YamlRecordBatchResult>> recordsStoreBatchWrite<T>(
-        string module, string entity, IReadOnlyCollection<YamlRecordWriteRequest<T>> writes, CancellationToken ct) where T : class
-        => records.WriteBatchAsync(module, entity, writes, ct);
+    private static IReadOnlyList<RecordSaveResult> MapBatch(
+        IReadOnlyList<YamlRecordBatchResult> results, IReadOnlyList<string> requestedIds)
+    {
+        if (results.Count != requestedIds.Count)
+            return requestedIds.Select(id => new RecordSaveResult(RecordSaveStatus.Failed, id, Error: "The storage provider returned an incomplete batch response.")).ToArray();
+        return results.Select((result, index) => new RecordSaveResult(
+            result.Success ? RecordSaveStatus.Saved : result.ConflictDetected ? RecordSaveStatus.Conflict : RecordSaveStatus.Failed,
+            requestedIds[index], result.VersionToken, result.Error)).ToArray();
+    }
 
-    private static RecordSaveResult ToResult(YamlRecordBatchResult result, string id) =>
-        new(result.Success ? RecordSaveStatus.Saved : result.ConflictDetected ? RecordSaveStatus.Conflict : RecordSaveStatus.Failed,
-            id, result.VersionToken, result.Error);
+    private static string SafeId<T>(T item, Func<T, string> selector) where T : class
+    {
+        try { return selector(item) ?? ""; } catch { return ""; }
+    }
 
 }
 
