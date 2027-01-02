@@ -7966,3 +7966,55 @@ body .ph-progress-dialog .ph-progress-dialog > small {
         min-width: 4.4rem !important; min-height: 4.4rem !important; flex-basis: 4.4rem !important;
     }
 }
+
+
+/* Keep the global progress card fully inside the active browser viewport.
+   Explicit viewport centring avoids inherited layout/grid alignment shifting
+   the branded panel partly beyond the left edge in narrow/secondary windows. */
+body .ph-progress-mask {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    display: block !important;
+    overflow: hidden !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    transform: none !important;
+    z-index: 30000 !important;
+}
+body .ph-progress-dialog {
+    position: fixed !important;
+    top: 50% !important;
+    left: 50% !important;
+    right: auto !important;
+    bottom: auto !important;
+    transform: translate(-50%, -50%) !important;
+    box-sizing: border-box !important;
+    width: min(500px, calc(100vw - 40px)) !important;
+    max-width: calc(100vw - 40px) !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+}
+@media (max-width: 560px) {
+    body .ph-progress-dialog {
+        width: calc(100vw - 28px) !important;
+        max-width: calc(100vw - 28px) !important;
+        padding: 1rem !important;
+    }
+    body .ph-progress-dialog .ph-progress-brand-lockup {
+        gap: .55rem !important;
+    }
+    body .ph-progress-dialog .ph-progress-brand-lockup .ph-progress-chair-svg {
+        width: 4rem !important;
+        height: 4rem !important;
+        min-width: 4rem !important;
+        min-height: 4rem !important;
+        flex-basis: 4rem !important;
+    }
+    body .ph-progress-dialog .ph-progress-brand-text strong {
+        font-size: 1rem !important;
+    }
+}
