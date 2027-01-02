@@ -982,92 +982,17 @@
         catch { vaultPeople = []; }
         try
         {
-            try
-            {
-                var jobState = await JobApplications.GetStateAsync();
-                if (disposed) return;
-                jobsReady = jobState.Configured && jobState.PermissionGranted;
-            }
-            catch { jobsReady = false; }
-
-            await MigrateLegacyNotepadDraftsAsync();
+            var jobState = await JobApplications.GetStateAsync();
+            if (disposed) return;
+            jobsReady = jobState.Configured && jobState.PermissionGranted;
         }
+        catch { jobsReady = false; }
         finally { loading = false; }
         if (!disposed && !string.IsNullOrWhiteSpace(requestedModule))
             await SelectModuleAsync(requestedModule);
 
         draftAutosaveCancellation = new CancellationTokenSource();
         draftAutosaveTask = RunDraftAutosaveLoopAsync(draftAutosaveCancellation.Token);
-    }
-
-    private async Task MigrateLegacyNotepadDraftsAsync()
-    {
-        try
-        {
-            var legacy = await YamlStore.ReadAsync<List<EditorTab>>("notepad-drafts.yaml");
-            if (legacy is null || legacy.Count == 0)
-            {
-                await JS.InvokeVoidAsync("professionalHub.sessionFolder.removeLegacyWorkspaceFile", "notepad-drafts.yaml");
-                return;
-            }
-
-            var incomplete = false;
-            foreach (var document in legacy)
-            {
-                var module = document.SelectedModule;
-                if (string.IsNullOrWhiteSpace(module)) { incomplete = true; continue; }
-                if (HasModuleRecordContent(document, module))
-                {
-                    if (!CanSaveModule(module)) { incomplete = true; continue; }
-                    if (!await MigrateLegacyNotepadRowAsync(document, module)) { incomplete = true; continue; }
-                    await YamlStore.WriteAsync("notepad-drafts.yaml", legacy);
-                }
-
-                foreach (var line in document.GetEntryLines(module))
-                {
-                    if (string.IsNullOrWhiteSpace(line.Text) && !HasModuleRecordContent(line.Record, module)) continue;
-                    line.Record.SelectedModule = module;
-                    if (!CanSaveModule(module)) { incomplete = true; continue; }
-                    if (!string.IsNullOrWhiteSpace(line.Text))
-                        ApplyFreeTextMapping(line.Record, module, line.Text, line.MappingMode);
-                    if (!await MigrateLegacyNotepadRowAsync(line.Record, module)) { incomplete = true; continue; }
-                    await YamlStore.WriteAsync("notepad-drafts.yaml", legacy);
-                }
-            }
-
-            if (!incomplete)
-            {
-                await JS.InvokeVoidAsync("professionalHub.sessionFolder.removeLegacyWorkspaceFile", "notepad-drafts.yaml");
-                Logger.LogInformation("Migrated and retired the old Notepad-only draft file.");
-            }
-        }
-        catch (Exception ex)
-        {
-            // Keep the source file intact on any partial failure. Successful rows
-            // retain their canonical IDs, making the next run idempotent.
-            Logger.LogWarning(ex, "Legacy Notepad draft consolidation will retry on the next workspace open.");
-        }
-    }
-
-    private async Task<bool> MigrateLegacyNotepadRowAsync(EditorTab record, string module)
-    {
-        var previousOverride = activeEntryOverride;
-        var previousModule = record.SelectedModule;
-        try
-        {
-            record.SelectedModule = module;
-            activeEntryOverride = record;
-            canonicalAutosaveInProgress = true;
-            statusMessage = "";
-            await SaveCurrentEntryAsync();
-            return statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase);
-        }
-        finally
-        {
-            canonicalAutosaveInProgress = false;
-            activeEntryOverride = previousOverride;
-            record.SelectedModule = previousModule;
-        }
     }
 
     private async Task PersistTabDraftAsync(EditorTab tab, string module)
@@ -2958,4 +2883,5 @@ DateTime? scheduled = null;
         finally { saving = false; }
     }
 }
+
 

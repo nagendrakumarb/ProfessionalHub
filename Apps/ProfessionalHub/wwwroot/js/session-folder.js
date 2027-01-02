@@ -804,7 +804,8 @@ window.professionalHub.sessionFolder = {
             try {
                 if (!driveWrite && current && this.isVersionedCanonicalPath(parts))
                     await this.archiveCanonicalCurrentVersion(relativePath, current);
-                await writable.write(yaml.endsWith("\n")?yaml:`${yaml}\n`);
+                const writtenYaml = yaml.endsWith("\n") ? yaml : `${yaml}\n`;
+                await writable.write(writtenYaml);
                 await writable.close();
                 if (driveWrite && current && this.isVersionedCanonicalPath(parts))
                     await this.archiveCanonicalCurrentVersion(relativePath, current);
@@ -813,8 +814,18 @@ window.professionalHub.sessionFolder = {
                 throw error;
             }
             this.invalidateCanonicalMetadata(relativePath);
-            this.lastSavedUtc=new Date().toISOString();const saved=await this.readCanonicalYaml(relativePath);
-            const result={success:true,conflictDetected:false,newVersionToken:saved?.versionToken||this.lastSavedUtc};
+            this.lastSavedUtc = new Date().toISOString();
+            let saved = null, readError = null;
+            for (let attempt = 0; attempt < 5; attempt++) {
+                try {
+                    saved = await this.readCanonicalYaml(relativePath);
+                    if (saved && saved.yaml === writtenYaml) break;
+                } catch (error) { readError = error; }
+                if (attempt < 4) await new Promise(resolve => setTimeout(resolve, 150 * (attempt + 1)));
+            }
+            if (!saved || saved.yaml !== writtenYaml)
+                throw new Error("Canonical file '" + relativePath + "' was written but could not be read back with the saved content. " + (readError?.message || ""));
+            const result={success:true,conflictDetected:false,newVersionToken:saved.versionToken};
             this.canonicalCollectionVersions.set(relativePath,result.newVersionToken);
             return result;
         };
@@ -1141,7 +1152,6 @@ window.professionalHub.sessionFolder = {
     async map() {
         if (!this.isSupported()) throw new Error("A local data source is not available in this browser. Connect Google Drive or use a browser that supports local data sources.");
         if (!this.accountId) throw new Error("Sign in before choosing a local data source.");
-        const previousHandle = this.handle, previousProvider = this.provider;
         const saved = await this.handleRecord(this.accountId, "readonly");
         let handle;
         const savedLocalHandle = saved?.localHandle || (saved?.provider === "local" ? saved.handle : null);
@@ -1173,7 +1183,6 @@ window.professionalHub.sessionFolder = {
             this.permissionGranted = await this.probeReadAccess(handle);
             if (!this.permissionGranted) throw new Error("The selected location could not be opened. Allow access and try again.");
         }
-        if (previousHandle !== handle || previousProvider !== "local") 
         await this.handleRecord(this.accountId, "readwrite", { ...saved, accountId: this.accountId, provider: "local", handle, localHandle: handle, savedAtUtc: new Date().toISOString() });
         const accountRoot = await this.accountRoot(true);
         await this.resetUserDataForTesting(accountRoot);
@@ -1193,7 +1202,6 @@ window.professionalHub.sessionFolder = {
         this.handle = root;
         this.provider = "google-drive";
         this.permissionGranted = true;
-        if (previous.handle !== root || previous.provider !== "google-drive") 
         try {
             this.reportProgress("Step 4 of 8 · Preparing ProfessionalHub/Accounts/…", 48);
             const accounts = await this.childDirectory(root, "Accounts", true);
@@ -1521,6 +1529,7 @@ window.professionalHub.sessionFolder = {
             throw new Error("This item cannot be saved to the selected Data Source. Check your feature settings and try again.");
     }
 };
+
 
 
 
