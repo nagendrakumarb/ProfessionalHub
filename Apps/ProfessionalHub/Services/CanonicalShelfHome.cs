@@ -8,7 +8,7 @@ namespace ProfessionalHub.Services;
 /// are owned by CanonicalCollectionStore.
 /// </summary>
 public sealed class CanonicalShelfHome<T>(
-    CanonicalCollectionStore canonical,
+    ModuleRecordRepository records,
     string moduleName,
     string entityFolder,
     string featureFile,
@@ -20,25 +20,25 @@ public sealed class CanonicalShelfHome<T>(
     where T : class, ICanonicalEntity<string>
 {
     public async ValueTask<T?> LocateAsync(string key, CancellationToken ct = default)
-        => await canonical.LocateAsync<T>(moduleName, entityFolder, key, ct);
+        => await records.GetAsync<T>(moduleName, entityFolder, key, ct);
 
     public async ValueTask<CheckoutLease<string, T>> CheckoutAsync(string key, CancellationToken ct = default)
-        => await canonical.CheckoutAsync<T>(moduleName, entityFolder, key, $"{moduleName}/{entityFolder}", ct);
+        => await records.CheckoutAsync<T>(moduleName, entityFolder, key, $"{moduleName}/{entityFolder}", ct);
 
     public async ValueTask<CheckoutLease<string, T>> CheckoutAsync(string key, string borrowerComponent, CancellationToken ct = default)
-        => await canonical.CheckoutAsync<T>(moduleName, entityFolder, key, borrowerComponent, ct);
+        => await records.CheckoutAsync<T>(moduleName, entityFolder, key, borrowerComponent, ct);
 
     public async ValueTask<ReturnResult> ReturnAsync(CheckoutLease<string, T> lease, T updated, CancellationToken ct = default)
-        => await canonical.ReturnAsync(moduleName, entityFolder, lease, updated, idSelector, ct);
+        => await records.ReturnAsync(moduleName, entityFolder, lease, updated, idSelector, ct);
 
     public ValueTask ReleaseWithoutChangesAsync(CheckoutLease<string, T> lease)
-        => canonical.ReleaseWithoutChangesAsync(lease);
+        => records.ReleaseWithoutChangesAsync(lease);
 
     public async ValueTask<ReturnResult> CreateAsync(T item, CancellationToken ct = default)
-        => await canonical.CreateAsync(moduleName, entityFolder, item, idSelector, ct);
+        => await CreateThroughRepositoryAsync(item, ct);
 
     public async ValueTask DeleteAsync(string key, string? expectedVersionToken, CancellationToken ct = default)
-        => await canonical.DeleteAsync(moduleName, entityFolder, key, expectedVersionToken, ct);
+        => await DeleteThroughRepositoryAsync(key, expectedVersionToken, ct);
 
     public async ValueTask<CanonicalStoragePage<T>> ReadPageAsync(
         int offset = 0, int limit = 30, CancellationToken ct = default)
@@ -46,14 +46,26 @@ public sealed class CanonicalShelfHome<T>(
         var registeredFeatureFile = CanonicalCollectionRegistry.GetRequiredFeatureFile(moduleName, entityFolder);
         if (!string.Equals(featureFile, registeredFeatureFile, StringComparison.Ordinal))
             throw new InvalidOperationException($"Shelf feature mapping mismatch for {moduleName}/{entityFolder}.");
-        var page = await canonical.LoadPageAsync(
+        var page = await records.ListPageAsync(
             registeredFeatureFile, moduleName, entityFolder, idSelector,
             offset, limit, cancellationToken: ct);
         return new CanonicalStoragePage<T>(page.Items, page.Total, page.HasMore, page.Versions);
     }
 
-    // Kept for existing diagnostics; the common store owns all leases.
-    public int ActiveLeaseCount => canonical.ActiveLeaseCount;
+    private async ValueTask<ReturnResult> CreateThroughRepositoryAsync(T item, CancellationToken ct)
+    {
+        var result = await records.CreateAsync(moduleName, entityFolder, item, idSelector, ct);
+        return new ReturnResult(result.IsSuccess, result.Status == RecordSaveStatus.Conflict, result.VersionToken);
+    }
+
+    private async ValueTask DeleteThroughRepositoryAsync(string key, string? expectedVersionToken, CancellationToken ct)
+    {
+        var result = await records.DeleteAsync(moduleName, entityFolder, key, expectedVersionToken, ct);
+        if (!result.IsSuccess)
+            throw new IOException(result.Error ?? $"Could not delete canonical record '{key}'.");
+    }
+
+    public int ActiveLeaseCount => 0;
 }
 
 public static class CanonicalShelfCatalogExtensions

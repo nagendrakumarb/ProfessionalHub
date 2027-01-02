@@ -68,6 +68,34 @@ public sealed class ModuleRecordRepository(CanonicalCollectionStore canonical)
     public ValueTask ReleaseWithoutChangesAsync<T>(CheckoutLease<string, T> lease)
         => canonical.ReleaseWithoutChangesAsync(lease);
 
+    /// <summary>Creates one module-owned record through the shared CRUD boundary.</summary>
+    public async Task<RecordSaveResult> CreateAsync<T>(
+        string module, string entity, T record, Func<T, string> idSelector,
+        CancellationToken ct = default)
+        where T : class
+    {
+        var id = idSelector(record);
+        if (string.IsNullOrWhiteSpace(id))
+            return new(RecordSaveStatus.Failed, id ?? "", Error: "A stable record ID is required.");
+        try
+        {
+            var result = await canonical.CreateAsync(module, entity, record, idSelector, ct);
+            return result.Success
+                ? new(RecordSaveStatus.Saved, id, result.NewVersionToken)
+                : result.ConflictDetected
+                    ? new(RecordSaveStatus.Conflict, id, Error: "A record with this ID already exists.")
+                    : new(RecordSaveStatus.Failed, id, Error: "The canonical provider did not confirm record creation.");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("turned off", StringComparison.OrdinalIgnoreCase))
+        { return new(RecordSaveStatus.FeatureDisabled, id, Error: ex.Message); }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("not ready", StringComparison.OrdinalIgnoreCase)
+            || ex.Message.Contains("authorize", StringComparison.OrdinalIgnoreCase)
+            || ex.Message.Contains("connect", StringComparison.OrdinalIgnoreCase))
+        { return new(RecordSaveStatus.NotReady, id, Error: ex.Message); }
+        catch (Exception ex) { return new(RecordSaveStatus.Failed, id, Error: ex.Message); }
+    }
+
     public async Task<RecordSaveResult> SaveAsync<T>(
         string module, string entity, T record, string id,
         string? expectedVersionToken = null, CancellationToken ct = default)
