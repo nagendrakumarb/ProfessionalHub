@@ -3,9 +3,6 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
 @inject ModuleRecordRepository ModuleRecords
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,CommunicationSettings> CommunicationHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,CommunicationSettings> CommunicationCreateHome
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 @inject IConfiguration Configuration
@@ -62,9 +59,9 @@
             var status = await YamlStore.StatusAsync();
             if (!status.Mapped) { readinessMessage = "Sign in and choose a Data Source in "; return; }
             if (!status.PermissionGranted) { readinessMessage = "Restore access to your selected Data Source in "; return; }
-            var config = UserStorageConfiguration.WithDefaults(await StorageConfigurationHome.LocateAsync("current"));
+            var config = UserStorageConfiguration.WithDefaults(await ModuleRecords.GetAsync<UserStorageConfiguration>("Settings","FeatureConfiguration","current"));
             if (!config.Features.GetValueOrDefault("Communications and publishing")) { readinessMessage = "Enable Communications and publishing in "; return; }
-            settings = await CommunicationHome.LocateAsync("current") ?? new();
+            settings = await ModuleRecords.GetAsync<CommunicationSettings>("Communications","Settings","current") ?? new();
             settings.SenderEmail = authenticatedEmail;
             settings.SenderName = user.FindFirst("name")?.Value ?? user.Identity?.Name ?? settings.SenderName;
             ready = true;
@@ -77,13 +74,13 @@
     {
         try
         {
-            var existing=await CommunicationHome.LocateAsync("current");
+            var existing=await ModuleRecords.GetAsync<CommunicationSettings>("Communications","Settings","current");
             if(existing is null)
             {
-                var created=await CommunicationCreateHome.CreateAsync(settings);
-                if(!created.Success && !created.ConflictDetected)
+                var created=await ModuleRecords.CreateAsync("Communications","Settings",settings,_=>"current");
+                if(!created.IsSuccess && created.Status != RecordSaveStatus.Conflict)
                     throw new IOException("The communications settings record could not be created.");
-                if(created.ConflictDetected)
+                if(created.Status == RecordSaveStatus.Conflict)
                 {
                     var lease=await CheckoutRecordAsync<CommunicationSettings>(ModuleRecords,"Communications","Settings","current","Communications");
                     var updated=System.Text.Json.JsonSerializer.Deserialize<CommunicationSettings>(System.Text.Json.JsonSerializer.Serialize(settings))!;

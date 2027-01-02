@@ -5,15 +5,6 @@
 @inject PersonalRecordsService Records
 @inject ModuleRecordRepository ModuleRecords
 @inject SessionYamlStore YamlStore
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,PrescriptionMedication> PrescriptionHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,PrescriptionMedication> PrescriptionDeleteHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,PrescriptionMedication> PrescriptionCreateHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<PrescriptionMedication> PrescriptionCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<DirectoryPerson> DirectoryCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<MedicalFamilyMember> MedicalFamilyCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,DirectoryPerson> DirectoryHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,DirectoryPerson> DirectoryCreateHome
 @inject ResumeParserService ResumeParser
 @inject IJSRuntime JS
 @inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthenticationState
@@ -194,9 +185,9 @@
             sourceMapped = status.Mapped;
             sourcePermission = status.PermissionGranted;
             if (!sourceMapped || !sourcePermission) return;
-            var config = await StorageConfigurationHome.LocateAsync("current") ?? UserStorageConfiguration.Defaults();
+            var config = await ModuleRecords.GetAsync<UserStorageConfiguration>("Settings","FeatureConfiguration","current") ?? UserStorageConfiguration.Defaults();
             ready = config.Features.GetValueOrDefault("Doctor visits and medical reports");
-            if (ready) { var familyPage=await MedicalFamilyCatalog.ReadPageAsync(0,100);familyMembers=familyPage.Items.ToList();familyMemberOffset=familyMembers.Count;familyMemberHasMore=familyPage.HasMore; var prescriptionSnapshot=await PrescriptionCatalog.ReadPageAsync(0,PrescriptionPageSize); prescriptions=prescriptionSnapshot.Items.ToList();prescriptionOffset=prescriptions.Count;prescriptionHasMore=prescriptionSnapshot.HasMore; prescriptionVersions.Clear();foreach(var pair in prescriptionSnapshot.Versions)prescriptionVersions[pair.Key]=pair.Value; persistedPrescriptionSnapshots.Clear();foreach(var record in prescriptions)persistedPrescriptionSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record); BuildPrescriptionWorkbook(); await SyncDirectoryAsync(familyMembers.Where(x => !x.IsArchived).Select(x => (x.Name,x.Relationship))); await LoadMonthAsync(); BuildMedicalWorkbook(); await RestoreOcrResultAsync(); }
+            if (ready) { var familyPage=await ModuleRecords.ListPageAsync<MedicalFamilyMember>("medical-family-members.yaml","Health","FamilyMembers",x=>x.Id,0,100);familyMembers=familyPage.Items.ToList();familyMemberOffset=familyMembers.Count;familyMemberHasMore=familyPage.HasMore; var prescriptionSnapshot=await ModuleRecords.ListPageAsync<PrescriptionMedication>("prescriptions.yaml","Health","Prescriptions",x=>x.Id,0,PrescriptionPageSize); prescriptions=prescriptionSnapshot.Items.ToList();prescriptionOffset=prescriptions.Count;prescriptionHasMore=prescriptionSnapshot.HasMore; prescriptionVersions.Clear();foreach(var pair in prescriptionSnapshot.Versions)prescriptionVersions[pair.Key]=pair.Value; persistedPrescriptionSnapshots.Clear();foreach(var record in prescriptions)persistedPrescriptionSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record); BuildPrescriptionWorkbook(); await SyncDirectoryAsync(familyMembers.Where(x => !x.IsArchived).Select(x => (x.Name,x.Relationship))); await LoadMonthAsync(); BuildMedicalWorkbook(); await RestoreOcrResultAsync(); }
         }
         catch { SetMessage("Could not load the Personal Health Journal. Check your Data Source connection and retry.", true); }
         finally { loading = false; }
@@ -206,7 +197,7 @@
     {
         try
         {
-            var page = await MedicalFamilyCatalog.ReadPageAsync(0, Math.Max(100, familyMemberOffset));
+            var page = await ModuleRecords.ListPageAsync<MedicalFamilyMember>("medical-family-members.yaml","Health","FamilyMembers",x=>x.Id,0,Math.Max(100, familyMemberOffset));
             familyMembers = page.Items.ToList();
             familyMemberOffset = familyMembers.Count;
             familyMemberHasMore = page.HasMore;
@@ -254,7 +245,7 @@
         {
             while(familyMemberHasMore)
             {
-                var page=await MedicalFamilyCatalog.ReadPageAsync(familyMemberOffset,100);
+                var page=await ModuleRecords.ListPageAsync<MedicalFamilyMember>("medical-family-members.yaml","Health","FamilyMembers",x=>x.Id,familyMemberOffset,100);
                 foreach(var member in page.Items)if(familyMembers.All(x=>x.Id!=member.Id))familyMembers.Add(member);
                 familyMemberOffset+=page.Items.Count;familyMemberHasMore=page.HasMore;
             }
@@ -268,7 +259,7 @@
     {
         try
         {
-            var restored = await PrescriptionHome.LocateAsync(prescriptionId);
+            var restored = await ModuleRecords.GetAsync<PrescriptionMedication>("Health","Prescriptions",prescriptionId);
             if (restored is null)
             {
                 prescriptions.RemoveAll(x => x.Id == prescriptionId);
@@ -281,7 +272,7 @@
                 if (index >= 0) prescriptions[index] = restored;
                 else prescriptions.Add(restored);
                 persistedPrescriptionSnapshots[prescriptionId] = System.Text.Json.JsonSerializer.Serialize(restored);
-                var latest = await PrescriptionCatalog.ReadPageAsync(0, PrescriptionPageSize);
+                var latest = await ModuleRecords.ListPageAsync<PrescriptionMedication>("prescriptions.yaml","Health","Prescriptions",x=>x.Id,0,PrescriptionPageSize);
                 if (latest.Versions.TryGetValue(prescriptionId, out var token)) prescriptionVersions[prescriptionId] = token;
             }
             BuildPrescriptionWorkbook();
@@ -299,7 +290,7 @@
         loadingMorePrescriptions=true;
         try
         {
-            var page=await PrescriptionCatalog.ReadPageAsync(prescriptionOffset,PrescriptionPageSize);
+            var page=await ModuleRecords.ListPageAsync<PrescriptionMedication>("prescriptions.yaml","Health","Prescriptions",x=>x.Id,prescriptionOffset,PrescriptionPageSize);
             foreach(var record in page.Items)if(prescriptions.All(x=>x.Id!=record.Id))
             {
                 prescriptions.Add(record);
@@ -427,8 +418,8 @@
             if(persistedPrescriptionSnapshots.TryGetValue(record.Id,out var previous)&&previous==serialized)continue;
             if (previous is null)
             {
-                var created=await PrescriptionCreateHome.CreateAsync(record);
-                if(!created.Success)throw new IOException("Could not create the prescription record.");
+                var created=await ModuleRecords.CreateAsync("Health","Prescriptions",record,x=>x.Id);
+                if(!created.IsSuccess)throw new IOException("Could not create the prescription record.");
                 prescriptionVersions[record.Id]=created.NewVersionToken;
             }
             else
@@ -448,7 +439,7 @@
         if(!preserveMissing)
         foreach(var removedId in persistedPrescriptionSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
         {
-            await PrescriptionDeleteHome.DeleteAsync(removedId,prescriptionVersions.GetValueOrDefault(removedId));
+            await ModuleRecords.DeleteAsync("Health","Prescriptions",removedId,prescriptionVersions.GetValueOrDefault(removedId));
             persistedPrescriptionSnapshots.Remove(removedId);
             prescriptionVersions.Remove(removedId);
         }
@@ -464,7 +455,7 @@
             var offset=0;YamlRecordPage<DirectoryPerson> page;
             do
             {
-                page=await DirectoryCatalog.ReadPageAsync(offset,100);
+                page=await ModuleRecords.ListPageAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id,offset,100);
                 directory.AddRange(page.Items);
                 foreach(var pair in page.Versions)directoryVersions[pair.Key]=pair.Value;
                 offset+=page.Items.Count;
@@ -480,7 +471,7 @@
             {
                 if(!directoryVersions.ContainsKey(person.Id))
                 {
-                    var created=await DirectoryCreateHome.CreateAsync(person);
+                    var created=await ModuleRecords.CreateAsync("Directory","People",person,x=>x.Id);
                     if(!created.Success)throw new IOException("Could not create the family directory record.");
                     continue;
                 }
