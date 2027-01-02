@@ -3,11 +3,8 @@
 @implements IDisposable
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
+@inject ModuleRecordRepository RecordRepository
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,StickyReminderSchedule> ReminderHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,StickyReminderSchedule> ReminderDeleteHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,StickyReminderSchedule> ReminderCreateHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<StickyReminderSchedule> ReminderCatalog
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 @inject ILogger<Reminders> Logger
@@ -115,7 +112,7 @@
             featureEnabled = config.Features.GetValueOrDefault("Sticky notes and reminders");
             ready = featureEnabled;
             if (!ready) return;
-            var snapshot=await ReminderCatalog.ReadPageAsync(0,ReminderPageSize);
+            var snapshot=await RecordRepository.ListPageAsync("sticky-reminders.yaml", "Reminders", "Sticky", note => note.Id, 0, ReminderPageSize);
             notes=snapshot.Items.ToList();
             reminderOffset=notes.Count;reminderHasMore=snapshot.HasMore;
             canonicalVersions.Clear();foreach(var pair in snapshot.Versions)canonicalVersions[pair.Key]=pair.Value;
@@ -156,7 +153,7 @@
             var pagesThisTurn = 0;
             while (reminderHasMore && !disposed)
             {
-                var page = await ReminderCatalog.ReadPageAsync(reminderOffset, ReminderPageSize);
+                var page = await RecordRepository.ListPageAsync("sticky-reminders.yaml", "Reminders", "Sticky", note => note.Id, reminderOffset, ReminderPageSize);
                 if (disposed) return;
 
                 foreach (var note in page.Items)
@@ -250,7 +247,7 @@
             var reminderId = fileName[..^5];
             try
             {
-                var persisted = await ReminderHome.LocateAsync(reminderId, lifetimeCts.Token);
+                var persisted = await RecordRepository.GetAsync<StickyReminderSchedule>("Reminders", "Sticky", reminderId, lifetimeCts.Token);
                 await InvokeAsync(() =>
                 {
                     if (disposed) return;
@@ -304,7 +301,7 @@
             acquired = true;
             if (disposed) return;
             var current = notes.ToList();
-            var page = await ReminderCatalog.ReadPageAsync(0, ReminderPageSize, lifetimeCts.Token);
+            var page = await RecordRepository.ListPageAsync("sticky-reminders.yaml", "Reminders", "Sticky", note => note.Id, 0, ReminderPageSize, ct: lifetimeCts.Token);
             var refreshedIds = page.Items.Select(note => note.Id).ToHashSet(StringComparer.Ordinal);
             var refreshed = new List<StickyReminderSchedule>(page.Items.Count + current.Count);
             foreach (var persisted in page.Items)
@@ -345,13 +342,13 @@
     {
         try
         {
-            var restored = await ReminderHome.LocateAsync(reminderId);
+            var restored = await RecordRepository.GetAsync<StickyReminderSchedule>("Reminders", "Sticky", reminderId);
             var index = notes.FindIndex(x => x.Id == reminderId);
             if (index < 0) return;
             notes[index] = restored;
             persistedSnapshots[reminderId] = System.Text.Json.JsonSerializer.Serialize(restored);
             activeEdits.Remove(reminderId);
-            var page = await ReminderCatalog.ReadPageAsync(0, ReminderPageSize);
+            var page = await RecordRepository.ListPageAsync("sticky-reminders.yaml", "Reminders", "Sticky", note => note.Id, 0, ReminderPageSize);
             foreach (var pair in page.Versions) canonicalVersions[pair.Key] = pair.Value;
             await ConfigureAsync();
             message = "Reminder restored. The current version and schedule have been refreshed.";
@@ -373,7 +370,7 @@
     private async Task BeginEditAsync(StickyReminderSchedule note)
     {
         if (disposed || activeEdits.ContainsKey(note.Id) || !persistedSnapshots.ContainsKey(note.Id)) return;
-        var lease = await BorrowAsync(ReminderHome, note.Id, "Reminders");
+        var lease = await RecordRepository.CheckoutAsync<StickyReminderSchedule>("Reminders", "Sticky", note.Id, "Reminders");
         activeEdits[note.Id] = lease;
         var index = notes.FindIndex(x => x.Id == note.Id);
         if (index >= 0) notes[index] = lease.WorkingCopy;
@@ -421,21 +418,21 @@
                 if(persistedSnapshots.TryGetValue(note.Id,out var previous)&&previous==serialized)continue;
                 if (previous is null)
                 {
-                    var created=await ReminderCreateHome.CreateAsync(note);
-                    if(!created.Success)throw new IOException("Could not create the reminder.");
+                    var created=await RecordRepository.SaveAsync("Reminders", "Sticky", note, note.Id);
+                    if(!created.IsSuccess)throw new IOException(created.Error ?? "Could not create the reminder.");
                     canonicalVersions[note.Id]=created.NewVersionToken;
                 }
                 else
                 {
                     if (!activeEdits.TryGetValue(note.Id, out var lease))
                     {
-                        lease = await BorrowAsync(ReminderHome, note.Id, "Reminders autosave");
+                        lease = await RecordRepository.CheckoutAsync<StickyReminderSchedule>("Reminders", "Sticky", note.Id, "Reminders autosave");
                         activeEdits[note.Id] = lease;
                         var index = notes.FindIndex(x => x.Id == note.Id);
                         if (index >= 0) notes[index] = lease.WorkingCopy;
                     }
                     var workingCopy = lease.WorkingCopy;
-                    var returned = await ReturnBorrowedAsync(ReminderHome, lease, workingCopy);
+                    var returned = await RecordRepository.ReturnAsync("Reminders", "Sticky", lease, workingCopy, item => item.Id);
                     activeEdits.Remove(note.Id);
                     if (!returned.Success) throw new CanonicalConflictException(note.Id);
                     canonicalVersions[note.Id] = returned.NewVersionToken;
@@ -447,8 +444,9 @@
             foreach(var removedId in persistedSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
             {
                 if (activeEdits.Remove(removedId, out var removedLease))
-                    await ReleaseBorrowedAsync(ReminderHome, removedLease);
-                await ReminderDeleteHome.DeleteAsync(removedId,canonicalVersions.GetValueOrDefault(removedId));
+                    await RecordRepository.ReleaseWithoutChangesAsync(removedLease);
+                var deleted = await RecordRepository.DeleteAsync("Reminders", "Sticky", removedId, canonicalVersions.GetValueOrDefault(removedId));
+                if (!deleted.IsSuccess) throw new IOException(deleted.Error ?? "Could not delete the reminder.");
                 persistedSnapshots.Remove(removedId);
                 canonicalVersions.Remove(removedId);
             }
@@ -487,7 +485,7 @@
     {
         if (scheduleNote is not null && activeEdits.Remove(scheduleNote.Id, out var lease))
         {
-            await ReleaseBorrowedAsync(ReminderHome, lease);
+            await RecordRepository.ReleaseWithoutChangesAsync(lease);
             if (persistedSnapshots.TryGetValue(scheduleNote.Id, out var saved))
             {
                 var restored = System.Text.Json.JsonSerializer.Deserialize<StickyReminderSchedule>(saved);
