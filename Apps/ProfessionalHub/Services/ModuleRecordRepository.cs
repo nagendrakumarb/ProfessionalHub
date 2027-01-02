@@ -41,6 +41,7 @@ public sealed class StorageProviderNotReadyException()
 
 public sealed class ModuleRecordRepository(YamlRecordStore records)
 {
+    private readonly YamlRecordStore store = records;
     public int ActiveLeaseCount => records.ActiveLeaseCount;
 
     public async Task<T?> GetAsync<T>(
@@ -182,7 +183,7 @@ public sealed class ModuleRecordRepository(YamlRecordStore records)
         try
         {
             var writes = items.Select(item => new YamlRecordWriteRequest<T>(item, idSelector(item), null)).ToArray();
-            return MapBatch(await this.records.WriteBatchAsync(module, entity, writes, ct), writes.Select(x => x.RecordId).ToArray());
+            return MapBatch(await store.WriteBatchAsync(module, entity, writes, ct), writes.Select(x => x.RecordId).ToArray());
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex) { return items.Select(item => new RecordSaveResult(
