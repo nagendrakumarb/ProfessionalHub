@@ -32,7 +32,7 @@ public sealed partial class ModuleRecordRepository
 {
 
     /// <summary>Resolves one entity by its deterministic record path; unrelated records are never enumerated.</summary>
-    public async Task<T?> ReadRecordAsync<T>(string module, string entityFolder, string id, CancellationToken cancellationToken = default)
+    private async Task<T?> ReadRecordAsync<T>(string module, string entityFolder, string id, CancellationToken cancellationToken = default)
         where T : class
     {
         var entry = await ReadOneAsync<T>(module, entityFolder, id, cancellationToken);
@@ -40,7 +40,7 @@ public sealed partial class ModuleRecordRepository
     }
 
     /// <summary>Creates an isolated working copy and tracks its lease until returned or released.</summary>
-    public async Task<CheckoutLease<string, T>> CheckoutRecordAsync<T>(
+    private async Task<CheckoutLease<string, T>> CheckoutRecordAsync<T>(
         string module, string entityFolder, string id, string borrowerComponent, CancellationToken cancellationToken = default)
         where T : class
     {
@@ -54,7 +54,7 @@ public sealed partial class ModuleRecordRepository
     }
 
     /// <summary>Returns a checked-out working copy using its checkout version for conflict detection.</summary>
-    public async Task<ReturnResult> ReturnRecordAsync<T>(
+    private async Task<ReturnResult> ReturnRecordAsync<T>(
         string module, string entityFolder, CheckoutLease<string, T> lease, T updated,
         Func<T, string> idSelector, CancellationToken cancellationToken = default)
         where T : class
@@ -92,7 +92,7 @@ public sealed partial class ModuleRecordRepository
         }
     }
 
-    public ValueTask ReleaseRecordWithoutChangesAsync<T>(CheckoutLease<string, T> lease)
+    private ValueTask ReleaseRecordWithoutChangesAsync<T>(CheckoutLease<string, T> lease)
     {
         ArgumentNullException.ThrowIfNull(lease);
         if (lease.IsReleased)
@@ -149,7 +149,7 @@ public sealed partial class ModuleRecordRepository
     public sealed record Snapshot<T>(IReadOnlyList<T> Items, IReadOnlyDictionary<string, string?> Versions);
 
     /// <summary>Reads only one bounded page from a module collection. No other record payloads are opened.</summary>
-    public async Task<ModuleRecordPage<T>> LoadPageRecordsAsync<T>(
+    private async Task<ModuleRecordPage<T>> LoadPageRecordsAsync<T>(
         string featureFile, string module, string entityFolder, Func<T, string> idSelector,
         int offset = 0, int pageSize = 30, string? minimumModifiedUtc = null,
         CancellationToken cancellationToken = default)
@@ -188,7 +188,7 @@ public sealed partial class ModuleRecordRepository
         return new ModuleRecordPage<T>(page.Items, page.Total, page.HasMore, versions);
     }
 
-    public async Task<Snapshot<T>> LoadRecordsAsync<T>(
+    private async Task<Snapshot<T>> LoadRecordsAsync<T>(
         string featureFile,
         string module,
         string entityFolder,
@@ -253,7 +253,7 @@ public sealed partial class ModuleRecordRepository
             throw new StorageProviderNotReadyException();
     }
 
-    public async Task<string?> SaveRecordAsync<T>(
+    private async Task<string?> SaveRecordAsync<T>(
         string module,
         string entityFolder,
         T item,
@@ -271,7 +271,7 @@ public sealed partial class ModuleRecordRepository
         return result.NewVersionToken;
     }
 
-    public async Task DeleteRecordAsync(
+    private async Task DeleteRecordAsync(
         string module,
         string entityFolder,
         string id,
@@ -286,7 +286,7 @@ public sealed partial class ModuleRecordRepository
     }
 
     /// <summary>Creates exactly one module record; it never rewrites the containing collection.</summary>
-    public async Task<ReturnResult> CreateRecordAsync<T>(
+    private async Task<ReturnResult> CreateRecordAsync<T>(
         string module, string entityFolder, T item, Func<T, string> idSelector,
         CancellationToken cancellationToken = default)
         where T : class
@@ -306,7 +306,7 @@ public sealed partial class ModuleRecordRepository
     }
 
     /// <summary>Writes many independent records through one provider batch call.</summary>
-    public async Task<IReadOnlyList<YamlRecordBatchResult>> WriteRecordBatchAsync<T>(
+    private async Task<IReadOnlyList<YamlRecordBatchResult>> WriteRecordBatchAsync<T>(
         string module, string entityFolder, IReadOnlyCollection<RecordStorageWriteRequest<T>> requests,
         CancellationToken cancellationToken = default) where T : class
     {
@@ -331,7 +331,7 @@ public sealed partial class ModuleRecordRepository
         return fallback;
     }
 
-    public async Task<IReadOnlyList<YamlRecordBatchResult>> DeleteRecordBatchAsync(
+    private async Task<IReadOnlyList<YamlRecordBatchResult>> DeleteRecordBatchAsync(
         string module, string entityFolder, IReadOnlyCollection<(string RecordId, string? ExpectedVersionToken)> requests,
         CancellationToken cancellationToken = default)
     {
@@ -349,13 +349,6 @@ public sealed partial class ModuleRecordRepository
                 return new YamlRecordBatchResult(item.RelativePath, true, false); }
             catch (Exception ex) when (ex is not OperationCanceledException) { return new YamlRecordBatchResult(item.RelativePath, false, ex.Message.Contains("changed", StringComparison.OrdinalIgnoreCase), Error: ex.Message); }
         }));
-    }
-
-    private async Task EnsureFeatureEnabledAsync(string module, string entityFolder)
-    {
-        var fileName = ModuleCollectionRegistry.GetRequiredFeatureFile(module, entityFolder);
-        if(!await sessionStore.IsFeatureEnabledAsync(fileName))
-            throw new StorageFeatureDisabledException(fileName);
     }
 
     private static YamlRecordDocument<T> CreateDocument<T>(string module, string entityFolder, string id, T item) => new()
