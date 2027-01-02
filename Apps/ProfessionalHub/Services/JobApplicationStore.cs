@@ -3,30 +3,25 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.JSInterop;
 using ProfessionalHub.Models;
-using ProfessionalHub.CanonicalWorkspace;
 
 namespace ProfessionalHub.Services;
 
-public sealed partial class JobApplicationStore(
-    IJSRuntime jsRuntime,
-    ICanonicalShelfCatalog<AppliedJobRecord> catalog,
-    ICanonicalHome<string,AppliedJobRecord> home,
-    ICanonicalCreatableHome<string,AppliedJobRecord> createHome)
+public sealed partial class JobApplicationStore(IJSRuntime jsRuntime, ModuleRecordRepository records)
 {
     public ValueTask<JobFolderState> GetStateAsync() =>
         jsRuntime.InvokeAsync<JobFolderState>("professionalHub.jobLedger.getState");
 
     public async ValueTask<string[]> LoadFingerprintsAsync() =>
-        (await catalog.ReadAllPagesAsync()).Select(x=>x.Fingerprint).Where(x=>!string.IsNullOrWhiteSpace(x))
+        (await ReadAllAsync()).Select(x=>x.Fingerprint).Where(x=>!string.IsNullOrWhiteSpace(x))
             .Distinct(StringComparer.Ordinal).ToArray();
 
     public async ValueTask<AppliedJobReview[]> ListAsync() =>
-        (await catalog.ReadAllPagesAsync()).OrderByDescending(x=>x.RecordedAt,StringComparer.Ordinal)
+        (await ReadAllAsync()).OrderByDescending(x=>x.RecordedAt,StringComparer.Ordinal)
             .Select(ToReview).ToArray();
 
     public async ValueTask<AppliedJobsPage> ListPageAsync(int offset, int limit)
     {
-        var page=await catalog.ReadPageAsync(offset,limit);
+        var page=await records.ListPageAsync("applied-jobs.yaml", "Career", "Applications", x => x.Fingerprint, offset, limit);
         return new AppliedJobsPage
         {
             Items=page.Items.Select(ToReview).ToArray(),
@@ -37,7 +32,7 @@ public sealed partial class JobApplicationStore(
 
     public async ValueTask<StoredJobResume> GetResumeAsync(string postedDate, string fingerprint)
     {
-        var record=await home.LocateAsync(fingerprint);
+        var record=await records.GetAsync<AppliedJobRecord>("Career", "Applications", fingerprint);
         if(record is null||string.IsNullOrWhiteSpace(record.ResumeBase64))
             throw new InvalidOperationException("No tailored resume is stored for this job.");
         return new StoredJobResume(
@@ -57,26 +52,26 @@ public sealed partial class JobApplicationStore(
         var saved=0;var updated=0;
         foreach(var record in incoming)
         {
-            var prior=await home.LocateAsync(record.Fingerprint);
+            var prior=await records.GetAsync<AppliedJobRecord>("Career", "Applications", record.Fingerprint);
             if(prior is null)
             {
-                var created=await createHome.CreateAsync(record);
-                if(created.Success){saved++;continue;}
-                if(!created.ConflictDetected)throw new IOException($"Could not create applied job '{record.Fingerprint}'.");
+                var created=await records.CreateAsync("Career", "Applications", record, x => x.Fingerprint);
+                if(created.IsSuccess){saved++;continue;}
+                if(created.Status != RecordSaveStatus.Conflict)throw new IOException(created.Error ?? $"Could not create applied job '{record.Fingerprint}'.");
             }
-            var lease=await home.CheckoutAsync(record.Fingerprint,"Applied jobs");
+            var lease=await records.CheckoutAsync<AppliedJobRecord>("Career", "Applications", record.Fingerprint, "Applied jobs");
             try
             {
-                var returned=await home.ReturnAsync(lease,record);
-                if(!returned.Success)throw new CanonicalConflictException(record.Fingerprint);
+                var returned=await records.ReturnAsync("Career", "Applications", lease, record, x => x.Fingerprint);
+                if(!returned.Success)throw new RecordConcurrencyConflictException(record.Fingerprint);
                 updated++;
             }
             finally
             {
-                if(!lease.IsReleased)await home.ReleaseWithoutChangesAsync(lease);
+                if(!lease.IsReleased)await records.ReleaseWithoutChangesAsync(lease);
             }
         }
-        var count=await catalog.ReadPageAsync(0,1);
+        var count=await records.ListPageAsync("applied-jobs.yaml", "Career", "Applications", x => x.Fingerprint, 0, 1);
         var total=count.Total??(saved+updated);
         return new JobSaveResult(saved,updated,total,$"{saved} job(s) saved and {updated} updated in applied jobs.");
     }
@@ -86,7 +81,7 @@ public sealed partial class JobApplicationStore(
         if (string.IsNullOrWhiteSpace(fingerprint))
             throw new ArgumentException("A canonical applied-job fingerprint is required.", nameof(fingerprint));
 
-        var lease = await home.CheckoutAsync(fingerprint, "Applied jobs Notepad editor");
+        var lease = await records.CheckoutAsync<AppliedJobRecord>("Career", "Applications", fingerprint, "Applied jobs Notepad editor");
         try
         {
             var previous = lease.WorkingCopy;
@@ -95,14 +90,14 @@ public sealed partial class JobApplicationStore(
                 Fingerprint = fingerprint,
                 RecordedAt = previous.RecordedAt
             };
-            var returned = await home.ReturnAsync(lease, updated);
-            if (!returned.Success) throw new CanonicalConflictException(fingerprint);
-            var count = await catalog.ReadPageAsync(0, 1);
+            var returned = await records.ReturnAsync("Career", "Applications", lease, updated, x => x.Fingerprint);
+            if (!returned.Success) throw new RecordConcurrencyConflictException(fingerprint);
+            var count = await records.ListPageAsync("applied-jobs.yaml", "Career", "Applications", x => x.Fingerprint, 0, 1);
             return new JobSaveResult(0, 1, count.Total ?? 1, "Applied job updated and saved in the existing Career / Applications record.");
         }
         finally
         {
-            if (!lease.IsReleased) await home.ReleaseWithoutChangesAsync(lease);
+            if (!lease.IsReleased) await records.ReleaseWithoutChangesAsync(lease);
         }
     }
 
@@ -111,23 +106,36 @@ public sealed partial class JobApplicationStore(
         var updated=0;
         foreach(var fingerprint in fingerprints.Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal))
         {
-            var lease=await home.CheckoutAsync(fingerprint,"Applied jobs status");
+            var lease=await records.CheckoutAsync<AppliedJobRecord>("Career", "Applications", fingerprint, "Applied jobs status");
             try
             {
                 var current=lease.WorkingCopy;
                 if(current.Status.Equals(status,StringComparison.OrdinalIgnoreCase))continue;
                 var changed=current with{Status=status,RecordedAt=DateTimeOffset.UtcNow.ToString("O")};
-                var returned=await home.ReturnAsync(lease,changed);
-                if(!returned.Success)throw new CanonicalConflictException(fingerprint);
+                var returned=await records.ReturnAsync("Career", "Applications", lease, changed, x => x.Fingerprint);
+                if(!returned.Success)throw new RecordConcurrencyConflictException(fingerprint);
                 updated++;
             }
             finally
             {
-                if(!lease.IsReleased)await home.ReleaseWithoutChangesAsync(lease);
+                if(!lease.IsReleased)await records.ReleaseWithoutChangesAsync(lease);
             }
         }
-        var count=await catalog.ReadPageAsync(0,1);
+        var count=await records.ListPageAsync("applied-jobs.yaml", "Career", "Applications", x => x.Fingerprint, 0, 1);
         return new JobSaveResult(0,updated,count.Total??updated,$"{updated} record(s) set to {status}.");
+    }
+
+    private async Task<List<AppliedJobRecord>> ReadAllAsync()
+    {
+        var all = new List<AppliedJobRecord>();
+        var offset = 0;
+        while (true)
+        {
+            var page = await records.ListPageAsync("applied-jobs.yaml", "Career", "Applications", x => x.Fingerprint, offset, 100);
+            all.AddRange(page.Items);
+            if (!page.HasMore || page.Items.Count == 0) return all;
+            offset += page.Items.Count;
+        }
     }
 
     public static string Fingerprint(NormalizedJob job)

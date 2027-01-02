@@ -1,71 +1,74 @@
 using System.Text.Json;
 using ProfessionalHub.Models;
-using ProfessionalHub.CanonicalWorkspace;
 
 namespace ProfessionalHub.Services;
 
-public sealed class AnalysisHistoryService(
-    ICanonicalShelfCatalog<AnalysisRecord> catalog,
-    ICanonicalHome<string,AnalysisRecord> home,
-    ICanonicalCreatableHome<string,AnalysisRecord> createHome,
-    ICanonicalDeletableHome<string,AnalysisRecord> deleteHome)
+public sealed class AnalysisHistoryService(ModuleRecordRepository records)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static string Key(AnalysisRecord record) => record.Id;
 
     public async ValueTask SaveAsync(AnalysisRecord record)
     {
-        var id=Key(record);
-        if(await home.LocateAsync(id) is null)
+        var id = Key(record);
+        if (await records.GetAsync<AnalysisRecord>("Career", "ResumeAnalysis", id) is null)
         {
-            var created=await createHome.CreateAsync(record);
-            if(!created.Success)
-            {
-                if(!created.ConflictDetected)throw new IOException($"Could not save analysis record '{id}'.");
-                await UpdateExistingAsync(id,record);
-            }
+            var created = await records.CreateAsync("Career", "ResumeAnalysis", record, Key);
+            if (!created.IsSuccess && created.Status != RecordSaveStatus.Conflict)
+                throw new IOException(created.Error ?? $"Could not save analysis record '{id}'.");
+            if (created.Status == RecordSaveStatus.Conflict) await UpdateExistingAsync(id, record);
         }
-        else
-        {
-            await UpdateExistingAsync(id,record);
-        }
+        else await UpdateExistingAsync(id, record);
 
-        var all=await catalog.ReadAllPagesAsync();
-        var keep=all.OrderByDescending(x=>x.CreatedAt).Take(100).Select(Key).ToHashSet(StringComparer.Ordinal);
-        foreach(var removed in all.Where(x=>!keep.Contains(Key(x))))
+        var all = await ReadAllWithVersionsAsync();
+        var keep = all.OrderByDescending(x => x.Record.CreatedAt).Take(100)
+            .Select(x => Key(x.Record)).ToHashSet(StringComparer.Ordinal);
+        foreach (var removed in all.Where(x => !keep.Contains(Key(x.Record))))
         {
-            var removedId=Key(removed);
-            var deleteLease=await home.CheckoutAsync(removedId,"Resume analysis history retention");
-            var version=deleteLease.CheckoutVersionToken;
-            try { await home.ReleaseWithoutChangesAsync(deleteLease); }
-            finally { if(!deleteLease.IsReleased) await home.ReleaseWithoutChangesAsync(deleteLease); }
-            await deleteHome.DeleteAsync(removedId,version);
+            var removedId = Key(removed.Record);
+            var deleted = await records.DeleteAsync("Career", "ResumeAnalysis", removedId, removed.Version);
+            if (!deleted.IsSuccess) throw new IOException(deleted.Error ?? $"Could not delete analysis record '{removedId}'.");
         }
     }
 
-    private async Task UpdateExistingAsync(string id,AnalysisRecord record)
+    private async Task UpdateExistingAsync(string id, AnalysisRecord record)
     {
-        var lease=await home.CheckoutAsync(id,"Resume analysis history");
+        var lease = await records.CheckoutAsync<AnalysisRecord>("Career", "ResumeAnalysis", id, "Resume analysis history");
         try
         {
-            CopyInto(record,lease.WorkingCopy);
-            var returned=await home.ReturnAsync(lease,lease.WorkingCopy);
-            if(!returned.Success)throw new CanonicalConflictException(id);
+            CopyInto(record, lease.WorkingCopy);
+            var returned = await records.ReturnAsync("Career", "ResumeAnalysis", lease, lease.WorkingCopy, Key);
+            if (!returned.Success) throw new RecordConcurrencyConflictException(id);
         }
-        finally
-        {
-            if(!lease.IsReleased)await home.ReleaseWithoutChangesAsync(lease);
-        }
+        finally { if (!lease.IsReleased) await records.ReleaseWithoutChangesAsync(lease); }
     }
 
     public async ValueTask<AnalysisRecord[]> GetAllAsync() =>
-        (await catalog.ReadAllPagesAsync()).OrderByDescending(x=>x.CreatedAt).ToArray();
+        (await ReadAllWithVersionsAsync()).Select(x => x.Record).OrderByDescending(x => x.CreatedAt).ToArray();
 
-    private static void CopyInto(AnalysisRecord source,AnalysisRecord target)
+    private async Task<List<(AnalysisRecord Record, string Version)>> ReadAllWithVersionsAsync()
     {
-        var copy=JsonSerializer.Deserialize<AnalysisRecord>(JsonSerializer.Serialize(source,JsonOptions),JsonOptions)
+        var all = new List<(AnalysisRecord, string)>();
+        var offset = 0;
+        while (true)
+        {
+            var page = await records.ListPageAsync("resume-analysis.yaml", "Career", "ResumeAnalysis", Key, offset, 100);
+            foreach (var record in page.Items)
+            {
+                if (!page.Versions.TryGetValue(Key(record), out var version) || string.IsNullOrWhiteSpace(version))
+                    throw new InvalidDataException($"Analysis record '{Key(record)}' has no current version token.");
+                all.Add((record, version));
+            }
+            if (!page.HasMore || page.Items.Count == 0) return all;
+            offset += page.Items.Count;
+        }
+    }
+
+    private static void CopyInto(AnalysisRecord source, AnalysisRecord target)
+    {
+        var copy = JsonSerializer.Deserialize<AnalysisRecord>(JsonSerializer.Serialize(source, JsonOptions), JsonOptions)
             ?? throw new InvalidDataException("The analysis record could not be copied into its checkout lease.");
-        foreach(var property in typeof(AnalysisRecord).GetProperties(System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.Instance))
-            if(property.CanRead&&property.CanWrite)property.SetValue(target,property.GetValue(copy));
+        foreach (var property in typeof(AnalysisRecord).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+            if (property.CanRead && property.CanWrite) property.SetValue(target, property.GetValue(copy));
     }
 }

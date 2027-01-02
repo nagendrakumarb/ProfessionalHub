@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Components.Authorization;
-using ProfessionalHub.CanonicalWorkspace;
 
 namespace ProfessionalHub.Services;
 
@@ -12,8 +11,6 @@ public sealed class ScheduledExamReconciliationService(
     AuthenticationStateProvider authState,
     SessionYamlStore yamlStore,
     ModuleRecordRepository records,
-    ICanonicalShelfCatalog<StoredScheduledExam> catalog,
-    ICanonicalHome<string, StoredScheduledExam> home,
     GlobalToastService toasts)
 {
     private const int PageSize = 100;
@@ -42,7 +39,7 @@ public sealed class ScheduledExamReconciliationService(
             {
                 // Process bounded pages. Do not materialize the entire schedule collection:
                 // reconciliation only needs the current owner's actionable records.
-                var page = await catalog.ReadPageAsync(offset, PageSize);
+                var page = await records.ListPageAsync("scheduled-exams.yaml", "Exams", "Scheduled", x => x.Id, offset, PageSize);
                 if (page.Items.Count == 0) break;
 
                 foreach (var item in page.Items)
@@ -101,19 +98,19 @@ public sealed class ScheduledExamReconciliationService(
 
     private async Task PersistReconciledScheduleAsync(StoredScheduledExam changedItem)
     {
-        var lease = await home.CheckoutAsync(changedItem.Id, "Scheduled exam reconciliation");
+        var lease = await records.CheckoutAsync<StoredScheduledExam>("Exams", "Scheduled", changedItem.Id, "Scheduled exam reconciliation");
         try
         {
             var working = lease.WorkingCopy;
             working.Status = changedItem.Status;
             working.CancellationReason = changedItem.CancellationReason;
             working.LastReminderUtc = changedItem.LastReminderUtc;
-            var returned = await home.ReturnAsync(lease, working);
+            var returned = await records.ReturnAsync("Exams", "Scheduled", lease, working, x => x.Id);
             if (!returned.Success) throw new RecordConcurrencyConflictException(changedItem.Id);
         }
         finally
         {
-            if (!lease.IsReleased) await home.ReleaseWithoutChangesAsync(lease);
+            if (!lease.IsReleased) await records.ReleaseWithoutChangesAsync(lease);
         }
     }
 }
