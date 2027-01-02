@@ -1,5 +1,3 @@
-using ProfessionalHub.CanonicalWorkspace;
-
 namespace ProfessionalHub.Services;
 
 public interface ICareerDocumentCatalog
@@ -8,47 +6,31 @@ public interface ICareerDocumentCatalog
     Task EnsureAsync(CareerDocument document);
 }
 
-/// <summary>Career document records use the shared module CRUD repository.</summary>
-public sealed class CareerDocumentHome : ICanonicalHome<string, CareerDocument>, ICareerDocumentCatalog
+/// <summary>Career document catalog operations over module-owned record CRUD.</summary>
+public sealed class CareerDocumentHome(ModuleRecordRepository records) : ICareerDocumentCatalog
 {
-    private readonly CanonicalShelfHome<CareerDocument> home;
+    private const string Module = "Career";
+    private const string Entity = "Documents";
+    private static string NormalizeKey(string key) => key.StartsWith("career/", StringComparison.OrdinalIgnoreCase) ? key : "career/" + key;
 
-    public CareerDocumentHome(ModuleRecordRepository records)
+    public async Task<HashSet<string>> ListKeysAsync()
     {
-        home = new CanonicalShelfHome<CareerDocument>(
-            records, "Career", "Documents", "career-documents.yaml",
-            document => NormalizeKey(document.Key));
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var offset = 0;
+        while (true)
+        {
+            var page = await records.ListPageAsync<CareerDocument>(ModuleCollectionRegistry.GetRequiredFeatureFile(Module, Entity), Module, Entity, x => NormalizeKey(x.Key), offset, 100);
+            foreach (var item in page.Items) keys.Add(NormalizeKey(item.Key));
+            if (!page.HasMore || page.Items.Count == 0) return keys;
+            offset += page.Items.Count;
+        }
     }
-
-    private static string NormalizeKey(string key) =>
-        key.StartsWith("career/", StringComparison.OrdinalIgnoreCase) ? key : "career/" + key;
-
-    public ValueTask<CareerDocument?> LocateAsync(string key, CancellationToken ct = default) =>
-        home.LocateAsync(NormalizeKey(key), ct);
-
-    public ValueTask<CheckoutLease<string, CareerDocument>> CheckoutAsync(string key, CancellationToken ct = default) =>
-        home.CheckoutAsync(NormalizeKey(key), ct);
-
-    public ValueTask<CheckoutLease<string, CareerDocument>> CheckoutAsync(string key, string borrowerComponent, CancellationToken ct = default) =>
-        home.CheckoutAsync(NormalizeKey(key), borrowerComponent, ct);
-
-    public ValueTask<ReturnResult> ReturnAsync(CheckoutLease<string, CareerDocument> lease, CareerDocument updated, CancellationToken ct = default) =>
-        home.ReturnAsync(lease, updated with { Key = NormalizeKey(updated.Key), LastModifiedUtc = DateTimeOffset.UtcNow }, ct);
-
-    public ValueTask ReleaseWithoutChangesAsync(CheckoutLease<string, CareerDocument> lease) =>
-        home.ReleaseWithoutChangesAsync(lease);
-
-    public async Task<HashSet<string>> ListKeysAsync() =>
-        (await home.ReadAllPagesAsync()).Select(document => document.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     public async Task EnsureAsync(CareerDocument document)
     {
-        var normalized = document with { Key = NormalizeKey(document.Key) };
-        if (await home.LocateAsync(normalized.Key) is not null) return;
-        var result = await home.CreateAsync(normalized);
-        if (!result.Success && !result.ConflictDetected)
-            throw new IOException("The document could not be initialized in the module data source.");
-        if (result.ConflictDetected && await home.LocateAsync(normalized.Key) is null)
-            throw new IOException("The document creation conflicted, but the module record could not be read back.");
+        var item = document with { Key = NormalizeKey(document.Key), LastModifiedUtc = DateTimeOffset.UtcNow };
+        if (await records.GetAsync<CareerDocument>(Module, Entity, item.Key) is not null) return;
+        var result = await records.CreateAsync(Module, Entity, item, x => NormalizeKey(x.Key));
+        if (!result.IsSuccess && result.Status != RecordSaveStatus.Conflict)
+            throw new IOException(result.Error ?? "The document could not be initialized in the module data source.");
     }
 }

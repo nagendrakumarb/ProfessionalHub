@@ -4,7 +4,7 @@ namespace ProfessionalHub.Services;
 
 /// <summary>
 /// The authoritative mapping between a module collection and its feature
-/// switch. Shelf adapters and CRUD operations resolve the same definition.
+/// switch. CRUD operations resolve the same module-owned collection definition.
 /// </summary>
 public static class ModuleCollectionRegistry
 {
