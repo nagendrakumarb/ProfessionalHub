@@ -337,6 +337,7 @@ public sealed class PersonalRecordsService(
     ICanonicalCreatableHome<string,MedicalFamilyMember> familyCreateHome,
     ICanonicalDeletableHome<string,MedicalFamilyMember> familyDeleteHome)
 {
+    private readonly ModuleRecordRepository moduleRecords = records;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<List<FinanceRecord>> GetFinanceMonthAsync(int year, int month)
@@ -359,7 +360,7 @@ public sealed class PersonalRecordsService(
         var creates = records.Where(record => !existingIds.Contains(record.Id)).ToArray();
         if (creates.Length > 0)
         {
-            var results = await this.records.CreateBatchAsync("Finance", "Transactions", creates, record => record.Id);
+            var results = await moduleRecords.CreateBatchAsync("Finance", "Transactions", creates, record => record.Id);
             for (var index = 0; index < creates.Length; index++)
             {
                 var result = results[index];
