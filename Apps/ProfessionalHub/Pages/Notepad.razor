@@ -1747,9 +1747,8 @@
 
         return module switch
         {
-            "Reminders" => hasProse || Has(tab.Title, tab.DueDate) || HasCustomTabName(tab)
-                || (Has(tab.DueDate) && tab.DueTime != "09:00")
-                || (Has(tab.Title, tab.DueDate) && tab.Repeat != "once"),
+            "Reminders" => hasProse || Has(tab.Title, tab.DueDate, tab.DueTime) || HasCustomTabName(tab)
+                || (Has(tab.DueDate) && tab.Repeat != "once"),
             "Directory" => hasProse || Has(tab.DirectoryName, tab.DirectoryRelationship,
                 tab.DirectoryMobile, tab.DirectoryWhatsApp, tab.DirectoryEmail,
                 tab.DirectoryBirthday, tab.DirectoryAddress),
@@ -1761,17 +1760,17 @@
                 || tab.StockDailyUseRate != "0" || tab.StockSupplierLeadDays != "0"
                 || tab.StockCategory != "Groceries & Staples" || tab.StockUnit != "items"
                 || tab.StockPersonName != "YOU",
-            "Medical Records" => hasProse || Has(tab.MedicalProvider, tab.MedicalTest,
+            "Medical Records" => hasProse || Has(tab.MedicalDate, tab.MedicalProvider, tab.MedicalTest,
                 tab.MedicalValue, tab.MedicalUnit, tab.MedicalReferenceRange)
                 || tab.MedicalRecordType != "Doctor visit" || tab.MedicalCategory != "General",
-            "Applied Jobs" => Has(tab.JobTitle, tab.JobCompany, tab.JobLocation, tab.JobUrl, tab.JobDescription),
+            "Applied Jobs" => Has(tab.JobTitle, tab.JobCompany, tab.JobLocation, tab.JobUrl, tab.JobDescription, tab.JobPostedAt, tab.JobSource),
             "Personal Vault" => Has(tab.VaultName, tab.VaultDetails, tab.VaultMaturityDate, tab.VaultExpiryDate, tab.VaultRenewalDate)
                 || tab.VaultCategory != "Identity & Personal" || tab.VaultPersonName != "YOU",
             "Career & Documents" => Has(tab.CareerDocumentKey, tab.CareerDocumentText),
-            "Income & Expenditure" => hasProse || Has(tab.FinanceAmount, tab.FinanceMerchant,
+            "Income & Expenditure" => hasProse || Has(tab.FinanceDate, tab.FinanceAmount, tab.FinanceMerchant,
                 tab.FinanceReference) || tab.FinanceType != "Expense"
                 || tab.FinanceCategory != "Miscellaneous",
-            "Quick Capture" => hasProse || Has(tab.CaptureValue)
+            "Quick Capture" => hasProse || Has(tab.CaptureValue, tab.CaptureDate)
                 || tab.CaptureKey != "Custom",
             _ => hasProse
         };
@@ -2342,9 +2341,16 @@ saving = true;
     private async Task SaveMedicalAsync()
     {
         var tab = ActiveTab;
+        var invalidMedicalDate = false;
         if (!DateOnly.TryParse(tab.MedicalDate, out var recordedDate))
         {
             if (string.IsNullOrWhiteSpace(tab.MedicalDate)) recordedDate = DateOnly.FromDateTime(DateTime.Today);
+            else if (moduleRecordAutosaveInProgress)
+            {
+                invalidMedicalDate = true;
+                recordedDate = DateOnly.TryParse(tab.SavedMedicalDate, out var previousDate)
+                    ? previousDate : DateOnly.FromDateTime(DateTime.Today);
+            }
             else { statusMessage = "Choose a valid medical record date."; return; }
         }
 saving = true;
@@ -2362,7 +2368,9 @@ saving = true;
                 Value = tab.MedicalValue.Trim(),
                 Unit = tab.MedicalUnit.Trim(),
                 ReferenceRange = tab.MedicalReferenceRange.Trim(),
-                Notes = tab.Description,
+                Notes = invalidMedicalDate
+                    ? string.Join(Environment.NewLine, new[] { tab.Description, $"[Unparsed date retained from Notepad: {tab.MedicalDate}]" }.Where(x => !string.IsNullOrWhiteSpace(x)))
+                    : tab.Description,
                 FamilyMemberName = "YOU"
             };
             await PersonalRecords.SaveMedicalRecordAsync(record);
@@ -2380,9 +2388,16 @@ saving = true;
     private async Task SaveFinanceAsync()
     {
         var tab = ActiveTab;
+        var invalidFinanceDate = false;
         if (!DateOnly.TryParse(tab.FinanceDate, out var transactionDate))
         {
             if (string.IsNullOrWhiteSpace(tab.FinanceDate)) transactionDate = DateOnly.FromDateTime(DateTime.Today);
+            else if (moduleRecordAutosaveInProgress)
+            {
+                invalidFinanceDate = true;
+                transactionDate = DateOnly.TryParse(tab.SavedFinanceDate, out var previousDate)
+                    ? previousDate : DateOnly.FromDateTime(DateTime.Today);
+            }
             else { statusMessage = "Choose a valid transaction date."; return; }
         }
         decimal amount = 0;
@@ -2409,7 +2424,9 @@ saving = true;
                 Amount = amount,
                 Merchant = tab.FinanceMerchant.Trim(),
                 Reference = tab.FinanceReference.Trim(),
-                Notes = tab.Description,
+                Notes = invalidFinanceDate
+                    ? string.Join(Environment.NewLine, new[] { tab.Description, $"[Unparsed transaction date retained from Notepad: {tab.FinanceDate}]" }.Where(x => !string.IsNullOrWhiteSpace(x)))
+                    : tab.Description,
                 Source = "Manual"
             };
             var previousDate = await PersonalRecords.SaveFinanceRecordAsync(record);
