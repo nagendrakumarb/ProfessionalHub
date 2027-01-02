@@ -78,7 +78,7 @@ public sealed class ModuleRecordRepositoryTests
     private static ModuleRecordRepository CreateRepository(out InMemoryYamlRecordProvider provider)
     {
         provider = new InMemoryYamlRecordProvider();
-        var session = new SessionYamlStore(new EnabledFeatureJsRuntime());
+        var session = new SessionFolderService(new EnabledFeatureJsRuntime());
         var serializer = new JsonRecordSerializer();
         return new ModuleRecordRepository(new YamlRecordStore(session, provider, serializer));
     }
@@ -86,10 +86,7 @@ public sealed class ModuleRecordRepositoryTests
     private sealed class TestFinanceRecord
     {
         public string Id { get; set; } = "";
-        public string ModuleName => "Finance";
-        public string EntityFolder => "Transactions";
         public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
-        public string? VersionToken { get; init; }
         public string Value { get; set; } = "";
     }
 
