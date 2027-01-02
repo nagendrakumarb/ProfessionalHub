@@ -1,9 +1,10 @@
 @page "/vault"
-@inherits CanonicalComponentBase
+@inherits RecordComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @implements IDisposable
 @implements IAsyncDisposable
 @inject SessionYamlStore YamlStore
+@inject ModuleRecordRepository ModuleRecords
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,VaultRecord> VaultHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,VaultRecord> VaultDeleteHome
@@ -289,14 +290,14 @@
             }
             else
             {
-                var lease=await BorrowAsync(VaultHome, record.Id,"Personal vault");
+                var lease=await CheckoutRecordAsync<VaultRecord>(ModuleRecords,"Vault","Entries",record.Id,"Personal vault");
                 var working=lease.WorkingCopy;
                 working.Name=record.Name;working.Category=record.Category;working.PersonId=record.PersonId;working.PersonName=record.PersonName;
                 working.Details=record.Details;working.ProtectDetails=record.ProtectDetails;working.EncryptedSecret=record.EncryptedSecret;
                 working.SecretIv=record.SecretIv;working.SecretSalt=record.SecretSalt;working.MaturityDate=record.MaturityDate;
                 working.ExpiryDate=record.ExpiryDate;working.RenewalDate=record.RenewalDate;working.Proofs=record.Proofs.ToList();
                 working.UpdatedUtc=record.UpdatedUtc;
-                var returned=await ReturnBorrowedAsync(VaultHome, lease,working);
+                var returned=await ReturnRecordAsync(ModuleRecords,"Vault","Entries",lease,working,x=>x.Id);
                 if(!returned.Success)throw new CanonicalConflictException(record.Id);
                 canonicalRecordVersions[record.Id]=returned.NewVersionToken;
             }
@@ -491,10 +492,10 @@
         }
         else
         {
-            var lease=await BorrowAsync(VaultReminderHome, id,"Vault reminder state");
+            var lease=await CheckoutRecordAsync<VaultReminderState>(ModuleRecords,"Vault","ReminderState",id,"Vault reminder state");
             lease.WorkingCopy.SnoozedUntilUtc=state.SnoozedUntilUtc;
             lease.WorkingCopy.AcknowledgedUtc=state.AcknowledgedUtc;
-            var returned=await ReturnBorrowedAsync(VaultReminderHome, lease,lease.WorkingCopy);
+            var returned=await ReturnRecordAsync(ModuleRecords,"Vault","ReminderState",lease,lease.WorkingCopy,x=>x.Key);
             if(!returned.Success)throw new CanonicalConflictException(id);
             reminderStateVersions[id]=returned.NewVersionToken;
         }

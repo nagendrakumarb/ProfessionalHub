@@ -1,6 +1,6 @@
 @page "/notepad"
 @implements IDisposable
-@inherits CanonicalComponentBase
+@inherits RecordComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
 @inject ModuleRecordRepository RecordRepository

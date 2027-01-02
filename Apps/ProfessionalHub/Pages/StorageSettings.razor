@@ -1,7 +1,8 @@
 @page "/storage-settings"
-@inherits CanonicalComponentBase
+@inherits RecordComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
+@inject ModuleRecordRepository ModuleRecords
 @inject ModuleRecordRepository Records
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,UserStorageConfiguration> StorageConfigurationCreateHome
@@ -610,17 +611,17 @@
                     throw new IOException("Feature settings could not be created in the canonical shelf.");
                 if(created.ConflictDetected)
                 {
-                    var lease=await BorrowAsync(StorageConfigurationHome,"current","Storage settings");
+                    var lease=await CheckoutRecordAsync<UserStorageConfiguration>(ModuleRecords,"Settings","FeatureConfiguration","current","Storage settings");
                     var updated=UserStorageConfiguration.WithDefaults(configuration);
-                    var returned=await ReturnBorrowedAsync(StorageConfigurationHome,lease,updated);
+                    var returned=await ReturnRecordAsync(ModuleRecords,"Settings","FeatureConfiguration",lease,updated,_=>"current");
                     if(!returned.Success)throw new CanonicalConflictException("current");
                 }
             }
             else
             {
-                var lease=await BorrowAsync(StorageConfigurationHome,"current","Storage settings");
+                var lease=await CheckoutRecordAsync<UserStorageConfiguration>(ModuleRecords,"Settings","FeatureConfiguration","current","Storage settings");
                 var updated=UserStorageConfiguration.WithDefaults(configuration);
-                var returned=await ReturnBorrowedAsync(StorageConfigurationHome,lease,updated);
+                var returned=await ReturnRecordAsync(ModuleRecords,"Settings","FeatureConfiguration",lease,updated,_=>"current");
                 if(!returned.Success)throw new CanonicalConflictException("current");
             }
             await RefreshActiveFilesAsync();
