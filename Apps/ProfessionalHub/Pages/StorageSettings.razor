@@ -2,6 +2,7 @@
 @inherits CanonicalComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
+@inject ModuleRecordRepository Records
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,UserStorageConfiguration> StorageConfigurationCreateHome
 @inject NavigationManager Navigation
@@ -315,7 +316,7 @@
         configuration = UserStorageConfiguration.WithDefaults(await StorageConfigurationHome.LocateAsync("current"));
         await RefreshActiveFilesAsync();
         if (isConnectingDrive) ReportDataLoadProgress("user-preferences.yaml", 3, 4);
-        var preferences = await YamlStore.ReadAsync<Dictionary<string, string>>("user-preferences.yaml");
+        var preferences = await Records.GetAsync<Dictionary<string, string>>("Settings", "Preferences", "current");
         if (preferences is not null && preferences.TryGetValue("themePreset", out var savedTheme) && (savedTheme == "custom" || ThemePresets.Any(theme => theme.Id == savedTheme))) selectedThemePreset = savedTheme;
         if (preferences is not null && preferences.TryGetValue("accent", out var savedAccent) && AccentOptions.Any(accent => accent.Id == savedAccent)) selectedAccent = savedAccent;
         if (preferences is not null && preferences.TryGetValue("foreground", out var savedForeground) && ColorOptions.Any(color => color.Id == savedForeground)) selectedForeground = savedForeground;
@@ -553,6 +554,31 @@
         Progress.Report(currentStep, percent);
     }
 
+    private async Task SavePreferencesAsync(Dictionary<string, string> preferences)
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                var lease = await Records.CheckoutAsync<Dictionary<string, string>>("Settings", "Preferences", "current", "Appearance preferences");
+                try
+                {
+                    var returned = await Records.ReturnAsync("Settings", "Preferences", lease, preferences, _ => "current");
+                    if (returned.Success) return;
+                }
+                finally { if (!lease.IsReleased) await Records.ReleaseWithoutChangesAsync(lease); }
+            }
+            catch (KeyNotFoundException)
+            {
+                var created = await Records.CreateAsync("Settings", "Preferences", preferences, _ => "current");
+                if (created.IsSuccess) return;
+                if (created.Status != RecordSaveStatus.Conflict)
+                    throw new IOException(created.Error ?? "Appearance preferences could not be saved.");
+            }
+        }
+        throw new CanonicalConflictException("current");
+    }
+
     private async Task ApplyAsync()
     {
         busy = true;
@@ -573,7 +599,7 @@
                 preferences["foreground"] = selectedForeground;
                 preferences["background"] = selectedBackground;
                 preferences["applyBackgroundToFullApplication"] = applyBackgroundToFullApplication.ToString();
-                await YamlStore.WriteAsync("user-preferences.yaml", preferences, skipFeatureCheck: true);
+                await SavePreferencesAsync(preferences);
             }
             configuration.LastAppliedUtc = DateTimeOffset.UtcNow.ToString("O");
             var currentConfiguration=await StorageConfigurationHome.LocateAsync("current");

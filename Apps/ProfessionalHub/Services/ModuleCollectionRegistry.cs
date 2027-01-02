@@ -14,6 +14,7 @@ public static class ModuleCollectionRegistry
             {
                 [("Settings", "FeatureConfiguration")] = "storage-config.yaml",
                 [("Settings", "AIConnections")] = "agent-settings.yaml",
+                [("Settings", "Preferences")] = "user-preferences.yaml",
                 [("Activity", "Events")] = "site-activity.yaml",
                 [("Career", "Profile")] = "candidate-profile.yaml",
                 [("Import", "Templates")] = "spreadsheet-import-templates.yaml",

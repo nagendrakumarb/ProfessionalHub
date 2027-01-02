@@ -397,7 +397,7 @@ window.professionalHub.sessionFolder = {
     canonicalStates: {
         "candidate-profile.yaml": ["Career","Profile","current"], "financial-year.yaml": ["Finance","Configuration","current"], "site-activity.yaml": ["Activity","Events","current"],
         "storage-config.yaml": ["Settings","FeatureConfiguration","current"], "storage-provider.yaml": ["Settings","StorageProvider","current"],
-        "provider-configuration.yaml": ["Settings","JobProviders","current"], "agent-settings.yaml": ["Settings","AIConnections","current"],
+        "provider-configuration.yaml": ["Settings","JobProviders","current"], "agent-settings.yaml": ["Settings","AIConnections","current"], "user-preferences.yaml": ["Settings","Preferences","current"],
         "job-search-settings.yaml": ["Career","JobSearchSettings","current"], "job-cache-settings.yaml": ["Career","JobCacheSettings","current"],
         "job-search-cache.yaml": ["Career","JobSearchCache","current"], "resume-preferences.yaml": ["Career","ResumePreferences","current"],
         "publishing-configuration.yaml": ["Communications","PublishingConfiguration","current"], "communication-settings.yaml": ["Communications","Settings","current"], "user-preferences.yaml": ["Settings","Appearance","current"],
