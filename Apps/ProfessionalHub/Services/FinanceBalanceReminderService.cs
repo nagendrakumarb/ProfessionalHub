@@ -1,13 +1,9 @@
 using Microsoft.JSInterop;
-using ProfessionalHub.CanonicalWorkspace;
 
 namespace ProfessionalHub.Services;
 
 public sealed class FinanceBalanceReminderService(
-    ICanonicalShelfCatalog<StickyReminderSchedule> catalog,
-    ICanonicalHome<string,StickyReminderSchedule> home,
-    ICanonicalCreatableHome<string,StickyReminderSchedule> createHome,
-    ICanonicalDeletableHome<string,StickyReminderSchedule> deleteHome,
+    ModuleRecordRepository records,
     IJSRuntime js,
     ILogger<FinanceBalanceReminderService> logger)
 {
@@ -15,15 +11,15 @@ public sealed class FinanceBalanceReminderService(
     {
         try
         {
-            var current=await catalog.ReadAllPagesAsync();
+            var current=await ReadAllAsync();
             var removed=current.Where(note=>note.IsFinanceBalanceReminder&&note.LinkedFinanceRecordDate.Year==year&&note.LinkedFinanceRecordDate.Month==month).ToArray();
             foreach(var note in removed)
             {
-                var lease=await home.CheckoutAsync(note.Id,"Finance balance reminder cleanup");
+                var lease=await records.CheckoutAsync<StickyReminderSchedule>("Reminders","Sticky",note.Id,"Finance balance reminder cleanup");
                 var version=lease.CheckoutVersionToken;
-                try { await home.ReleaseWithoutChangesAsync(lease); }
-                finally { if(!lease.IsReleased) await home.ReleaseWithoutChangesAsync(lease); }
-                await deleteHome.DeleteAsync(note.Id,version);
+                await records.ReleaseWithoutChangesAsync(lease);
+                var deleted=await records.DeleteAsync("Reminders","Sticky",note.Id,version);
+                if(!deleted.IsSuccess) throw new IOException(deleted.Error ?? $"Could not remove reminder '{note.Id}'.");
             }
 
             var contributorNames=contributors.ToDictionary(x=>x.Id,x=>x.Name,StringComparer.Ordinal);
@@ -57,11 +53,11 @@ public sealed class FinanceBalanceReminderService(
 
             foreach(var note in added)
             {
-                var created=await createHome.CreateAsync(note);
-                if(!created.Success)throw new IOException($"Could not create finance balance reminder '{note.Id}'.");
+                var created=await records.CreateAsync("Reminders","Sticky",note,x=>x.Id);
+                if(!created.IsSuccess)throw new IOException(created.Error ?? $"Could not create finance balance reminder '{note.Id}'.");
             }
 
-            var all=await catalog.ReadAllPagesAsync();
+            var all=await ReadAllAsync();
             try
             {
                 await js.InvokeVoidAsync("professionalHub.reminders.configure",all.Select(x=>new
@@ -78,6 +74,20 @@ public sealed class FinanceBalanceReminderService(
         {
             logger.LogError(ex,"Could not synchronize finance balance reminders for {Year}-{Month}.",year,month);
             return false;
+        }
+    }
+
+    private async Task<List<StickyReminderSchedule>> ReadAllAsync()
+    {
+        var all = new List<StickyReminderSchedule>(); var offset = 0;
+        while (true)
+        {
+            var page = await records.ListPageAsync<StickyReminderSchedule>(
+                ModuleCollectionRegistry.GetRequiredFeatureFile("Reminders","Sticky"),
+                "Reminders","Sticky",x=>x.Id,offset,100);
+            all.AddRange(page.Items);
+            if (!page.HasMore || page.Items.Count == 0) return all;
+            offset += page.Items.Count;
         }
     }
 
