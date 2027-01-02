@@ -18,14 +18,14 @@ public sealed class CareerDocumentHome(ModuleRecordRepository records) : ICanoni
     public ValueTask<CareerDocument?> LocateAsync(string key, CancellationToken ct = default) =>
         records.GetAsync<CareerDocument>(Module, Entity, NormalizeKey(key), ct);
 
-    public Task<CheckoutLease<string, CareerDocument>> CheckoutAsync(string key, CancellationToken ct = default) =>
-        records.CheckoutAsync<CareerDocument>(Module, Entity, NormalizeKey(key), "Career document editor", ct);
+    public async ValueTask<CheckoutLease<string, CareerDocument>> CheckoutAsync(string key, CancellationToken ct = default) =>
+        await records.CheckoutAsync<CareerDocument>(Module, Entity, NormalizeKey(key), "Career document editor", ct);
 
-    public Task<CheckoutLease<string, CareerDocument>> CheckoutAsync(string key, string borrowerComponent, CancellationToken ct = default) =>
-        records.CheckoutAsync<CareerDocument>(Module, Entity, NormalizeKey(key), borrowerComponent, ct);
+    public async ValueTask<CheckoutLease<string, CareerDocument>> CheckoutAsync(string key, string borrowerComponent, CancellationToken ct = default) =>
+        await records.CheckoutAsync<CareerDocument>(Module, Entity, NormalizeKey(key), borrowerComponent, ct);
 
-    public Task<ReturnResult> ReturnAsync(CheckoutLease<string, CareerDocument> lease, CareerDocument updated, CancellationToken ct = default) =>
-        records.ReturnAsync(Module, Entity, lease,
+    public async ValueTask<ReturnResult> ReturnAsync(CheckoutLease<string, CareerDocument> lease, CareerDocument updated, CancellationToken ct = default) =>
+        await records.ReturnAsync(Module, Entity, lease,
             updated with { Key = NormalizeKey(updated.Key), LastModifiedUtc = DateTimeOffset.UtcNow },
             item => NormalizeKey(item.Key), ct);
 
