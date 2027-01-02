@@ -73,8 +73,20 @@ jobs:
             echo "A retired canonical source file or project remains."
             exit 1
           fi
-          if grep -n -E 'ReadAsync<[^>]+>|WriteAsync<[^>]+>' Apps/ProfessionalHub/Services/SessionYamlStore.cs; then
-            echo "Generic SessionYamlStore CRUD is not allowed; use ModuleRecordRepository."
+          if find Apps/ProfessionalHub -type f -name 'SessionYamlStore.cs' | grep -q .; then
+            echo "The retired generic SessionYamlStore still exists."
+            exit 1
+          fi
+          if grep -n -E 'ReadAsync<[^>]+>|WriteAsync<[^>]+>' Apps/ProfessionalHub/Services/SessionFolderService.cs; then
+            echo "Generic session-folder CRUD is not allowed; use ModuleRecordRepository."
+            exit 1
+          fi
+          if test -e Apps/ProfessionalHub/wwwroot/js/secure-store.js; then
+            echo "The retired secure-store compatibility bridge still exists."
+            exit 1
+          fi
+          if find 'Project Documentation/Architecture' -type f -iname '*canonical*' | grep -q .; then
+            echo "Obsolete canonical architecture documentation remains."
             exit 1
           fi
           if grep -R -n -E 'readRecordCollectionPage|writeRecordCollectionItem|deleteRecordCollectionItem' Apps/ProfessionalHub/wwwroot/js --include='*.js'; then
