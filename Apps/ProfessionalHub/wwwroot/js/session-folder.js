@@ -1121,34 +1121,6 @@ window.professionalHub.sessionFolder = {
         return Number.isNaN(parsed.valueOf()) ? new Date().toISOString().slice(0, 7) : parsed.toISOString().slice(0, 7);
     },
 
-    async resetUserDataForTesting(accountRoot) {
-        const config = await this.childDirectory(accountRoot, "Configuration", true);
-        const markerName = "test-data-reset.yaml";
-        try {
-            const marker = window.professionalHub.yaml.parse(await (await (await config.getFileHandle(markerName)).getFile()).text());
-            if (marker?.resetVersion === 1) return false;
-        } catch (error) {
-            if (error?.name !== "NotFoundError") throw error;
-        }
-        const data = await this.childDirectory(accountRoot, "UserData", true);
-        const removeContents = async directory => {
-            for await (const [name, entry] of directory.entries()) {
-                if (entry.kind === "directory") await removeContents(entry);
-                await directory.removeEntry(name, { recursive: true });
-            }
-        };
-        await removeContents(data);
-        await this.writeYamlInDirectory(config, markerName, {
-            resetVersion: 1,
-            reason: "Fresh application test phase; previous test records intentionally discarded.",
-            resetUtc: new Date().toISOString()
-        });
-        this.canonicalDrivePageTokens.clear();
-        this.canonicalLocalMetadataCache.clear();
-        this.canonicalCollectionVersions.clear();
-        return true;
-    },
-
     async map() {
         if (!this.isSupported()) throw new Error("A local data source is not available in this browser. Connect Google Drive or use a browser that supports local data sources.");
         if (!this.accountId) throw new Error("Sign in before choosing a local data source.");
@@ -1185,7 +1157,6 @@ window.professionalHub.sessionFolder = {
         }
         await this.handleRecord(this.accountId, "readwrite", { ...saved, accountId: this.accountId, provider: "local", handle, localHandle: handle, savedAtUtc: new Date().toISOString() });
         const accountRoot = await this.accountRoot(true);
-        await this.resetUserDataForTesting(accountRoot);
         const config = await this.childDirectory(accountRoot, "Configuration", true);
         const data = await this.childDirectory(accountRoot, "UserData", true);
         await this.childDirectory(data, new Date().toISOString().slice(0, 7), true);
@@ -1208,7 +1179,6 @@ window.professionalHub.sessionFolder = {
             this.reportProgress("Step 5 of 8 · Preparing your account folder…", 58);
             const accountName = await this.accountDirectoryName();
             const accountRoot = await this.childDirectory(accounts, accountName, true);
-            await this.resetUserDataForTesting(accountRoot);
             this.reportProgress("Step 6 of 8 · Preparing Configuration/…", 68);
             const config = await this.childDirectory(accountRoot, "Configuration", true);
             this.reportProgress("Step 7 of 8 · Preparing UserData/ and this month’s folder…", 78);
