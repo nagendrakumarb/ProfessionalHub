@@ -18,7 +18,7 @@
 @inject ProfessionalHub.Services.ResumeParserService ResumeParser
 @inject ProfessionalHub.Services.AtsCompatibilityService AtsCompatibility
 @inject ProfessionalHub.Services.ICareerDocumentCatalog CareerDocuments
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,ProfessionalHub.CanonicalWorkspace.CareerDocument> CareerDocumentHome
+@inject CareerDocumentHome CareerDocumentsRepository
 
 <PageTitle>Intelligent Notepad | Professional Hub</PageTitle>
 <main class="ph-notepad">
@@ -942,7 +942,7 @@
                 if (disposed) return;
                 foreach (var document in careerDocuments.Where(x => savedCareerKeys.Contains(x.Key)).ToArray())
                 {
-                    var stored = await CareerDocumentHome.LocateAsync(document.Key);
+                    var stored = await CareerDocumentsRepository.LocateAsync(document.Key);
                     if (disposed) return;
                     if (stored is not null)
                     {
@@ -1845,7 +1845,7 @@
         try
         {
             await CareerDocuments.EnsureAsync(template);
-            lease = await CareerDocumentHome.CheckoutAsync(template.Key, "Notepad");
+            lease = await CareerDocumentsRepository.CheckoutAsync(template.Key, "Notepad");
             var updated = lease.WorkingCopy with
             {
                 Text = string.Join(Environment.NewLine, new[] { tab.CareerDocumentText.Trim(), tab.Description.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x))),
@@ -1855,8 +1855,8 @@
             {
                 FileContentBase64 = string.IsNullOrWhiteSpace(updated.AttachmentPath) ? updated.FileContentBase64 : null
             };
-            var returned = await CareerDocumentHome.ReturnAsync(lease, canonicalRecord);
-            if (!lease.IsReleased) await CareerDocumentHome.ReleaseWithoutChangesAsync(lease);
+            var returned = await CareerDocumentsRepository.ReturnAsync(lease, canonicalRecord);
+            if (!lease.IsReleased) await CareerDocumentsRepository.ReleaseWithoutChangesAsync(lease);
             lease = null;
             if (!returned.Success) throw new InvalidOperationException("The career document changed elsewhere. Reopen it before saving.");
             var index = careerDocuments.FindIndex(x => x.Key == updated.Key);
@@ -1871,7 +1871,7 @@
         }
         finally
         {
-            if (lease is not null && !lease.IsReleased) try { await CareerDocumentHome.ReleaseWithoutChangesAsync(lease); } catch { }
+            if (lease is not null && !lease.IsReleased) try { await CareerDocumentsRepository.ReleaseWithoutChangesAsync(lease); } catch { }
             saving = false;
         }
     }

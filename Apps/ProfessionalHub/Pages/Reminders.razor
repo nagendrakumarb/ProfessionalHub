@@ -4,7 +4,6 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
 @inject ModuleRecordRepository RecordRepository
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 @inject ILogger<Reminders> Logger
@@ -108,7 +107,7 @@
             sourceMapped = status.Mapped;
             sourcePermission = status.PermissionGranted;
             if (!sourceMapped || !sourcePermission) return;
-            var config = UserStorageConfiguration.WithDefaults(await StorageConfigurationHome.LocateAsync("current"));
+            var config = UserStorageConfiguration.WithDefaults(await RecordRepository.GetAsync<UserStorageConfiguration>("Settings","FeatureConfiguration","current"));
             featureEnabled = config.Features.GetValueOrDefault("Sticky notes and reminders");
             ready = featureEnabled;
             if (!ready) return;

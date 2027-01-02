@@ -3,8 +3,8 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @implements IDisposable
 @inject SessionYamlStore YamlStore
+@inject ModuleRecordRepository ModuleRecords
 @inject ModuleRecordRepository RecordRepository
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 
@@ -65,7 +65,7 @@
             var subject = user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "local";
             galleryOwner = "gallery:" + BrowserExamStore.OwnerIdFor(subject);
             var status = await YamlStore.StatusAsync();
-            var config = UserStorageConfiguration.WithDefaults(await StorageConfigurationHome.LocateAsync("current"));
+            var config = UserStorageConfiguration.WithDefaults(await ModuleRecords.GetAsync<UserStorageConfiguration>("Settings","FeatureConfiguration","current"));
             readinessMessage = !status.Mapped ? "Sign in and choose a Data Source."
                 : !status.PermissionGranted ? "Your selected Data Source needs access restored."
                 : !config.Features.GetValueOrDefault("People directory and personal vault") ? "Enable People directory and personal vault to continue."
