@@ -26,11 +26,11 @@
             }
             @if (previewVersion.HasValue)
             {
-                <section class="ph-canonical-version-preview" aria-label="Saved record details">
+                <section class="ph-record-version-preview" aria-label="Saved record details">
                     <header><strong>Saved details · V@previewVersion</strong><button type="button" class="ph-config-secondary" @onclick="ClosePreview">Close preview</button></header>
                     @if (previewFields.Count > 0)
                     {
-                        <dl class="ph-canonical-version-fields">
+                        <dl class="ph-record-version-fields">
                             @foreach (var field in previewFields) { <div><dt>@field.Label</dt><dd>@field.Value</dd></div> }
                         </dl>
                     }
