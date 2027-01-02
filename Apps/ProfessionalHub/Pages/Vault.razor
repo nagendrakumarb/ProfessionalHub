@@ -92,7 +92,7 @@
     private sealed record Milestone(VaultRecord Record,string Kind,DateOnly Date,int Days);
     private sealed class ProtectedPayload { public string Value{get;set;}="";public string Iv{get;set;}="";public string Salt{get;set;}=""; }
     private List<DirectoryPerson> people=[];private List<VaultRecord> records=[];private const int VaultPageSize=50;private int vaultOffset,reminderStateOffset,peopleOffset;private bool vaultHasMore,reminderStateHasMore,peopleHasMore,loadingRemainingData;private List<VaultAuditEntry> audit=[];private List<Milestone> milestones=[];private List<VaultReminderState> reminderStates=[];private Workbook vaultWorkbook=new();
-    private readonly Dictionary<string,string?> canonicalRecordVersions=new(StringComparer.Ordinal);
+    private readonly Dictionary<string,string?> recordVersions=new(StringComparer.Ordinal);
     private readonly Dictionary<string,string> persistedRecordSnapshots=new(StringComparer.Ordinal);
     private readonly SpreadsheetAutoSaveCoordinator autoSave=new();
     private bool disposed;
@@ -199,7 +199,7 @@
             people=peopleSnapshot.Items.ToList();peopleOffset=people.Count;peopleHasMore=peopleSnapshot.HasMore;
             records=vaultSnapshot.Items.ToList();
             vaultOffset=records.Count;vaultHasMore=vaultSnapshot.HasMore;
-            canonicalRecordVersions.Clear();foreach(var pair in vaultSnapshot.Versions)canonicalRecordVersions[pair.Key]=pair.Value;
+            recordVersions.Clear();foreach(var pair in vaultSnapshot.Versions)recordVersions[pair.Key]=pair.Value;
             persistedRecordSnapshots.Clear();foreach(var record in records)persistedRecordSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record);
             reminderStates=reminderSnapshot.Items.ToList();
             reminderStateOffset=reminderStates.Count;reminderStateHasMore=reminderSnapshot.HasMore;
@@ -234,7 +234,7 @@
                     records.Add(record);
                     persistedRecordSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record);
                 }
-                foreach(var pair in page.Versions)canonicalRecordVersions[pair.Key]=pair.Value;
+                foreach(var pair in page.Versions)recordVersions[pair.Key]=pair.Value;
                 vaultOffset+=page.Items.Count;vaultHasMore=page.HasMore;
                 await InvokeAsync(StateHasChanged);
             }
@@ -275,7 +275,7 @@
             {
                 var created=await ModuleRecords.CreateAsync("Vault","Entries",record,x=>x.Id);
                 if(!created.IsSuccess)throw new IOException("Could not create the vault record.");
-                canonicalRecordVersions[record.Id]=created.NewVersionToken;
+                recordVersions[record.Id]=created.NewVersionToken;
             }
             else
             {
@@ -288,15 +288,15 @@
                 working.UpdatedUtc=record.UpdatedUtc;
                 var returned=await ReturnRecordAsync(ModuleRecords,"Vault","Entries",lease,working,x=>x.Id);
                 if(!returned.Success)throw new RecordConcurrencyConflictException(record.Id);
-                canonicalRecordVersions[record.Id]=returned.NewVersionToken;
+                recordVersions[record.Id]=returned.NewVersionToken;
             }
             persistedRecordSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record);
         }
         foreach(var removedId in persistedRecordSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
         {
-            await ModuleRecords.DeleteAsync("Vault","Entries",removedId,canonicalRecordVersions.GetValueOrDefault(removedId));
+            await ModuleRecords.DeleteAsync("Vault","Entries",removedId,recordVersions.GetValueOrDefault(removedId));
             persistedRecordSnapshots.Remove(removedId);
-            canonicalRecordVersions.Remove(removedId);
+            recordVersions.Remove(removedId);
         }
         if(rebuildWorkbook)BuildVaultWorkbook();
     }
@@ -328,7 +328,7 @@
             if (index >= 0) records[index] = restored;
             else records.Add(restored);
             persistedRecordSnapshots[id] = System.Text.Json.JsonSerializer.Serialize(restored);
-            if (page.Versions.TryGetValue(id, out var version)) canonicalRecordVersions[id] = version;
+            if (page.Versions.TryGetValue(id, out var version)) recordVersions[id] = version;
             BuildVaultWorkbook();
             message = "The selected version is now current.";
         }

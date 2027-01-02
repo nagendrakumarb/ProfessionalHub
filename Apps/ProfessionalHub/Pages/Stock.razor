@@ -40,7 +40,7 @@
 
 @code {
     private List<HouseholdStockItem> items = [];
-    private readonly Dictionary<string,string?> canonicalVersions=new(StringComparer.Ordinal);
+    private readonly Dictionary<string,string?> recordVersions=new(StringComparer.Ordinal);
     private readonly Dictionary<string,string> persistedSnapshots=new(StringComparer.Ordinal);
     private static readonly string[] InventoryHeaders=["Item","Stock type","Custom type","Quantity","Unit","Low-stock threshold","Average daily use","Supplier lead days","For person","Notes","Record ID (keep unchanged)","Linked vault record","Linked prescription"];
     private List<DirectoryPerson> people = [];
@@ -83,7 +83,7 @@
             var prescriptionSnapshot=await prescriptionsTask;
             items=stockSnapshot.Items.ToList();
             stockOffset=items.Count;stockHasMore=stockSnapshot.HasMore;
-            canonicalVersions.Clear();foreach(var pair in stockSnapshot.Versions)canonicalVersions[pair.Key]=pair.Value;
+            recordVersions.Clear();foreach(var pair in stockSnapshot.Versions)recordVersions[pair.Key]=pair.Value;
             persistedSnapshots.Clear();foreach(var item in items)persistedSnapshots[item.Id]=System.Text.Json.JsonSerializer.Serialize(item);
             people=peopleSnapshot.Items.ToList();peopleOffset=people.Count;peopleHasMore=peopleSnapshot.HasMore;
             vaultRecords=vaultSnapshot.Items.ToList();vaultOffset=vaultRecords.Count;vaultHasMore=vaultSnapshot.HasMore;
@@ -114,7 +114,7 @@
                 items.Add(item);
                 persistedSnapshots[item.Id]=System.Text.Json.JsonSerializer.Serialize(item);
             }
-            foreach(var pair in page.Versions)canonicalVersions[pair.Key]=pair.Value;
+            foreach(var pair in page.Versions)recordVersions[pair.Key]=pair.Value;
             stockOffset+=page.Items.Count;
             stockHasMore=page.HasMore;
             BuildInventoryWorkbook();
@@ -179,7 +179,7 @@
             if (index >= 0) items[index] = restored;
             persistedSnapshots[id] = System.Text.Json.JsonSerializer.Serialize(restored);
             var page = await ModuleRecords.ListPageAsync<HouseholdStockItem>("household-stock.yaml","Stock","Items",x=>x.Id,0,Math.Max(StockPageSize, items.Count));
-            if (page.Versions.TryGetValue(id, out var version)) canonicalVersions[id] = version;
+            if (page.Versions.TryGetValue(id, out var version)) recordVersions[id] = version;
             BuildInventoryWorkbook();
             SetMessage("The selected version is now current.");
         }
@@ -207,7 +207,7 @@
             {
                 var created=await ModuleRecords.CreateAsync("Stock","Items",item,x=>x.Id);
                 if(!created.IsSuccess)throw new IOException(created.Error ?? "Could not create the stock record.");
-                canonicalVersions[item.Id]=created.NewVersionToken;
+                recordVersions[item.Id]=created.NewVersionToken;
             }
             else
             {
@@ -221,15 +221,15 @@
                 working.AlertState=item.AlertState;working.SnoozedUntilUtc=item.SnoozedUntilUtc;working.UpdatedUtc=item.UpdatedUtc;
                 var returned=await ReturnRecordAsync(ModuleRecords,"Stock","Items",lease,working,x=>x.Id);
                 if(!returned.Success)throw new RecordConcurrencyConflictException(item.Id);
-                canonicalVersions[item.Id]=returned.NewVersionToken;
+                recordVersions[item.Id]=returned.NewVersionToken;
             }
             persistedSnapshots[item.Id]=System.Text.Json.JsonSerializer.Serialize(item);
         }
         foreach(var removedId in persistedSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
         {
-            await ModuleRecords.DeleteAsync("Stock","Items",removedId,canonicalVersions.GetValueOrDefault(removedId));
+            await ModuleRecords.DeleteAsync("Stock","Items",removedId,recordVersions.GetValueOrDefault(removedId));
             persistedSnapshots.Remove(removedId);
-            canonicalVersions.Remove(removedId);
+            recordVersions.Remove(removedId);
         }
         try { await JS.InvokeVoidAsync("professionalHub.reminders.setInventory", items.Select(x => new { id=x.Id, name=x.Name, category=x.Category, quantity=x.Quantity, unit=x.Unit, lowStockThreshold=x.LowStockThreshold, dailyUseRate=x.DailyUseRate, supplierLeadDays=x.SupplierLeadDays, personName=x.PersonName, alertState=x.AlertState, snoozedUntilUtc=x.SnoozedUntilUtc?.ToString("O"), updatedUtc=x.UpdatedUtc.ToString("O") }).ToArray()); } catch { }
         if (rebuildWorkbook) BuildInventoryWorkbook();

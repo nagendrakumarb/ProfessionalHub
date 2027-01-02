@@ -606,7 +606,7 @@
             {
                 var created=await Records.CreateAsync("Settings","FeatureConfiguration",configuration,_=>"current");
                 if(!created.IsSuccess && created.Status != RecordSaveStatus.Conflict)
-                    throw new IOException("Feature settings could not be created in the canonical shelf.");
+                    throw new IOException("Feature settings could not be created in the module record collection.");
                 if(created.Status == RecordSaveStatus.Conflict)
                 {
                     var lease=await CheckoutRecordAsync<UserStorageConfiguration>(ModuleRecords,"Settings","FeatureConfiguration","current","Storage settings");

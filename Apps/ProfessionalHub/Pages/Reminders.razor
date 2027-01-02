@@ -71,7 +71,7 @@
     private const int ReminderPageSize=50;
     private int reminderOffset;
     private bool reminderHasMore,loadingRemainingReminders;
-    private readonly Dictionary<string,string?> canonicalVersions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string,string?> recordVersions = new(StringComparer.Ordinal);
     private readonly Dictionary<string,string> persistedSnapshots = new(StringComparer.Ordinal);
     private readonly Dictionary<string,CheckoutLease<string,StickyReminderSchedule>> activeEdits = new(StringComparer.Ordinal);
     private StickyReminderSchedule? scheduleNote;
@@ -94,7 +94,7 @@
     private readonly SemaphoreSlim persistGate = new(1, 1);
     private readonly CancellationTokenSource lifetimeCts = new();
     private DotNetObjectReference<Reminders>? bodyBridge;
-    private readonly SemaphoreSlim canonicalRefreshGate = new(1, 1);
+    private readonly SemaphoreSlim recordRefreshGate = new(1, 1);
     private string? recordChangeSubscription;
     private Task? disposeFlushTask;
 
@@ -114,7 +114,7 @@
             var snapshot=await RecordRepository.ListPageAsync<StickyReminderSchedule>("sticky-reminders.yaml", "Reminders", "Sticky", note => note.Id, 0, ReminderPageSize);
             notes=snapshot.Items.ToList();
             reminderOffset=notes.Count;reminderHasMore=snapshot.HasMore;
-            canonicalVersions.Clear();foreach(var pair in snapshot.Versions)canonicalVersions[pair.Key]=pair.Value;
+            recordVersions.Clear();foreach(var pair in snapshot.Versions)recordVersions[pair.Key]=pair.Value;
             persistedSnapshots.Clear();foreach(var note in notes)persistedSnapshots[note.Id]=System.Text.Json.JsonSerializer.Serialize(note);
             try { longTermCueDays=await JS.InvokeAsync<int>("professionalHub.reminderHistory.cueDays"); } catch { }
             try { await ConfigureAsync(); }
@@ -132,7 +132,7 @@
         // The first page was read during initialization, before this listener
         // existed. Refresh once after subscribing so a Notepad save that finished
         // in that interval cannot be missed by the Reminders screen.
-        await RefreshCanonicalPageAsync();
+        await RefreshRecordPageAsync();
         try { await JS.InvokeVoidAsync("professionalHub.stickyNotes.attach", bodyBridge); }
         catch (Exception ex) { Logger.LogWarning(ex, "Sticky note editing could not attach its browser input handlers."); message = "The reminders loaded, but rich text editing is unavailable. Refresh the page and try again."; }
         try { notificationsEnabled = await JS.InvokeAsync<string>("professionalHub.reminders.permissionStatus") == "granted"; }
@@ -163,7 +163,7 @@
                 }
 
                 foreach (var pair in page.Versions)
-                    canonicalVersions[pair.Key] = pair.Value;
+                    recordVersions[pair.Key] = pair.Value;
 
                 reminderOffset += page.Items.Count;
                 reminderHasMore = page.HasMore;
@@ -238,7 +238,7 @@
         if (!normalizedPath.StartsWith("Reminders/Sticky/", StringComparison.OrdinalIgnoreCase)) return;
 
         // A new reminder may not sort onto the currently loaded first page.
-        // Resolve the changed entity by its canonical ID and merge it directly,
+        // Resolve the changed entity by its record ID and merge it directly,
         // rather than relying only on a page-zero refresh.
         var fileName = normalizedPath.Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
         if (!string.IsNullOrWhiteSpace(fileName) && fileName.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase))
@@ -273,7 +273,7 @@
                     {
                         notes.Insert(0, persisted);
                     }
-                    // Render the ID-based canonical read immediately. A paged
+                    // Render the ID-based module record read immediately. A paged
                     // collection refresh is best-effort and may lag briefly behind
                     // a successful Google Drive upload.
                     StateHasChanged();
@@ -282,21 +282,21 @@
             catch (OperationCanceledException) when (lifetimeCts.IsCancellationRequested) { }
             catch (Exception ex)
             {
-                Logger.LogError(ex, "Could not load changed reminder {ReminderId} from canonical storage.", reminderId);
+                Logger.LogError(ex, "Could not load changed reminder {ReminderId} from module record storage.", reminderId);
                 if (!disposed) message = "A reminder was saved, but this screen could not load it. Use Refresh to retry.";
             }
         }
 
-        await InvokeAsync(RefreshCanonicalPageAsync);
+        await InvokeAsync(RefreshRecordPageAsync);
     }
 
-    private async Task RefreshCanonicalPageAsync()
+    private async Task RefreshRecordPageAsync()
     {
         if (disposed || !ready) return;
         var acquired = false;
         try
         {
-            await canonicalRefreshGate.WaitAsync(lifetimeCts.Token);
+            await recordRefreshGate.WaitAsync(lifetimeCts.Token);
             acquired = true;
             if (disposed) return;
             var current = notes.ToList();
@@ -319,7 +319,7 @@
             notes = refreshed;
             reminderOffset = Math.Max(reminderOffset, page.Items.Count);
             reminderHasMore = page.HasMore || current.Count > page.Items.Count;
-            foreach (var pair in page.Versions) canonicalVersions[pair.Key] = pair.Value;
+            foreach (var pair in page.Versions) recordVersions[pair.Key] = pair.Value;
             try { await ConfigureAsync(); }
             catch (Exception ex) { Logger.LogWarning(ex, "Reminders refreshed, but browser scheduling could not be updated."); }
             message = "Reminders refreshed from the selected data source.";
@@ -328,14 +328,14 @@
         catch (OperationCanceledException) when (lifetimeCts.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Could not refresh reminders after a canonical storage change.");
+            Logger.LogError(ex, "Could not refresh reminders after a module record change.");
             if (!disposed)
             {
-                message = "A reminder was loaded by its canonical ID. The collection index is still refreshing.";
+                message = "A reminder was loaded by its record ID. The collection index is still refreshing.";
                 await InvokeAsync(StateHasChanged);
             }
         }
-        finally { if (acquired) canonicalRefreshGate.Release(); }
+        finally { if (acquired) recordRefreshGate.Release(); }
     }
     private async Task RefreshReminderAsync(string reminderId)
     {
@@ -348,7 +348,7 @@
             persistedSnapshots[reminderId] = System.Text.Json.JsonSerializer.Serialize(restored);
             activeEdits.Remove(reminderId);
             var page = await RecordRepository.ListPageAsync<StickyReminderSchedule>("sticky-reminders.yaml", "Reminders", "Sticky", note => note.Id, 0, ReminderPageSize);
-            foreach (var pair in page.Versions) canonicalVersions[pair.Key] = pair.Value;
+            foreach (var pair in page.Versions) recordVersions[pair.Key] = pair.Value;
             await ConfigureAsync();
             message = "Reminder restored. The current version and schedule have been refreshed.";
         }
@@ -419,7 +419,7 @@
                 {
                     var created=await RecordRepository.SaveAsync("Reminders", "Sticky", note, note.Id);
                     if(!created.IsSuccess)throw new IOException(created.Error ?? "Could not create the reminder.");
-                    canonicalVersions[note.Id]=created.NewVersionToken;
+                    recordVersions[note.Id]=created.NewVersionToken;
                 }
                 else
                 {
@@ -434,7 +434,7 @@
                     var returned = await RecordRepository.ReturnAsync("Reminders", "Sticky", lease, workingCopy, item => item.Id);
                     activeEdits.Remove(note.Id);
                     if (!returned.Success) throw new RecordConcurrencyConflictException(note.Id);
-                    canonicalVersions[note.Id] = returned.NewVersionToken;
+                    recordVersions[note.Id] = returned.NewVersionToken;
                     persistedSnapshots[note.Id]=System.Text.Json.JsonSerializer.Serialize(workingCopy);
                     continue;
                 }
@@ -444,10 +444,10 @@
             {
                 if (activeEdits.Remove(removedId, out var removedLease))
                     await RecordRepository.ReleaseWithoutChangesAsync(removedLease);
-                var deleted = await RecordRepository.DeleteAsync("Reminders", "Sticky", removedId, canonicalVersions.GetValueOrDefault(removedId));
+                var deleted = await RecordRepository.DeleteAsync("Reminders", "Sticky", removedId, recordVersions.GetValueOrDefault(removedId));
                 if (!deleted.IsSuccess) throw new IOException(deleted.Error ?? "Could not delete the reminder.");
                 persistedSnapshots.Remove(removedId);
-                canonicalVersions.Remove(removedId);
+                recordVersions.Remove(removedId);
             }
             if (!disposed)
             {
@@ -590,7 +590,7 @@
             else
                 ReleaseRemainingEditLeases();
 
-            // Persist while canonical borrowing is still available, then let the
+            // Persist while record checkout is still available, then let the
             // base asynchronously release any remaining edit leases.
             base.Dispose();
         }

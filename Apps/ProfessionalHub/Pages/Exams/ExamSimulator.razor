@@ -915,7 +915,7 @@
     private async Task SaveCandidateProfileSettingsAsync()
     {
         // Persist all profile fields through BrowserExamStore's single
-        // canonical read/modify/write operation.
+        // module record read/modify/write operation.
         var updates = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [ProfileSetting("name")] = profileName.Trim(),
@@ -1055,7 +1055,7 @@
     private async Task LoadLibraryAsync()
     {
         // Keep the already-rendered published/library cards visible while the local
-        // canonical shelf is hydrated. Clearing the collection and switching the whole
+        // module record collection is hydrated. Clearing the collection and switching the whole
         // library into a loading state made Back to exam library look frozen until every
         // locally saved OEF had been read and parsed.
         var hasVisibleLibraryCards = exams.Count > 0;
@@ -1188,12 +1188,12 @@
 
         // The published catalogue contains only lightweight metadata and is the source
         // of the visible exam cards. Fetch it first; never make those cards wait for a
-        // scan or parse of the user's local canonical OEF shelf.
+        // scan or parse of the user's local module record OEF shelf.
         if (disposed) return;
         await SyncPublishedExamsInBackgroundAsync();
 
         // Give the candidate a clear interaction window after the published cards
-        // appear. Local canonical shelf reads/parsing must not compete with opening
+        // appear. Local module record collection reads/parsing must not compete with opening
         // Practice or the schedule editor.
         await Task.Delay(1200, lifetimeCts.Token);
         await WaitForExamInteractionAsync();
@@ -1206,7 +1206,7 @@
         if (disposed) return;
         await LoadProviderCatalogueInBackgroundAsync();
 
-        // Recovery/history/schedules each enumerate separate canonical shelves.
+        // Recovery/history/schedules each enumerate separate module record shelves.
         // Yield while the candidate is interacting with an exam.
         await WaitForExamInteractionAsync();
         await IdleGap();
@@ -1896,7 +1896,7 @@
             await InvokeAsync(StateHasChanged);
 
             // Published OEF bytes remain in wwwroot. Opening an exam must not hash the
-            // payload or read/write a canonical StoredExam record: those operations
+            // payload or read/write a module record StoredExam record: those operations
             // serialize browser-backed YAML synchronously on the Blazor UI thread.
             // The lightweight identity is needed only for this in-memory attempt session.
             var storedExam = new StoredExam
@@ -3162,7 +3162,7 @@
     private Task BackToLibrary()
     {
         // Preserve the in-memory library and return immediately. Draft persistence is
-        // already debounced and runs independently; re-reading every canonical exam,
+        // already debounced and runs independently; re-reading every module record exam,
         // attempt and certificate here caused a full-library stall on every Back click.
         if (result is null && currentCard is not null) _ = SaveAttemptDraftAsync();
         StopTimer();
