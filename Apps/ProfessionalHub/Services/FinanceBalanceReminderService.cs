@@ -3,7 +3,7 @@ using Microsoft.JSInterop;
 namespace ProfessionalHub.Services;
 
 public sealed class FinanceBalanceReminderService(
-    ModuleRecordRepository records,
+    ModuleRecordRepository moduleRecords,
     IJSRuntime js,
     ILogger<FinanceBalanceReminderService> logger)
 {
@@ -15,10 +15,10 @@ public sealed class FinanceBalanceReminderService(
             var removed=current.Where(note=>note.IsFinanceBalanceReminder&&note.LinkedFinanceRecordDate.Year==year&&note.LinkedFinanceRecordDate.Month==month).ToArray();
             foreach(var note in removed)
             {
-                var lease=await records.CheckoutAsync<StickyReminderSchedule>("Reminders","Sticky",note.Id,"Finance balance reminder cleanup");
+                var lease=await moduleRecords.CheckoutAsync<StickyReminderSchedule>("Reminders","Sticky",note.Id,"Finance balance reminder cleanup");
                 var version=lease.CheckoutVersionToken;
-                await records.ReleaseWithoutChangesAsync(lease);
-                var deleted=await records.DeleteAsync("Reminders","Sticky",note.Id,version);
+                await moduleRecords.ReleaseWithoutChangesAsync(lease);
+                var deleted=await moduleRecords.DeleteAsync("Reminders","Sticky",note.Id,version);
                 if(!deleted.IsSuccess) throw new IOException(deleted.Error ?? $"Could not remove reminder '{note.Id}'.");
             }
 
@@ -53,7 +53,7 @@ public sealed class FinanceBalanceReminderService(
 
             foreach(var note in added)
             {
-                var created=await records.CreateAsync("Reminders","Sticky",note,x=>x.Id);
+                var created=await moduleRecords.CreateAsync("Reminders","Sticky",note,x=>x.Id);
                 if(!created.IsSuccess)throw new IOException(created.Error ?? $"Could not create finance balance reminder '{note.Id}'.");
             }
 
@@ -82,7 +82,7 @@ public sealed class FinanceBalanceReminderService(
         var all = new List<StickyReminderSchedule>(); var offset = 0;
         while (true)
         {
-            var page = await records.ListPageAsync<StickyReminderSchedule>(
+            var page = await moduleRecords.ListPageAsync<StickyReminderSchedule>(
                 ModuleCollectionRegistry.GetRequiredFeatureFile("Reminders","Sticky"),
                 "Reminders","Sticky",x=>x.Id,offset,100);
             all.AddRange(page.Items);

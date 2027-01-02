@@ -288,7 +288,7 @@ public sealed class MedicalFamilyMember : ICanonicalEntity<string>
     public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
 }
 
-public sealed class HouseholdStockItem
+public sealed class HouseholdStockItem : ICanonicalEntity<string>
 {
     public string ModuleName => "Stock";
     public string EntityFolder => "Items";
@@ -346,13 +346,13 @@ public sealed class PersonalRecordsService(
                 var result = results[index];
                 if (result.IsSuccess) continue;
                 if (result.Status == RecordSaveStatus.Conflict)
-                    await UpdateWithLeaseAsync("Finance", "Transactions",  creates[index].Id, "Income and expenditure", working => CopyInto(creates[index], working));
+                    await UpdateWithLeaseAsync<FinanceRecord>("Finance", "Transactions",  creates[index].Id, "Income and expenditure", working => CopyInto(creates[index], working));
                 else throw new IOException(result.Error ?? $"Could not create finance record '{creates[index].Id}'.");
             }
         }
 
         foreach (var record in records.Where(record => existingIds.Contains(record.Id)))
-            await UpdateWithLeaseAsync("Finance", "Transactions",  record.Id, "Income and expenditure", working => CopyInto(record, working));
+            await UpdateWithLeaseAsync<FinanceRecord>("Finance", "Transactions",  record.Id, "Income and expenditure", working => CopyInto(record, working));
     }
 
     public Task DeleteFinanceRecordAsync(string id) =>
@@ -376,7 +376,7 @@ public sealed class PersonalRecordsService(
                 throw new IOException($"Could not create finance record '{record.Id}'.");
             var concurrent = await records.GetAsync<FinanceRecord>("Finance", "Transactions", record.Id)
                 ?? throw new IOException($"Finance record '{record.Id}' reported a create conflict but could not be reloaded.");
-            await UpdateWithLeaseAsync("Finance", "Transactions",  record.Id, "Notepad Finance editor", working =>
+            await UpdateWithLeaseAsync<FinanceRecord>("Finance", "Transactions",  record.Id, "Notepad Finance editor", working =>
             {
                 record.Contributions = concurrent.Contributions;
                 record.BillItems = concurrent.BillItems;
@@ -391,7 +391,7 @@ public sealed class PersonalRecordsService(
         }
 
         var previousDate = existing.TransactionDate;
-        await UpdateWithLeaseAsync("Finance", "Transactions",  record.Id, "Notepad Finance editor", working =>
+        await UpdateWithLeaseAsync<FinanceRecord>("Finance", "Transactions",  record.Id, "Notepad Finance editor", working =>
         {
             // These fields are maintained by bill parsing, contribution allocation and
             // payment workflows, not by the lightweight Notepad form.
@@ -429,10 +429,10 @@ public sealed class PersonalRecordsService(
             if (!created.IsSuccess && created.Status != RecordSaveStatus.Conflict)
                 throw new IOException($"Could not create payment settlement '{settlement.Id}'.");
             if (created.Status == RecordSaveStatus.Conflict)
-                await UpdateWithLeaseAsync("Finance", "Settlements",  settlement.Id, "Payment settlement editor", working => CopyInto(settlement, working));
+                await UpdateWithLeaseAsync<PaymentSettlement>("Finance", "Settlements",  settlement.Id, "Payment settlement editor", working => CopyInto(settlement, working));
         }
         else
-            await UpdateWithLeaseAsync("Finance", "Settlements",  settlement.Id, "Payment settlement editor", working => CopyInto(settlement, working));
+            await UpdateWithLeaseAsync<PaymentSettlement>("Finance", "Settlements",  settlement.Id, "Payment settlement editor", working => CopyInto(settlement, working));
         return DateTimeOffset.UtcNow;
     }
 
@@ -464,13 +464,13 @@ public sealed class PersonalRecordsService(
                 var result = results[index];
                 if (result.IsSuccess) continue;
                 if (result.Status == RecordSaveStatus.Conflict)
-                    await UpdateWithLeaseAsync("Health", "MedicalRecords",  creates[index].Id, "Medical records", working => CopyInto(creates[index], working));
+                    await UpdateWithLeaseAsync<MedicalRecord>("Health", "MedicalRecords",  creates[index].Id, "Medical records", working => CopyInto(creates[index], working));
                 else throw new IOException(result.Error ?? $"Could not create medical record '{creates[index].Id}'.");
             }
         }
 
         foreach (var record in records.Where(record => existingIds.Contains(record.Id)))
-            await UpdateWithLeaseAsync("Health", "MedicalRecords",  record.Id, "Medical records", working => CopyInto(record, working));
+            await UpdateWithLeaseAsync<MedicalRecord>("Health", "MedicalRecords",  record.Id, "Medical records", working => CopyInto(record, working));
     }
 
     public Task DeleteMedicalRecordAsync(string id) =>
@@ -489,12 +489,12 @@ public sealed class PersonalRecordsService(
         if (existing is null)
         {
             var created = await records.CreateAsync("Health", "MedicalRecords", record, x => x.Id);
-            if (created.Success) return null;
-            if (!created.ConflictDetected)
+            if (created.IsSuccess) return null;
+            if (created.Status != RecordSaveStatus.Conflict)
                 throw new IOException($"Could not create medical record '{record.Id}'.");
             var concurrent = await records.GetAsync<MedicalRecord>("Health", "MedicalRecords", record.Id)
                 ?? throw new IOException($"Medical record '{record.Id}' reported a create conflict but could not be reloaded.");
-            await UpdateWithLeaseAsync("Health", "MedicalRecords",  record.Id, "Notepad Medical Records editor", working =>
+            await UpdateWithLeaseAsync<MedicalRecord>("Health", "MedicalRecords",  record.Id, "Notepad Medical Records editor", working =>
             {
                 record.FamilyMemberId = concurrent.FamilyMemberId;
                 record.FamilyMemberName = concurrent.FamilyMemberName;
@@ -506,7 +506,7 @@ public sealed class PersonalRecordsService(
         }
 
         var previousDate = existing.RecordedDate;
-        await UpdateWithLeaseAsync("Health", "MedicalRecords",  record.Id, "Notepad Medical Records editor", working =>
+        await UpdateWithLeaseAsync<MedicalRecord>("Health", "MedicalRecords",  record.Id, "Notepad Medical Records editor", working =>
         {
             // Preserve report-import and family attribution data that the lightweight
             // Notepad form does not expose.
@@ -593,11 +593,11 @@ public sealed class PersonalRecordsService(
             if(!created.IsSuccess && created.Status != RecordSaveStatus.Conflict)
                 throw new IOException("Financial year settings could not be created.");
             if(created.Status == RecordSaveStatus.Conflict)
-                await UpdateWithLeaseAsync("Finance", "Configuration", "current", "Financial year settings",working=>working.StartMonth=options.StartMonth);
+                await UpdateWithLeaseAsync<FinancialYearOptions>("Finance", "Configuration", "current", "Financial year settings",working=>working.StartMonth=options.StartMonth);
         }
         else
         {
-            await UpdateWithLeaseAsync("Finance", "Configuration", "current", "Financial year settings",working=>working.StartMonth=options.StartMonth);
+            await UpdateWithLeaseAsync<FinancialYearOptions>("Finance", "Configuration", "current", "Financial year settings",working=>working.StartMonth=options.StartMonth);
         }
         return DateTimeOffset.UtcNow;
     }

@@ -19,8 +19,8 @@ public sealed class BrowserExamStore(
     public Task<List<StoredExam>> GetExamsAsync() => ReadAllAsync<StoredExam>("Exams", "Library", x => x.Id);
     public Task<YamlCollectionPage<StoredExam>> GetExamsPageAsync(
         int offset = 0, int limit = 100, CancellationToken ct = default) =>
-        ReadPageAsync("Exams", "Library", x => x.Id, offset, limit, ct);
-    public ValueTask<StoredExam?> GetExamAsync(string id) => records.GetAsync<StoredExam>("Exams", "Library", id);
+        ReadPageAsync<StoredExam>("Exams", "Library", x => x.Id, offset, limit, ct);
+    public Task<StoredExam?> GetExamAsync(string id) => records.GetAsync<StoredExam>("Exams", "Library", id);
     public async Task SaveExamAsync(StoredExam exam)
     {
         var existing = await records.GetAsync<StoredExam>("Exams", "Library", exam.Id);
@@ -47,7 +47,7 @@ public sealed class BrowserExamStore(
         var offset = 0;
         while (true)
         {
-            var page = await ReadPageAsync("Exams", "Attempts", x => x.Id, offset, pageSize, ct);
+            var page = await ReadPageAsync<StoredAttempt>("Exams", "Attempts", x => x.Id, offset, pageSize, ct);
             owned.AddRange(page.Items.Where(item => string.Equals(item.OwnerId, ownerId, StringComparison.Ordinal)
                 && !string.Equals(item.Status, "ExposureLedger", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(item.Status, "InProgress", StringComparison.OrdinalIgnoreCase)));
@@ -56,7 +56,7 @@ public sealed class BrowserExamStore(
         }
         return owned;
     }
-    public ValueTask<StoredAttempt?> GetAttemptAsync(string id) => records.GetAsync<StoredAttempt>("Exams", "Attempts", id);
+    public Task<StoredAttempt?> GetAttemptAsync(string id) => records.GetAsync<StoredAttempt>("Exams", "Attempts", id);
 
     private static string ExposureLedgerId(string ownerId, string questionBankId)
     {
@@ -186,7 +186,7 @@ public sealed class BrowserExamStore(
         var offset = 0;
         while (true)
         {
-            var page = await ReadPageAsync("Exams", "Certificates", x => x.Id, offset, pageSize, ct);
+            var page = await ReadPageAsync<StoredCertificate>("Exams", "Certificates", x => x.Id, offset, pageSize, ct);
             owned.AddRange(page.Items.Where(item => string.Equals(item.OwnerId, ownerId, StringComparison.Ordinal)));
             if (!page.HasMore || page.Items.Count == 0) break;
             offset += page.Items.Count;
@@ -220,7 +220,7 @@ public sealed class BrowserExamStore(
         var offset = 0;
         while (true)
         {
-            var page = await ReadPageAsync("Exams", "Attempts", x => x.Id, offset, pageSize);
+            var page = await ReadPageAsync<StoredAttempt>("Exams", "Attempts", x => x.Id, offset, pageSize);
             foreach (var attempt in page.Items.Where(attempt =>
                 string.Equals(attempt.OwnerId, ownerId, StringComparison.Ordinal)
                 && !string.Equals(attempt.Status, "ExposureLedger", StringComparison.OrdinalIgnoreCase)
@@ -254,7 +254,7 @@ public sealed class BrowserExamStore(
         var offset = 0;
         while (true)
         {
-            var page = await ReadPageAsync("Exams", "Scheduled", x => x.Id, offset, pageSize, ct);
+            var page = await ReadPageAsync<StoredScheduledExam>("Exams", "Scheduled", x => x.Id, offset, pageSize, ct);
             owned.AddRange(page.Items.Where(item => string.Equals(item.OwnerId, ownerId, StringComparison.Ordinal)));
             if (!page.HasMore || page.Items.Count == 0) break;
             offset += page.Items.Count;
@@ -346,7 +346,7 @@ public sealed class BrowserExamStore(
         var offset = 0;
         while (true)
         {
-            var page = await ReadPageAsync(module, entity, idSelector, offset, 100);
+            var page = await ReadPageAsync<T>(module, entity, idSelector, offset, 100);
             all.AddRange(page.Items);
             if (!page.HasMore || page.Items.Count == 0) return all;
             offset += page.Items.Count;
@@ -360,7 +360,7 @@ public sealed class BrowserExamStore(
             module, entity, idSelector, offset, limit, ct: ct);
 
     private Task<RecordSaveResult> CreateRecordAsync<T>(
-        string module, string entity, T item, Func<T, string> idSelector) =>
+        string module, string entity, T item, Func<T, string> idSelector) where T : class =>
         records.CreateAsync(module, entity, item, idSelector);
 
     private async Task SaveOwnedEntityAsync<T>(

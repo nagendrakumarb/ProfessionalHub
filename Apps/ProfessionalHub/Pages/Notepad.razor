@@ -1994,7 +1994,7 @@ if (!canonicalAutosaveInProgress && (tab.VaultCategory.Length > 100 || tab.Vault
                     RenewalDate = renewal
                 };
                 var created = await Records.CreateAsync("Vault","Entries",record,x=>x.Id);
-                if (!created.Success) throw new IOException("The selected data source could not create the vault record.");
+                if (!created.IsSuccess) throw new IOException(created.Error ?? "The selected data source could not create the vault record.");
                 tab.VaultRecordId = record.Id;
             }
             tab.Name = tab.VaultName.Trim();
@@ -2144,9 +2144,9 @@ DateOnly? birthday = null;
                     LinkedInProfileUrl = ActiveTab.CommunicationLinkedInUrl.Trim()
                 };
                 var created = await Records.CreateAsync("Communications","Settings",settings,_=>"current");
-                if (!created.Success && !created.ConflictDetected)
+                if (!created.IsSuccess && created.Status != RecordSaveStatus.Conflict)
                     throw new IOException("Communications settings could not be created in the selected Data Source.");
-                if (created.ConflictDetected)
+                if (created.Status == RecordSaveStatus.Conflict)
                     await UpdateCommunicationsAsync();
             }
             else
@@ -2293,7 +2293,7 @@ saving = true;
             {
                 ApplyStockValues(item, tab, quantity, threshold, dailyUse, leadDays);
                 var created = await Records.CreateAsync("Stock","Items",item,x=>x.Id);
-                if (!created.Success) throw new IOException("The stock item could not be saved to the selected Data Source.");
+                if (!created.IsSuccess) throw new IOException(created.Error ?? "The stock item could not be saved to the selected Data Source.");
                 tab.SavedStockId = item.Id;
             }
             try
