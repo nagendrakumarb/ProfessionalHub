@@ -296,7 +296,7 @@ Object.assign(window.professionalHub, {
         async records() {
             const records=[];let offset=0;
             while(true){
-                const page=await window.professionalHub.sessionFolder.readCanonicalCollectionPage(this.fileName,offset,100);
+                const page=await window.professionalHub.sessionFolder.readRecordCollectionPage(this.fileName,offset,100);
                 records.push(...(page.items||[]));
                 offset+=(page.items||[]).length;
                 if(!page.hasMore||!(page.items||[]).length)return records;
@@ -316,9 +316,9 @@ Object.assign(window.professionalHub, {
         async list() {
             return (await this.records()).map(r=>({ fingerprint:r.fingerprint, providerJobId:r.providerJobId||"", title:r.title||"", company:r.company||"", location:r.location||"", url:r.url||"", source:r.source||"", postedAt:r.postedAt||"", postedDate:r.postedDate||"", skills:r.skills||[], status:r.status||"", recordedAt:r.recordedAt||"", hasResume:!!r.resumeBase64, resumeFileName:r.resumeFileName||"" })).sort((a,b)=>(b.recordedAt||"").localeCompare(a.recordedAt||""));
         },
-        async listPage(offset=0,limit=30) { const page=await window.professionalHub.sessionFolder.readCanonicalCollectionPage(this.fileName,offset,limit);return {items:(page.items||[]).map(r=>({fingerprint:r.fingerprint||"",providerJobId:r.providerJobId||"",title:r.title||"",company:r.company||"",location:r.location||"",url:r.url||"",source:r.source||"",postedAt:r.postedAt||"",postedDate:r.postedDate||"",skills:r.skills||[],status:r.status||"",recordedAt:r.recordedAt||"",hasResume:!!r.resumeBase64,resumeFileName:r.resumeFileName||""})),total:page.total||0,hasMore:Boolean(page.hasMore)}; },
+        async listPage(offset=0,limit=30) { const page=await window.professionalHub.sessionFolder.readRecordCollectionPage(this.fileName,offset,limit);return {items:(page.items||[]).map(r=>({fingerprint:r.fingerprint||"",providerJobId:r.providerJobId||"",title:r.title||"",company:r.company||"",location:r.location||"",url:r.url||"",source:r.source||"",postedAt:r.postedAt||"",postedDate:r.postedDate||"",skills:r.skills||[],status:r.status||"",recordedAt:r.recordedAt||"",hasResume:!!r.resumeBase64,resumeFileName:r.resumeFileName||""})),total:page.total||0,hasMore:Boolean(page.hasMore)}; },
         async getResume(postedDate,fingerprint) {
-            const r=await window.professionalHub.sessionFolder.readCanonicalCollectionItem(this.fileName,fingerprint);
+            const r=await window.professionalHub.sessionFolder.readRecordCollectionItem(this.fileName,fingerprint);
             if(!r?.resumeBase64) throw new Error("No tailored resume is stored for this job.");
             return {fileName:r.resumeFileName||"Job-Tailored-Resume.docx",base64:r.resumeBase64};
         },
@@ -327,21 +327,21 @@ Object.assign(window.professionalHub, {
             if(!incoming.length) throw new Error("No valid job records were supplied for saving.");
             let saved=0,updated=0;
             for(const r of incoming){
-                const prior=await window.professionalHub.sessionFolder.readCanonicalCollectionItem(this.fileName,r.fingerprint);
+                const prior=await window.professionalHub.sessionFolder.readRecordCollectionItem(this.fileName,r.fingerprint);
                 if(prior)updated++;else saved++;
-                await window.professionalHub.sessionFolder.writeCanonicalCollectionItem(this.fileName,{...prior,...r});
+                await window.professionalHub.sessionFolder.writeRecordCollectionItem(this.fileName,{...prior,...r});
             }
-            const countPage=await window.professionalHub.sessionFolder.readCanonicalCollectionPage(this.fileName,0,1);
+            const countPage=await window.professionalHub.sessionFolder.readRecordCollectionPage(this.fileName,0,1);
             const total=countPage.total??(saved+updated);
             return {saved,updated,total,message:`${saved} job(s) saved and ${updated} updated in ${this.fileName}.`};
         },
         async updateStatus(fingerprints,status) {
             const wanted=[...new Set(fingerprints||[])];let updated=0;
             for(const fingerprint of wanted){
-                const record=await window.professionalHub.sessionFolder.readCanonicalCollectionItem(this.fileName,fingerprint);
+                const record=await window.professionalHub.sessionFolder.readRecordCollectionItem(this.fileName,fingerprint);
                 if(!record||record.status===status)continue;
                 record.status=status;record.recordedAt=new Date().toISOString();
-                await window.professionalHub.sessionFolder.writeCanonicalCollectionItem(this.fileName,record);
+                await window.professionalHub.sessionFolder.writeRecordCollectionItem(this.fileName,record);
                 updated++;
             }
             return {saved:0,updated,total:updated,message:`${updated} record(s) set to ${status}.`};
@@ -373,9 +373,9 @@ Object.assign(window.professionalHub, {
         pageSizeKey: "taskViewerPageSize",
         runtimeId: crypto.randomUUID(),
         async _read() { const value=await window.professionalHub.browserState.get(this.key);return Array.isArray(value)?value:[]; },
-        async _readOne(id) { return await window.professionalHub.sessionFolder.readCanonicalCollectionItem("background-tasks.yaml",id); },
+        async _readOne(id) { return await window.professionalHub.sessionFolder.readRecordCollectionItem("background-tasks.yaml",id); },
         async _writeOne(task) {
-            await window.professionalHub.sessionFolder.writeCanonicalCollectionItem("background-tasks.yaml",task);
+            await window.professionalHub.sessionFolder.writeRecordCollectionItem("background-tasks.yaml",task);
             const cache=window.professionalHub.browserState._cache.get(this.key);
             if(Array.isArray(cache)){const index=cache.findIndex(x=>x.id===task.id);if(index>=0)cache[index]=this._clone(task);else cache.unshift(this._clone(task));}
             window.dispatchEvent(new CustomEvent("ph-task-change",{detail:{id:task.id,status:task.status,updatedUtc:task.updatedUtc}}));
@@ -439,7 +439,7 @@ Object.assign(window.professionalHub, {
         },
         async initialize() { return await this.listPage(0,await this.pageSize()); },
         async list() { const previous=await this._read(),items=await this._purge(previous);if(items.length!==previous.length)await this._write(items);return items.sort((a,b)=>(b.startedUtc||"").localeCompare(a.startedUtc||"")).map(({resultText,...item})=>({...item,hasResult:Boolean(resultText)})); },
-        async listPage(offset=0, limit=30) { const days=await this.retentionDays(),cutoff=new Date(Date.now()-days*86400000).toISOString(),page=await window.professionalHub.sessionFolder.readCanonicalCollectionPage("background-tasks.yaml",offset,limit,cutoff);const items=(page.items||[]).map(({resultText,...item})=>({...item,hasResult:Boolean(resultText),...(item.status==="Running"&&item.runtimeId!==this.runtimeId?{status:"Interrupted",message:"The app closed before this task finished. Local processing stopped with the browser."}:{})}));return {items,total:page.total??null,hasMore:Boolean(page.hasMore)}; },
+        async listPage(offset=0, limit=30) { const days=await this.retentionDays(),cutoff=new Date(Date.now()-days*86400000).toISOString(),page=await window.professionalHub.sessionFolder.readRecordCollectionPage("background-tasks.yaml",offset,limit,cutoff);const items=(page.items||[]).map(({resultText,...item})=>({...item,hasResult:Boolean(resultText),...(item.status==="Running"&&item.runtimeId!==this.runtimeId?{status:"Interrupted",message:"The app closed before this task finished. Local processing stopped with the browser."}:{})}));return {items,total:page.total??null,hasMore:Boolean(page.hasMore)}; },
         async start(title,fileName,handoff) { const now=new Date().toISOString(),task={id:crypto.randomUUID(),runtimeId:this.runtimeId,kind:handoff?.kind||"OCR",module:handoff?.module||"",mode:handoff?.mode||"",tolerance:handoff?.tolerance||"",sourceType:handoff?.sourceType||"",sourceFileName:handoff?.sourceFileName||"",draftText:String(handoff?.draftText||"").slice(0,100000),title:title||"Background task",fileName:fileName||"",destination:handoff?.destination||"income-expenses",useTemplate:Boolean(handoff?.useTemplate),status:"Running",progress:0,message:"Submitted to Task Center…",startedUtc:now,updatedUtc:now};await this._writeOne(task);return task.id; },
         async update(id,message,progress) { const task=await this._readOne(id);if(task){task.message=message;if(Number.isFinite(Number(progress)))task.progress=Math.max(0,Math.min(100,Number(progress)));task.updatedUtc=new Date().toISOString();await this._writeOne(task);} },
         async updateDraft(id,draftText) { const task=await this._readOne(id);if(task){task.draftText=String(draftText||"").slice(0,100000);task.updatedUtc=new Date().toISOString();await this._writeOne(task);} },
@@ -447,14 +447,14 @@ Object.assign(window.professionalHub, {
         async finish(id,status,message,resultText) { const task=await this._readOne(id);if(task){task.status=status;task.progress=status==="Completed"?100:task.progress;task.message=message;if(typeof resultText==="string"&&resultText.trim())task.resultText=resultText.slice(0,100000);task.updatedUtc=new Date().toISOString();await this._writeOne(task);} },
         async get(id) { return await this._readOne(id); },
         async clearHistory() {
-            // Task history is canonical YAML in the selected Local Folder / Drive.
+            // Task history is record YAML in the selected Local Folder / Drive.
             // The browserState cache is not the source of truth for this collection.
             const activeStatuses = new Set(["Queued", "Pending", "Running"]);
             const idsToDelete = [];
             let offset = 0;
             const pageSize = 100;
             while (true) {
-                const page = await window.professionalHub.sessionFolder.readCanonicalCollectionPage(
+                const page = await window.professionalHub.sessionFolder.readRecordCollectionPage(
                     "background-tasks.yaml", offset, pageSize
                 );
                 const items = page.items || [];
@@ -470,7 +470,7 @@ Object.assign(window.professionalHub, {
             }
 
             for (const id of idsToDelete) {
-                await window.professionalHub.sessionFolder.deleteCanonicalCollectionItem("background-tasks.yaml", id);
+                await window.professionalHub.sessionFolder.deleteRecordCollectionItem("background-tasks.yaml", id);
             }
 
             const cached = await this._read();
@@ -505,7 +505,7 @@ Object.assign(window.professionalHub, {
         async setRetentionDays(days) { const value=Number(days);if(![7,14,30,90,180].includes(value))throw new Error("Choose a supported history duration.");await window.professionalHub.browserState.update("preferences",p=>({...p,[this.retentionKey]:value}));await this.list();return value; },
         async _read() { const items=await window.professionalHub.browserState.get(this.key);return Array.isArray(items)?items:[]; },
         async _purge(items) { const cutoff=Date.now()-(await this.retentionDays())*86400000;return items.filter(x=>Date.parse(x.missedUtc)>=cutoff); },
-        async listPage(offset=0,limit=30) { const days=await this.retentionDays(),cutoff=new Date(Date.now()-days*86400000).toISOString();return await window.professionalHub.sessionFolder.readCanonicalCollectionPage("missed-reminder-history.yaml",offset,limit,cutoff); },
+        async listPage(offset=0,limit=30) { const days=await this.retentionDays(),cutoff=new Date(Date.now()-days*86400000).toISOString();return await window.professionalHub.sessionFolder.readRecordCollectionPage("missed-reminder-history.yaml",offset,limit,cutoff); },
         async list() { const prior=await this._read(),items=await this._purge(prior);if(items.length!==prior.length)await window.professionalHub.browserState.set(this.key,items);return items.sort((a,b)=>(b.missedUtc||"").localeCompare(a.missedUtc||"")); },
         async record(items) { const status=await window.professionalHub.sessionFolder.status();if(!status.mapped||!status.permissionGranted)return;const current=await this._purge(await this._read()),seen=new Set(current.map(x=>x.occurrenceId));for(const item of items||[]){const occurrenceId=`${item.id}:${item.scheduledLocal}`;if(seen.has(occurrenceId))continue;current.push({...item,occurrenceId,missedUtc:new Date().toISOString()});seen.add(occurrenceId);}await window.professionalHub.browserState.set(this.key,current.slice(-5000));window.dispatchEvent(new CustomEvent("ph-reminder-history-change")); },
         async clear() { await window.professionalHub.browserState.set(this.key,[]); }

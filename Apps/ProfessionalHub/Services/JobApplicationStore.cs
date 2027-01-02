@@ -79,7 +79,7 @@ public sealed partial class JobApplicationStore(IJSRuntime jsRuntime, ModuleReco
     public async ValueTask<JobSaveResult> UpdateExistingAsync(string fingerprint, NormalizedJob job, string status)
     {
         if (string.IsNullOrWhiteSpace(fingerprint))
-            throw new ArgumentException("A canonical applied-job fingerprint is required.", nameof(fingerprint));
+            throw new ArgumentException("A stable applied-job fingerprint is required.", nameof(fingerprint));
 
         var lease = await records.CheckoutAsync<AppliedJobRecord>("Career", "Applications", fingerprint, "Applied jobs Notepad editor");
         try
@@ -140,7 +140,7 @@ public sealed partial class JobApplicationStore(IJSRuntime jsRuntime, ModuleReco
 
     public static string Fingerprint(NormalizedJob job)
     {
-        // Notepad rows are canonical module records. Their stable row ID must
+        // Notepad rows are module-owned records. Their stable row ID must
         // survive edits to title/company/location; imported jobs retain the
         // content-based identity used for de-duplication.
         var identity = job.Id.StartsWith("notepad:", StringComparison.Ordinal)

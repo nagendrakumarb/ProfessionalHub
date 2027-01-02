@@ -32,21 +32,21 @@ window.professionalHub.career = {
     };
     return groups[category] || ["Career","Other Records"];
   },
-  canonicalRecordPath(key) {
+  recordPath(key) {
     const id = String(key || "").replace(/^career\//i, "");
     if (!/^[A-Za-z0-9._~-]+$/.test(id)) throw new Error("The career document key is invalid.");
     return `Career/Documents/${id}.yaml`;
   },
   async listVersions(category, key) {
     const storage = window.professionalHub.sessionFolder;
-    const history = await storage.listCanonicalVersions(this.canonicalRecordPath(key));
+    const history = await storage.listRecordVersions(this.recordPath(key));
     return (history?.versions || []).map(item => Number(item.number)).sort((a, b) => b - a);
   },
   async readVersion(category, key, version) {
     const storage = window.professionalHub.sessionFolder;
-    const yaml = await storage.readCanonicalVersion(this.canonicalRecordPath(key), Number(version));
+    const yaml = await storage.readRecordVersion(this.recordPath(key), Number(version));
     const document = window.professionalHub.yaml.parse(yaml);
-    if (!document?.record || document.canonical?.moduleName !== "Career" || document.canonical?.entityFolder !== "Documents")
+    if (!document?.record || document.recordMetadata?.moduleName !== "Career" || document.recordMetadata?.entityFolder !== "Documents")
       throw new Error("The saved career document version is invalid.");
     return document.record;
   },

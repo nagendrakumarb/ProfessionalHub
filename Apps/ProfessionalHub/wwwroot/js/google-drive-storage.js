@@ -377,7 +377,7 @@ window.professionalHub.googleDrive = (() => {
             const items = [];
             let nextPageToken = pageToken || "";
             // Drive's name-contains operator is not a suffix search. Page the folder
-            // normally and filter canonical YAML filenames client-side. Continue over
+            // normally and filter record YAML filenames client-side. Continue over
             // non-YAML files until this requested page is full or Drive is exhausted.
             do {
                 const params = new URLSearchParams({
@@ -500,15 +500,15 @@ window.professionalHub.googleDrive = (() => {
             return created;
         },
 
-        async canonicalVersion(fileId) {
+        async recordVersion(fileId) {
             const response = await this.request(`${API}/files/${encodeURIComponent(fileId)}?fields=id,version,modifiedTime,md5Checksum`);
             const meta = await response.json();
             return `${meta.version || ""}:${meta.md5Checksum || meta.modifiedTime || ""}`;
         },
 
         async upload(fileId, blob, expectedVersion = null, parentId = null) {
-            if (expectedVersion !== null && await this.canonicalVersion(fileId) !== expectedVersion) {
-                const conflict = new Error("This canonical record changed in Google Drive after checkout. Reload the latest version before saving.");
+            if (expectedVersion !== null && await this.recordVersion(fileId) !== expectedVersion) {
+                const conflict = new Error("This record record changed in Google Drive after checkout. Reload the latest version before saving.");
                 conflict.status = 409;
                 throw conflict;
             }

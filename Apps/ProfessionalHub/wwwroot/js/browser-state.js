@@ -1,4 +1,4 @@
-// Browser runtime state is stored in the same canonical YAML vault as app records.
+// Browser runtime state is stored in the same record YAML vault as app records.
 window.professionalHub = window.professionalHub || {};
 window.professionalHub.browserState = {
     files: {
