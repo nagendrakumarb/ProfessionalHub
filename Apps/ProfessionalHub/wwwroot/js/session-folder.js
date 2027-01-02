@@ -801,10 +801,10 @@ window.professionalHub.sessionFolder = {
             // browser lock and can preserve the snapshot immediately before replace.
             const driveWrite=this.provider==="google-drive";
             const writable=driveWrite?await handle.createWritable({expectedVersion}):await handle.createWritable();
+            const writtenYaml = yaml.endsWith("\n") ? yaml : `${yaml}\n`;
             try {
                 if (!driveWrite && current && this.isVersionedCanonicalPath(parts))
                     await this.archiveCanonicalCurrentVersion(relativePath, current);
-                const writtenYaml = yaml.endsWith("\n") ? yaml : `${yaml}\n`;
                 await writable.write(writtenYaml);
                 await writable.close();
                 if (driveWrite && current && this.isVersionedCanonicalPath(parts))
