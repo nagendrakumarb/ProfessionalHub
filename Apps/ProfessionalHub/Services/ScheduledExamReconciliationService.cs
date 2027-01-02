@@ -11,6 +11,7 @@ namespace ProfessionalHub.Services;
 public sealed class ScheduledExamReconciliationService(
     AuthenticationStateProvider authState,
     SessionYamlStore yamlStore,
+    ModuleRecordRepository records,
     ICanonicalShelfCatalog<StoredScheduledExam> catalog,
     ICanonicalHome<string, StoredScheduledExam> home,
     GlobalToastService toasts)
@@ -30,7 +31,7 @@ public sealed class ScheduledExamReconciliationService(
             if (!storage.Mapped || !storage.PermissionGranted) return;
 
             var ownerId = BrowserExamStore.OwnerIdFor(principal.FindFirst(ClaimTypes.NameIdentifier)?.Value);
-            var settings = await yamlStore.ReadAsync<Dictionary<string, string>>("candidate-profile.yaml");
+            var settings = await records.GetAsync<Dictionary<string, string>>("Career", "Profile", "current");
             var interval = 60;
             if (settings is not null && int.TryParse(settings.GetValueOrDefault($"candidate-profile:{ownerId}:exam-reminder-minutes"), out var configured))
                 interval = Math.Clamp(configured, 15, 1440);

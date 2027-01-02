@@ -3,42 +3,121 @@ using Microsoft.JSInterop;
 
 namespace ProfessionalHub.Services;
 
-public sealed class LocalActivityStore(SessionYamlStore json, IJSRuntime js)
+/// <summary>Dashboard activity is a single module-owned record, not an independent YAML store.</summary>
+public sealed class LocalActivityStore(ModuleRecordRepository records, IJSRuntime js)
 {
+    private const string Module = "Activity";
+    private const string Entity = "Events";
+    private const string RecordId = "current";
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
     public async ValueTask<LocalActivitySummary> TrackVisitAsync(string ownerId, string page)
     {
-        var payload = await js.InvokeAsync<string>(
-            "professionalHub.sessionFolder.trackSiteActivity", ownerId ?? "local", page ?? "/");
-        var state = JsonSerializer.Deserialize<LocalActivityData>(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web))
-            ?? throw new InvalidDataException("The site activity update returned invalid state.");
+        var safePage = (page ?? "/").Split(new[] { '?', '#' }, 2)[0];
+        if (safePage.Length > 180) safePage = safePage[..180];
+        var state = await UpdateAsync(current =>
+        {
+            current.TotalVisits++;
+            current.Pages[safePage.Length == 0 ? "/" : safePage] = current.Pages.GetValueOrDefault(safePage) + 1;
+            if (string.IsNullOrWhiteSpace(ownerId) || ownerId == "local") current.AnonymousVisits++;
+            else
+            {
+                current.SignedInVisits++;
+                var user = current.Users.GetValueOrDefault(ownerId) ?? new LocalActivityUser();
+                user.Visits++;
+                user.LastSeenUtc = DateTimeOffset.UtcNow.ToString("O");
+                current.Users[ownerId] = user;
+            }
+        });
         return Summary(state, ownerId);
     }
 
     public async ValueTask<LocalActivitySummary> GetSummaryAsync(string ownerId)
-    {
-        var state = await json.ReadAsync<LocalActivityData>("site-activity.yaml") ?? new LocalActivityData();
-        return Summary(state, ownerId);
-    }
+        => Summary(await records.GetAsync<LocalActivityData>(Module, Entity, RecordId) ?? new LocalActivityData(), ownerId);
 
     public async ValueTask<string> ExportYamlAsync()
     {
-        var jsonText = JsonSerializer.Serialize(await json.ReadAsync<LocalActivityData>("site-activity.yaml") ?? new LocalActivityData(), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var state = await records.GetAsync<LocalActivityData>(Module, Entity, RecordId) ?? new LocalActivityData();
+        var jsonText = JsonSerializer.Serialize(state, JsonOptions);
         return await js.InvokeAsync<string>("professionalHub.yaml.fromJson", jsonText);
     }
 
     public async ValueTask<bool> ImportYamlAsync(string text)
     {
         var jsonText = await js.InvokeAsync<string>("professionalHub.yaml.toJson", text);
-        var data = JsonSerializer.Deserialize<LocalActivityData>(jsonText, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var data = JsonSerializer.Deserialize<LocalActivityData>(jsonText, JsonOptions);
         if (data is null || data.TotalVisits < 0 || data.Users is null || data.Pages is null) return false;
-        await json.WriteAsync("site-activity.yaml", data);
+        await ReplaceAsync(data);
         return true;
     }
 
     public async ValueTask<bool> ClearAsync()
     {
-        await json.WriteAsync("site-activity.yaml", new LocalActivityData());
+        await ReplaceAsync(new LocalActivityData());
         return true;
+    }
+
+    private async Task<LocalActivityData> UpdateAsync(Action<LocalActivityData> update)
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                var lease = await records.CheckoutAsync<LocalActivityData>(Module, Entity, RecordId, "Dashboard activity");
+                try
+                {
+                    var state = lease.WorkingCopy;
+                    state.Users ??= new(StringComparer.Ordinal);
+                    state.Pages ??= new(StringComparer.OrdinalIgnoreCase);
+                    update(state);
+                    var returned = await records.ReturnAsync(Module, Entity, lease, state, _ => RecordId);
+                    if (returned.Success) return state;
+                }
+                finally { if (!lease.IsReleased) await records.ReleaseWithoutChangesAsync(lease); }
+            }
+            catch (KeyNotFoundException)
+            {
+                var initial = new LocalActivityData();
+                update(initial);
+                var created = await records.CreateAsync(Module, Entity, initial, _ => RecordId);
+                if (created.IsSuccess) return initial;
+                if (created.Status != RecordSaveStatus.Conflict)
+                    throw new IOException(created.Error ?? "Dashboard activity could not be created.");
+            }
+        }
+        throw new CanonicalConflictException(RecordId);
+    }
+
+    private async Task ReplaceAsync(LocalActivityData data)
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                var lease = await records.CheckoutAsync<LocalActivityData>(Module, Entity, RecordId, "Dashboard activity import");
+                try
+                {
+                    var target = lease.WorkingCopy;
+                    target.Version = data.Version;
+                    target.TotalVisits = data.TotalVisits;
+                    target.AnonymousVisits = data.AnonymousVisits;
+                    target.SignedInVisits = data.SignedInVisits;
+                    target.Users = data.Users ?? new(StringComparer.Ordinal);
+                    target.Pages = data.Pages ?? new(StringComparer.OrdinalIgnoreCase);
+                    var returned = await records.ReturnAsync(Module, Entity, lease, target, _ => RecordId);
+                    if (returned.Success) return;
+                }
+                finally { if (!lease.IsReleased) await records.ReleaseWithoutChangesAsync(lease); }
+            }
+            catch (KeyNotFoundException)
+            {
+                var created = await records.CreateAsync(Module, Entity, data, _ => RecordId);
+                if (created.IsSuccess) return;
+                if (created.Status != RecordSaveStatus.Conflict)
+                    throw new IOException(created.Error ?? "Dashboard activity could not be imported.");
+            }
+        }
+        throw new CanonicalConflictException(RecordId);
     }
 
     private static LocalActivitySummary Summary(LocalActivityData state, string ownerId) => new()

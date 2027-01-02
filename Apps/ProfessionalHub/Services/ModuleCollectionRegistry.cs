@@ -13,6 +13,9 @@ public static class ModuleCollectionRegistry
             new Dictionary<(string Module, string Entity), string>
             {
                 [("Settings", "FeatureConfiguration")] = "storage-config.yaml",
+                [("Settings", "AIConnections")] = "agent-settings.yaml",
+                [("Activity", "Events")] = "site-activity.yaml",
+                [("Career", "Profile")] = "candidate-profile.yaml",
                 [("Import", "Templates")] = "spreadsheet-import-templates.yaml",
                 [("Import", "Mappers")] = "spreadsheet-template-mappers.yaml",
                 [("Communications", "Settings")] = "communication-settings.yaml",
