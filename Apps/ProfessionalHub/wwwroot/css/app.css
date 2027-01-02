@@ -8028,3 +8028,10 @@ body .ph-progress-dialog {
 .ph-notepad-footer button.ph-config-primary:not(:disabled) {
     cursor: pointer !important;
 }
+
+
+/* Notepad's explicit Save action remains clickable; duplicate writes are
+   guarded in SaveAsync/SaveCoreWithGateAsync, not by disabling the control. */
+.ph-notepad-footer button.ph-config-primary {
+    cursor: pointer !important;
+}
