@@ -1,5 +1,5 @@
 using Microsoft.JSInterop;
-using ProfessionalHub.CanonicalWorkspace;
+using ProfessionalHub.Storage;
 
 namespace ProfessionalHub.Services;
 

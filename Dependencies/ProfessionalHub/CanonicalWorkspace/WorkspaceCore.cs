@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 
-namespace ProfessionalHub.CanonicalWorkspace;
+namespace ProfessionalHub.Storage;
 
 public interface IYamlRecordSerializer
 {
