@@ -1254,16 +1254,18 @@
     {
         try
         {
-            await RefreshResultHistoryAsync();
+            await RefreshResultHistoryAsync(lifetimeCts.Token);
             if (!disposed) await InvokeAsync(StateHasChanged);
         }
+        catch (OperationCanceledException) when (lifetimeCts.IsCancellationRequested) { }
         catch (Exception ex) { Logger.LogWarning(ex, "Exam result history background loading failed."); }
     }
 
-    private async Task RefreshResultHistoryAsync()
+    private async Task RefreshResultHistoryAsync(CancellationToken cancellationToken = default)
     {
-        var attemptsTask = Store.GetAttemptsForOwnerAsync(CurrentOwnerId);
-        var certificatesTask = Store.GetCertificatesForOwnerAsync(CurrentOwnerId);
+        cancellationToken.ThrowIfCancellationRequested();
+        var attemptsTask = Store.GetAttemptsForOwnerAsync(CurrentOwnerId, cancellationToken);
+        var certificatesTask = Store.GetCertificatesForOwnerAsync(CurrentOwnerId, cancellationToken);
         await Task.WhenAll(attemptsTask, certificatesTask);
         recentAttempts = (await attemptsTask)
             .OrderByDescending(a => ParseDate(a.CompletedUtc)).ToList();
@@ -1717,7 +1719,7 @@
     {
         try
         {
-            var schedules = await Store.GetScheduledExamsForOwnerAsync(CurrentOwnerId);
+            var schedules = await Store.GetScheduledExamsForOwnerAsync(CurrentOwnerId, lifetimeCts.Token);
             if (disposed) return;
             activeSchedules = schedules;
             await InvokeAsync(StateHasChanged);
@@ -1726,6 +1728,7 @@
             // but it must not delay the first display of the saved schedule list.
             _ = ReconcileSchedulesInBackgroundAsync();
         }
+        catch (OperationCanceledException) when (lifetimeCts.IsCancellationRequested) { }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Scheduled examinations could not be loaded during initial hydration.");
@@ -1737,8 +1740,7 @@
         try
         {
             await ScheduleReconciler.ReconcileAsync();
-            var refreshed = (await Store.GetScheduledExamsForOwnerAsync(CurrentOwnerId))
-                ;
+            var refreshed = await Store.GetScheduledExamsForOwnerAsync(CurrentOwnerId, lifetimeCts.Token);
             if (disposed) return;
             activeSchedules = refreshed;
             await InvokeAsync(StateHasChanged);
@@ -2068,10 +2070,11 @@
     {
         try
         {
-            activeSchedules = (await Store.GetScheduledExamsForOwnerAsync(CurrentOwnerId)).Where(x => x.OwnerId == CurrentOwnerId).ToList();
+            activeSchedules = await Store.GetScheduledExamsForOwnerAsync(CurrentOwnerId, lifetimeCts.Token);
             await InvokeAsync(StateHasChanged);
             ShowMessage("The saved examination schedule was restored and the schedule list has been refreshed.");
         }
+        catch (OperationCanceledException) when (lifetimeCts.IsCancellationRequested) { }
         catch
         {
             ShowMessage("The schedule was restored, but the list could not refresh. Reload the page to see the saved version.", true);
