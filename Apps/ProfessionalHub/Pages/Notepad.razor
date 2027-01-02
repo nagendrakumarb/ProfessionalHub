@@ -823,6 +823,7 @@
     private bool closingWindow;
     private bool disposed;
     private Task? activeSaveTask;
+    private readonly SemaphoreSlim canonicalWriteGate = new(1, 1);
     private readonly Dictionary<string, string> savedModuleSnapshots = new(StringComparer.Ordinal);
     private List<ProfessionalHub.CanonicalWorkspace.CareerDocument> careerDocuments = ProfessionalHub.CanonicalWorkspace.CareerDocumentCatalog.EmptyData().ToList();
     private List<ProfessionalHub.Services.DirectoryPerson> vaultPeople = [];
@@ -998,44 +999,44 @@
     {
         if (tab is null || string.IsNullOrWhiteSpace(module)
             || !HasModuleRecordContent(tab, module)
-            || !CanSaveModule(module))
-            return;
+            || !CanSaveModule(module)) return;
 
-        var snapshot = System.Text.Json.JsonSerializer.Serialize(tab);
-        if (lastDraftSnapshots.TryGetValue(tab.Id, out var previous)
-            && string.Equals(previous, snapshot, StringComparison.Ordinal))
-            return;
-
-        var previousOverride = activeEntryOverride;
-        var previousModule = tab.SelectedModule;
+        await canonicalWriteGate.WaitAsync();
         try
         {
-            tab.SelectedModule = module;
-            activeEntryOverride = tab;
-            canonicalAutosaveInProgress = true;
-            statusMessage = "";
-            await SaveCurrentEntryAsync();
-            if (statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
+            var snapshot = System.Text.Json.JsonSerializer.Serialize(tab);
+            if (lastDraftSnapshots.TryGetValue(tab.Id, out var previous)
+                && string.Equals(previous, snapshot, StringComparison.Ordinal)) return;
+
+            var previousOverride = activeEntryOverride;
+            var previousModule = tab.SelectedModule;
+            try
             {
-                lastDraftSnapshots[tab.Id] = System.Text.Json.JsonSerializer.Serialize(tab);
-                draftAutosaveMessage = $"{module} record autosaved · {DateTime.Now:HH:mm:ss}";
+                tab.SelectedModule = module;
+                activeEntryOverride = tab;
+                canonicalAutosaveInProgress = true;
+                statusMessage = "";
+                await SaveCurrentEntryAsync();
+                if (statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
+                {
+                    lastDraftSnapshots[tab.Id] = System.Text.Json.JsonSerializer.Serialize(tab);
+                    draftAutosaveMessage = $"{module} record autosaved · {DateTime.Now:HH:mm:ss}";
+                }
+                else draftAutosaveMessage = $"{module}: {statusMessage}";
             }
-            else
+            catch (Exception ex)
             {
-                draftAutosaveMessage = $"{module}: {statusMessage}";
+                Logger.LogDebug(ex, "Canonical Notepad autosave for {Module} will retry.", module);
+                draftAutosaveMessage = $"{module} record autosave will retry: {ex.Message}";
+            }
+            finally
+            {
+                canonicalAutosaveInProgress = false;
+                activeEntryOverride = previousOverride;
+                tab.SelectedModule = previousModule;
             }
         }
-        catch (Exception ex)
-        {
-            Logger.LogDebug(ex, "Canonical Notepad autosave for {Module} will retry.", module);
-            draftAutosaveMessage = $"{module} record autosave will retry: {ex.Message}";
-        }
-        finally
-        {
-            canonicalAutosaveInProgress = false;
-            activeEntryOverride = previousOverride;
-            tab.SelectedModule = previousModule;
-        }
+        finally { canonicalWriteGate.Release(); }
     }
 
     private async Task PersistAllModuleDraftsAsync()
@@ -1065,8 +1066,11 @@
             while (await timer.WaitForNextTickAsync(cancellationToken))
             {
                 if (disposed) break;
+                if (saving || saveOperationInProgress || closingWindow || canonicalWriteGate.CurrentCount == 0)
+                    continue;
                 await InvokeAsync(async () =>
                 {
+                    if (saving || saveOperationInProgress || closingWindow) return;
                     await PersistAllModuleDraftsAsync();
                     if (!disposed) StateHasChanged();
                 });
@@ -2687,8 +2691,15 @@ DateOnly? capturedDate = null;
     private Task SaveAsync()
     {
         if (activeSaveTask is { IsCompleted: false }) return activeSaveTask;
-        activeSaveTask = SaveCoreAsync();
+        activeSaveTask = SaveCoreWithGateAsync();
         return activeSaveTask;
+    }
+
+    private async Task SaveCoreWithGateAsync()
+    {
+        await canonicalWriteGate.WaitAsync();
+        try { await SaveCoreAsync(); }
+        finally { canonicalWriteGate.Release(); }
     }
 
     private async Task SaveCoreAsync()
@@ -2716,7 +2727,6 @@ DateOnly? capturedDate = null;
                 if (!HasModuleRecordContent(record, module)
                     && (line is null || string.IsNullOrWhiteSpace(line.Text)))
                 {
-                    await PersistTabDraftAsync(document, module);
                     continue;
                 }
 
@@ -2776,7 +2786,7 @@ DateOnly? capturedDate = null;
 
     private async Task SaveCurrentEntryAsync()
     {
-        if (saving || !CanSaveSelectedModule) return;
+        if (!CanSaveSelectedModule) return;
         if (SelectedModule == "Reminders"
             && string.IsNullOrWhiteSpace(ActiveTab.Title)
             && HasCustomTabName(ActiveTab))
