@@ -301,6 +301,7 @@ public sealed class CanonicalCollectionStore(
         string id,
         string? expectedVersionToken,
         CancellationToken cancellationToken = default)
+        where T : class
     {
         if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A stable record ID is required.", nameof(id));
         ArgumentNullException.ThrowIfNull(item);
@@ -378,4 +379,5 @@ public sealed class CanonicalCollectionStore(
     private static string BuildPath(string module, string entityFolder, string id)
         => CanonicalRecordPath.Build(module, entityFolder, id);
 }
+
 
