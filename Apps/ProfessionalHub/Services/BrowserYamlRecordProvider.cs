@@ -41,11 +41,11 @@ public sealed class BrowserYamlRecordProvider(IJSRuntime js) : IPagedYamlRecordP
     }
 
     public async ValueTask<YamlRecordPage<T>> ReadCollectionPageAsync<T>(
-        string fileName, int offset, int limit, string? minimumModifiedUtc = null, CancellationToken ct = default)
+        string module, string entity, string fileName, int offset, int limit, string? minimumModifiedUtc = null, CancellationToken ct = default)
     {
         var page = await js.InvokeAsync<YamlRecordPage<T>>(
             "professionalHub.sessionFolder.readYamlRecordPage",
-            ct, fileName, offset, limit, minimumModifiedUtc ?? string.Empty);
+            ct, module, entity, fileName, offset, limit, minimumModifiedUtc ?? string.Empty);
         return page ?? new YamlRecordPage<T>([], 0, false, new Dictionary<string, string?>());
     }
 

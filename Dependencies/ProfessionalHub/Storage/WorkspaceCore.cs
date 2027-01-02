@@ -227,7 +227,7 @@ public interface IYamlRecordBatchProvider : IYamlRecordProvider
 public interface IPagedYamlRecordProvider : IYamlRecordProvider
 {
     ValueTask<YamlRecordPage<T>> ReadCollectionPageAsync<T>(
-        string fileName, int offset, int limit, string? minimumModifiedUtc = null,
+        string module, string entity, string fileName, int offset, int limit, string? minimumModifiedUtc = null,
         CancellationToken ct = default);
 }
 

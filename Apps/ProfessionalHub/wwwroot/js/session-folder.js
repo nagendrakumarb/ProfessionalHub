@@ -387,12 +387,16 @@ window.professionalHub.sessionFolder = {
     workspaceFiles: new Set(["people-directory.yaml", "personal-vault.yaml", "career-documents.yaml", "vault-audit.yaml", "vault-reminder-state.yaml", "vault-media.yaml", "quick-capture.yaml", "prescriptions.yaml", "sticky-reminders.yaml", "scheduled-exams.yaml", "household-stock.yaml", "communication-settings.yaml"]),
     activityFiles: new Set(["site-activity.yaml"]),
     monthlyFiles: new Set(["resume-analysis.yaml", "exam-library.yaml", "exam-attempts.yaml", "exam-certificates.yaml", "applied-jobs.yaml", "finance-records.yaml", "medical-records.yaml"]),
+    // Only month-indexed collections are listed here. The complete module/entity
+    // registry lives in ModuleCollectionRegistry on the .NET CRUD boundary.
     recordCollections: {
-        "career-documents.yaml": ["Career","Documents","key"], "people-directory.yaml": ["Directory","People","id"], "personal-vault.yaml": ["Vault","Entries","id"], "vault-audit.yaml": ["Vault","Audit","auditId"], "vault-media.yaml": ["Vault","Media","key"],
-        "quick-capture.yaml": ["Notes","Captures","id"], "prescriptions.yaml": ["Health","Prescriptions","id"], "sticky-reminders.yaml": ["Reminders","Sticky","id"], "scheduled-exams.yaml": ["Exams","Scheduled","id"], "household-stock.yaml": ["Stock","Items","id"],
-        "exam-library.yaml": ["Exams","Library","id"], "exam-attempts.yaml": ["Exams","Attempts","id"], "exam-certificates.yaml": ["Exams","Certificates","id"], "applied-jobs.yaml": ["Career","Applications","fingerprint"], "finance-records.yaml": ["Finance","Transactions","id"], "medical-records.yaml": ["Health","MedicalRecords","id"],
-        "finance-contributors.yaml": ["Finance","Contributors","id"], "payment-settlements.yaml": ["Finance","Settlements","id"], "medical-family-members.yaml": ["Health","FamilyMembers","id"], "spreadsheet-import-templates.yaml": ["Import","Templates","id"], "spreadsheet-template-mappers.yaml": ["Import","Mappers","id"], "resume-analysis.yaml": ["Career","ResumeAnalysis","createdAt"],
-        "background-tasks.yaml": ["TaskCenter","Tasks","id"], "missed-reminder-history.yaml": ["Reminders","Missed","occurrenceId"], "vault-reminder-state.yaml": ["Vault","ReminderState","key"]
+        "resume-analysis.yaml": ["Career","ResumeAnalysis","createdAt"],
+        "exam-library.yaml": ["Exams","Library","id"],
+        "exam-attempts.yaml": ["Exams","Attempts","id"],
+        "exam-certificates.yaml": ["Exams","Certificates","id"],
+        "applied-jobs.yaml": ["Career","Applications","fingerprint"],
+        "finance-records.yaml": ["Finance","Transactions","id"],
+        "medical-records.yaml": ["Health","MedicalRecords","id"]
     },
     recordStates: {
         "candidate-profile.yaml": ["Career","Profile","current"], "financial-year.yaml": ["Finance","Configuration","current"], "site-activity.yaml": ["Activity","Events","current"],
@@ -501,7 +505,7 @@ window.professionalHub.sessionFolder = {
         const record = payload?.record;
         const id = metadata?.entityId;
         if (!metadata || !record || metadata.moduleName !== module || metadata.entityFolder !== entity
-            || id == null || String(record[idField]) !== String(id)
+            || id == null || (idField && String(record[idField]) !== String(id))
             || path !== `${module}/${entity}/${this.recordIdSegment(id)}.yaml`)
             throw new Error(`Module record ${path} has inconsistent shelf or identity metadata.`);
         return { record, id: String(id) };
@@ -688,10 +692,7 @@ window.professionalHub.sessionFolder = {
     },
 
     isVersionedRecordPath(parts) {
-        if (!Array.isArray(parts) || parts.length !== 3) return false;
-        const fileName = Object.entries(this.recordCollections).find(([, entry]) =>
-            entry[0] === parts[0] && entry[1] === parts[1]);
-        return !!fileName && parts[2].toLowerCase().endsWith(".yaml");
+        return Array.isArray(parts) && parts.length === 3 && parts[2].toLowerCase().endsWith(".yaml");
     },
     async recordHistoryDirectory(relativePath, create = false) {
         const parts = this.recordPath(relativePath);
@@ -875,8 +876,7 @@ window.professionalHub.sessionFolder = {
         for (const key of this.yamlRecordDrivePageTokens.keys())
             if (key.startsWith(`${prefix}|`)) this.yamlRecordDrivePageTokens.delete(key);
     },
-    async readYamlRecordPage(fileName, offset = 0, limit = 30, minimumModifiedUtc = "") {
-        const config=this.recordCollections[fileName];if(!config)throw new Error(`No record collection is registered for ${fileName}.`);
+    async readYamlRecordPage(module, entity, fileName, offset = 0, limit = 30, minimumModifiedUtc = "") {
         this.ensureYamlRecordChangeChannel();
         if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
         const start=Math.max(0,Number(offset)||0),size=Math.max(1,Math.min(100,Number(limit)||30));
@@ -884,7 +884,7 @@ window.professionalHub.sessionFolder = {
         // are never paged from browser databases.
         if(!this.yamlRecordStorageReady())
             throw new Error("Connect your Local Folder or Google Drive in Data Source Settings before loading module records.");
-        const [module,entity]=config,prefix=`${module}/${entity}`,parts=prefix.split("/");let directory=await this.userDataDirectory(false);
+        const prefix=`${module}/${entity}`,parts=prefix.split("/");let directory=await this.userDataDirectory(false);
         for(const part of parts){if(!directory)return {items:[],total:0,hasMore:false,versions:{}};directory=await this.childDirectory(directory,part,false);}
         if(!directory)return {items:[],total:0,hasMore:false,versions:{}};
         if (this.provider === "google-drive" && typeof directory.entriesPage === "function") {
@@ -910,7 +910,7 @@ window.professionalHub.sessionFolder = {
                 const path = prefix + "/" + name;
                 const saved = await this.readYamlRecord(path);
                 if (!saved) return null;
-                const parsed = this.tryParseRecordEntity(saved.yaml, module, entity, config[2], path);
+                const parsed = this.tryParseRecordEntity(saved.yaml, module, entity, null, path);
                 if (!parsed) { await this.discardUnreadablePublishedExam(path, saved); return null; }
                 const { record, id } = parsed;
                 this.recordCollectionVersions.set(path, saved.versionToken);
@@ -962,7 +962,7 @@ window.professionalHub.sessionFolder = {
         const readLocalPageRecord = async entry => {
             const saved = await this.readYamlRecord(entry.path);
             if (!saved) return null;
-            const parsed = this.tryParseRecordEntity(saved.yaml, module, entity, config[2], entry.path);
+            const parsed = this.tryParseRecordEntity(saved.yaml, module, entity, null, entry.path);
             if (!parsed) { await this.discardUnreadablePublishedExam(entry.path, saved); return null; }
             const { record, id } = parsed;
             this.recordCollectionVersions.set(entry.path, saved.versionToken);

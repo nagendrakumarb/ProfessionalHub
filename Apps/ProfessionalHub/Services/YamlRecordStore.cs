@@ -172,7 +172,7 @@ public sealed class YamlRecordStore(
             throw new NotSupportedException("The selected record provider does not support bounded collection paging.");
 
         var page = await pagedStorage.ReadCollectionPageAsync<T>(
-            featureFile, Math.Max(0, offset), Math.Clamp(pageSize, 1, 100), minimumModifiedUtc, cancellationToken);
+            module, entityFolder, featureFile, Math.Max(0, offset), Math.Clamp(pageSize, 1, 100), minimumModifiedUtc, cancellationToken);
         var versions = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var item in page.Items)
         {
