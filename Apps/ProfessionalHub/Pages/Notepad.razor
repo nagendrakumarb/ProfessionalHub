@@ -2320,7 +2320,7 @@ saving = true;
 saving = true;
         try
         {
-            var destinationMonthDate = ActiveTab.WorkingMonth;
+            var destinationMonthDate = new DateOnly(recordedDate.Year, recordedDate.Month, 1);
             var record = new MedicalRecord
             {
                 Id = tab.SavedMedicalId ?? Guid.NewGuid().ToString("N"),
@@ -2335,40 +2335,7 @@ saving = true;
                 Notes = tab.Description,
                 FamilyMemberName = "YOU"
             };
-            if (string.IsNullOrWhiteSpace(tab.SavedMedicalId))
-            {
-                var monthRecords = await PersonalRecords.GetMedicalMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month);
-                monthRecords.Add(record);
-                await PersonalRecords.SaveMedicalMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month, monthRecords);
-            }
-            else
-            {
-                if (!DateOnly.TryParse(tab.SavedMedicalDate, out var previousDate))
-                    throw new IOException("The saved medical record date is unavailable. Reopen the record before editing.");
-                var previousStorageMonth = ActiveTab.SavedMedicalStorageMonth ?? new DateOnly(previousDate.Year, previousDate.Month, 1);
-                var previousMonth = await PersonalRecords.GetMedicalMonthAsync(previousStorageMonth.Year, previousStorageMonth.Month);
-                var previous = previousMonth.FirstOrDefault(x => x.Id == tab.SavedMedicalId)
-                    ?? throw new IOException("The saved medical record could not be found in its original month.");
-                record.FamilyMemberId = previous.FamilyMemberId;
-                record.FamilyMemberName = previous.FamilyMemberName;
-                record.PastedReportText = previous.PastedReportText;
-                record.CreatedUtc = previous.CreatedUtc;
-                if (previousStorageMonth.Year != destinationMonthDate.Year || previousStorageMonth.Month != destinationMonthDate.Month)
-                {
-                    var destinationMonth = await PersonalRecords.GetMedicalMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month);
-                    destinationMonth.Add(record);
-                    await PersonalRecords.SaveMedicalMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month, destinationMonth);
-                    previousMonth.RemoveAll(x => x.Id == record.Id);
-                    await PersonalRecords.SaveMedicalMonthAsync(previousStorageMonth.Year, previousStorageMonth.Month, previousMonth);
-                }
-                else
-                {
-                    var index = previousMonth.FindIndex(x => x.Id == record.Id);
-                    if (index < 0) throw new IOException("The saved medical record could not be found in its destination month.");
-                    previousMonth[index] = record;
-                    await PersonalRecords.SaveMedicalMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month, previousMonth);
-                }
-            }
+            await PersonalRecords.SaveMedicalRecordAsync(record);
             tab.SavedMedicalId = record.Id;
             tab.SavedMedicalDate = recordedDate.ToString("yyyy-MM-dd");
             tab.SavedMedicalStorageMonth = destinationMonthDate;
@@ -2397,7 +2364,7 @@ saving = true;
 saving = true;
         try
         {
-            var destinationMonthDate = ActiveTab.WorkingMonth;
+            var destinationMonthDate = new DateOnly(transactionDate.Year, transactionDate.Month, 1);
             var financeCategory = string.IsNullOrWhiteSpace(tab.FinanceCategory) ? "Miscellaneous" : tab.FinanceCategory.Trim();
             var contributors = await PersonalRecords.GetFinanceContributorsAsync();
             var record = new FinanceRecord
@@ -2412,42 +2379,14 @@ saving = true;
                 Notes = tab.Description,
                 Source = "Manual"
             };
-            if (string.IsNullOrWhiteSpace(tab.SavedFinanceId))
+            var previousDate = await PersonalRecords.SaveFinanceRecordAsync(record);
+            if (previousDate.HasValue)
             {
-                var monthRecords = await PersonalRecords.GetFinanceMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month);
-                monthRecords.Add(record);
-                await PersonalRecords.SaveFinanceMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month, monthRecords);
-            }
-            else
-            {
-                if (!DateOnly.TryParse(tab.SavedFinanceDate, out var previousDate))
-                    throw new IOException("The saved transaction date is unavailable. Reopen the transaction before editing.");
-                var previousStorageMonth = ActiveTab.SavedFinanceStorageMonth ?? new DateOnly(previousDate.Year, previousDate.Month, 1);
-                var previousMonth = await PersonalRecords.GetFinanceMonthAsync(previousStorageMonth.Year, previousStorageMonth.Month);
-                var previous = previousMonth.FirstOrDefault(x => x.Id == tab.SavedFinanceId)
-                    ?? throw new IOException("The saved transaction could not be found in its original month.");
-                record.Contributions = previous.Contributions;
-                record.BillItems = previous.BillItems;
-                record.BillPrintedTotal = previous.BillPrintedTotal;
-                record.PastedSourceText = previous.PastedSourceText;
-                record.Source = previous.Source;
-                record.PaymentSettlementId = previous.PaymentSettlementId;
-                record.CreatedUtc = previous.CreatedUtc;
-                if (previousStorageMonth.Year != destinationMonthDate.Year || previousStorageMonth.Month != destinationMonthDate.Month)
+                var previousMonthDate = new DateOnly(previousDate.Value.Year, previousDate.Value.Month, 1);
+                if (previousMonthDate != destinationMonthDate)
                 {
-                    var destinationMonth = await PersonalRecords.GetFinanceMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month);
-                    destinationMonth.Add(record);
-                    await PersonalRecords.SaveFinanceMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month, destinationMonth);
-                    previousMonth.RemoveAll(x => x.Id == record.Id);
-                    await PersonalRecords.SaveFinanceMonthAsync(previousStorageMonth.Year, previousStorageMonth.Month, previousMonth);
-                    await FinanceBalanceReminders.SyncMonthAsync(previousMonth, contributors, previousStorageMonth.Year, previousStorageMonth.Month);
-                }
-                else
-                {
-                    var index = previousMonth.FindIndex(x => x.Id == record.Id);
-                    if (index < 0) throw new IOException("The saved transaction could not be found in its destination month.");
-                    previousMonth[index] = record;
-                    await PersonalRecords.SaveFinanceMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month, previousMonth);
+                    var previousMonth = await PersonalRecords.GetFinanceMonthAsync(previousMonthDate.Year, previousMonthDate.Month);
+                    await FinanceBalanceReminders.SyncMonthAsync(previousMonth, contributors, previousMonthDate.Year, previousMonthDate.Month);
                 }
             }
             var savedMonth = await PersonalRecords.GetFinanceMonthAsync(destinationMonthDate.Year, destinationMonthDate.Month);

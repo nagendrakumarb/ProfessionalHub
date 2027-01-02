@@ -370,6 +370,41 @@ public sealed class PersonalRecordsService(
         }
     }
 
+    /// <summary>
+    /// Saves one Finance entity directly by its stable ID. Monthly screens are views over
+    /// this canonical collection; a Notepad edit must never replace a month snapshot.
+    /// </summary>
+    public async Task<DateOnly?> SaveFinanceRecordAsync(FinanceRecord record)
+    {
+        if (string.IsNullOrWhiteSpace(record.Id))
+            throw new ArgumentException("A stable Finance record ID is required.", nameof(record));
+
+        var existing = await financeHome.LocateAsync(record.Id);
+        if (existing is null)
+        {
+            var created = await financeCreateHome.CreateAsync(record);
+            if (!created.Success)
+                throw new IOException($"Could not create finance record '{record.Id}'.");
+            return null;
+        }
+
+        var previousDate = existing.TransactionDate;
+        await UpdateWithLeaseAsync(financeHome, record.Id, "Notepad Finance editor", working =>
+        {
+            // These fields are maintained by bill parsing, contribution allocation and
+            // payment workflows, not by the lightweight Notepad form.
+            record.Contributions = working.Contributions;
+            record.BillItems = working.BillItems;
+            record.BillPrintedTotal = working.BillPrintedTotal;
+            record.PastedSourceText = working.PastedSourceText;
+            record.Source = working.Source;
+            record.PaymentSettlementId = working.PaymentSettlementId;
+            record.CreatedUtc = working.CreatedUtc;
+            CopyInto(record, working);
+        });
+        return previousDate;
+    }
+
     public async Task<List<FinanceContributor>> GetFinanceContributorsAsync() =>
         await contributorCatalog.ReadAllPagesAsync();
 
@@ -411,6 +446,38 @@ public sealed class PersonalRecordsService(
         {
             await DeleteWithLeaseAsync(medicalHome, medicalDeleteHome, removed.Id, "Medical records delete");
         }
+    }
+
+    /// <summary>
+    /// Saves one Health/MedicalRecords entity directly by its stable ID. The month index
+    /// is maintained by canonical storage from RecordedDate, independently of this editor.
+    /// </summary>
+    public async Task<DateOnly?> SaveMedicalRecordAsync(MedicalRecord record)
+    {
+        if (string.IsNullOrWhiteSpace(record.Id))
+            throw new ArgumentException("A stable Medical Record ID is required.", nameof(record));
+
+        var existing = await medicalHome.LocateAsync(record.Id);
+        if (existing is null)
+        {
+            var created = await medicalCreateHome.CreateAsync(record);
+            if (!created.Success)
+                throw new IOException($"Could not create medical record '{record.Id}'.");
+            return null;
+        }
+
+        var previousDate = existing.RecordedDate;
+        await UpdateWithLeaseAsync(medicalHome, record.Id, "Notepad Medical Records editor", working =>
+        {
+            // Preserve report-import and family attribution data that the lightweight
+            // Notepad form does not expose.
+            record.FamilyMemberId = working.FamilyMemberId;
+            record.FamilyMemberName = working.FamilyMemberName;
+            record.PastedReportText = working.PastedReportText;
+            record.CreatedUtc = working.CreatedUtc;
+            CopyInto(record, working);
+        });
+        return previousDate;
     }
 
     private static async Task<DateTimeOffset> SaveShelfAsync<T>(
