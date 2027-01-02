@@ -15,8 +15,8 @@ public sealed class CareerDocumentHome(ModuleRecordRepository records) : ICanoni
     private const string Entity = "Documents";
     private static string NormalizeKey(string key) => key.StartsWith("career/", StringComparison.OrdinalIgnoreCase) ? key : "career/" + key;
 
-    public ValueTask<CareerDocument?> LocateAsync(string key, CancellationToken ct = default) =>
-        records.GetAsync<CareerDocument>(Module, Entity, NormalizeKey(key), ct);
+    public async ValueTask<CareerDocument?> LocateAsync(string key, CancellationToken ct = default) =>
+        await records.GetAsync<CareerDocument>(Module, Entity, NormalizeKey(key), ct);
 
     public async ValueTask<CheckoutLease<string, CareerDocument>> CheckoutAsync(string key, CancellationToken ct = default) =>
         await records.CheckoutAsync<CareerDocument>(Module, Entity, NormalizeKey(key), "Career document editor", ct);

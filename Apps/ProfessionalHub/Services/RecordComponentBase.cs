@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using ProfessionalHub.CanonicalWorkspace;
 
 namespace ProfessionalHub.Services;
 
