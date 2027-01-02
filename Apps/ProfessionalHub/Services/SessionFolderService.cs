@@ -8,7 +8,7 @@ namespace ProfessionalHub.Services;
 /// only for the private JS interop payload; session-folder.js converts it to YAML
 /// before writing and converts YAML back to JSON before returning it to .NET.
 /// </summary>
-public sealed class SessionYamlStore(IJSRuntime js)
+public sealed class SessionFolderService(IJSRuntime js)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 

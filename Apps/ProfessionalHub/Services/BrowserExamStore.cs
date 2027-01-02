@@ -7,7 +7,7 @@ namespace ProfessionalHub.Services;
 /// Exam data is serialized to feature-specific YAML files in the session-authorized provider.
 /// </summary>
 public sealed class BrowserExamStore(
-    SessionYamlStore json,
+    SessionFolderService json,
     ModuleRecordRepository records,
     Microsoft.JSInterop.IJSRuntime js)
 {

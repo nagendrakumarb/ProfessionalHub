@@ -289,7 +289,7 @@ public sealed class HouseholdStockItem
 }
 
 public sealed class PersonalRecordsService(
-    SessionYamlStore json,
+    SessionFolderService json,
     ModuleRecordRepository records)
 {
     private readonly ModuleRecordRepository moduleRecords = records;

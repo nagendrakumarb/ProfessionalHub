@@ -26,7 +26,7 @@ builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredServ
 builder.Services.AddScoped<BrowserExamStore>();
 builder.Services.AddScoped<GlobalProgressService>();
 builder.Services.AddScoped<GlobalToastService>();
-builder.Services.AddScoped<SessionYamlStore>();
+builder.Services.AddScoped<SessionFolderService>();
 builder.Services.AddScoped<ProfessionalHub.Storage.IngestionService>();
 builder.Services.AddScoped<ProfessionalHub.Storage.ExceptionEngine>();
 builder.Services.AddScoped<ProfessionalHub.Storage.IYamlRecordProvider, BrowserYamlRecordProvider>();
