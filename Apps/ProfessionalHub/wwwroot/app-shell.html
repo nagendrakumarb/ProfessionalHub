@@ -18,7 +18,7 @@
         .ph-startup-card p { margin: 2px 0 0; color: #627d98; font-size: .98rem; }
         .ph-startup-spinner { width: 28px; height: 28px; border: 3px solid #dce8ef; border-top-color: #117f77; border-radius: 50%; animation: ph-startup-spin .8s linear infinite; }
         @keyframes ph-startup-spin { to { transform: rotate(360deg); } }
-        .ph-public-fallback { max-width: 1040px; margin: 0 auto; padding: 18px 24px 64px; color: #17324d; font: 16px/1.75 Inter, ui-sans-serif, system-ui, sans-serif; }
+        .ph-public-fallback { display: none; max-width: 1040px; margin: 0 auto; padding: 18px 24px 64px; color: #17324d; font: 16px/1.75 Inter, ui-sans-serif, system-ui, sans-serif; }
         .ph-public-fallback h1 { margin: 12px 0; font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.12; }
         .ph-public-fallback h2 { margin: 34px 0 10px; font-size: 1.55rem; }
         .ph-public-fallback h3 { margin: 20px 0 6px; font-size: 1.12rem; }
@@ -31,7 +31,7 @@
         @media (max-width: 640px) { .ph-public-fallback { padding-inline: 18px; } .ph-public-header { align-items: flex-start; flex-direction: column; } }
         @media (prefers-reduced-motion: reduce) { .ph-startup-spinner { animation-duration: 2.5s; } }
     </style>
-    <noscript><style>.ph-startup-screen { display: none !important; }</style></noscript>
+    <noscript><style>.ph-startup-screen { display: none !important; } .ph-public-fallback { display: block; }</style></noscript>
 
     <!-- Stylesheets -->
     <link rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.min.css" />
