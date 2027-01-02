@@ -398,16 +398,6 @@ window.professionalHub.sessionFolder = {
         "finance-records.yaml": ["Finance","Transactions","id"],
         "medical-records.yaml": ["Health","MedicalRecords","id"]
     },
-    recordStates: {
-        "candidate-profile.yaml": ["Career","Profile","current"], "financial-year.yaml": ["Finance","Configuration","current"], "site-activity.yaml": ["Activity","Events","current"],
-        "storage-config.yaml": ["Settings","FeatureConfiguration","current"], "storage-provider.yaml": ["Settings","StorageProvider","current"],
-        "provider-configuration.yaml": ["Settings","JobProviders","current"], "agent-settings.yaml": ["Settings","AIConnections","current"], "user-preferences.yaml": ["Settings","Preferences","current"],
-        "job-search-settings.yaml": ["Career","JobSearchSettings","current"], "job-cache-settings.yaml": ["Career","JobCacheSettings","current"],
-        "job-search-cache.yaml": ["Career","JobSearchCache","current"], "resume-preferences.yaml": ["Career","ResumePreferences","current"],
-        "publishing-configuration.yaml": ["Communications","PublishingConfiguration","current"], "communication-settings.yaml": ["Communications","Settings","current"],
-        "weather-preferences.yaml": ["Settings","Weather","current"], "browser-preferences.yaml": ["Settings","BrowserPreferences","current"],
-        "notification-deduplication.yaml": ["Notifications","Deduplication","current"], "communication-settings.yaml": ["Communications","Settings","current"],
-    },
     recordCollectionVersions: new Map(),
 
     async getDirectoryForFile(fileName, create = false, yearMonth = null) {
@@ -532,17 +522,6 @@ window.professionalHub.sessionFolder = {
         } catch (error) {
             console.error("[ProfessionalHub] Could not discard unreadable published exam record:", path, error);
         }
-    },
-    parseRecordState(yaml, module, entity, id, fileName) {
-        let payload;
-        try { payload = window.professionalHub.yaml.parse(yaml); }
-        catch { throw new Error(`Record settings ${fileName} contains invalid YAML.`); }
-        const metadata = payload?.recordMetadata;
-        if (!metadata || !Object.prototype.hasOwnProperty.call(payload, "record")
-            || metadata.moduleName !== module || metadata.entityFolder !== entity
-            || String(metadata.entityId) !== String(id))
-            throw new Error(`Record settings key mismatch for ${fileName}.`);
-        return payload.record;
     },
     // IndexedDB is used only for browser connection handles and transient local
     // attempt-recovery drafts. Record feature records remain YAML files in the
@@ -975,93 +954,6 @@ window.professionalHub.sessionFolder = {
         }
         return { items, total: eligible.length, hasMore: start + size < eligible.length, versions };
     },
-    async readRecordState(fileName) {
-        const config=this.recordStates[fileName];if(!config)throw new Error(`No record state is registered for ${fileName}.`);
-        const [module,entity,id]=config,path=`${module}/${entity}/${this.recordIdSegment(id)}.yaml`,saved=await this.readYamlRecord(path);
-        if(!saved){
-            // Adopt legacy root-level settings without deleting the original file.
-            const legacy=await this.readYamlRecord(fileName);
-            if(!legacy)return null;
-            const record=window.professionalHub.yaml.parse(legacy.yaml);
-            await this.writeRecordState(fileName,record);
-            return record;
-        }
-        const record=this.parseRecordState(saved.yaml,module,entity,id,fileName);
-        this.recordCollectionVersions.set(path,saved.versionToken);return record;
-    },
-    async writeRecordState(fileName, record) {
-        const config=this.recordStates[fileName];if(!config)throw new Error(`No record state is registered for ${fileName}.`);
-        const [module,entity,id]=config,path=`${module}/${entity}/${this.recordIdSegment(id)}.yaml`,current=await this.readYamlRecord(path),known=this.recordCollectionVersions.get(path),expected=known??current?.versionToken??null,now=new Date().toISOString();
-        if(current)this.parseRecordState(current.yaml,module,entity,id,fileName);
-        if(current&&known&&known!==current.versionToken)throw new Error(`Settings '${fileName}' changed in another window. Reload before saving.`);
-        const yaml=this.serializeRecordDocument({recordMetadata:{moduleName:module,entityFolder:entity,entityId:id,lastModifiedUtc:now},record}),result=await this.writeYamlRecord(path,yaml,expected);
-        if(!result.success)throw new Error(result.conflictDetected?`Settings '${fileName}' changed in another window. Reload before saving.`:`Could not save record settings '${fileName}'.`);
-        this.recordCollectionVersions.set(path,result.newVersionToken);this.lastSavedUtc=now;return now;
-    },
-    async updateCandidateSettings(updatesJson) {
-        const updates = JSON.parse(updatesJson || "{}");
-        if (!updates || typeof updates !== "object" || Array.isArray(updates))
-            throw new Error("Candidate settings updates must be an object.");
-        const keys = Object.keys(updates);
-        if (!keys.length) return new Date().toISOString();
-        for (const key of keys)
-            if (typeof updates[key] !== "string")
-                throw new Error("Candidate setting values must be strings.");
-        if (!(await this.isFeatureEnabled("candidate-profile.yaml")))
-            throw new Error("This feature is turned off in Data Source Settings.");
-        const operation = async () => {
-            for (let attempt = 0; attempt < 5; attempt++) {
-                const settings = await this.readRecordState("candidate-profile.yaml") || {};
-                for (const key of keys) settings[key] = updates[key];
-                try {
-                    return await this.writeRecordState("candidate-profile.yaml", settings);
-                } catch (error) {
-                    if (attempt === 4 || !/changed in another window|conflict|version/i.test(String(error?.message || error)))
-                        throw error;
-                }
-            }
-            throw new Error("Candidate settings changed repeatedly in another window. Retry the save.");
-        };
-        const lock = "ph-record-state:Career/CandidateProfile/current";
-        return window.navigator?.locks?.request
-            ? window.navigator.locks.request(lock, { mode: "exclusive" }, operation)
-            : operation();
-    },
-    async trackSiteActivity(ownerId, page) {
-        const operation = async () => {
-            for (let attempt = 0; attempt < 5; attempt++) {
-                const state = await this.readRecordState("site-activity.yaml") || {
-                    version: 2, totalVisits: 0, anonymousVisits: 0, signedInVisits: 0, users: {}, pages: {}
-                };
-                const safePage = String(page || "/").split(/[?#]/, 1)[0].slice(0, 180) || "/";
-                state.totalVisits = (Number(state.totalVisits) || 0) + 1;
-                state.pages = state.pages || {};
-                state.pages[safePage] = (Number(state.pages[safePage]) || 0) + 1;
-                state.users = state.users || {};
-                if (!ownerId || ownerId === "local") {
-                    state.anonymousVisits = (Number(state.anonymousVisits) || 0) + 1;
-                } else {
-                    state.signedInVisits = (Number(state.signedInVisits) || 0) + 1;
-                    const user = state.users[ownerId] || { visits: 0, lastSeenUtc: "" };
-                    user.visits = (Number(user.visits) || 0) + 1;
-                    user.lastSeenUtc = new Date().toISOString();
-                    state.users[ownerId] = user;
-                }
-                try {
-                    await this.writeRecordState("site-activity.yaml", state);
-                    return JSON.stringify(state);
-                } catch (error) {
-                    if (attempt === 4 || !/changed in another window|conflict|version/i.test(String(error?.message || error)))
-                        throw error;
-                }
-            }
-            throw new Error("Site activity changed repeatedly in another window. Retry the visit update.");
-        };
-        const lock = "ph-record-state:Activity/Events/current";
-        return window.navigator?.locks?.request
-            ? window.navigator.locks.request(lock, { mode: "exclusive" }, operation)
-            : operation();
-    },
     async readRecordCollectionItem(fileName, id) {
         const config=this.recordCollections[fileName];
         if(!config)throw new Error(`No record collection is registered for ${fileName}.`);
@@ -1415,27 +1307,58 @@ window.professionalHub.sessionFolder = {
 
     async loadFeatureConfig() {
         if (this.featureConfigCacheExpiresAt > Date.now()) return this.featureConfigCache;
-        if (this.recordStates["storage-config.yaml"]) {
-            const record=await this.readRecordState("storage-config.yaml");
-            this.featureConfigCache=record??null;
-            this.featureConfigCacheExpiresAt=Date.now()+30000;
-            return this.featureConfigCache;
+        if (!this.handle) {
+            this.featureConfigCache = null;
+            this.featureConfigCacheExpiresAt = Date.now() + 30000;
+            return null;
         }
-        if(!this.handle){this.featureConfigCache=null;this.featureConfigCacheExpiresAt=Date.now()+30000;return null;}
         if (this.featureConfigLoadTask) return this.featureConfigLoadTask;
         this.featureConfigLoadTask = (async () => {
+            const relativePath = "Settings/FeatureConfiguration/current.yaml";
+            const saved = await this.readYamlRecord(relativePath);
+            if (saved) {
+                const payload = this.parseRecordDocument(saved.yaml);
+                const metadata = payload?.recordMetadata;
+                if (!metadata || metadata.moduleName !== "Settings"
+                    || metadata.entityFolder !== "FeatureConfiguration"
+                    || String(metadata.entityId) !== "current"
+                    || !Object.prototype.hasOwnProperty.call(payload, "record"))
+                    throw new Error("Feature settings record has invalid module identity metadata.");
+                this.recordCollectionVersions.set(relativePath, saved.versionToken);
+                return payload.record;
+            }
+
+            // One-time adoption of the previous root-level settings file. Write the
+            // module-owned record first; remove the old file only after that write succeeds.
             const root = await this.requireRoot(false);
             const configDir = await this.childDirectory(root, "Configuration", false);
             if (!configDir) return null;
-            try { return window.professionalHub.yaml.parse(await (await (await configDir.getFileHandle("storage-config.yaml")).getFile()).text()); }
-            catch (error) { if (error?.name === "NotFoundError") return null; throw error; }
+            try {
+                const legacyHandle = await configDir.getFileHandle("storage-config.yaml");
+                const legacyText = await (await legacyHandle.getFile()).text();
+                const record = window.professionalHub.yaml.parse(legacyText);
+                const now = new Date().toISOString();
+                const yaml = this.serializeRecordDocument({
+                    recordMetadata: { moduleName: "Settings", entityFolder: "FeatureConfiguration", entityId: "current", lastModifiedUtc: now },
+                    record
+                });
+                const written = await this.writeYamlRecord(relativePath, yaml, null, record);
+                if (!written?.success) throw new Error("Could not migrate feature settings into module storage.");
+                try { await configDir.removeEntry("storage-config.yaml"); } catch (error) { if (error?.name !== "NotFoundError") throw error; }
+                return record;
+            } catch (error) {
+                if (error?.name === "NotFoundError") return null;
+                throw error;
+            }
         })();
         try {
             const config = await this.featureConfigLoadTask;
             this.featureConfigCache = config;
             this.featureConfigCacheExpiresAt = Date.now() + 30000;
             return config;
-        } finally { this.featureConfigLoadTask = null; }
+        } finally {
+            this.featureConfigLoadTask = null;
+        }
     },
 
     validateName(fileName) {
