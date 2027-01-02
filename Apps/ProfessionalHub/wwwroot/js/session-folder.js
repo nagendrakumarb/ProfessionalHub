@@ -875,24 +875,6 @@ window.professionalHub.sessionFolder = {
         for (const key of this.yamlRecordDrivePageTokens.keys())
             if (key.startsWith(`${prefix}|`)) this.yamlRecordDrivePageTokens.delete(key);
     },
-    async readRecordCollection(fileName) {
-        if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
-        const config=this.recordCollections[fileName];if(!config)throw new Error(`No record collection is registered for ${fileName}.`);
-        const [module,entity]=config,prefix=`${module}/${entity}`,paths=(await this.listYamlRecords(prefix)).filter(path=>!this.isOperationalExposureLedgerPath(path)),records=[];
-        // Read in bounded batches: avoid both serial file round-trips and an
-        // unbounded Promise.all when a collection contains many records.
-        const savedEntries=[];
-        for(let offset=0;offset<paths.length;offset+=12)
-            savedEntries.push(...await Promise.all(paths.slice(offset,offset+12).map(path=>this.readYamlRecord(path))));
-        for(let index=0;index<paths.length;index++){
-            const path=paths[index],saved=savedEntries[index];if(!saved)continue;
-            const parsed=this.tryParseRecordEntity(saved.yaml,module,entity,config[2],path);
-            if(!parsed){await this.discardUnreadablePublishedExam(path,saved);continue;}
-            const {record}=parsed;
-            records.push(record);this.recordCollectionVersions.set(path,saved.versionToken);
-        }
-        return records;
-    },
     async readYamlRecordPage(fileName, offset = 0, limit = 30, minimumModifiedUtc = "") {
         const config=this.recordCollections[fileName];if(!config)throw new Error(`No record collection is registered for ${fileName}.`);
         this.ensureYamlRecordChangeChannel();
@@ -1092,65 +1074,6 @@ window.professionalHub.sessionFolder = {
         const {record}=this.parseRecordEntity(saved.yaml,module,entity,idField,path);
         this.recordCollectionVersions.set(path,saved.versionToken);
         return record;
-    },
-    async writeRecordCollectionItem(fileName, record) {
-        const config=this.recordCollections[fileName];
-        if(!config)throw new Error(`No record collection is registered for ${fileName}.`);
-        if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
-        const [module,entity,idField]=config;
-        let id=record?.[idField];
-        if(id==null||String(id).trim()==="")throw new Error(`A ${entity} record is missing its stable ${idField}.`);
-        if(fileName==="career-documents.yaml"&&!String(id).startsWith("career/")){id="career/"+id;record[idField]=id;}
-        const path=`${module}/${entity}/${this.recordIdSegment(id)}.yaml`;
-        const current=await this.readYamlRecord(path),known=this.recordCollectionVersions.get(path);
-        const expected=known??current?.versionToken??null;
-        if(current&&known&&known!==current.versionToken)throw new Error(`Record '${id}' changed in another window. Reload the latest data before saving.`);
-        const stable=value=>Array.isArray(value)?`[${value.map(stable).join(",")}]`:value&&typeof value==="object"?`{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`:JSON.stringify(value);
-        if(current){
-            try {
-                const prior=this.parseRecordEntity(current.yaml,module,entity,idField,path).record;
-                if(stable(prior)===stable(record)){this.recordCollectionVersions.set(path,current.versionToken);return this.lastSavedUtc;}
-            } catch (error) {
-                // Preserve the malformed source in record version history, then replace it
-                // with the validated record supplied by the caller. A damaged old attempt must
-                // not block future submissions for this same stable attempt ID.
-                console.warn("[ProfessionalHub] Replacing an unreadable module record:",path,error);
-            }
-        }
-        const now=new Date().toISOString();
-        const yaml=this.serializeRecordDocument({recordMetadata:{moduleName:module,entityFolder:entity,entityId:String(id),lastModifiedUtc:now},record});
-        const result=await this.writeYamlRecord(path,yaml,expected,record);
-        if(!result.success){if(result.conflictDetected)throw new Error(`Record '${id}' changed in storage. Reload the latest data before saving.`);throw new Error(`Could not save record ${entity} record '${id}'.`);}
-        this.recordCollectionVersions.set(path,result.newVersionToken);
-        this.lastSavedUtc=now;
-        return now;
-    },
-    async deleteRecordCollectionItem(fileName, id) {
-        if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
-        const config=this.recordCollections[fileName];
-        if(!config)throw new Error(`No record collection is registered for ${fileName}.`);
-        const [module,entity]=config;
-        if(fileName==="career-documents.yaml"&&!String(id).startsWith("career/"))id="career/"+id;
-        const path=`${module}/${entity}/${this.recordIdSegment(id)}.yaml`;
-        const current=await this.readYamlRecord(path);
-        if(!current)return false;
-        const known=this.recordCollectionVersions.get(path);
-        if(known&&known!==current.versionToken)throw new Error(`Record '${id}' changed in another window. Reload before deleting it.`);
-        const result=await this.deleteYamlRecord(path,known??current.versionToken);
-        this.recordCollectionVersions.delete(path);
-        return result;
-    },
-    async writeRecordCollection(fileName, records) {
-        if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
-        const config=this.recordCollections[fileName];if(!config)throw new Error(`No record collection is registered for ${fileName}.`);
-        if(!Array.isArray(records))throw new Error("A record collection must be an array.");
-        const [module,entity,idField]=config,folder=`${module}/${entity}`,incoming=new Map();
-        for(const record of records){let id=record?.[idField];if(id==null||String(id).trim()==="")throw new Error(`A ${entity} record is missing its stable ${idField}.`);if(fileName==="career-documents.yaml"&&!String(id).startsWith("career/")){id="career/"+id;record[idField]=id;}const path=`${folder}/${this.recordIdSegment(id)}.yaml`;if(incoming.has(path))throw new Error(`Duplicate ${entity} key '${id}' in one save.`);incoming.set(path,{id:String(id),record});}
-        const now=new Date().toISOString();
-        const stable=value=>Array.isArray(value)?`[${value.map(stable).join(",")}]`:value&&typeof value==="object"?`{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`:JSON.stringify(value);
-        for(const [path,{id,record}] of incoming){const current=await this.readYamlRecord(path),known=this.recordCollectionVersions.get(path),expected=known??current?.versionToken??null;if(current&&known&&current.versionToken!==known)throw new Error(`Record '${id}' changed in another window. Reload the latest data before saving.`);if(current){const prior=this.parseRecordEntity(current.yaml,module,entity,idField,path).record;if(stable(prior)===stable(record)){this.recordCollectionVersions.set(path,current.versionToken);continue;}}const yaml=this.serializeRecordDocument({recordMetadata:{moduleName:module,entityFolder:entity,entityId:id,lastModifiedUtc:now},record});const result=await this.writeYamlRecord(path,yaml,expected,record);if(!result.success){if(result.conflictDetected)throw new Error(`Record '${id}' changed in storage. Reload the latest data before saving.`);throw new Error(`Could not save record ${entity} record '${id}'.`);}this.recordCollectionVersions.set(path,result.newVersionToken);}
-        // Bulk writes are upserts, not implicit collection replacement.
-        this.lastSavedUtc=now;return now;
     },
     async writeYamlRecordBatch(requests = []) {
         const results = [];
@@ -1396,74 +1319,6 @@ window.professionalHub.sessionFolder = {
         }
     },
 
-    async readYaml(fileName, skipFeatureCheck = false) {
-        this.validateName(fileName);
-        if (!skipFeatureCheck && fileName !== "storage-config.yaml" && !(await this.isFeatureEnabled(fileName))) return null;
-        if(this.recordStates[fileName]){const record=await this.readRecordState(fileName);return record==null?null:JSON.stringify(record);}
-        if(this.recordCollections[fileName]){return JSON.stringify(await this.readRecordCollection(fileName));}
-        if (this.monthlyFiles.has(fileName)) {
-            const userData = await this.userDataDirectory(false);
-            if (!userData) return "[]";
-            const rows = [];
-            for await (const [name, entry] of userData.entries()) {
-                if (entry.kind !== "directory" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(name)) continue;
-                try {
-                    const text = await (await (await entry.getFileHandle(fileName)).getFile()).text();
-                    const parsed = window.professionalHub.yaml.parse(text);
-                    if (Array.isArray(parsed)) rows.push(...parsed);
-                } catch (error) { if (error?.name !== "NotFoundError") throw error; }
-            }
-            return JSON.stringify(rows);
-        }
-        const directory = await this.getDirectoryForFile(fileName, false);
-        if (!directory) return null;
-        try {
-            const file = await (await directory.getFileHandle(fileName)).getFile();
-            if (!file.size) return null;
-            const parsed = window.professionalHub.yaml.parse(await file.text());
-            if (fileName === "storage-config.yaml") this.invalidateFeatureConfig(parsed);
-            return JSON.stringify(parsed);
-        } catch (error) {
-            if (error?.name === "NotFoundError") return null;
-            throw error;
-        }
-    },
-
-    async writeYaml(fileName, json, skipFeatureCheck) {
-        this.validateName(fileName);
-        const value = JSON.parse(json);
-        if (!skipFeatureCheck && fileName !== "storage-config.yaml" && !(await this.isFeatureEnabled(fileName)))
-            throw new Error("This feature is turned off. Enable it in Data Source Settings and apply your choices.");
-        if(this.recordStates[fileName]){const saved=await this.writeRecordState(fileName,value);if(fileName==="storage-config.yaml")this.invalidateFeatureConfig(value);return saved;}
-        if(this.recordCollections[fileName]){
-                await this.writeRecordCollection(fileName,value);
-            if(fileName==="storage-config.yaml")this.invalidateFeatureConfig(value);
-            return this.lastSavedUtc;
-        }
-        if (this.monthlyFiles.has(fileName) && Array.isArray(value)) {
-            const groups = new Map();
-            for (const item of value) {
-                const key = this.getRecordMonth(fileName, item || {});
-                if (!groups.has(key)) groups.set(key, []);
-                groups.get(key).push(item);
-            }
-            const userData = await this.userDataDirectory(true);
-            for await (const [name, entry] of userData.entries()) {
-                if (entry.kind === "directory" && /^\d{4}-(0[1-9]|1[0-2])$/.test(name) && !groups.has(name)) groups.set(name, []);
-            }
-            for (const [month, records] of groups) {
-                const directory = await this.childDirectory(userData, month, true);
-                await this.writeYamlInDirectory(directory, fileName, records);
-            }
-        } else {
-            const directory = await this.getDirectoryForFile(fileName, true);
-            await this.writeYamlInDirectory(directory, fileName, value);
-        }
-        if (fileName === "storage-config.yaml") this.invalidateFeatureConfig(value);
-        this.lastSavedUtc = new Date().toISOString();
-        return this.lastSavedUtc;
-    },
-
     async readMonthYaml(fileName, yearMonth) {
         this.validateName(fileName);
         if (!(await this.isFeatureEnabled(fileName))) return null;
@@ -1481,22 +1336,6 @@ window.professionalHub.sessionFolder = {
         if (!directory) return "[]";
         try { return JSON.stringify(window.professionalHub.yaml.parse(await (await (await directory.getFileHandle(fileName)).getFile()).text())); }
         catch (error) { if (error?.name === "NotFoundError") return "[]"; throw error; }
-    },
-
-    async writeMonthYaml(fileName, yearMonth, json) {
-        this.validateName(fileName);
-        const value = JSON.parse(json);
-        if (!(await this.isFeatureEnabled(fileName))) throw new Error("This feature is turned off in Data Source Settings.");
-        if(this.recordCollections[fileName]){
-                const incoming=Array.isArray(value)?value:[];
-            for(const record of incoming)await this.writeRecordCollectionItem(fileName,record);
-            this.lastSavedUtc=new Date().toISOString();
-            return this.lastSavedUtc;
-        }
-        const directory = await this.getDirectoryForFile(fileName, true, yearMonth);
-        await this.writeYamlInDirectory(directory, fileName, value);
-        this.lastSavedUtc = new Date().toISOString();
-        return this.lastSavedUtc;
     },
 
     async listYamlFiles() {

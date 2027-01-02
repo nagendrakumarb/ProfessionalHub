@@ -36,18 +36,7 @@ public sealed class SessionYamlStore(IJSRuntime js)
         return string.IsNullOrWhiteSpace(json) ? default : JsonSerializer.Deserialize<T>(json, JsonOptions);
     }
 
-    public async Task<DateTimeOffset> WriteMonthAsync<T>(string fileName, int year, int month, T value)
-    {
-        var json = JsonSerializer.Serialize(value, JsonOptions);
-        var saved = await js.InvokeAsync<string>("professionalHub.sessionFolder.writeMonthYaml", fileName, $"{year:0000}-{month:00}", json);
-        return DateTimeOffset.TryParse(saved, out var timestamp) ? timestamp : DateTimeOffset.UtcNow;
-    }
 
-    public async Task<DateTimeOffset> WriteEmptyAsync(string fileName, bool asArray, bool skipFeatureCheck = false)
-    {
-        var saved = await js.InvokeAsync<string>("professionalHub.sessionFolder.writeYaml", fileName, asArray ? "[]" : "{}", skipFeatureCheck);
-        return DateTimeOffset.TryParse(saved, out var timestamp) ? timestamp : DateTimeOffset.UtcNow;
-    }
 }
 
 public sealed class SessionFolderStatus
