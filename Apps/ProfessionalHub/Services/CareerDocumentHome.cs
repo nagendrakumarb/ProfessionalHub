@@ -1,3 +1,5 @@
+using ProfessionalHub.CanonicalWorkspace;
+
 namespace ProfessionalHub.Services;
 
 public interface ICareerDocumentCatalog

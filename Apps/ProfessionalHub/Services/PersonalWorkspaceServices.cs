@@ -5,6 +5,7 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using Microsoft.JSInterop;
+using ProfessionalHub.CanonicalWorkspace;
 
 namespace ProfessionalHub.Services;
 
@@ -112,7 +113,7 @@ public sealed class ResumeHeadingStyleService
     }
 }
 
-public sealed class FinanceRecord
+public sealed class FinanceRecord : ICanonicalEntity<string>
 {
     public string ModuleName => "Finance";
     public string EntityFolder => "Transactions";
@@ -138,7 +139,7 @@ public sealed class FinanceRecord
     public int Year => TransactionDate.Year;
 }
 
-public sealed class PaymentSettlement
+public sealed class PaymentSettlement : ICanonicalEntity<string>
 {
     public string ModuleName => "Finance";
     public string EntityFolder => "Settlements";
@@ -169,7 +170,7 @@ public sealed class PaymentSettlement
     public DateTimeOffset? SubmittedUtc { get; set; }
 }
 
-public sealed class FinanceContributor
+public sealed class FinanceContributor : ICanonicalEntity<string>
 {
     public string ModuleName => "Finance";
     public string EntityFolder => "Contributors";
@@ -211,7 +212,7 @@ public sealed class FinanceBillLine
     public List<string> AppliedSettlementIds { get; set; } = [];
 }
 
-public sealed class FinancialYearOptions
+public sealed class FinancialYearOptions : ICanonicalEntity<string>
 {
     public string Id => "current";
     public string ModuleName => "Finance";
@@ -224,7 +225,7 @@ public sealed class FinancialYearOptions
     public int EndYearFor(int startYear) => StartMonth == 1 ? startYear : startYear + 1;
 }
 
-public sealed class MedicalRecord
+public sealed class MedicalRecord : ICanonicalEntity<string>
 {
     public string ModuleName => "Health";
     public string EntityFolder => "MedicalRecords";
@@ -247,7 +248,7 @@ public sealed class MedicalRecord
     public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
 }
 
-public sealed class StickyReminderSchedule
+public sealed class StickyReminderSchedule : ICanonicalEntity<string>
 {
     public string ModuleName => "Reminders";
     public string EntityFolder => "Sticky";
@@ -272,7 +273,7 @@ public sealed class StickyReminderSchedule
     public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
 }
 
-public sealed class MedicalFamilyMember
+public sealed class MedicalFamilyMember : ICanonicalEntity<string>
 {
     public string ModuleName => "Health";
     public string EntityFolder => "FamilyMembers";
