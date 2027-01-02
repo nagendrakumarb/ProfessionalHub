@@ -1106,7 +1106,7 @@
                     DueTime = reminder.ScheduledAtLocal?.ToString("HH:mm") ?? "09:00",
                     Repeat = reminder.RepeatMode ?? "once"
                 };
-                tab.GetProse("Reminders")[3] = tab.Description;
+                tab.GetProse("Reminders")[1] = tab.Description;
                 tabs.Add(tab);
                 loadedTabs.Add(tab);
             }
