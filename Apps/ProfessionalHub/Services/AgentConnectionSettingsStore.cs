@@ -47,29 +47,9 @@ public sealed class AgentConnectionSettingsStore(
         if (storageConfiguration?.Features.TryGetValue("AI assistant connection", out bool enabled) == true && !enabled)
             throw new InvalidOperationException("Enable AI assistant connection in Data Source Settings before saving it.");
 
-        try
-        {
-            var lease = await records.CheckoutAsync<AgentConnectionSettings>(Module, Entity, RecordId, "AI connection settings");
-            try
-            {
-                var result = await records.ReturnAsync(Module, Entity, lease, settings, _ => RecordId);
-                if (!result.Success) throw new CanonicalConflictException(RecordId);
-            }
-            finally { if (!lease.IsReleased) await records.ReleaseWithoutChangesAsync(lease); }
-        }
-        catch (KeyNotFoundException)
-        {
-            var created = await records.CreateAsync(Module, Entity, settings, _ => RecordId);
-            if (created.IsSuccess) return;
-            if (created.Status != RecordSaveStatus.Conflict)
-                throw new IOException(created.Error ?? "The AI connection settings could not be saved.");
-            var lease = await records.CheckoutAsync<AgentConnectionSettings>(Module, Entity, RecordId, "AI connection settings");
-            try
-            {
-                var result = await records.ReturnAsync(Module, Entity, lease, settings, _ => RecordId);
-                if (!result.Success) throw new CanonicalConflictException(RecordId);
-            }
-            finally { if (!lease.IsReleased) await records.ReleaseWithoutChangesAsync(lease); }
-        }
+        var result = await records.UpsertAsync(Module, Entity, RecordId, settings,
+            _ => RecordId, "AI connection settings");
+        if (!result.IsSuccess)
+            throw new IOException(result.Error ?? "The AI connection settings could not be saved.");
     }
 }

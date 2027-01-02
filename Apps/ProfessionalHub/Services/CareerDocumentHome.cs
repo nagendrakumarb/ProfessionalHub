@@ -8,21 +8,15 @@ public interface ICareerDocumentCatalog
     Task EnsureAsync(CareerDocument document);
 }
 
-/// <summary>
-/// Career documents use the same canonical per-record envelope and stable-ID
-/// storage contract as every other module collection.
-/// </summary>
+/// <summary>Career document records use the shared module CRUD repository.</summary>
 public sealed class CareerDocumentHome : ICanonicalHome<string, CareerDocument>, ICareerDocumentCatalog
 {
     private readonly CanonicalShelfHome<CareerDocument> home;
 
-    public CareerDocumentHome(
-        IYamlRecordProvider storage,
-        IYamlRecordSerializer serializer,
-        SessionYamlStore sessionStore)
+    public CareerDocumentHome(ModuleRecordRepository records)
     {
         home = new CanonicalShelfHome<CareerDocument>(
-            storage, serializer, sessionStore, "Career", "Documents", "career-documents.yaml",
+            records, "Career", "Documents", "career-documents.yaml",
             document => NormalizeKey(document.Key));
     }
 
@@ -53,8 +47,8 @@ public sealed class CareerDocumentHome : ICanonicalHome<string, CareerDocument>,
         if (await home.LocateAsync(normalized.Key) is not null) return;
         var result = await home.CreateAsync(normalized);
         if (!result.Success && !result.ConflictDetected)
-            throw new IOException("The document could not be initialized in the canonical data source.");
+            throw new IOException("The document could not be initialized in the module data source.");
         if (result.ConflictDetected && await home.LocateAsync(normalized.Key) is null)
-            throw new IOException("The document creation conflicted, but the canonical record could not be read back.");
+            throw new IOException("The document creation conflicted, but the module record could not be read back.");
     }
 }

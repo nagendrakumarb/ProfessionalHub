@@ -173,6 +173,44 @@ public sealed class ModuleRecordRepository(YamlRecordStore records)
         }
     }
 
+    /// <summary>Creates or version-safely updates one module-owned record through the shared CRUD boundary.</summary>
+    public async Task<RecordSaveResult> UpsertAsync<T>(
+        string module, string entity, string id, T record, Func<T, string> idSelector,
+        string borrower = "Module record upsert", CancellationToken ct = default) where T : class
+    {
+        if (string.IsNullOrWhiteSpace(id)) return new(RecordSaveStatus.Failed, id ?? "", Error: "A stable record ID is required.");
+        ArgumentNullException.ThrowIfNull(record); ArgumentNullException.ThrowIfNull(idSelector);
+        if (!string.Equals(idSelector(record), id, StringComparison.Ordinal))
+            return new(RecordSaveStatus.Failed, id, Error: "The record identity does not match the requested key.");
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                var lease = await records.CheckoutAsync<T>(module, entity, id, borrower, ct);
+                try
+                {
+                    var returned = await records.ReturnAsync(module, entity, lease, record, idSelector, ct);
+                    if (returned.Success) return new(RecordSaveStatus.Saved, id, returned.NewVersionToken);
+                    if (returned.ConflictDetected) continue;
+                    return new(RecordSaveStatus.Failed, id, Error: "The storage provider did not confirm the record update.");
+                }
+                finally { if (!lease.IsReleased) await records.ReleaseWithoutChangesAsync(lease); }
+            }
+            catch (KeyNotFoundException)
+            {
+                var created = await CreateAsync(module, entity, record, idSelector, ct);
+                if (created.IsSuccess) return created;
+                if (created.Status == RecordSaveStatus.Conflict) continue;
+                return created;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (StorageFeatureDisabledException ex) { return new(RecordSaveStatus.FeatureDisabled, id, Error: ex.Message); }
+            catch (StorageProviderNotReadyException ex) { return new(RecordSaveStatus.NotReady, id, Error: ex.Message); }
+            catch (Exception ex) { return new(RecordSaveStatus.Failed, id, Error: ex.Message); }
+        }
+        return new(RecordSaveStatus.Conflict, id, Error: "The record changed repeatedly in another window. Reload and retry.");
+    }
+
     /// <summary>Creates independent records with bounded provider concurrency.</summary>
     public async Task<IReadOnlyList<RecordSaveResult>> CreateBatchAsync<T>(
         string module, string entity, IReadOnlyCollection<T> records,

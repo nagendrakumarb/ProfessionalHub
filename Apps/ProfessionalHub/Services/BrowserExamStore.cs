@@ -8,6 +8,7 @@ namespace ProfessionalHub.Services;
 /// </summary>
 public sealed class BrowserExamStore(
     SessionYamlStore json,
+    ModuleRecordRepository records,
     Microsoft.JSInterop.IJSRuntime js,
     ICanonicalShelfCatalog<StoredExam> examsCatalog,
     ICanonicalHome<string,StoredExam> examsHome,
@@ -293,7 +294,7 @@ public sealed class BrowserExamStore(
 
     public async Task<string?> GetSettingAsync(string key)
     {
-        var settings = await json.ReadAsync<Dictionary<string, string>>("candidate-profile.yaml");
+        var settings = await records.GetAsync<Dictionary<string, string>>("Career", "Profile", "current");
         return settings?.GetValueOrDefault(key);
     }
 
@@ -304,7 +305,7 @@ public sealed class BrowserExamStore(
             .ToArray();
         if (requested.Length == 0) return new Dictionary<string, string>(StringComparer.Ordinal);
 
-        var stored = await json.ReadAsync<Dictionary<string, string>>("candidate-profile.yaml");
+        var stored = await records.GetAsync<Dictionary<string, string>>("Career", "Profile", "current");
         if (stored is null) return new Dictionary<string, string>(StringComparer.Ordinal);
 
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -346,9 +347,13 @@ public sealed class BrowserExamStore(
     {
         ArgumentNullException.ThrowIfNull(updates);
         if (updates.Count == 0) return;
-        var payload = System.Text.Json.JsonSerializer.Serialize(
-            updates.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal));
-        await js.InvokeVoidAsync("professionalHub.sessionFolder.updateCandidateSettings", payload);
+        var stored = await records.GetAsync<Dictionary<string, string>>("Career", "Profile", "current")
+            ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in updates) stored[pair.Key] = pair.Value;
+        var result = await records.UpsertAsync("Career", "Profile", "current", stored,
+            _ => "current", "Candidate profile settings");
+        if (!result.IsSuccess)
+            throw new IOException(result.Error ?? "Candidate profile settings could not be saved.");
     }
 
     private static async Task SaveOwnedEntityAsync<T>(T item, string id, string ownerId,
