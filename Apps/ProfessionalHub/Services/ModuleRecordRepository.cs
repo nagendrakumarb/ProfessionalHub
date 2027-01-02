@@ -1,4 +1,4 @@
-using ProfessionalHub.YamlRecordWorkspace;
+using ProfessionalHub.CanonicalWorkspace;
 
 namespace ProfessionalHub.Services;
 
