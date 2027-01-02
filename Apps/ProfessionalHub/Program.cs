@@ -8,7 +8,7 @@ using OmniFlow.MAF.Agents.Extensions;
 using OmniFlow.MAF.Agents.Razor.Extensions;
 using ProfessionalHub;
 using ProfessionalHub.Services;
-using ProfessionalHub.CanonicalInfrastructure.Yaml;
+using ProfessionalHub.Storage.Yaml;
 using Radzen;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
