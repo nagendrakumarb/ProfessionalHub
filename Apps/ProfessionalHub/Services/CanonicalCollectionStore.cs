@@ -164,27 +164,7 @@ public sealed class CanonicalCollectionStore(
 
     private async Task EnsureReadyAsyncForCollection(string module, string entityFolder, CancellationToken cancellationToken)
     {
-        var featureFile = (module, entityFolder) switch
-        {
-            ("Notes", "Captures") => "quick-capture.yaml",
-            ("Reminders", "Sticky") => "sticky-reminders.yaml",
-            ("Directory", "People") => "people-directory.yaml",
-            ("Stock", "Items") => "household-stock.yaml",
-            ("Vault", "Entries") => "personal-vault.yaml",
-            ("Vault", "ReminderState") => "vault-reminder-state.yaml",
-            ("Health", "Prescriptions") => "prescriptions.yaml",
-            ("Finance", "Transactions") => "finance-records.yaml",
-            ("Health", "MedicalRecords") => "medical-records.yaml",
-            ("Finance", "Contributors") => "finance-contributors.yaml",
-            ("Finance", "Settlements") => "payment-settlements.yaml",
-            ("Health", "FamilyMembers") => "medical-family-members.yaml",
-            ("Exams", "Library") => "exam-library.yaml",
-            ("Exams", "Attempts") => "exam-attempts.yaml",
-            ("Exams", "Certificates") => "exam-certificates.yaml",
-            ("Exams", "Scheduled") => "scheduled-exams.yaml",
-            ("Career", "ResumeAnalysis") => "resume-analysis.yaml",
-            _ => throw new ArgumentException($"Unknown canonical collection '{module}/{entityFolder}'.")
-        };
+        var featureFile = CanonicalCollectionRegistry.GetRequiredFeatureFile(module, entityFolder);
         if (!await sessionStore.IsFeatureEnabledAsync(featureFile))
             throw new InvalidOperationException("This feature is turned off in Data Source Settings.");
         if (!await storage.IsReadyAsync(cancellationToken))
@@ -328,29 +308,32 @@ public sealed class CanonicalCollectionStore(
         await storage.DeleteAsync(BuildPath(module, entityFolder, id), expectedVersionToken, cancellationToken);
     }
 
+    /// <summary>Creates exactly one canonical record; it never rewrites the containing collection.</summary>
+    public async Task<ReturnResult> CreateAsync<T>(
+        string module, string entityFolder, T item, Func<T, string> idSelector,
+        CancellationToken cancellationToken = default)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(idSelector);
+        var id = idSelector(item);
+        if (string.IsNullOrWhiteSpace(id))
+            throw new ArgumentException("A stable record ID is required.", nameof(item));
+        ValidateOwnership(item, module, entityFolder, id);
+        await EnsureReadyAsyncForCollection(module, entityFolder, cancellationToken);
+        var result = await storage.WriteAsync(
+            BuildPath(module, entityFolder, id),
+            serializer.Serialize(CreateDocument(module, entityFolder, id, item)),
+            null,
+            cancellationToken);
+        if (result.Success)
+            await VerifyPersistedAsync(module, entityFolder, id, item, cancellationToken);
+        return new ReturnResult(result.Success, result.ConflictDetected, result.NewVersionToken);
+    }
+
     private async Task EnsureFeatureEnabledAsync(string module, string entityFolder)
     {
-        var fileName=(module,entityFolder) switch
-        {
-            ("Notes","Captures")=>"quick-capture.yaml",
-            ("Reminders","Sticky")=>"sticky-reminders.yaml",
-            ("Directory","People")=>"people-directory.yaml",
-            ("Stock","Items")=>"household-stock.yaml",
-            ("Vault","Entries")=>"personal-vault.yaml",
-            ("Vault","ReminderState")=>"vault-reminder-state.yaml",
-            ("Health","Prescriptions")=>"prescriptions.yaml",
-            ("Finance","Transactions")=>"finance-records.yaml",
-            ("Health","MedicalRecords")=>"medical-records.yaml",
-            ("Finance","Contributors")=>"finance-contributors.yaml",
-            ("Finance","Settlements")=>"payment-settlements.yaml",
-            ("Health","FamilyMembers")=>"medical-family-members.yaml",
-            ("Exams","Library")=>"exam-library.yaml",
-            ("Exams","Attempts")=>"exam-attempts.yaml",
-            ("Exams","Certificates")=>"exam-certificates.yaml",
-            ("Exams","Scheduled")=>"scheduled-exams.yaml",
-            ("Career","ResumeAnalysis")=>"resume-analysis.yaml",
-            _=>throw new ArgumentException($"Unknown canonical collection '{module}/{entityFolder}'.")
-        };
+        var fileName = CanonicalCollectionRegistry.GetRequiredFeatureFile(module, entityFolder);
         if(!await sessionStore.IsFeatureEnabledAsync(fileName))
             throw new InvalidOperationException("This feature is turned off in Data Source Settings.");
     }
