@@ -1262,15 +1262,12 @@
 
     private async Task RefreshResultHistoryAsync()
     {
-        var attemptsTask = Store.GetAttemptsAsync();
-        var certificatesTask = Store.GetCertificatesAsync();
+        var attemptsTask = Store.GetAttemptsForOwnerAsync(CurrentOwnerId);
+        var certificatesTask = Store.GetCertificatesForOwnerAsync(CurrentOwnerId);
         await Task.WhenAll(attemptsTask, certificatesTask);
         recentAttempts = (await attemptsTask)
-            .Where(a => a.OwnerId == CurrentOwnerId
-                && !string.Equals(a.Status, "ExposureLedger", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(a.Status, "InProgress", StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(a => ParseDate(a.CompletedUtc)).ToList();
-        certificates = (await certificatesTask).Where(c => c.OwnerId == CurrentOwnerId).ToList();
+        certificates = await certificatesTask;
         var latestAttemptByExam = recentAttempts
             .GroupBy(attempt => attempt.ExamId, StringComparer.Ordinal)
             .ToDictionary(group => group.Key,

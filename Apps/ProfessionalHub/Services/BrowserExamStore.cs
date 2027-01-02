@@ -53,6 +53,24 @@ public sealed class BrowserExamStore(
     }
     public Task RemoveExamAsync(string id) => DeleteEntityAsync(id, examsHome, examsDelete);
     public Task<List<StoredAttempt>> GetAttemptsAsync() => attemptsCatalog.ReadAllPagesAsync();
+
+    public async Task<List<StoredAttempt>> GetAttemptsForOwnerAsync(string ownerId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(ownerId)) return [];
+        const int pageSize = 100;
+        var owned = new List<StoredAttempt>();
+        var offset = 0;
+        while (true)
+        {
+            var page = await attemptsCatalog.ReadPageAsync(offset, pageSize, ct);
+            owned.AddRange(page.Items.Where(item => string.Equals(item.OwnerId, ownerId, StringComparison.Ordinal)
+                && !string.Equals(item.Status, "ExposureLedger", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(item.Status, "InProgress", StringComparison.OrdinalIgnoreCase)));
+            if (!page.HasMore || page.Items.Count == 0) break;
+            offset += page.Items.Count;
+        }
+        return owned;
+    }
     public ValueTask<StoredAttempt?> GetAttemptAsync(string id) => attemptsHome.LocateAsync(id);
 
     private static string ExposureLedgerId(string ownerId, string questionBankId)
@@ -174,6 +192,22 @@ public sealed class BrowserExamStore(
         }
     }
     public Task<List<StoredCertificate>> GetCertificatesAsync() => certificatesCatalog.ReadAllPagesAsync();
+
+    public async Task<List<StoredCertificate>> GetCertificatesForOwnerAsync(string ownerId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(ownerId)) return [];
+        const int pageSize = 100;
+        var owned = new List<StoredCertificate>();
+        var offset = 0;
+        while (true)
+        {
+            var page = await certificatesCatalog.ReadPageAsync(offset, pageSize, ct);
+            owned.AddRange(page.Items.Where(item => string.Equals(item.OwnerId, ownerId, StringComparison.Ordinal)));
+            if (!page.HasMore || page.Items.Count == 0) break;
+            offset += page.Items.Count;
+        }
+        return owned;
+    }
     public Task SaveCertificateAsync(StoredCertificate certificate) => SaveOwnedEntityAsync(certificate, certificate.Id, certificate.OwnerId, certificatesHome, certificatesCreate);
     public async Task RemoveCertificateAsync(string id, string ownerId)
     {
