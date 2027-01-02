@@ -70,6 +70,7 @@ export async function exportBackup(password, data) {
         version: BACKUP_VERSION,
         createdUtc: new Date().toISOString(),
         searchOptions: data?.searchOptions ?? null,
+        resumePreferences: data?.resumePreferences ?? null,
         jobCacheSettings: data?.jobCacheSettings ?? null,
         providerConfiguration: data?.providerConfiguration ?? null,
         appliedJobs: data?.appliedJobs ?? { records: [], documents: {} }
@@ -105,7 +106,7 @@ export async function exportBackup(password, data) {
     setTimeout(() => URL.revokeObjectURL(url), 30000);
     return {
         searchOptionsIncluded: !!payload.searchOptions,
-        resumePreferencesIncluded: false,
+        resumePreferencesIncluded: !!payload.resumePreferences,
         jobCacheSettingsIncluded: !!payload.jobCacheSettings,
         providerSettingsIncluded: !!providerConfiguration,
         applicationsIncluded: appliedJobs.records.length,

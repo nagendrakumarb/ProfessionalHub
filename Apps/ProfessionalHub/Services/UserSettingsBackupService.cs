@@ -26,6 +26,7 @@ public sealed class UserSettingsBackupService(
         var payload = new SettingsBackupPayload
         {
             SearchOptions = await records.GetAsync<JobSearchOptions>("Career", "JobSearchSettings", "current"),
+            ResumePreferences = await records.GetAsync<ResumeBackupPreferences>("Career", "ResumePreferences", "current"),
             JobCacheSettings = await records.GetAsync<JobSearchCacheSettings>("Career", "JobCacheSettings", "current"),
             ProviderConfiguration = await secureConfig.ReadAsync(SecureConfigStore.ProviderFile),
             AppliedJobs = await jobApplications.ExportPortableAsync()
@@ -37,7 +38,8 @@ public sealed class UserSettingsBackupService(
     {
         var payload = await (await GetModuleAsync()).InvokeAsync<SettingsBackupPayload>("importBackup", encryptedText, password);
         var state = await jobApplications.GetStateAsync();
-        var hasData = payload.SearchOptions is not null || payload.JobCacheSettings is not null
+        payload.AppliedJobs ??= new PortableAppliedJobs();
+        var hasData = payload.SearchOptions is not null || payload.ResumePreferences is not null || payload.JobCacheSettings is not null
             || !string.IsNullOrWhiteSpace(payload.ProviderConfiguration)
             || payload.AppliedJobs.Records.Count > 0 || payload.AppliedJobs.Documents.Count > 0;
         if (hasData && (!state.Configured || !state.PermissionGranted))
@@ -48,6 +50,12 @@ public sealed class UserSettingsBackupService(
             var saved = await records.UpsertAsync("Career", "JobSearchSettings", "current",
                 payload.SearchOptions, _ => "current", "Settings backup import");
             if (!saved.IsSuccess) throw new IOException(saved.Error ?? "Could not restore search preferences.");
+        }
+        if (payload.ResumePreferences is not null)
+        {
+            var saved = await records.UpsertAsync("Career", "ResumePreferences", "current",
+                payload.ResumePreferences, _ => "current", "Settings backup import");
+            if (!saved.IsSuccess) throw new IOException(saved.Error ?? "Could not restore resume preferences.");
         }
         if (payload.JobCacheSettings is not null)
         {
@@ -64,6 +72,7 @@ public sealed class UserSettingsBackupService(
         {
             SearchOptionsImported = payload.SearchOptions is not null,
             SearchOptionsSavedToFolder = payload.SearchOptions is not null,
+            ResumePreferencesImported = payload.ResumePreferences is not null,
             JobCacheSettingsImported = payload.JobCacheSettings is not null,
             ProviderSettingsImported = !string.IsNullOrWhiteSpace(payload.ProviderConfiguration),
             ApplicationsImported = applied.Saved + applied.Updated,
@@ -86,6 +95,7 @@ public sealed class SettingsBackupPayload
 {
     public string CreatedUtc { get; set; } = "";
     public JobSearchOptions? SearchOptions { get; set; }
+    public ResumeBackupPreferences? ResumePreferences { get; set; }
     public JobSearchCacheSettings? JobCacheSettings { get; set; }
     public string? ProviderConfiguration { get; set; }
     public PortableAppliedJobs AppliedJobs { get; set; } = new();
@@ -108,3 +118,5 @@ public sealed class SettingsBackupSummary
     public int ResumesImported { get; set; }
     public string CreatedUtc { get; set; } = string.Empty;
 }
+
+public sealed record ResumeBackupPreferences(bool ShowCorrectionOptions, bool ShowJobMatchImprovements);
