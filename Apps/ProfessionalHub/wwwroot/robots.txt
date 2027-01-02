@@ -1,7 +1,0 @@
-# Public informational pages remain crawlable and are listed in sitemap.xml.
-# Application routes intentionally return a shared noindex,nofollow shell with no ad code.
-# Do not disallow application routes here: crawlers must fetch the shell to see noindex.
-User-agent: *
-Allow: /
-
-Sitemap: https://professionalhub.co.in/sitemap.xml

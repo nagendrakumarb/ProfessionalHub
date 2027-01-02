@@ -650,7 +650,7 @@
             <p class="entry-lines-help">Each additional record has its own module fields and is saved independently to the selected module. Empty records are ignored; collapsing a record never removes its content.</p>
         </section>
         <footer class="ph-notepad-footer">
-                    <span>@(CanSaveSelectedModule ? $"The complete text is saved to {DocumentTextDestination} in the selected module." : $"The {SelectedModule} module is unavailable. No Notepad-only copy will be saved.")</span>
+                    <span>Records are saved directly to the selected module's canonical collection. Connection or feature availability is reported when a save is attempted.</span>
             @if (SelectedModule == "Resume Analysis")
             {
                 <button type="button" class="ph-config-primary" @onclick="AnalyzePastedResumeAsync" disabled="@(saving || string.IsNullOrWhiteSpace(ActiveTab.ResumeAnalysisText))">@(saving ? "Analyzing…" : "Analyze resume")</button>
@@ -828,11 +828,7 @@
     private readonly Dictionary<string, string> savedModuleSnapshots = new(StringComparer.Ordinal);
     private List<ProfessionalHub.CanonicalWorkspace.CareerDocument> careerDocuments = ProfessionalHub.CanonicalWorkspace.CareerDocumentCatalog.EmptyData().ToList();
     private List<ProfessionalHub.Services.DirectoryPerson> vaultPeople = [];
-    private bool CanSaveModule(string module) => module switch { "Reminders" => ready, "Directory" => directoryReady, "Quick Capture" => captureReady, "Income & Expenditure" => financeReady, "Medical Records" => medicalReady, "Household Stock" => stockReady, "Payments" => true, "Communications" => communicationsReady, "Applied Jobs" => jobsReady, "Personal Vault" => vaultReady, "Career & Documents" => careerReady, _ => false };
-    private bool CanSaveSelectedModule => CanSaveModule(SelectedModule);
-    private string SaveButtonLabel => !CanSaveSelectedModule
-        ? "Module unavailable"
-        : ActiveTab.GetEntryLines(SelectedModule).Any(x => !string.IsNullOrWhiteSpace(x.Text) || HasModuleRecordContent(x.Record, SelectedModule))
+    private string SaveButtonLabel => ActiveTab.GetEntryLines(SelectedModule).Any(x => !string.IsNullOrWhiteSpace(x.Text) || HasModuleRecordContent(x.Record, SelectedModule))
         ? "Save all records"
         : SelectedModule switch { "Directory" => "Save person", "Quick Capture" => "Save capture", "Income & Expenditure" => "Save transaction", "Medical Records" => "Save medical record", "Household Stock" => "Save stock item", "Payments" => "Save payment setup", "Communications" => "Save communication settings", "Reminders" => "Save reminder", "Applied Jobs" => "Save application", "Personal Vault" => "Save vault record", "Career & Documents" => "Save career document", _ => "Mapping in progress" };
     private string DocumentTextDestination => SelectedModule switch { "Directory" => "Notes", "Quick Capture" => "Value", "Income & Expenditure" => "Notes", "Medical Records" => "Notes", "Household Stock" => "Context", "Payments" => "Notes", "Communications" => "Signature", "Reminders" => "Body", "Applied Jobs" => "the saved application record", "Personal Vault" => "Vault record details", _ => "the module's matching text field" };
@@ -999,8 +995,7 @@
     private async Task PersistTabDraftAsync(EditorTab tab, string module)
     {
         if (tab is null || string.IsNullOrWhiteSpace(module)
-            || !HasModuleRecordContent(tab, module)
-            || !CanSaveModule(module)) return;
+            || !HasModuleRecordContent(tab, module)) return;
 
         await canonicalWriteGate.WaitAsync();
         try
@@ -2701,13 +2696,6 @@ DateOnly? capturedDate = null;
         var module = document.SelectedModule;
         saveOperationInProgress = true;
         statusMessage = "";
-        if (!CanSaveSelectedModule)
-        {
-            statusMessage = $"{module} is unavailable in the selected data source. No record was saved. Connect and authorize the data source, enable the module, and retry.";
-            saveOperationInProgress = false;
-            return;
-        }
-
         var entries = new List<(EditorTab Record, EntryLine? Line)> { (document, null) };
         entries.AddRange(document.GetEntryLines(module).Select(line => (line.Record, (EntryLine?)line)));
         var saved = 0;
@@ -2805,11 +2793,6 @@ DateOnly? capturedDate = null;
 
     private async Task SaveCurrentEntryAsync()
     {
-        if (!CanSaveSelectedModule)
-        {
-            statusMessage = $"{SelectedModule} is unavailable in the selected data source. No record was saved. Connect and authorize the data source, enable the module, and retry.";
-            return;
-        }
         if (SelectedModule == "Reminders" && string.IsNullOrWhiteSpace(ActiveTab.Title))
         {
             if (HasCustomTabName(ActiveTab)) ActiveTab.Title = ActiveTab.Name.Trim();
