@@ -1153,25 +1153,35 @@ window.professionalHub.sessionFolder = {
         this.lastSavedUtc=now;return now;
     },
     async writeYamlRecordBatch(requests = []) {
-        const results = await Promise.all((requests || []).map(async request => {
-            try {
-                const saved = await this.writeYamlRecord(request.relativePath, request.yaml, request.expectedVersionToken);
-                return { relativePath: request.relativePath, success: !!saved?.success, conflictDetected: !!saved?.conflictDetected, versionToken: saved?.newVersionToken ?? null, error: saved?.success ? null : "The provider did not confirm this record write." };
-            } catch (error) {
-                return { relativePath: request.relativePath, success: false, conflictDetected: /changed|conflict/i.test(String(error?.message || error)), versionToken: null, error: String(error?.message || error) };
-            }
-        }));
+        const results = [];
+        const items = requests || [];
+        for (let offset = 0; offset < items.length; offset += 8) {
+            const batch = await Promise.all(items.slice(offset, offset + 8).map(async request => {
+                try {
+                    const saved = await this.writeYamlRecord(request.relativePath, request.yaml, request.expectedVersionToken);
+                    return { relativePath: request.relativePath, success: !!saved?.success, conflictDetected: !!saved?.conflictDetected, versionToken: saved?.newVersionToken ?? null, error: saved?.success ? null : "The provider did not confirm this record write." };
+                } catch (error) {
+                    return { relativePath: request.relativePath, success: false, conflictDetected: /changed|conflict|version/i.test(String(error?.message || error)), versionToken: null, error: String(error?.message || error) };
+                }
+            }));
+            results.push(...batch);
+        }
         return results;
     },
     async deleteYamlRecordBatch(requests = []) {
-        const results = await Promise.all((requests || []).map(async request => {
-            try {
-                await this.deleteYamlRecord(request.relativePath, request.expectedVersionToken);
-                return { relativePath: request.relativePath, success: true, conflictDetected: false, versionToken: null, error: null };
-            } catch (error) {
-                return { relativePath: request.relativePath, success: false, conflictDetected: /changed|conflict/i.test(String(error?.message || error)), versionToken: null, error: String(error?.message || error) };
-            }
-        }));
+        const results = [];
+        const items = requests || [];
+        for (let offset = 0; offset < items.length; offset += 8) {
+            const batch = await Promise.all(items.slice(offset, offset + 8).map(async request => {
+                try {
+                    await this.deleteYamlRecord(request.relativePath, request.expectedVersionToken);
+                    return { relativePath: request.relativePath, success: true, conflictDetected: false, versionToken: null, error: null };
+                } catch (error) {
+                    return { relativePath: request.relativePath, success: false, conflictDetected: /changed|conflict|version/i.test(String(error?.message || error)), versionToken: null, error: String(error?.message || error) };
+                }
+            }));
+            results.push(...batch);
+        }
         return results;
     },
     async listYamlRecords(folderPrefix = "") {
