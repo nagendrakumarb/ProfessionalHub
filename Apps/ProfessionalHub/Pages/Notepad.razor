@@ -1010,6 +1010,7 @@
 
             var previousOverride = activeEntryOverride;
             var previousModule = tab.SelectedModule;
+            var previousStatusMessage = statusMessage;
             try
             {
                 tab.SelectedModule = module;
@@ -1017,7 +1018,7 @@
                 canonicalAutosaveInProgress = true;
                 statusMessage = "";
                 await SaveCurrentEntryAsync();
-                if (statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
+                if (IsSuccessfulModuleSave(statusMessage))
                 {
                     lastDraftSnapshots[tab.Id] = System.Text.Json.JsonSerializer.Serialize(tab);
                     draftAutosaveMessage = $"{module} record autosaved · {DateTime.Now:HH:mm:ss}";
@@ -1034,6 +1035,9 @@
                 canonicalAutosaveInProgress = false;
                 activeEntryOverride = previousOverride;
                 tab.SelectedModule = previousModule;
+                // A background save for another open tab must not overwrite the
+                // status belonging to the foreground module window.
+                statusMessage = previousStatusMessage;
             }
         }
         finally { canonicalWriteGate.Release(); }
@@ -1498,9 +1502,26 @@
         }
     }
 
+    private static string NewTabName(string module) => module switch
+    {
+        "Reminders" => "New reminder",
+        "Income & Expenditure" => "New transaction",
+        "Medical Records" => "New medical record",
+        "Household Stock" => "New stock item",
+        "Directory" => "New person",
+        "Quick Capture" => "New capture",
+        "Payments" => "New payment",
+        "Communications" => "Communications settings",
+        "Applied Jobs" => "New application",
+        "Personal Vault" => "New vault record",
+        "Career & Documents" => "New career document",
+        _ => $"Untitled {DateTime.Now:HHmmss}"
+    };
+
     private void NewTab()
     {
-        var tab = new EditorTab { Name = $"Untitled {tabs.Count + 1}", SelectedModule = activeModule ?? "" };
+        var module = activeModule ?? ActiveTab.SelectedModule ?? "";
+        var tab = new EditorTab { Name = NewTabName(module), SelectedModule = module };
         tabs.Add(tab);
         activeTabId = tab.Id;
         statusMessage = "";
@@ -1644,6 +1665,15 @@
 
     private async Task SelectModuleAsync(string module)
     {
+        // Reminder History is a specialist, read-only workspace, not a Notepad
+        // record type. Route directly to its owner instead of creating an
+        // unsavable generic editor tab.
+        if (string.Equals(module, "Reminder History", StringComparison.Ordinal))
+        {
+            Navigation.NavigateTo("/reminder-history");
+            return;
+        }
+
         var previousModule = ActiveTab.SelectedModule;
         if (!string.IsNullOrWhiteSpace(previousModule)
             && !string.Equals(previousModule, module, StringComparison.Ordinal))
@@ -1663,7 +1693,7 @@
                 ActiveTab.SelectedModule = module;
             else
             {
-                var next = new EditorTab { SelectedModule = module, Name = "Untitled" };
+                var next = new EditorTab { SelectedModule = module, Name = NewTabName(module) };
                 tabs.Add(next);
                 activeTabId = next.Id;
             }
@@ -2693,7 +2723,7 @@ DateOnly? capturedDate = null;
                 activeEntryOverride = record;
                 statusMessage = "";
                 await SaveCurrentEntryAsync();
-                if (!statusMessage.Contains("saved", StringComparison.OrdinalIgnoreCase))
+                if (!IsSuccessfulModuleSave(statusMessage))
                 {
                     statusMessage = $"This {module} record is not yet valid for its module workspace: {statusMessage}";
                     return;
@@ -2718,6 +2748,14 @@ DateOnly? capturedDate = null;
                 ? $"The {module} record is already saved; no duplicate module write was made."
                 : $"{saved} {module} record{(saved == 1 ? "" : "s")} saved to the module; {alreadyCurrent} unchanged record{(alreadyCurrent == 1 ? " was" : "s were")} skipped.";
     }
+
+    private static bool IsSuccessfulModuleSave(string message)
+        => !string.IsNullOrWhiteSpace(message)
+            && message.Contains("saved", StringComparison.OrdinalIgnoreCase)
+            && !message.Contains("could not", StringComparison.OrdinalIgnoreCase)
+            && !message.Contains("not saved", StringComparison.OrdinalIgnoreCase)
+            && !message.Contains("unavailable", StringComparison.OrdinalIgnoreCase)
+            && !message.Contains("retry", StringComparison.OrdinalIgnoreCase);
 
     private static string ModuleSnapshotKey(EditorTab document, EntryLine? line, string module)
         => $"{document.Id:N}:{(line is null ? "main" : line.Id.ToString("N"))}:{module}";
