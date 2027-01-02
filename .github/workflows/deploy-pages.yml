@@ -53,6 +53,10 @@ jobs:
           test -s "$PUBLISH_DIR/providers/index.json"
           test -d "$PUBLISH_DIR/_framework"
           grep -Eq '<base href="/"' "$PUBLISH_DIR/app-shell.html"
+          grep -Eq '<meta name="robots" content="noindex, nofollow"' "$PUBLISH_DIR/app-shell.html"
+          if grep -Eiq 'pagead2\.googlesyndication|adsbygoogle|google-adsense-account' "$PUBLISH_DIR/app-shell.html"; then echo "Application shell must not contain AdSense code or publisher tags."; exit 1; fi
+          if grep -Eiq '^[[:space:]]*Disallow:' "$PUBLISH_DIR/robots.txt"; then echo "robots.txt must not block crawlers from observing app-shell noindex directives."; exit 1; fi
+          grep -q 'Sitemap: https://professionalhub.co.in/sitemap.xml' "$PUBLISH_DIR/robots.txt"
           grep -q 'google-adsense-account' "$PUBLISH_DIR/index.html"
           if grep -Eiq 'pagead2\.googlesyndication|adsbygoogle' "$PUBLISH_DIR/app-shell.html"; then echo "Ad code must not be loaded in the application shell."; exit 1; fi
           node scripts/verify-v4-release.mjs
