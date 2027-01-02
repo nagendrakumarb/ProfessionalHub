@@ -1,14 +1,40 @@
-// Personal configuration is represented as YAML files under Configuration in the selected provider.
-// JSON strings are used only as the interop payload from Blazor; the storage layer writes YAML.
+// Provider and publishing settings use the shared per-record YAML envelope.
+// Other browser-managed search preferences/cache helpers retain their existing
+// feature-specific state adapters until their owning services migrate.
 window.professionalHub = window.professionalHub || {};
 window.professionalHub.secureStore = {
     fileFor(name) {
         const normalized = String(name || "").toLowerCase().replace(/[^a-z0-9-]/g, "-");
         return ({ "job-providers":"provider-configuration.yaml", "publishing":"publishing-configuration.yaml" })[normalized] || `${normalized}.yaml`;
     },
-    async read(name) { return window.professionalHub.sessionFolder.readYaml(this.fileFor(name)); },
-    async write(name, text) { await window.professionalHub.sessionFolder.writeYaml(this.fileFor(name), text); return true; },
+    isModuleRecord(name) {
+        const normalized = String(name || "").toLowerCase();
+        return normalized === "job-providers" || normalized === "publishing";
+    },
+    async read(name) {
+        const payload = await window.professionalHub.sessionFolder.readYaml(this.fileFor(name));
+        if (!this.isModuleRecord(name) || !payload) return payload;
+        try {
+            const record = JSON.parse(payload);
+            return typeof record?.jsonPayload === "string" ? record.jsonPayload : payload;
+        } catch { return payload; }
+    },
+    async write(name, text) {
+        const value = this.isModuleRecord(name) ? { jsonPayload: String(text ?? "") } : text;
+        await window.professionalHub.sessionFolder.writeYaml(this.fileFor(name), JSON.stringify(value));
+        return true;
+    },
     async remove(name) {
+        if (this.isModuleRecord(name)) {
+            const fileName = this.fileFor(name);
+            const config = window.professionalHub.sessionFolder.canonicalStates[fileName];
+            if (!config) return true;
+            const [module, entity, id] = config;
+            const path = `${module}/${entity}/${window.professionalHub.sessionFolder.canonicalIdSegment(id)}.yaml`;
+            const current = await window.professionalHub.sessionFolder.readYamlRecord(path);
+            if (current) await window.professionalHub.sessionFolder.deleteYamlRecord(path, current.versionToken);
+            return true;
+        }
         const fileName = this.fileFor(name);
         const directory = await window.professionalHub.sessionFolder.getDirectoryForFile(fileName, false);
         if (!directory) return true;
