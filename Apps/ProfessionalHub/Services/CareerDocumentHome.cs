@@ -9,11 +9,28 @@ public interface ICareerDocumentCatalog
 }
 
 /// <summary>Career document catalog operations over module-owned record CRUD.</summary>
-public sealed class CareerDocumentHome(ModuleRecordRepository records) : ICareerDocumentCatalog
+public sealed class CareerDocumentHome(ModuleRecordRepository records) : ICanonicalHome<string, CareerDocument>, ICareerDocumentCatalog
 {
     private const string Module = "Career";
     private const string Entity = "Documents";
     private static string NormalizeKey(string key) => key.StartsWith("career/", StringComparison.OrdinalIgnoreCase) ? key : "career/" + key;
+
+    public ValueTask<CareerDocument?> LocateAsync(string key, CancellationToken ct = default) =>
+        records.GetAsync<CareerDocument>(Module, Entity, NormalizeKey(key), ct);
+
+    public Task<CheckoutLease<string, CareerDocument>> CheckoutAsync(string key, CancellationToken ct = default) =>
+        records.CheckoutAsync<CareerDocument>(Module, Entity, NormalizeKey(key), "Career document editor", ct);
+
+    public Task<CheckoutLease<string, CareerDocument>> CheckoutAsync(string key, string borrowerComponent, CancellationToken ct = default) =>
+        records.CheckoutAsync<CareerDocument>(Module, Entity, NormalizeKey(key), borrowerComponent, ct);
+
+    public Task<ReturnResult> ReturnAsync(CheckoutLease<string, CareerDocument> lease, CareerDocument updated, CancellationToken ct = default) =>
+        records.ReturnAsync(Module, Entity, lease,
+            updated with { Key = NormalizeKey(updated.Key), LastModifiedUtc = DateTimeOffset.UtcNow },
+            item => NormalizeKey(item.Key), ct);
+
+    public ValueTask ReleaseWithoutChangesAsync(CheckoutLease<string, CareerDocument> lease) =>
+        records.ReleaseWithoutChangesAsync(lease);
 
     public async Task<HashSet<string>> ListKeysAsync()
     {
