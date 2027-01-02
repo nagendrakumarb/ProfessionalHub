@@ -90,7 +90,7 @@ public sealed class SpreadsheetAutoSaveCoordinator : IDisposable
 
     /// <summary>
     /// Completes the latest queued write immediately and waits for any write that
-    /// has already started. Call this before releasing canonical edit leases.
+    /// has already started. Call this before releasing module record edit leases.
     /// </summary>
     public async Task FlushAsync()
     {

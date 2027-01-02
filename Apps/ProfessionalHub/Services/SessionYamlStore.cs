@@ -53,10 +53,7 @@ public sealed class SessionFolderStatus
 public sealed class UserStorageConfiguration
 {
     public string Id => "current";
-    public string ModuleName => "Settings";
-    public string EntityFolder => "FeatureConfiguration";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
-    public string? VersionToken { get; init; }
     public int Version { get; set; } = 1;
     public Dictionary<string, bool> Features { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public string LastAppliedUtc { get; set; } = "";

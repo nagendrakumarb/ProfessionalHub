@@ -427,10 +427,7 @@ public sealed class BrowserExamStore(
 
 public sealed class StoredExam
 {
-    public string ModuleName => "Exams";
-    public string EntityFolder => "Library";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
-    public string? VersionToken { get; init; }
 
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string FileName { get; set; } = "exam.oef";
@@ -455,10 +452,7 @@ public sealed class StoredExamVersionSnapshot
 
 public sealed class StoredAttempt
 {
-    public string ModuleName => "Exams";
-    public string EntityFolder => "Attempts";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
-    public string? VersionToken { get; init; }
 
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     /// <summary>Hash of the signed-in account that took the exam; local-only when no account is signed in.</summary>
@@ -514,10 +508,7 @@ public sealed class ProfileImportSummary
 
 public sealed class StoredCertificate
 {
-    public string ModuleName => "Exams";
-    public string EntityFolder => "Certificates";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
-    public string? VersionToken { get; init; }
 
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string OwnerId { get; set; } = "local";
@@ -552,10 +543,7 @@ public sealed class StorageStatus
 
 public sealed class StoredScheduledExam
 {
-    public string ModuleName => "Exams";
-    public string EntityFolder => "Scheduled";
     public DateTimeOffset LastModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
-    public string? VersionToken { get; init; }
 
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string OwnerId { get; set; } = "local";
