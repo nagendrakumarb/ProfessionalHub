@@ -317,7 +317,7 @@
         {
             var directory=new List<DirectoryPerson>();
             var versions=new Dictionary<string,string?>(StringComparer.Ordinal);
-            var offset=0;YamlCollectionPage<DirectoryPerson> page;
+            var offset=0;ModuleRecordPage<DirectoryPerson> page;
             do
             {
                 page=await ModuleRecords.ListPageAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id,offset,100);
