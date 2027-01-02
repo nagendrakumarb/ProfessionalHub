@@ -2056,6 +2056,7 @@ if (!canonicalAutosaveInProgress && !string.IsNullOrWhiteSpace(tab.JobUrl)
                 tab.SavedAppliedJobFingerprint = JobApplicationStore.Fingerprint(job);
             }
             tab.Name = $"{tab.JobCompany.Trim()} · {tab.JobTitle.Trim()}";
+            lastModuleSaveSucceeded = result.Saved + result.Updated > 0;
             statusMessage = result.Message;
         }
         catch (Exception ex) { statusMessage = $"Could not save the applied job: {ex.Message}"; }
