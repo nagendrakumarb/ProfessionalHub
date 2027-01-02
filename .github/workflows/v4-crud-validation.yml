@@ -1,0 +1,68 @@
+name: ProfessionalHub V4 CRUD Validation
+
+on:
+  push:
+    branches:
+      - ProfessionalHub-V4-Main
+    paths:
+      - 'Apps/ProfessionalHub/**'
+      - 'Dependencies/ProfessionalHub/**'
+      - 'Dependencies/Exams/**'
+      - 'Dependencies/OmniFlow/**'
+      - 'ProfessionalHub-V4.slnx'
+      - '.github/workflows/v4-crud-validation.yml'
+  pull_request:
+    branches:
+      - ProfessionalHub-V4-Main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: professionalhub-v4-crud-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout V4 source
+        uses: actions/checkout@v4
+
+      - name: Install .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Restore full V4 solution
+        run: dotnet restore ProfessionalHub-V4.slnx
+
+      - name: Build full V4 solution
+        run: dotnet build ProfessionalHub-V4.slnx -c Release --no-restore
+
+      - name: Run all automated tests
+        run: dotnet test ProfessionalHub-V4.slnx -c Release --no-build --no-restore
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate application JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          find Apps/ProfessionalHub/wwwroot/js -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do
+            node --check "$file"
+          done
+
+      - name: Verify removed legacy collection engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          if find Apps/ProfessionalHub Dependencies/ProfessionalHub -type f \( -name 'CanonicalCollectionStore.cs' -o -name 'CanonicalCollectionRegistry.cs' \) | grep -q .; then
+            echo "The retired whole-collection engine is still present."
+            exit 1
+          fi
