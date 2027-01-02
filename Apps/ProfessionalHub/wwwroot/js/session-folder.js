@@ -569,6 +569,10 @@ window.professionalHub.sessionFolder = {
             // redundant full-file read and SHA-256 calculation.
             const previous = indexedCollection ? await this.readYamlRecord(relativePath) : null;
             const result = await this.writeYamlRecordRaw(relativePath, yaml, expectedVersion);
+            if (result?.success && relativePath === "Settings/FeatureConfiguration/current.yaml") {
+                const payload = this.parseRecordDocument(yaml);
+                this.invalidateFeatureConfig(payload?.record ?? null);
+            }
             if (result?.success && indexedCollection)
                 await this.updateRecordMonthIndexForPath(relativePath, previous?.yaml ?? null, yaml, nextRecord);
             return result;
@@ -830,6 +834,7 @@ window.professionalHub.sessionFolder = {
                 await this.archiveCurrentRecordVersion(relativePath, current);
             const parts=this.recordPath(relativePath);let directory=await this.userDataDirectory(false);for(const segment of parts.slice(0,-1))directory=await this.childDirectory(directory,segment,false);if(directory)await directory.removeEntry(parts.at(-1));
             this.invalidateRecordMetadata(relativePath);
+            if (relativePath === "Settings/FeatureConfiguration/current.yaml") this.invalidateFeatureConfig(null);
             this.recordCollectionVersions.delete(relativePath);
         };
         const result = await this.withRecordCollectionLock(relativePath, async () => {
