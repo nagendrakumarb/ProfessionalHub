@@ -95,7 +95,7 @@
     private readonly CancellationTokenSource lifetimeCts = new();
     private DotNetObjectReference<Reminders>? bodyBridge;
     private readonly SemaphoreSlim canonicalRefreshGate = new(1, 1);
-    private string? canonicalChangeSubscription;
+    private string? recordChangeSubscription;
     private Task? disposeFlushTask;
 
     protected override async Task OnInitializedAsync()
@@ -127,7 +127,7 @@
     {
         if (!firstRender || !ready) return;
         bodyBridge = DotNetObjectReference.Create(this);
-        try { canonicalChangeSubscription = await JS.InvokeAsync<string>("professionalHub.sessionFolder.subscribeCanonicalChanges", bodyBridge); }
+        try { recordChangeSubscription = await JS.InvokeAsync<string>("professionalHub.sessionFolder.subscribeYamlRecordChanges", bodyBridge); }
         catch (Exception ex) { Logger.LogDebug(ex, "Cross-tab reminder refresh notifications are unavailable."); }
         // The first page was read during initialization, before this listener
         // existed. Refresh once after subscribing so a Notepad save that finished
@@ -230,7 +230,7 @@
         await InvokeAsync(StateHasChanged);
     }
     [JSInvokable]
-    public async Task OnCanonicalChanged(string relativePath)
+    public async Task OnYamlRecordChanged(string relativePath)
     {
         if (disposed || string.IsNullOrWhiteSpace(relativePath)) return;
 
@@ -555,7 +555,7 @@
         if (disposed) return;
         disposed = true;
         lifetimeCts.Cancel();
-        if (!string.IsNullOrWhiteSpace(canonicalChangeSubscription)) _ = JS.InvokeVoidAsync("professionalHub.sessionFolder.unsubscribeCanonicalChanges", canonicalChangeSubscription);
+        if (!string.IsNullOrWhiteSpace(recordChangeSubscription)) _ = JS.InvokeVoidAsync("professionalHub.sessionFolder.unsubscribeYamlRecordChanges", recordChangeSubscription);
         bodyBridge?.Dispose();
 
         // Debounced edits are user data. Cancel their delays, then perform one
@@ -579,7 +579,7 @@
         {
             disposed = true;
             lifetimeCts.Cancel();
-            if (!string.IsNullOrWhiteSpace(canonicalChangeSubscription)) await JS.InvokeVoidAsync("professionalHub.sessionFolder.unsubscribeCanonicalChanges", canonicalChangeSubscription);
+            if (!string.IsNullOrWhiteSpace(recordChangeSubscription)) await JS.InvokeVoidAsync("professionalHub.sessionFolder.unsubscribeYamlRecordChanges", recordChangeSubscription);
             bodyBridge?.Dispose();
             var hadPendingEdits = pendingSaves.Count > 0;
             foreach (var pending in pendingSaves.Values)

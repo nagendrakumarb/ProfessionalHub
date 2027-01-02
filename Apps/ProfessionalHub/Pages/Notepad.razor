@@ -2908,7 +2908,7 @@ DateTime? scheduled = null;
             // Re-announce after verification so an open Reminders tab gets a fresh
             // notification even if its first callback raced the completed write.
             var canonicalReminderPath = $"Reminders/Sticky/{Uri.EscapeDataString(reminderId)}.yaml";
-            await JS.InvokeVoidAsync("professionalHub.sessionFolder.invalidateCanonicalMetadata", canonicalReminderPath);
+            await JS.InvokeVoidAsync("professionalHub.sessionFolder.invalidateRecordMetadata", canonicalReminderPath);
 
             lastModuleSaveSucceeded = true;
             statusMessage = "Reminder saved and verified in canonical storage. The Reminders workspace has been notified to display it.";

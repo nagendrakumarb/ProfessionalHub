@@ -5,10 +5,10 @@ using ProfessionalHub.Storage;
 namespace ProfessionalHub.Services;
 
 /// <summary>
-/// Metadata envelope shared by the canonical browser storage reader and the
+/// Metadata envelope shared by the record browser storage reader and the
 /// feature shelf service. The feature record remains the payload.
 /// </summary>
-public sealed class YamlRecordMetadata
+public sealed class RecordMetadata
 {
     public string ModuleName { get; set; } = "";
     public string EntityFolder { get; set; } = "";
@@ -18,7 +18,7 @@ public sealed class YamlRecordMetadata
 
 public sealed class YamlRecordDocument<T>
 {
-    public YamlRecordMetadata Canonical { get; set; } = new();
+    public RecordMetadata Metadata { get; set; } = new();
     public T Record { get; set; } = default!;
 }
 
@@ -37,7 +37,7 @@ public sealed class YamlRecordStore(
     private sealed record ActiveLease(IDisposable Lease, string Module, string EntityFolder);
     private readonly ConcurrentDictionary<Guid, ActiveLease> activeLeases = new();
 
-    /// <summary>Resolves one entity by its deterministic canonical path; unrelated records are never enumerated.</summary>
+    /// <summary>Resolves one entity by its deterministic record path; unrelated records are never enumerated.</summary>
     public async Task<T?> LocateAsync<T>(string module, string entityFolder, string id, CancellationToken cancellationToken = default)
         where T : class
     {
@@ -68,22 +68,22 @@ public sealed class YamlRecordStore(
         if (lease.IsReleased
             || !activeLeases.TryGetValue(lease.LeaseId, out var registration)
             || !ReferenceEquals(registration.Lease, lease))
-            throw new InvalidOperationException("The canonical checkout lease is no longer active.");
+            throw new InvalidOperationException("The record checkout lease is no longer active.");
 
         // A checkout is bound to the collection from which it was opened.
         // Reject a cross-collection return without consuming the lease, so the
         // caller can still return it to the correct collection.
         if (!string.Equals(registration.Module, module, StringComparison.Ordinal)
             || !string.Equals(registration.EntityFolder, entityFolder, StringComparison.Ordinal))
-            throw new InvalidOperationException("A canonical checkout must be returned to the collection from which it was opened.");
+            throw new InvalidOperationException("A record checkout must be returned to the collection from which it was opened.");
 
         if (!activeLeases.TryRemove(lease.LeaseId, out _))
-            throw new InvalidOperationException("The canonical checkout lease is no longer active.");
+            throw new InvalidOperationException("The record checkout lease is no longer active.");
 
         try
         {
             if (!string.Equals(idSelector(updated), lease.EntityId, StringComparison.Ordinal))
-                throw new InvalidOperationException("A canonical entity cannot change its identity while checked out.");
+                throw new InvalidOperationException("A record entity cannot change its identity while checked out.");
             await EnsureReadyAsyncForCollection(module, entityFolder, cancellationToken);
             var result = await storage.WriteAsync(
                 BuildPath(module, entityFolder, lease.EntityId),
@@ -106,13 +106,13 @@ public sealed class YamlRecordStore(
 
         if (!activeLeases.TryGetValue(lease.LeaseId, out var registration)
             || !ReferenceEquals(registration.Lease, lease))
-            throw new InvalidOperationException("The canonical checkout lease does not belong to this store or is no longer active.");
+            throw new InvalidOperationException("The record checkout lease does not belong to this store or is no longer active.");
 
         // Remove only this exact registration. A foreign lease must never be
         // disposed here because its callback owns another store's state.
         var key = new KeyValuePair<Guid, ActiveLease>(lease.LeaseId, registration);
         if (!((ICollection<KeyValuePair<Guid, ActiveLease>>)activeLeases).Remove(key))
-            throw new InvalidOperationException("The canonical checkout lease is no longer active.");
+            throw new InvalidOperationException("The record checkout lease is no longer active.");
 
         lease.Dispose();
         return ValueTask.CompletedTask;
@@ -121,7 +121,7 @@ public sealed class YamlRecordStore(
     public int ActiveLeaseCount => activeLeases.Count;
 
     // The browser provider completes a write only after it has read the exact
-    // YAML payload back from the canonical path and returns its version token.
+    // YAML payload back from the record path and returns its version token.
     // Do not repeat that verification here: a second read/retry loop adds latency
     // to every CRUD operation without increasing the provider's durability guarantee.
 
@@ -135,11 +135,11 @@ public sealed class YamlRecordStore(
         var read = await storage.ReadAsync(path, cancellationToken);
         if (string.IsNullOrWhiteSpace(read.Yaml)) return null;
         var document = serializer.Deserialize<YamlRecordDocument<T>>(read.Yaml);
-        if (document?.Record is null || document.Canonical is null)
+        if (document?.Record is null || document.Record is null)
             throw new InvalidDataException($"Module record '{path}' contains an invalid document.");
-        if (!string.Equals(document.Canonical.ModuleName, module, StringComparison.Ordinal)
-            || !string.Equals(document.Canonical.EntityFolder, entityFolder, StringComparison.Ordinal)
-            || !string.Equals(document.Canonical.EntityId, id, StringComparison.Ordinal))
+        if (!string.Equals(document.Record.ModuleName, module, StringComparison.Ordinal)
+            || !string.Equals(document.Record.EntityFolder, entityFolder, StringComparison.Ordinal)
+            || !string.Equals(document.Record.EntityId, id, StringComparison.Ordinal))
             throw new InvalidDataException($"Module record '{path}' has inconsistent module identity.");
         return (document.Record, read.VersionToken);
     }
@@ -169,7 +169,7 @@ public sealed class YamlRecordStore(
         if (!await storage.IsReadyAsync(cancellationToken))
             throw new StorageProviderNotReadyException();
         if (storage is not IPagedYamlRecordProvider pagedStorage)
-            throw new NotSupportedException("The selected canonical provider does not support bounded collection paging.");
+            throw new NotSupportedException("The selected record provider does not support bounded collection paging.");
 
         var page = await pagedStorage.ReadCollectionPageAsync<T>(
             featureFile, Math.Max(0, offset), Math.Clamp(pageSize, 1, 100), minimumModifiedUtc, cancellationToken);
@@ -182,14 +182,14 @@ public sealed class YamlRecordStore(
                 throw new InvalidDataException($"Module collection '{module}/{entityFolder}' contains an item without a stable ID.");
             var expectedPath = BuildPath(module, entityFolder, id);
 
-            // A page must represent each canonical entity exactly once. Duplicate
+            // A page must represent each record entity exactly once. Duplicate
             // IDs make row selection, version tokens and subsequent writes ambiguous.
             if (versions.ContainsKey(id))
-                throw new InvalidDataException($"Canonical page contains duplicate entity ID '{id}' in '{module}/{entityFolder}'.");
+                throw new InvalidDataException($"Record page contains duplicate entity ID '{id}' in '{module}/{entityFolder}'.");
 
             var versionToken = page.Versions.GetValueOrDefault(id);
             if (string.IsNullOrWhiteSpace(versionToken))
-                throw new InvalidDataException($"Canonical page did not return a version token for '{expectedPath}'.");
+                throw new InvalidDataException($"Record page did not return a version token for '{expectedPath}'.");
             versions.Add(id, versionToken);
         }
         return new YamlCollectionPage<T>(page.Items, page.Total, page.HasMore, versions);
@@ -237,16 +237,16 @@ public sealed class YamlRecordStore(
             var read = await storage.ReadAsync(path, cancellationToken);
             if (string.IsNullOrWhiteSpace(read.Yaml)) return null;
             var document = serializer.Deserialize<YamlRecordDocument<T>>(read.Yaml);
-            if (document is null || document.Canonical is null || document.Record is null) return null;
-            if (!string.Equals(document.Canonical.ModuleName,module,StringComparison.Ordinal)
-                || !string.Equals(document.Canonical.EntityFolder,entityFolder,StringComparison.Ordinal))
+            if (document is null || document.Record is null || document.Metadata is null) return null;
+            if (!string.Equals(document.Record.ModuleName,module,StringComparison.Ordinal)
+                || !string.Equals(document.Record.EntityFolder,entityFolder,StringComparison.Ordinal))
                 throw new InvalidDataException($"Module collection record '{path}' has mismatched collection metadata.");
-            var id = document.Canonical.EntityId;
+            var id = document.Record.EntityId;
             if (string.IsNullOrWhiteSpace(id) || !string.Equals(idSelector(document.Record), id, StringComparison.Ordinal))
                 throw new InvalidDataException($"Module collection record '{path}' has inconsistent identity metadata.");
             if (!string.Equals(path, BuildPath(module, entityFolder, id), StringComparison.Ordinal))
                 throw new InvalidDataException($"Module collection record '{path}' does not match its deterministic key.");
-                var modified = DateTimeOffset.TryParse(document.Canonical.LastModifiedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp)
+                var modified = DateTimeOffset.TryParse(document.Record.LastModifiedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp)
                 ? timestamp : DateTimeOffset.MinValue;
             return (document.Record, modified, id, read.VersionToken);
         }
@@ -367,7 +367,7 @@ public sealed class YamlRecordStore(
 
     private static YamlRecordDocument<T> CreateDocument<T>(string module, string entityFolder, string id, T item) => new()
     {
-        Canonical = new YamlRecordMetadata
+        Metadata = new RecordMetadata
         {
             ModuleName = module,
             EntityFolder = entityFolder,

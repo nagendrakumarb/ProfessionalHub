@@ -1,11 +1,11 @@
 @using System.Text.Json
 @inject IJSRuntime JS
 
-<div class="ph-canonical-history">
+<div class="ph-record-history">
     <button type="button" class="ph-config-secondary" @onclick="ToggleAsync" aria-expanded="@expanded" disabled="@busy">@(expanded ? "Hide version history" : "Version history")</button>
     @if (expanded)
     {
-        <section class="ph-canonical-history-panel" aria-label="Record version history">
+        <section class="ph-record-history-panel" aria-label="Record version history">
             @if (!string.IsNullOrWhiteSpace(error)) { <p class="ph-action-feedback" role="alert">@error</p> }
             @if (loading) { <p role="status">Loading saved versions…</p> }
             else if (versions.Count == 0) { <p>No earlier version has been saved. The current record is the first version.</p> }
@@ -18,7 +18,7 @@
                             <span><strong>V@version.Number</strong> · @(version.IsCurrent ? "Current" : version.ModifiedUtc?.ToLocalTime().ToString("dd MMM yyyy, HH:mm") ?? "Saved version")</span>
                             @if (!version.IsCurrent)
                             {
-                                <div class="ph-canonical-history-actions"><button type="button" class="ph-config-secondary" disabled="@busy" @onclick="() => PreviewAsync(version.Number)">View</button><button type="button" class="ph-config-secondary" disabled="@busy" @onclick="() => RestoreAsync(version.Number)">Restore</button></div>
+                                <div class="ph-record-history-actions"><button type="button" class="ph-config-secondary" disabled="@busy" @onclick="() => PreviewAsync(version.Number)">View</button><button type="button" class="ph-config-secondary" disabled="@busy" @onclick="() => RestoreAsync(version.Number)">Restore</button></div>
                             }
                         </li>
                     }
@@ -55,7 +55,7 @@
     private readonly List<PreviewField> previewFields = [];
     private string error = "";
 
-    private string CanonicalPath => ProfessionalHub.Storage.ModuleRecordPath.Build(Module, EntityFolder, EntityId);
+    private string RecordPath => ProfessionalHub.Storage.ModuleRecordPath.Build(Module, EntityFolder, EntityId);
 
     private async Task ToggleAsync()
     {
@@ -69,7 +69,7 @@
         error = "";
         try
         {
-            using var result = await JS.InvokeAsync<JsonDocument>("professionalHub.sessionFolder.listCanonicalVersions", CanonicalPath);
+            using var result = await JS.InvokeAsync<JsonDocument>("professionalHub.sessionFolder.listRecordVersions", RecordPath);
             versions.Clear();
             foreach (var item in result.RootElement.GetProperty("versions").EnumerateArray())
             {
@@ -91,7 +91,7 @@
         previewFields.Clear();
         try
         {
-            var savedText = await JS.InvokeAsync<string>("professionalHub.sessionFolder.readCanonicalVersion", CanonicalPath, versionNumber);
+            var savedText = await JS.InvokeAsync<string>("professionalHub.sessionFolder.readRecordVersion", RecordPath, versionNumber);
             var savedRecord = await JS.InvokeAsync<JsonElement>("professionalHub.yaml.parse", savedText);
             previewFields.Clear();
             AddPreviewFields(savedRecord, "");
@@ -156,11 +156,11 @@
         error = "";
         try
         {
-            var current = await JS.InvokeAsync<JsonElement?>("professionalHub.sessionFolder.readCanonicalYaml", CanonicalPath);
+            var current = await JS.InvokeAsync<JsonElement?>("professionalHub.sessionFolder.readYamlRecord", RecordPath);
             var token = current?.TryGetProperty("versionToken", out var value) == true ? value.GetString() : null;
             if (string.IsNullOrWhiteSpace(token)) throw new InvalidOperationException("The current record is no longer available. Reload before restoring.");
             if (!await JS.InvokeAsync<bool>("confirm", $"Restore V{versionNumber}? The current version will first be preserved in history.")) return;
-            var saved = await JS.InvokeAsync<JsonElement>("professionalHub.sessionFolder.restoreCanonicalVersion", CanonicalPath, versionNumber, token);
+            var saved = await JS.InvokeAsync<JsonElement>("professionalHub.sessionFolder.restoreRecordVersion", RecordPath, versionNumber, token);
             if (!saved.TryGetProperty("success", out var success) || !success.GetBoolean())
                 throw new InvalidOperationException("The record changed in another tab. Reload the latest record before restoring.");
             await LoadAsync();
