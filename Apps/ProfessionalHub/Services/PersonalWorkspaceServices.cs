@@ -506,15 +506,35 @@ public sealed class PersonalRecordsService(
         }
     }
 
-    private async Task<DateTimeOffset> SaveShelfAsync<T>(string module, string entity, List<T> items, Func<T, string> idSelector) where T : class
+    private async Task<DateTimeOffset> SaveShelfAsync<T>(
+        string module, string entity, List<T> items, Func<T, string> idSelector) where T : class
     {
+        var duplicate = items.Select(idSelector).GroupBy(x => x, StringComparer.Ordinal).FirstOrDefault(x => string.IsNullOrWhiteSpace(x.Key) || x.Count() > 1);
+        if (duplicate is not null) throw new InvalidDataException("A module record list contains a missing or duplicate stable ID.");
+
+        var snapshot = await records.ListAsync<T>(
+            ModuleCollectionRegistry.GetRequiredFeatureFile(module, entity), module, entity, idSelector);
+        var creates = new List<T>();
+        var updates = new List<RecordSaveRequest<T>>();
         foreach (var item in items)
         {
             var id = idSelector(item);
-            if (string.IsNullOrWhiteSpace(id)) throw new InvalidDataException("A module record is missing its stable ID.");
-            var result = await records.UpsertAsync(module, entity, id, item, idSelector, "Personal records");
-            if (!result.IsSuccess) throw new IOException(result.Error ?? $"Could not save module record '{id}'.");
+            if (snapshot.Versions.TryGetValue(id, out var version))
+            {
+                if (string.IsNullOrWhiteSpace(version))
+                    throw new InvalidDataException($"Module record '{id}' has no version token.");
+                updates.Add(new RecordSaveRequest<T>(item, id, version));
+            }
+            else creates.Add(item);
         }
+
+        var createTask = records.CreateBatchAsync(module, entity, creates, idSelector);
+        var updateTask = records.SaveBatchAsync(module, entity, updates);
+        await Task.WhenAll(createTask, updateTask);
+        var results = (await createTask).Concat(await updateTask).ToArray();
+        var failed = results.FirstOrDefault(x => !x.IsSuccess);
+        if (failed is not null)
+            throw new IOException(failed.Error ?? $"Could not save module record '{failed.RecordId}'.");
         return DateTimeOffset.UtcNow;
     }
 

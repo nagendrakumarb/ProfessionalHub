@@ -160,24 +160,35 @@ public sealed partial class JobApplicationStore(IJSRuntime jsRuntime, ModuleReco
             || recordsToImport.Select(x => x.Fingerprint).Distinct(StringComparer.Ordinal).Count() != recordsToImport.Count
             || documents.Keys.Any(id => !ids.Contains(id)))
             throw new InvalidDataException("The applied-job backup contains invalid record identities.");
-        foreach (var pair in documents)
-            _ = Convert.FromBase64String(pair.Value);
+        foreach (var pair in documents) _ = Convert.FromBase64String(pair.Value);
 
-        var created = 0;
-        var updated = 0;
+        var existing = await records.ListAsync<AppliedJobRecord>(
+            "applied-jobs.yaml", "Career", "Applications", x => x.Fingerprint);
+        var createItems = new List<AppliedJobRecord>();
+        var updateItems = new List<RecordSaveRequest<AppliedJobRecord>>();
         foreach (var item in recordsToImport)
         {
             var resume = documents.GetValueOrDefault(item.Fingerprint) ?? "";
             var imported = item with { ResumeBase64 = resume, LastModifiedUtc = DateTimeOffset.UtcNow };
-            var existed = await records.GetAsync<AppliedJobRecord>("Career", "Applications", imported.Fingerprint) is not null;
-            var saved = await records.UpsertAsync("Career", "Applications", imported.Fingerprint,
-                imported, x => x.Fingerprint, "Settings backup import");
-            if (!saved.IsSuccess)
-                throw new IOException(saved.Error ?? $"Could not restore applied job '{imported.Fingerprint}'.");
-            if (existed) updated++; else created++;
+            if (existing.Versions.TryGetValue(imported.Fingerprint, out var version))
+            {
+                if (string.IsNullOrWhiteSpace(version))
+                    throw new InvalidDataException($"Applied job '{imported.Fingerprint}' has no version token.");
+                updateItems.Add(new RecordSaveRequest<AppliedJobRecord>(imported, imported.Fingerprint, version));
+            }
+            else createItems.Add(imported);
         }
-        var count = await records.ListPageAsync<AppliedJobRecord>("applied-jobs.yaml", "Career", "Applications", x => x.Fingerprint, 0, 1);
-        return new JobSaveResult(created, updated, count.Total ?? created + updated, "Applied-job backup restored.");
+
+        var createTask = records.CreateBatchAsync("Career", "Applications", createItems, x => x.Fingerprint);
+        var updateTask = records.SaveBatchAsync("Career", "Applications", updateItems);
+        await Task.WhenAll(createTask, updateTask);
+        var createdResults = await createTask;
+        var updatedResults = await updateTask;
+        var failure = createdResults.Concat(updatedResults).FirstOrDefault(x => !x.IsSuccess);
+        if (failure is not null)
+            throw new IOException(failure.Error ?? $"Could not restore applied job '{failure.RecordId}'.");
+        return new JobSaveResult(createdResults.Count, updatedResults.Count,
+            existing.Items.Count + createdResults.Count, "Applied-job backup restored.");
     }
 
     public static string Fingerprint(NormalizedJob job)
