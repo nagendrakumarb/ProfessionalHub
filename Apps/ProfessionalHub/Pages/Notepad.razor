@@ -3,6 +3,7 @@
 @inherits CanonicalComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject SessionYamlStore YamlStore
+@inject ModuleRecordRepository RecordRepository
 @inject IJSRuntime JS
 @inject Microsoft.Extensions.Logging.ILogger<Notepad> Logger
 @inject NavigationManager Navigation
@@ -2896,7 +2897,7 @@ DateTime? scheduled = null;
                 ActiveTab.SavedReminderId = Guid.NewGuid().ToString("N");
             if (string.IsNullOrWhiteSpace(ActiveTab.SavedReminderId)) throw new InvalidOperationException("A stable reminder ID could not be assigned.");
             var reminderId = ActiveTab.SavedReminderId;
-            var existingReminder = await ReminderHome.LocateAsync(reminderId);
+            var existingReminder = await RecordRepository.GetAsync<StickyReminderSchedule>("Reminders", "Sticky", reminderId);
             if (existingReminder is null)
             {
                 var reminder = new StickyReminderSchedule
@@ -2911,16 +2912,16 @@ DateTime? scheduled = null;
                     StartDate = scheduled.HasValue ? DateOnly.FromDateTime(scheduled.Value) : DateOnly.FromDateTime(DateTime.Today),
                     Color = "yellow"
                 };
-                var created = await ReminderCreateHome.CreateAsync(reminder);
-                if (!created.Success)
+                var created = await RecordRepository.SaveAsync("Reminders", "Sticky", reminder, reminderId);
+                if (!created.IsSuccess)
                 {
-                    existingReminder = await ReminderHome.LocateAsync(reminderId);
+                    existingReminder = await RecordRepository.GetAsync<StickyReminderSchedule>("Reminders", "Sticky", reminderId);
                     if (existingReminder is null) throw new IOException("The reminder could not be created in the selected data source.");
                 }
             }
             if (existingReminder is not null)
             {
-                var lease = await ReminderHome.CheckoutAsync(reminderId, "Notepad reminder editor");
+                var lease = await RecordRepository.CheckoutAsync<StickyReminderSchedule>("Reminders", "Sticky", reminderId, "Notepad reminder editor");
                 try
                 {
                     var reminder = lease.WorkingCopy;
@@ -2931,15 +2932,15 @@ DateTime? scheduled = null;
                     reminder.RepeatMode = repeat;
                     reminder.Cron = cron;
                     reminder.StartDate = scheduled.HasValue ? DateOnly.FromDateTime(scheduled.Value) : DateOnly.FromDateTime(DateTime.Today);
-                    var returned = await ReminderHome.ReturnAsync(lease, reminder);
+                    var returned = await RecordRepository.ReturnAsync("Reminders", "Sticky", lease, reminder, item => item.Id);
                     if (!returned.Success) throw new IOException("This reminder changed elsewhere. Reload it before saving again.");
                 }
                 finally
                 {
-                    if (!lease.IsReleased) await ReminderHome.ReleaseWithoutChangesAsync(lease);
+                    if (!lease.IsReleased) await RecordRepository.ReleaseWithoutChangesAsync(lease);
                 }
             }
-            var persistedReminder = await ReminderHome.LocateAsync(reminderId);
+            var persistedReminder = await RecordRepository.GetAsync<StickyReminderSchedule>("Reminders", "Sticky", reminderId);
             if (persistedReminder is null
                 || !string.Equals(persistedReminder.Title, ActiveTab.Title.Trim(), StringComparison.Ordinal)
                 || !string.Equals(persistedReminder.Body, ActiveTab.Description, StringComparison.Ordinal))

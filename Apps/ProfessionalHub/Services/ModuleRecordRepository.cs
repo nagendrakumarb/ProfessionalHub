@@ -54,6 +54,20 @@ public sealed class ModuleRecordRepository(CanonicalCollectionStore canonical)
     /// Saves complete or incomplete drafts alike. The only required field is
     /// the stable identity; domain validation belongs to explicit user actions.
     /// </summary>
+    public Task<CheckoutLease<string, T>> CheckoutAsync<T>(
+        string module, string entity, string id, string borrower, CancellationToken ct = default)
+        where T : class =>
+        canonical.CheckoutAsync<T>(module, entity, id, borrower, ct);
+
+    public Task<ReturnResult> ReturnAsync<T>(
+        string module, string entity, CheckoutLease<string, T> lease, T updated,
+        Func<T, string> idSelector, CancellationToken ct = default)
+        where T : class =>
+        canonical.ReturnAsync(module, entity, lease, updated, idSelector, ct);
+
+    public ValueTask ReleaseWithoutChangesAsync<T>(CheckoutLease<string, T> lease)
+        => canonical.ReleaseWithoutChangesAsync(lease);
+
     public async Task<RecordSaveResult> SaveAsync<T>(
         string module, string entity, T record, string id,
         string? expectedVersionToken = null, CancellationToken ct = default)
