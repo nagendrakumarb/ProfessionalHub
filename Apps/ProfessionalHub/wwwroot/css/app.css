@@ -7868,3 +7868,101 @@ body .ph-progress-dialog .ph-action-spinner {
     transform: none;
     box-shadow: none;
 }
+
+
+/* Restore the original prominent, centred ProfessionalHub wheelchair progress experience. */
+body .ph-progress-mask {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 30000 !important;
+    display: grid !important;
+    place-items: center !important;
+    padding: 20px !important;
+    background: rgba(8, 15, 27, .58) !important;
+    backdrop-filter: blur(3px) !important;
+    pointer-events: all !important;
+}
+body .ph-progress-dialog {
+    box-sizing: border-box !important;
+    position: relative !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 1rem !important;
+    width: min(500px, calc(100vw - 32px)) !important;
+    min-height: 190px !important;
+    margin: 0 auto !important;
+    padding: 1.5rem 1.75rem 1.8rem !important;
+    border: 1px solid var(--ph-border, #d7dee8) !important;
+    border-radius: 20px !important;
+    background: var(--ph-panel, #fff) !important;
+    color: var(--ph-text, #172b4d) !important;
+    box-shadow: 0 22px 70px rgba(0,0,0,.3) !important;
+    text-align: center !important;
+    pointer-events: auto !important;
+    overflow: hidden !important;
+}
+body .ph-progress-dialog .ph-progress-brand-lockup {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    gap: 1rem !important;
+    padding: 0 !important;
+    transform: none !important;
+}
+body .ph-progress-dialog .ph-progress-brand-lockup .ph-progress-chair-svg {
+    width: 5.5rem !important;
+    height: 5.5rem !important;
+    min-width: 5.5rem !important;
+    min-height: 5.5rem !important;
+    flex: 0 0 5.5rem !important;
+}
+body .ph-progress-dialog .ph-progress-brand-text {
+    min-width: 0 !important;
+    overflow: visible !important;
+    text-align: left !important;
+}
+body .ph-progress-dialog .ph-progress-brand-text strong {
+    font-size: 1.2rem !important;
+    font-weight: 900 !important;
+    letter-spacing: .055em !important;
+    line-height: 1.2 !important;
+}
+body .ph-progress-dialog .ph-progress-brand-text small {
+    font-size: .75rem !important;
+    line-height: 1.4 !important;
+}
+body .ph-progress-dialog .ph-action-spinner {
+    width: 1.35rem !important;
+    height: 1.35rem !important;
+    flex: 0 0 1.35rem !important;
+}
+body .ph-progress-dialog .ph-progress-message {
+    width: 100% !important;
+    font-size: 1rem !important;
+    font-weight: 750 !important;
+    text-align: center !important;
+}
+body .ph-progress-dialog .ph-progress-track {
+    position: relative !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 7px !important;
+    margin: 0 !important;
+}
+body .ph-progress-dialog .ph-progress-dialog > small {
+    font-size: .8rem !important;
+}
+@media (max-width: 520px) {
+    body .ph-progress-dialog { width: calc(100vw - 28px) !important; padding: 1.1rem !important; }
+    body .ph-progress-dialog .ph-progress-brand-lockup { gap: .65rem !important; }
+    body .ph-progress-dialog .ph-progress-brand-lockup .ph-progress-chair-svg {
+        width: 4.4rem !important; height: 4.4rem !important;
+        min-width: 4.4rem !important; min-height: 4.4rem !important; flex-basis: 4.4rem !important;
+    }
+}
