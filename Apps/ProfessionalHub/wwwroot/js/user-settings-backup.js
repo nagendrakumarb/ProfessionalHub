@@ -25,12 +25,6 @@ async function deriveKey(password, salt) {
         material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 
-function parseOptionalJson(value, label) {
-    if (!value) return null;
-    try { return JSON.parse(value); }
-    catch { throw new Error(`Saved ${label} could not be read. Save it again before creating a backup.`); }
-}
-
 function validatePayload(payload) {
     if (!payload || payload.magic !== BACKUP_MAGIC || payload.version !== BACKUP_VERSION)
         throw new Error('This is not a supported Professional Hub settings backup.');
@@ -108,9 +102,9 @@ export async function exportBackup(password, data) {
         searchOptionsIncluded: !!payload.searchOptions,
         resumePreferencesIncluded: !!payload.resumePreferences,
         jobCacheSettingsIncluded: !!payload.jobCacheSettings,
-        providerSettingsIncluded: !!providerConfiguration,
-        applicationsIncluded: appliedJobs.records.length,
-        resumesIncluded: Object.keys(appliedJobs.documents).length
+        providerSettingsIncluded: !!payload.providerConfiguration,
+        applicationsIncluded: payload.appliedJobs.records.length,
+        resumesIncluded: Object.keys(payload.appliedJobs.documents).length
     };
 }
 
