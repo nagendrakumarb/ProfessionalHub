@@ -317,7 +317,7 @@
         {
             var directory=new List<DirectoryPerson>();
             var versions=new Dictionary<string,string?>(StringComparer.Ordinal);
-            var offset=0;YamlRecordPage<DirectoryPerson> page;
+            var offset=0;YamlCollectionPage<DirectoryPerson> page;
             do
             {
                 page=await ModuleRecords.ListPageAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id,offset,100);
@@ -346,7 +346,7 @@
                     lease.WorkingCopy.EntityType=person.EntityType;
                     lease.WorkingCopy.UpdatedUtc=person.UpdatedUtc;
                     var returned=await ReturnRecordAsync(ModuleRecords,"Directory","People",lease,lease.WorkingCopy,x=>x.Id);
-                    if(!returned.Success)throw new CanonicalConflictException(person.Id);
+                    if(!returned.Success)throw new RecordConcurrencyConflictException(person.Id);
                 }
             }
         }

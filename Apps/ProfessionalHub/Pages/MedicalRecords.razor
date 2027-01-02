@@ -431,7 +431,7 @@
                 working.PersonId=record.PersonId;working.PersonName=record.PersonName;working.Prescriber=record.Prescriber;
                 working.PrescribedOn=record.PrescribedOn;working.Notes=record.Notes;
                 var returned=await ReturnRecordAsync(ModuleRecords,"Health","Prescriptions",lease,working,x=>x.Id);
-                if(!returned.Success)throw new CanonicalConflictException(record.Id);
+                if(!returned.Success)throw new RecordConcurrencyConflictException(record.Id);
                 prescriptionVersions[record.Id]=returned.NewVersionToken;
             }
             persistedPrescriptionSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record);
@@ -452,7 +452,7 @@
         {
             var directory=new List<DirectoryPerson>();
             var directoryVersions=new Dictionary<string,string?>(StringComparer.Ordinal);
-            var offset=0;YamlRecordPage<DirectoryPerson> page;
+            var offset=0;YamlCollectionPage<DirectoryPerson> page;
             do
             {
                 page=await ModuleRecords.ListPageAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id,offset,100);
@@ -472,14 +472,14 @@
                 if(!directoryVersions.ContainsKey(person.Id))
                 {
                     var created=await ModuleRecords.CreateAsync("Directory","People",person,x=>x.Id);
-                    if(!created.Success)throw new IOException("Could not create the family directory record.");
+                    if(!created.IsSuccess)throw new IOException(created.Error ?? "Could not create the family directory record.");
                     continue;
                 }
                 var lease=await CheckoutRecordAsync<DirectoryPerson>(ModuleRecords,"Directory","People",person.Id,"Medical family member sync");
                 lease.WorkingCopy.Relationship=person.Relationship;
                 lease.WorkingCopy.UpdatedUtc=person.UpdatedUtc;
                 var returned=await ReturnRecordAsync(ModuleRecords,"Directory","People",lease,lease.WorkingCopy,x=>x.Id);
-                if(!returned.Success)throw new CanonicalConflictException(person.Id);
+                if(!returned.Success)throw new RecordConcurrencyConflictException(person.Id);
             }
         }
         catch { /* Directory is optional and can be enabled independently. */ }

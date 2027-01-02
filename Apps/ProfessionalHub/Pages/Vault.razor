@@ -435,7 +435,7 @@
     }
     private async Task VerifyAuditAsync()
     {
-        var all=await VaultAuditCatalog.ReadAllPagesAsync();
+        var all=await ReadAllAuditAsync();
         var previous="";var valid=true;
         foreach(var row in all.OrderBy(x=>x.AuditId,StringComparer.Ordinal))
         {
@@ -489,4 +489,17 @@
             reminderStateVersions[id]=returned.NewVersionToken;
         }
     }
+    private async Task<List<VaultAuditEntry>> ReadAllAuditAsync()
+    {
+        var all=new List<VaultAuditEntry>();var offset=0;
+        while(true)
+        {
+            var page=await ModuleRecords.ListPageAsync<VaultAuditEntry>("vault-audit.yaml","Vault","Audit",x=>x.AuditId,offset,100);
+            all.AddRange(page.Items);
+            if(!page.HasMore||page.Items.Count==0)return all;
+            offset+=page.Items.Count;
+        }
+    }
+
+
 }
