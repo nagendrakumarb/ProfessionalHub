@@ -166,9 +166,9 @@ public sealed class CanonicalCollectionStore(
     {
         var featureFile = CanonicalCollectionRegistry.GetRequiredFeatureFile(module, entityFolder);
         if (!await sessionStore.IsFeatureEnabledAsync(featureFile))
-            throw new InvalidOperationException("This feature is turned off in Data Source Settings.");
+            throw new CanonicalFeatureDisabledException(featureFile);
         if (!await storage.IsReadyAsync(cancellationToken))
-            throw new InvalidOperationException("The selected canonical data source is not ready.");
+            throw new CanonicalStorageNotReadyException();
     }
 
     public sealed record Snapshot<T>(IReadOnlyList<T> Items, IReadOnlyDictionary<string, string?> Versions);
@@ -182,7 +182,7 @@ public sealed class CanonicalCollectionStore(
         // The browser paging operation checks the feature flag itself; avoid
         // reading the same settings file twice on a page navigation.
         if (!await storage.IsReadyAsync(cancellationToken))
-            throw new InvalidOperationException("The selected canonical data source is not ready.");
+            throw new CanonicalStorageNotReadyException();
         if (storage is not ICanonicalPagedStorageProvider pagedStorage)
             throw new NotSupportedException("The selected canonical provider does not support bounded collection paging.");
 
@@ -271,7 +271,7 @@ public sealed class CanonicalCollectionStore(
         if (!await sessionStore.IsFeatureEnabledAsync(featureFile))
             throw new InvalidOperationException("This feature is turned off in Data Source Settings.");
         if (!await storage.IsReadyAsync(cancellationToken))
-            throw new InvalidOperationException("The selected canonical data source is not ready.");
+            throw new CanonicalStorageNotReadyException();
     }
 
     public async Task<string?> SaveAsync<T>(

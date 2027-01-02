@@ -31,6 +31,15 @@ public sealed record RecordSaveResult(
 /// module/entity/id tuple. It delegates physical YAML/provider concerns to the
 /// existing canonical store and never creates a second business-data store.
 /// </summary>
+public sealed class CanonicalFeatureDisabledException(string featureFile)
+    : InvalidOperationException($"Feature '{featureFile}' is turned off in Data Source Settings.")
+{
+    public string FeatureFile { get; } = featureFile;
+}
+
+public sealed class CanonicalStorageNotReadyException()
+    : InvalidOperationException("The selected canonical data source is not ready.");
+
 public sealed class ModuleRecordRepository(CanonicalCollectionStore canonical)
 {
     public int ActiveLeaseCount => canonical.ActiveLeaseCount;
@@ -76,6 +85,8 @@ public sealed class ModuleRecordRepository(CanonicalCollectionStore canonical)
         CancellationToken ct = default)
         where T : class
     {
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(idSelector);
         var id = idSelector(record);
         if (string.IsNullOrWhiteSpace(id))
             return new(RecordSaveStatus.Failed, id ?? "", Error: "A stable record ID is required.");
@@ -89,11 +100,9 @@ public sealed class ModuleRecordRepository(CanonicalCollectionStore canonical)
                     : new(RecordSaveStatus.Failed, id, Error: "The canonical provider did not confirm record creation.");
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("turned off", StringComparison.OrdinalIgnoreCase))
+        catch (CanonicalFeatureDisabledException ex)
         { return new(RecordSaveStatus.FeatureDisabled, id, Error: ex.Message); }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("not ready", StringComparison.OrdinalIgnoreCase)
-            || ex.Message.Contains("authorize", StringComparison.OrdinalIgnoreCase)
-            || ex.Message.Contains("connect", StringComparison.OrdinalIgnoreCase))
+        catch (CanonicalStorageNotReadyException ex)
         { return new(RecordSaveStatus.NotReady, id, Error: ex.Message); }
         catch (Exception ex) { return new(RecordSaveStatus.Failed, id, Error: ex.Message); }
     }
@@ -119,13 +128,11 @@ public sealed class ModuleRecordRepository(CanonicalCollectionStore canonical)
         {
             throw;
         }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("turned off", StringComparison.OrdinalIgnoreCase))
+        catch (CanonicalFeatureDisabledException ex)
         {
             return new(RecordSaveStatus.FeatureDisabled, id, Error: ex.Message);
         }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("not ready", StringComparison.OrdinalIgnoreCase)
-            || ex.Message.Contains("authorize", StringComparison.OrdinalIgnoreCase)
-            || ex.Message.Contains("connect", StringComparison.OrdinalIgnoreCase))
+        catch (CanonicalStorageNotReadyException ex)
         {
             return new(RecordSaveStatus.NotReady, id, Error: ex.Message);
         }
@@ -148,13 +155,11 @@ public sealed class ModuleRecordRepository(CanonicalCollectionStore canonical)
         {
             throw;
         }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("turned off", StringComparison.OrdinalIgnoreCase))
+        catch (CanonicalFeatureDisabledException ex)
         {
             return new(RecordSaveStatus.FeatureDisabled, id, Error: ex.Message);
         }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("not ready", StringComparison.OrdinalIgnoreCase)
-            || ex.Message.Contains("authorize", StringComparison.OrdinalIgnoreCase)
-            || ex.Message.Contains("connect", StringComparison.OrdinalIgnoreCase))
+        catch (CanonicalStorageNotReadyException ex)
         {
             return new(RecordSaveStatus.NotReady, id, Error: ex.Message);
         }
