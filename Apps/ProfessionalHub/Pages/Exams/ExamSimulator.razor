@@ -1573,7 +1573,7 @@
             var savedAttempt = draft.PracticeMode
                 ? null
                 : await Store.GetAttemptAsync(draft.AttemptId);
-            if (savedAttempt is not null && !string.Equals(existingAttempt.OwnerId, CurrentOwnerId, StringComparison.Ordinal))
+            if (savedAttempt is not null && !string.Equals(savedAttempt.OwnerId, CurrentOwnerId, StringComparison.Ordinal))
                 savedAttempt = null;
             currentPublishedExamSnapshotJson = draft.PracticeMode
                 ? string.Empty
