@@ -882,25 +882,16 @@
             var options = await JobSearch.GetSearchOptionsAsync();
             roleGroups = options.RoleGroups;
             locations = options.Locations.ToList();
-            string? mappedPreferences = null;
-            if (folderReady)
+            var savedPreferences = folderReady
+                ? await ModuleRecords.GetAsync<JobSearchOptions>("Career", "JobSearchSettings", "current")
+                : null;
+            if (savedPreferences is not null)
             {
-                try { mappedPreferences = await JS.InvokeAsync<string?>("professionalHub.secureStore.readSearchOptions"); }
-                catch { /* Data Source permission may need to be renewed in Data Source Settings. */ }
+                roleGroups = savedPreferences.RoleGroups;
+                locations = savedPreferences.Locations;
+                searchOptionsStorageStatus = "Your search options are saved in your Data Source.";
             }
-            var personal = mappedPreferences;
-            if (!string.IsNullOrWhiteSpace(personal))
-            {
-                var saved = JsonSerializer.Deserialize<JobSearchOptions>(personal, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                if (saved is not null)
-                {
-                    roleGroups = saved.RoleGroups;
-                    locations = saved.Locations;
-                    if (mappedPreferences is not null)
-                        searchOptionsStorageStatus = "Your search options are saved in your Data Source.";
-                }
-            }
-            if (string.IsNullOrWhiteSpace(personal))
+            if (savedPreferences is null)
                 searchOptionsStorageStatus = folderReady
                     ? "Using site defaults. Your changes will be saved in your Data Source when you save."
                     : "Choose a Data Source to load and edit your personal search options.";
@@ -929,10 +920,7 @@
 
         try
         {
-            var json = await JS.InvokeAsync<string?>("professionalHub.secureStore.readJobCacheSettings");
-            var settings = string.IsNullOrWhiteSpace(json)
-                ? null
-                : JsonSerializer.Deserialize<JobSearchCacheSettings>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            var settings = await ModuleRecords.GetAsync<JobSearchCacheSettings>("Career", "JobCacheSettings", "current");
             if (settings is null)
             {
                 jobCacheSettingsStatus = "No cache settings are saved in this Data Source. Persistent job-result caching is off.";
@@ -944,7 +932,6 @@
             jobCacheSettingsStatus = settings.Enabled
                 ? $"Enabled. Results are kept for up to {jobCacheRetentionDays} days in your Data Source; expired results are removed automatically."
                 : $"Disabled. The saved retention period is {jobCacheRetentionDays} days; saved results are not used and expired results are still cleaned up.";
-            await JS.InvokeAsync<string?>("professionalHub.secureStore.loadJobCache", "", jobCacheRetentionDays);
         }
         catch (Exception ex)
         {
@@ -969,8 +956,8 @@
         try
         {
             var settings = new JobSearchCacheSettings(jobCacheEnabled, jobCacheRetentionDays);
-            await JS.InvokeAsync<bool>("professionalHub.secureStore.writeJobCacheSettings", JsonSerializer.Serialize(settings));
-            await JS.InvokeAsync<string?>("professionalHub.secureStore.loadJobCache", "", jobCacheRetentionDays);
+            var saved = await ModuleRecords.UpsertAsync("Career", "JobCacheSettings", "current", settings, _ => "current", "Job cache settings");
+            if (!saved.IsSuccess) throw new IOException(saved.Error ?? "Could not save job cache settings.");
             jobCacheSettingsStatus = jobCacheEnabled
                 ? $"Enabled. Results are kept for up to {jobCacheRetentionDays} days in your Data Source; expired results are removed automatically."
                 : "Disabled. Your saved results are kept but are not used.";
@@ -1029,7 +1016,8 @@
             roleGroups.RemoveAll(g => g.Roles.Count == 0);
             var data = new JobSearchOptions { RoleGroups = roleGroups, Locations = locations };
             var json = JsonSerializer.Serialize(data);
-            await JS.InvokeAsync<bool>("professionalHub.secureStore.writeSearchOptions", json);
+            var saved = await ModuleRecords.UpsertAsync("Career", "JobSearchSettings", "current", data, _ => "current", "Job search preferences");
+            if (!saved.IsSuccess) throw new IOException(saved.Error ?? "Could not save job search preferences.");
             searchOptionsStorageStatus = "Your search options are saved in your selected Data Source.";
             CompleteAction("Your search options were saved in your Data Source. They can sync across devices if your chosen location supports synchronization.");
         }
