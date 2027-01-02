@@ -1145,6 +1145,28 @@ window.professionalHub.sessionFolder = {
         // Bulk writes are upserts, not implicit collection replacement.
         this.lastSavedUtc=now;return now;
     },
+    async writeYamlRecordBatch(requests = []) {
+        const results = await Promise.all((requests || []).map(async request => {
+            try {
+                const saved = await this.writeYamlRecord(request.relativePath, request.yaml, request.expectedVersionToken);
+                return { relativePath: request.relativePath, success: !!saved?.success, conflictDetected: !!saved?.conflictDetected, versionToken: saved?.newVersionToken ?? null, error: saved?.success ? null : "The provider did not confirm this record write." };
+            } catch (error) {
+                return { relativePath: request.relativePath, success: false, conflictDetected: /changed|conflict/i.test(String(error?.message || error)), versionToken: null, error: String(error?.message || error) };
+            }
+        }));
+        return results;
+    },
+    async deleteYamlRecordBatch(requests = []) {
+        const results = await Promise.all((requests || []).map(async request => {
+            try {
+                await this.deleteYamlRecord(request.relativePath, request.expectedVersionToken);
+                return { relativePath: request.relativePath, success: true, conflictDetected: false, versionToken: null, error: null };
+            } catch (error) {
+                return { relativePath: request.relativePath, success: false, conflictDetected: /changed|conflict/i.test(String(error?.message || error)), versionToken: null, error: String(error?.message || error) };
+            }
+        }));
+        return results;
+    },
     async listYamlRecords(folderPrefix = "") {
         const base=folderPrefix?folderPrefix.replace(/\/$/,"")+"/":"";
         if(!this.yamlRecordStorageReady())

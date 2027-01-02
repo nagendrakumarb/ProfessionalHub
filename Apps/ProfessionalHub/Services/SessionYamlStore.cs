@@ -52,7 +52,7 @@ public sealed class SessionYamlStore(IJSRuntime js)
 
     public async Task<CanonicalRecordPage<T>> ReadCanonicalPageAsync<T>(string fileName, int offset, int limit)
     {
-        return await js.InvokeAsync<CanonicalRecordPage<T>>("professionalHub.sessionFolder.readYamlRecordPage", fileName, offset, limit)
+        return await js.InvokeAsync<CanonicalRecordPage<T>>("professionalHub.sessionFolder.readCanonicalCollectionPage", fileName, offset, limit)
             ?? new CanonicalRecordPage<T>();
     }
 

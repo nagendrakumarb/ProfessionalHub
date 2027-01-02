@@ -27,6 +27,7 @@ public sealed class YamlRecordDocument<T>
 /// optimistic storage versions; it never copies data between storage formats.
 /// </summary>
 public sealed record YamlCollectionPage<T>(IReadOnlyList<T> Items,int? Total,bool HasMore,IReadOnlyDictionary<string,string?> Versions);
+public sealed record YamlRecordWriteRequest<T>(T Record, string RecordId, string? ExpectedVersionToken) where T : class;
 
 public sealed class YamlRecordStore(
     SessionYamlStore sessionStore,
@@ -308,6 +309,53 @@ public sealed class YamlRecordStore(
             null,
             cancellationToken);
         return new ReturnResult(result.Success, result.ConflictDetected, result.NewVersionToken);
+    }
+
+    /// <summary>Writes many independent records through one provider batch call.</summary>
+    public async Task<IReadOnlyList<YamlRecordBatchResult>> WriteBatchAsync<T>(
+        string module, string entityFolder, IReadOnlyCollection<YamlRecordWriteRequest<T>> requests,
+        CancellationToken cancellationToken = default) where T : class
+    {
+        if (requests.Count == 0) return [];
+        await EnsureReadyAsyncForCollection(module, entityFolder, cancellationToken);
+        var writes = requests.Select(request =>
+        {
+            if (string.IsNullOrWhiteSpace(request.RecordId)) throw new ArgumentException("A stable record ID is required.");
+            ArgumentNullException.ThrowIfNull(request.Record);
+            ValidateOwnership(request.Record, module, entityFolder, request.RecordId);
+            return new YamlRecordBatchWrite(BuildPath(module, entityFolder, request.RecordId),
+                serializer.Serialize(CreateDocument(module, entityFolder, request.RecordId, request.Record)),
+                request.ExpectedVersionToken);
+        }).ToArray();
+        if (storage is IYamlRecordBatchProvider batch)
+            return await batch.WriteBatchAsync(writes, cancellationToken);
+        var fallback = await Task.WhenAll(writes.Select(async write =>
+        {
+            try { var result = await storage.WriteAsync(write.RelativePath, write.Yaml, write.ExpectedVersionToken, cancellationToken);
+                return new YamlRecordBatchResult(write.RelativePath, result.Success, result.ConflictDetected, result.NewVersionToken); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { return new YamlRecordBatchResult(write.RelativePath, false, false, Error: ex.Message); }
+        }));
+        return fallback;
+    }
+
+    public async Task<IReadOnlyList<YamlRecordBatchResult>> DeleteBatchAsync(
+        string module, string entityFolder, IReadOnlyCollection<(string RecordId, string? ExpectedVersionToken)> requests,
+        CancellationToken cancellationToken = default)
+    {
+        if (requests.Count == 0) return [];
+        await EnsureReadyAsyncForCollection(module, entityFolder, cancellationToken);
+        if (requests.Any(request => string.IsNullOrWhiteSpace(request.ExpectedVersionToken)))
+            throw new InvalidOperationException("A version token is required before deleting a module record.");
+        var deletes = requests.Select(request => new YamlRecordBatchDelete(
+            BuildPath(module, entityFolder, request.RecordId), request.ExpectedVersionToken)).ToArray();
+        if (storage is IYamlRecordBatchProvider batch)
+            return await batch.DeleteBatchAsync(deletes, cancellationToken);
+        return await Task.WhenAll(deletes.Select(async item =>
+        {
+            try { await storage.DeleteAsync(item.RelativePath, item.ExpectedVersionToken, cancellationToken);
+                return new YamlRecordBatchResult(item.RelativePath, true, false); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { return new YamlRecordBatchResult(item.RelativePath, false, ex.Message.Contains("changed", StringComparison.OrdinalIgnoreCase), Error: ex.Message); }
+        }));
     }
 
     private async Task EnsureFeatureEnabledAsync(string module, string entityFolder)

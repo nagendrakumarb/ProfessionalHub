@@ -5,7 +5,7 @@ using ProfessionalHub.CanonicalWorkspace;
 namespace ProfessionalHub.Services;
 
 /// <summary>Browser-only YAML record storage bridge. The session-folder adapter selects mapped YAML storage or isolated IndexedDB/localStorage.</summary>
-public sealed class BrowserYamlRecordProvider(IJSRuntime js) : IPagedYamlRecordProvider
+public sealed class BrowserYamlRecordProvider(IJSRuntime js) : IPagedYamlRecordProvider, IYamlRecordBatchProvider
 {
     public string ProviderName => "Browser YAML record provider";
     public async ValueTask<bool> IsReadyAsync(CancellationToken ct=default) =>
@@ -42,6 +42,12 @@ public sealed class BrowserYamlRecordProvider(IJSRuntime js) : IPagedYamlRecordP
             ct, fileName, offset, limit, minimumModifiedUtc ?? string.Empty);
         return page ?? new YamlRecordPage<T>([], 0, false, new Dictionary<string, string?>());
     }
+
+    public async ValueTask<IReadOnlyList<YamlRecordBatchResult>> WriteBatchAsync(IReadOnlyList<YamlRecordBatchWrite> requests, CancellationToken ct = default)
+        => await js.InvokeAsync<YamlRecordBatchResult[]>("professionalHub.sessionFolder.writeYamlRecordBatch", ct, requests) ?? [];
+
+    public async ValueTask<IReadOnlyList<YamlRecordBatchResult>> DeleteBatchAsync(IReadOnlyList<YamlRecordBatchDelete> requests, CancellationToken ct = default)
+        => await js.InvokeAsync<YamlRecordBatchResult[]>("professionalHub.sessionFolder.deleteYamlRecordBatch", ct, requests) ?? [];
 
     public async ValueTask<IReadOnlyList<string>> ListAsync(string folderPrefix,CancellationToken ct=default) =>
         await js.InvokeAsync<string[]>("professionalHub.sessionFolder.listYamlRecords",ct,folderPrefix) ?? [];

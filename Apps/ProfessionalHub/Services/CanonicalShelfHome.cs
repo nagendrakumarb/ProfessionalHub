@@ -43,7 +43,7 @@ public sealed class CanonicalShelfHome<T>(
     public async ValueTask<YamlRecordPage<T>> ReadPageAsync(
         int offset = 0, int limit = 30, CancellationToken ct = default)
     {
-        var registeredFeatureFile = CanonicalCollectionRegistry.GetRequiredFeatureFile(moduleName, entityFolder);
+        var registeredFeatureFile = ModuleCollectionRegistry.GetRequiredFeatureFile(moduleName, entityFolder);
         if (!string.Equals(featureFile, registeredFeatureFile, StringComparison.Ordinal))
             throw new InvalidOperationException($"Shelf feature mapping mismatch for {moduleName}/{entityFolder}.");
         var page = await records.ListPageAsync(

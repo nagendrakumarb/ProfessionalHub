@@ -213,6 +213,17 @@ public sealed record YamlRecordPage<T>(
     IReadOnlyDictionary<string, string?> Versions);
 
 /// <summary>Optional provider capability for bounded canonical shelf reads.</summary>
+public sealed record YamlRecordBatchWrite(string RelativePath, string Yaml, string? ExpectedVersionToken);
+public sealed record YamlRecordBatchDelete(string RelativePath, string? ExpectedVersionToken);
+public sealed record YamlRecordBatchResult(string RelativePath, bool Success, bool ConflictDetected, string? VersionToken = null, string? Error = null);
+
+/// <summary>Provider capability for one-interop-call multi-record writes and deletes.</summary>
+public interface IYamlRecordBatchProvider : IYamlRecordProvider
+{
+    ValueTask<IReadOnlyList<YamlRecordBatchResult>> WriteBatchAsync(IReadOnlyList<YamlRecordBatchWrite> requests, CancellationToken ct = default);
+    ValueTask<IReadOnlyList<YamlRecordBatchResult>> DeleteBatchAsync(IReadOnlyList<YamlRecordBatchDelete> requests, CancellationToken ct = default);
+}
+
 public interface IPagedYamlRecordProvider : IYamlRecordProvider
 {
     ValueTask<YamlRecordPage<T>> ReadCollectionPageAsync<T>(
