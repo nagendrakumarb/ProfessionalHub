@@ -4,9 +4,8 @@ using Microsoft.JSInterop;
 namespace ProfessionalHub.Services;
 
 /// <summary>
-/// Stores user-owned feature records as YAML in the selected provider. JSON is used
-/// only for the private JS interop payload; session-folder.js converts it to YAML
-/// before writing and converts YAML back to JSON before returning it to .NET.
+/// Manages the selected data-source connection, feature availability and
+/// specialized month-index reads. All record CRUD is owned by ModuleRecordRepository.
 /// </summary>
 public sealed class SessionFolderService(IJSRuntime js)
 {
