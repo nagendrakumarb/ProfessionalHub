@@ -4,7 +4,7 @@ namespace ProfessionalHub.Services;
 
 /// <summary>
 /// Stable result contract for module-owned record persistence. A successful
-/// result means the selected canonical provider acknowledged the write; it does
+/// result means the selected selected storage provider acknowledged the write; it does
 /// not claim that an external provider is synchronized when it is unavailable.
 /// </summary>
 public enum RecordSaveStatus
@@ -29,18 +29,18 @@ public sealed record RecordSaveResult(
 /// The single application-facing persistence facade for ordinary module
 /// records. Module pages and Notepad should call this same API with the same
 /// module/entity/id tuple. It delegates physical YAML/provider concerns to the
-/// existing canonical store and never creates a second business-data store.
+/// existing YAML record store and never creates a second business-data store.
 /// </summary>
-public sealed class CanonicalFeatureDisabledException(string featureFile)
+public sealed class StorageFeatureDisabledException(string featureFile)
     : InvalidOperationException($"Feature '{featureFile}' is turned off in Data Source Settings.")
 {
     public string FeatureFile { get; } = featureFile;
 }
 
-public sealed class CanonicalStorageNotReadyException()
+public sealed class StorageProviderNotReadyException()
     : InvalidOperationException("The selected canonical data source is not ready.");
 
-public sealed class ModuleRecordRepository(CanonicalCollectionStore canonical)
+public sealed class ModuleRecordRepository(YamlRecordStore canonical)
 {
     public int ActiveLeaseCount => canonical.ActiveLeaseCount;
 
@@ -49,12 +49,12 @@ public sealed class ModuleRecordRepository(CanonicalCollectionStore canonical)
         where T : class =>
         await canonical.LocateAsync<T>(module, entity, id, ct);
 
-    public async Task<CanonicalCollectionStore.Snapshot<T>> ListAsync<T>(
+    public async Task<YamlRecordStore.Snapshot<T>> ListAsync<T>(
         string featureFile, string module, string entity, Func<T, string> idSelector,
         CancellationToken ct = default) =>
         await canonical.LoadAsync(featureFile, module, entity, idSelector, ct);
 
-    public async Task<CanonicalCollectionPage<T>> ListPageAsync<T>(
+    public async Task<YamlCollectionPage<T>> ListPageAsync<T>(
         string featureFile, string module, string entity, Func<T, string> idSelector,
         int offset = 0, int pageSize = 30, string? minimumModifiedUtc = null,
         CancellationToken ct = default) =>
@@ -97,12 +97,12 @@ public sealed class ModuleRecordRepository(CanonicalCollectionStore canonical)
                 ? new(RecordSaveStatus.Saved, id, result.NewVersionToken)
                 : result.ConflictDetected
                     ? new(RecordSaveStatus.Conflict, id, Error: "A record with this ID already exists.")
-                    : new(RecordSaveStatus.Failed, id, Error: "The canonical provider did not confirm record creation.");
+                    : new(RecordSaveStatus.Failed, id, Error: "The selected storage provider did not confirm record creation.");
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (CanonicalFeatureDisabledException ex)
+        catch (StorageFeatureDisabledException ex)
         { return new(RecordSaveStatus.FeatureDisabled, id, Error: ex.Message); }
-        catch (CanonicalStorageNotReadyException ex)
+        catch (StorageProviderNotReadyException ex)
         { return new(RecordSaveStatus.NotReady, id, Error: ex.Message); }
         catch (Exception ex) { return new(RecordSaveStatus.Failed, id, Error: ex.Message); }
     }
@@ -128,11 +128,11 @@ public sealed class ModuleRecordRepository(CanonicalCollectionStore canonical)
         {
             throw;
         }
-        catch (CanonicalFeatureDisabledException ex)
+        catch (StorageFeatureDisabledException ex)
         {
             return new(RecordSaveStatus.FeatureDisabled, id, Error: ex.Message);
         }
-        catch (CanonicalStorageNotReadyException ex)
+        catch (StorageProviderNotReadyException ex)
         {
             return new(RecordSaveStatus.NotReady, id, Error: ex.Message);
         }
@@ -159,11 +159,11 @@ public sealed class ModuleRecordRepository(CanonicalCollectionStore canonical)
         {
             throw;
         }
-        catch (CanonicalFeatureDisabledException ex)
+        catch (StorageFeatureDisabledException ex)
         {
             return new(RecordSaveStatus.FeatureDisabled, id, Error: ex.Message);
         }
-        catch (CanonicalStorageNotReadyException ex)
+        catch (StorageProviderNotReadyException ex)
         {
             return new(RecordSaveStatus.NotReady, id, Error: ex.Message);
         }

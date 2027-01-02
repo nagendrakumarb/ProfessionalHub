@@ -3,10 +3,10 @@ using System.Collections.ObjectModel;
 namespace ProfessionalHub.Services;
 
 /// <summary>
-/// The authoritative mapping between a canonical collection and its feature
+/// The authoritative mapping between a module collection and its feature
 /// switch. Shelf adapters and CRUD operations resolve the same definition.
 /// </summary>
-public static class CanonicalCollectionRegistry
+public static class ModuleCollectionRegistry
 {
     private static readonly IReadOnlyDictionary<(string Module, string Entity), string> FeatureFiles =
         new ReadOnlyDictionary<(string Module, string Entity), string>(
@@ -42,7 +42,7 @@ public static class CanonicalCollectionRegistry
     {
         if (FeatureFiles.TryGetValue((module, entity), out var file))
             return file;
-        throw new ArgumentException($"Unknown canonical collection '{module}/{entity}'.");
+        throw new ArgumentException($"Unknown module collection '{module}/{entity}'.");
     }
 
     public static IReadOnlyDictionary<(string Module, string Entity), string> All => FeatureFiles;

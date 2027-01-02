@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
-using ProfessionalHub.CanonicalWorkspace;
+using ProfessionalHub.YAML recordWorkspace;
 
 namespace ProfessionalHub.Services;
 
@@ -8,7 +8,7 @@ namespace ProfessionalHub.Services;
 /// Metadata envelope shared by the canonical browser storage reader and the
 /// feature shelf service. The feature record remains the payload.
 /// </summary>
-public sealed class CanonicalCollectionMetadata
+public sealed class YamlRecordMetadata
 {
     public string ModuleName { get; set; } = "";
     public string EntityFolder { get; set; } = "";
@@ -16,22 +16,22 @@ public sealed class CanonicalCollectionMetadata
     public string LastModifiedUtc { get; set; } = "";
 }
 
-public sealed class CanonicalCollectionDocument<T>
+public sealed class YamlRecordDocument<T>
 {
-    public CanonicalCollectionMetadata Canonical { get; set; } = new();
+    public YamlRecordMetadata YAML record { get; set; } = new();
     public T Record { get; set; } = default!;
 }
 
 /// <summary>
-/// Per-record canonical shelf service. It uses deterministic entity paths and
+/// Per-record module record store. It uses deterministic entity paths and
 /// optimistic storage versions; it never copies data between storage formats.
 /// </summary>
-public sealed record CanonicalCollectionPage<T>(IReadOnlyList<T> Items,int? Total,bool HasMore,IReadOnlyDictionary<string,string?> Versions);
+public sealed record YamlCollectionPage<T>(IReadOnlyList<T> Items,int? Total,bool HasMore,IReadOnlyDictionary<string,string?> Versions);
 
-public sealed class CanonicalCollectionStore(
+public sealed class YamlRecordStore(
     SessionYamlStore sessionStore,
-    ICanonicalStorageProvider storage,
-    ICanonicalYamlSerializer serializer)
+    IYAML recordStorageProvider storage,
+    IYAML recordYamlSerializer serializer)
 {
     private sealed record ActiveLease(IDisposable Lease, string Module, string EntityFolder);
     private readonly ConcurrentDictionary<Guid, ActiveLease> activeLeases = new();
@@ -50,7 +50,7 @@ public sealed class CanonicalCollectionStore(
         where T : class
     {
         var entry = await ReadOneAsync<T>(module, entityFolder, id, cancellationToken)
-            ?? throw new KeyNotFoundException($"Canonical record '{id}' was not found.");
+            ?? throw new KeyNotFoundException($"YAML record record '{id}' was not found.");
         var lease = new CheckoutLease<string, T>(
             Guid.NewGuid(), id, entry.Item, entry.VersionToken ?? string.Empty,
             leaseId => activeLeases.TryRemove(leaseId, out _), borrowerComponent);
@@ -133,30 +133,30 @@ public sealed class CanonicalCollectionStore(
         var path = BuildPath(module, entityFolder, id);
         var read = await storage.ReadAsync(path, cancellationToken);
         if (string.IsNullOrWhiteSpace(read.Yaml)) return null;
-        var document = serializer.Deserialize<CanonicalCollectionDocument<T>>(read.Yaml);
-        if (document?.Record is null || document.Canonical is null)
-            throw new InvalidDataException($"Canonical record '{path}' contains an invalid document.");
-        if (!string.Equals(document.Canonical.ModuleName, module, StringComparison.Ordinal)
-            || !string.Equals(document.Canonical.EntityFolder, entityFolder, StringComparison.Ordinal)
-            || !string.Equals(document.Canonical.EntityId, id, StringComparison.Ordinal))
-            throw new InvalidDataException($"Canonical record '{path}' has inconsistent canonical identity.");
+        var document = serializer.Deserialize<YamlRecordDocument<T>>(read.Yaml);
+        if (document?.Record is null || document.YAML record is null)
+            throw new InvalidDataException($"YAML record record '{path}' contains an invalid document.");
+        if (!string.Equals(document.YAML record.ModuleName, module, StringComparison.Ordinal)
+            || !string.Equals(document.YAML record.EntityFolder, entityFolder, StringComparison.Ordinal)
+            || !string.Equals(document.YAML record.EntityId, id, StringComparison.Ordinal))
+            throw new InvalidDataException($"YAML record record '{path}' has inconsistent canonical identity.");
         ValidateOwnership(document.Record, module, entityFolder, id);
         return (document.Record, read.VersionToken);
     }
 
     private async Task EnsureReadyAsyncForCollection(string module, string entityFolder, CancellationToken cancellationToken)
     {
-        var featureFile = CanonicalCollectionRegistry.GetRequiredFeatureFile(module, entityFolder);
+        var featureFile = ModuleCollectionRegistry.GetRequiredFeatureFile(module, entityFolder);
         if (!await sessionStore.IsFeatureEnabledAsync(featureFile))
-            throw new CanonicalFeatureDisabledException(featureFile);
+            throw new StorageFeatureDisabledException(featureFile);
         if (!await storage.IsReadyAsync(cancellationToken))
-            throw new CanonicalStorageNotReadyException();
+            throw new StorageProviderNotReadyException();
     }
 
     public sealed record Snapshot<T>(IReadOnlyList<T> Items, IReadOnlyDictionary<string, string?> Versions);
 
-    /// <summary>Reads only one bounded page from a canonical shelf. No other record payloads are opened.</summary>
-    public async Task<CanonicalCollectionPage<T>> LoadPageAsync<T>(
+    /// <summary>Reads only one bounded page from a module collection. No other record payloads are opened.</summary>
+    public async Task<YamlCollectionPage<T>> LoadPageAsync<T>(
         string featureFile, string module, string entityFolder, Func<T, string> idSelector,
         int offset = 0, int pageSize = 30, string? minimumModifiedUtc = null,
         CancellationToken cancellationToken = default)
@@ -164,8 +164,8 @@ public sealed class CanonicalCollectionStore(
         // The browser paging operation checks the feature flag itself; avoid
         // reading the same settings file twice on a page navigation.
         if (!await storage.IsReadyAsync(cancellationToken))
-            throw new CanonicalStorageNotReadyException();
-        if (storage is not ICanonicalPagedStorageProvider pagedStorage)
+            throw new StorageProviderNotReadyException();
+        if (storage is not IYAML recordPagedStorageProvider pagedStorage)
             throw new NotSupportedException("The selected canonical provider does not support bounded collection paging.");
 
         var page = await pagedStorage.ReadCollectionPageAsync<T>(
@@ -176,21 +176,21 @@ public sealed class CanonicalCollectionStore(
             ArgumentNullException.ThrowIfNull(item);
             var id = idSelector(item);
             if (string.IsNullOrWhiteSpace(id))
-                throw new InvalidDataException($"Canonical collection '{module}/{entityFolder}' contains an item without a stable ID.");
+                throw new InvalidDataException($"YAML record collection '{module}/{entityFolder}' contains an item without a stable ID.");
             var expectedPath = BuildPath(module, entityFolder, id);
             ValidateOwnership(item, module, entityFolder, id);
 
             // A page must represent each canonical entity exactly once. Duplicate
             // IDs make row selection, version tokens and subsequent writes ambiguous.
             if (versions.ContainsKey(id))
-                throw new InvalidDataException($"Canonical page contains duplicate entity ID '{id}' in '{module}/{entityFolder}'.");
+                throw new InvalidDataException($"YAML record page contains duplicate entity ID '{id}' in '{module}/{entityFolder}'.");
 
             var versionToken = page.Versions.GetValueOrDefault(id);
             if (string.IsNullOrWhiteSpace(versionToken))
-                throw new InvalidDataException($"Canonical page did not return a version token for '{expectedPath}'.");
+                throw new InvalidDataException($"YAML record page did not return a version token for '{expectedPath}'.");
             versions.Add(id, versionToken);
         }
-        return new CanonicalCollectionPage<T>(page.Items, page.Total, page.HasMore, versions);
+        return new YamlCollectionPage<T>(page.Items, page.Total, page.HasMore, versions);
     }
 
     public async Task<Snapshot<T>> LoadAsync<T>(
@@ -231,18 +231,18 @@ public sealed class CanonicalCollectionStore(
         {
             var read = await storage.ReadAsync(path, cancellationToken);
             if (string.IsNullOrWhiteSpace(read.Yaml)) return null;
-            var document = serializer.Deserialize<CanonicalCollectionDocument<T>>(read.Yaml);
-            if (document is null || document.Canonical is null || document.Record is null) return null;
-            if (!string.Equals(document.Canonical.ModuleName,module,StringComparison.Ordinal)
-                || !string.Equals(document.Canonical.EntityFolder,entityFolder,StringComparison.Ordinal))
-                throw new InvalidDataException($"Canonical collection record '{path}' has mismatched collection metadata.");
-            var id = document.Canonical.EntityId;
+            var document = serializer.Deserialize<YamlRecordDocument<T>>(read.Yaml);
+            if (document is null || document.YAML record is null || document.Record is null) return null;
+            if (!string.Equals(document.YAML record.ModuleName,module,StringComparison.Ordinal)
+                || !string.Equals(document.YAML record.EntityFolder,entityFolder,StringComparison.Ordinal))
+                throw new InvalidDataException($"YAML record collection record '{path}' has mismatched collection metadata.");
+            var id = document.YAML record.EntityId;
             if (string.IsNullOrWhiteSpace(id) || !string.Equals(idSelector(document.Record), id, StringComparison.Ordinal))
-                throw new InvalidDataException($"Canonical collection record '{path}' has inconsistent identity metadata.");
+                throw new InvalidDataException($"YAML record collection record '{path}' has inconsistent identity metadata.");
             if (!string.Equals(path, BuildPath(module, entityFolder, id), StringComparison.Ordinal))
-                throw new InvalidDataException($"Canonical collection record '{path}' does not match its deterministic key.");
+                throw new InvalidDataException($"YAML record collection record '{path}' does not match its deterministic key.");
             ValidateOwnership(document.Record, module, entityFolder, id);
-            var modified = DateTimeOffset.TryParse(document.Canonical.LastModifiedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp)
+            var modified = DateTimeOffset.TryParse(document.YAML record.LastModifiedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp)
                 ? timestamp : DateTimeOffset.MinValue;
             return (document.Record, modified, id, read.VersionToken);
         }
@@ -251,9 +251,9 @@ public sealed class CanonicalCollectionStore(
     private async Task EnsureReadyAsync(string featureFile,CancellationToken cancellationToken)
     {
         if (!await sessionStore.IsFeatureEnabledAsync(featureFile))
-            throw new CanonicalFeatureDisabledException(featureFile);
+            throw new StorageFeatureDisabledException(featureFile);
         if (!await storage.IsReadyAsync(cancellationToken))
-            throw new CanonicalStorageNotReadyException();
+            throw new StorageProviderNotReadyException();
     }
 
     public async Task<string?> SaveAsync<T>(
@@ -270,8 +270,8 @@ public sealed class CanonicalCollectionStore(
         ValidateOwnership(item, module, entityFolder, id);
         await EnsureFeatureEnabledAsync(module, entityFolder);
         var result = await storage.WriteAsync(BuildPath(module, entityFolder, id), serializer.Serialize(CreateDocument(module, entityFolder, id, item)), expectedVersionToken, cancellationToken);
-        if (result.ConflictDetected) throw new CanonicalConflictException(id);
-        if (!result.Success) throw new IOException($"Could not save canonical record '{id}'.");
+        if (result.ConflictDetected) throw new YAML recordConflictException(id);
+        if (!result.Success) throw new IOException($"Could not save module record '{id}'.");
         return result.NewVersionToken;
     }
 
@@ -284,12 +284,12 @@ public sealed class CanonicalCollectionStore(
     {
         if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A stable record ID is required.", nameof(id));
         if (string.IsNullOrWhiteSpace(expectedVersionToken))
-            throw new InvalidOperationException("A version token is required before deleting a canonical record. Reload the record and try again.");
+            throw new InvalidOperationException("A version token is required before deleting a module record. Reload the record and try again.");
         await EnsureFeatureEnabledAsync(module, entityFolder);
         await storage.DeleteAsync(BuildPath(module, entityFolder, id), expectedVersionToken, cancellationToken);
     }
 
-    /// <summary>Creates exactly one canonical record; it never rewrites the containing collection.</summary>
+    /// <summary>Creates exactly one module record; it never rewrites the containing collection.</summary>
     public async Task<ReturnResult> CreateAsync<T>(
         string module, string entityFolder, T item, Func<T, string> idSelector,
         CancellationToken cancellationToken = default)
@@ -312,23 +312,23 @@ public sealed class CanonicalCollectionStore(
 
     private async Task EnsureFeatureEnabledAsync(string module, string entityFolder)
     {
-        var fileName = CanonicalCollectionRegistry.GetRequiredFeatureFile(module, entityFolder);
+        var fileName = ModuleCollectionRegistry.GetRequiredFeatureFile(module, entityFolder);
         if(!await sessionStore.IsFeatureEnabledAsync(fileName))
-            throw new CanonicalFeatureDisabledException(fileName);
+            throw new StorageFeatureDisabledException(fileName);
     }
 
     private static void ValidateOwnership<T>(T item, string module, string entityFolder, string id)
     {
-        if (item is ICanonicalEntity<string> entity
+        if (item is IYAML recordEntity<string> entity
             && (!string.Equals(entity.ModuleName, module, StringComparison.Ordinal)
                 || !string.Equals(entity.EntityFolder, entityFolder, StringComparison.Ordinal)
                 || !string.Equals(entity.Id, id, StringComparison.Ordinal)))
-            throw new InvalidDataException($"Record '{id}' does not belong to canonical shelf {module}/{entityFolder}.");
+            throw new InvalidDataException($"Record '{id}' does not belong to module collection {module}/{entityFolder}.");
     }
 
-    private static CanonicalCollectionDocument<T> CreateDocument<T>(string module, string entityFolder, string id, T item) => new()
+    private static YamlRecordDocument<T> CreateDocument<T>(string module, string entityFolder, string id, T item) => new()
     {
-        Canonical = new CanonicalCollectionMetadata
+        YAML record = new YamlRecordMetadata
         {
             ModuleName = module,
             EntityFolder = entityFolder,
@@ -339,7 +339,7 @@ public sealed class CanonicalCollectionStore(
     };
 
     private static string BuildPath(string module, string entityFolder, string id)
-        => CanonicalRecordPath.Build(module, entityFolder, id);
+        => YAML recordRecordPath.Build(module, entityFolder, id);
 }
 
 
