@@ -52,7 +52,7 @@
                             </div>
                         }
                         <div class="ph-stock-actions"><button type="button" @onclick="()=>PrepareProof(r)">+ Attach proof</button><button type="button" class="ph-config-remove" @onclick="()=>DeleteRecordAsync(r)">Delete</button></div>
-                        <CanonicalVersionHistory Module="Vault" EntityFolder="Entries" EntityId="@r.Id" OnRestored="() => RefreshVaultRecordAsync(r.Id)" />
+                        <RecordVersionHistory Module="Vault" EntityFolder="Entries" EntityId="@r.Id" OnRestored="() => RefreshVaultRecordAsync(r.Id)" />
                         @if(proofTargetId==r.Id)
                         {
                             <div class="ph-vault-proof-upload"><label>Proof label<input @bind="proofLabel" /></label><label class="ph-finance-upload">Choose file<InputFile OnChange="e=>UploadProofAsync(r,e)" accept=".jpg,.jpeg,.png,.webp,.txt,.md,.csv,.pdf,.doc,.docx,image/*,text/plain,text/csv,application/pdf" /></label><small>Images, TXT, MD, CSV, PDF, DOC, DOCX · 15 MB maximum</small><button type="button" @onclick="()=>proofTargetId=null">Cancel</button></div>

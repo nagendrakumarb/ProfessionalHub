@@ -299,7 +299,7 @@
         try
         {
             var history = await JS.InvokeAsync<CareerVersionHistory>(
-                "professionalHub.sessionFolder.listCanonicalVersions",
+                "professionalHub.sessionFolder.listRecordVersions",
                 $"Career/Documents/{key.Replace("career/", "", StringComparison.OrdinalIgnoreCase)}.yaml");
             currentDocumentVersion = history.CurrentVersion ?? currentDocumentVersion;
             viewingDocumentVersion = currentDocumentVersion;
@@ -587,7 +587,7 @@
             ForgetLease(registration); registration=Guid.Empty; lease=null;
             if(result.ConflictDetected){await NotifyAsync("The resume changed in another tab. Reopen it before saving.","warning");return;}
             if(!result.Success)throw new IOException("The selected data source could not save the resume.");
-            var history=await JS.InvokeAsync<CareerVersionHistory>("professionalHub.sessionFolder.listCanonicalVersions",$"Career/Documents/{updated.Key.Replace("career/","",StringComparison.OrdinalIgnoreCase)}.yaml");
+            var history=await JS.InvokeAsync<CareerVersionHistory>("professionalHub.sessionFolder.listRecordVersions",$"Career/Documents/{updated.Key.Replace("career/","",StringComparison.OrdinalIgnoreCase)}.yaml");
             var version=history.CurrentVersion ?? 1;
             var index=documents.FindIndex(x=>x.Key==existing.Key); documents[index]=updated;
             savedDocumentKeys.Add(existing.Key); await NotifyAsync("Resume saved as version V"+version+".","success");
