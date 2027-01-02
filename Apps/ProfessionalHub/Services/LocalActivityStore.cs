@@ -18,7 +18,8 @@ public sealed class LocalActivityStore(ModuleRecordRepository records, IJSRuntim
         var state = await UpdateAsync(current =>
         {
             current.TotalVisits++;
-            current.Pages[safePage.Length == 0 ? "/" : safePage] = current.Pages.GetValueOrDefault(safePage) + 1;
+            var pageKey = safePage.Length == 0 ? "/" : safePage;
+            current.Pages[pageKey] = current.Pages.GetValueOrDefault(pageKey) + 1;
             if (string.IsNullOrWhiteSpace(ownerId) || ownerId == "local") current.AnonymousVisits++;
             else
             {
@@ -125,9 +126,9 @@ public sealed class LocalActivityStore(ModuleRecordRepository records, IJSRuntim
         TotalVisits = state.TotalVisits,
         AnonymousVisits = state.AnonymousVisits,
         SignedInVisits = state.SignedInVisits,
-        LocalSignedInProfiles = state.Users.Count,
-        CurrentUserVisits = state.Users.GetValueOrDefault(ownerId)?.Visits ?? 0,
-        Pages = state.Pages
+        LocalSignedInProfiles = state.Users?.Count ?? 0,
+        CurrentUserVisits = state.Users?.GetValueOrDefault(ownerId)?.Visits ?? 0,
+        Pages = state.Pages ?? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
     };
 }
 
