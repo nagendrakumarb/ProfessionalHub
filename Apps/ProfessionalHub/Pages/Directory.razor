@@ -25,7 +25,7 @@
             <details class="ph-config-section"><summary>Record version history (@people.Count loaded people)</summary>
                 @foreach (var person in people)
                 {
-                    <div class="ph-config-actions" @key="person.Id"><strong>@person.Name</strong><CanonicalVersionHistory Module="Directory" EntityFolder="People" EntityId="@person.Id" OnRestored="() => RefreshDirectoryPersonAsync(person.Id)" /></div>
+                    <div class="ph-config-actions" @key="person.Id"><strong>@person.Name</strong><RecordVersionHistory Module="Directory" EntityFolder="People" EntityId="@person.Id" OnRestored="() => RefreshDirectoryPersonAsync(person.Id)" /></div>
                 }
             </details>
         }
@@ -169,7 +169,7 @@
                     working.Address=person.Address;working.Notes=person.Notes;working.Birthday=person.Birthday;
                     working.UpdatedUtc=person.UpdatedUtc;
                     var returned=await RecordRepository.ReturnAsync("Directory", "People", lease, working, item => item.Id);
-                    if(!returned.Success)throw new CanonicalConflictException(person.Id);
+                    if(!returned.Success)throw new RecordConcurrencyConflictException(person.Id);
                     canonicalVersions[person.Id]=returned.NewVersionToken;
                 }
             }

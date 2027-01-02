@@ -85,7 +85,7 @@
                     var lease=await CheckoutRecordAsync<CommunicationSettings>(ModuleRecords,"Communications","Settings","current","Communications");
                     var updated=System.Text.Json.JsonSerializer.Deserialize<CommunicationSettings>(System.Text.Json.JsonSerializer.Serialize(settings))!;
                     var returned=await ReturnRecordAsync(ModuleRecords,"Communications","Settings",lease,updated,_=>"current");
-                    if(!returned.Success)throw new CanonicalConflictException("current");
+                    if(!returned.Success)throw new RecordConcurrencyConflictException("current");
                 }
             }
             else
@@ -93,7 +93,7 @@
                 var lease=await CheckoutRecordAsync<CommunicationSettings>(ModuleRecords,"Communications","Settings","current","Communications");
                 var updated=System.Text.Json.JsonSerializer.Deserialize<CommunicationSettings>(System.Text.Json.JsonSerializer.Serialize(settings))!;
                 var returned=await ReturnRecordAsync(ModuleRecords,"Communications","Settings",lease,updated,_=>"current");
-                if(!returned.Success)throw new CanonicalConflictException("current");
+                if(!returned.Success)throw new RecordConcurrencyConflictException("current");
             }
             message = "Communications settings saved to your Data Source.";
         }

@@ -137,7 +137,7 @@
                                 <button class="ph-config-remove" @onclick="() => DeleteAsync(record)">Delete</button>
                             </div>
                             <div class="ph-finance-record-history">
-                                <CanonicalVersionHistory Module="Finance" EntityFolder="Transactions" EntityId="@record.Id" OnRestored="LoadMonthAsync" />
+                                <RecordVersionHistory Module="Finance" EntityFolder="Transactions" EntityId="@record.Id" OnRestored="LoadMonthAsync" />
                             </div>
                             @if (record.BillItems.Count == 0)
                             {
