@@ -1,11 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.JSInterop;
 
 namespace ProfessionalHub.Services;
 
 /// <summary>Provider and publishing configuration stored as module-owned YAML records.</summary>
-public sealed class SecureConfigStore(IJSRuntime js, ModuleRecordRepository records)
+public sealed class SecureConfigStore(ModuleRecordRepository records)
 {
     public const string ProviderFile = "job-providers";
     public const string PublishingFile = "publishing";
@@ -14,18 +13,7 @@ public sealed class SecureConfigStore(IJSRuntime js, ModuleRecordRepository reco
     {
         var (module, entity) = Location(name);
         var record = await records.GetAsync<SecureConfigurationRecord>(module, entity, "current");
-        if (!string.IsNullOrWhiteSpace(record?.JsonPayload)) return record.JsonPayload;
-
-        // Non-destructive one-time adoption of the prior state payload.
-        string? legacy;
-        try { legacy = await js.InvokeAsync<string?>("professionalHub.secureStore.read", name); }
-        catch (JSException) { return null; }
-        if (string.IsNullOrWhiteSpace(legacy)) return null;
-        var migrated = await records.UpsertAsync(module, entity, "current",
-            new SecureConfigurationRecord { JsonPayload = legacy }, _ => "current", "Configuration migration");
-        if (!migrated.IsSuccess)
-            throw new IOException(migrated.Error ?? $"Configuration '{name}' could not be migrated.");
-        return legacy;
+        return string.IsNullOrWhiteSpace(record?.JsonPayload) ? null : record.JsonPayload;
     }
 
     public async Task<bool> WriteAsync(string name, string text)

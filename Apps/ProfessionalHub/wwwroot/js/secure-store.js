@@ -14,13 +14,13 @@ window.professionalHub.secureStore = {
         })[normalized] || `${normalized}.yaml`;
     },
     isModuleRecord(name) {
-        return Boolean(window.professionalHub.sessionFolder.canonicalStates[this.fileFor(name)]);
+        return Boolean(window.professionalHub.sessionFolder.recordStates[this.fileFor(name)]);
     },
     async read(name) {
         const fileName = this.fileFor(name);
         if (!this.isModuleRecord(name)) return null;
         if (!(await window.professionalHub.sessionFolder.isFeatureEnabled(fileName))) return null;
-        const record = await window.professionalHub.sessionFolder.readCanonicalState(fileName);
+        const record = await window.professionalHub.sessionFolder.readRecordState(fileName);
         return record == null ? null : JSON.stringify(record);
     },
     async write(name, text) {
@@ -30,7 +30,7 @@ window.professionalHub.secureStore = {
         if (!(await window.professionalHub.sessionFolder.isFeatureEnabled(fileName)))
             throw new Error("This feature is turned off. Enable it in Data Source Settings and apply your choices.");
         const record = typeof text === "string" ? JSON.parse(text || "null") : text;
-        await window.professionalHub.sessionFolder.writeCanonicalState(fileName, record);
+        await window.professionalHub.sessionFolder.writeRecordState(fileName, record);
         return true;
     },
     async remove(name) {
@@ -38,9 +38,9 @@ window.professionalHub.secureStore = {
         if (!this.isModuleRecord(name)) return true;
         if (!(await window.professionalHub.sessionFolder.isFeatureEnabled(fileName)))
             throw new Error("This feature is turned off in Data Source Settings.");
-        const config = window.professionalHub.sessionFolder.canonicalStates[fileName];
+        const config = window.professionalHub.sessionFolder.recordStates[fileName];
         const [module, entity, id] = config;
-        const path = `${module}/${entity}/${window.professionalHub.sessionFolder.canonicalIdSegment(id)}.yaml`;
+        const path = `${module}/${entity}/${window.professionalHub.sessionFolder.recordIdSegment(id)}.yaml`;
         const current = await window.professionalHub.sessionFolder.readYamlRecord(path);
         if (current) await window.professionalHub.sessionFolder.deleteYamlRecord(path, current.versionToken);
         return true;
