@@ -1009,6 +1009,41 @@ window.professionalHub.sessionFolder = {
         if(!result.success)throw new Error(`Could not save canonical settings '${fileName}'.`);
         this.canonicalCollectionVersions.set(path,result.newVersionToken);this.lastSavedUtc=now;return now;
     },
+    async trackSiteActivity(ownerId, page) {
+        const operation = async () => {
+            for (let attempt = 0; attempt < 5; attempt++) {
+                const state = await this.readCanonicalState("site-activity.yaml") || {
+                    version: 2, totalVisits: 0, anonymousVisits: 0, signedInVisits: 0, users: {}, pages: {}
+                };
+                const safePage = String(page || "/").split(/[?#]/, 1)[0].slice(0, 180) || "/";
+                state.totalVisits = (Number(state.totalVisits) || 0) + 1;
+                state.pages = state.pages || {};
+                state.pages[safePage] = (Number(state.pages[safePage]) || 0) + 1;
+                state.users = state.users || {};
+                if (!ownerId || ownerId === "local") {
+                    state.anonymousVisits = (Number(state.anonymousVisits) || 0) + 1;
+                } else {
+                    state.signedInVisits = (Number(state.signedInVisits) || 0) + 1;
+                    const user = state.users[ownerId] || { visits: 0, lastSeenUtc: "" };
+                    user.visits = (Number(user.visits) || 0) + 1;
+                    user.lastSeenUtc = new Date().toISOString();
+                    state.users[ownerId] = user;
+                }
+                try {
+                    await this.writeCanonicalState("site-activity.yaml", state);
+                    return JSON.stringify(state);
+                } catch (error) {
+                    if (attempt === 4 || !/changed in another window|conflict|version/i.test(String(error?.message || error)))
+                        throw error;
+                }
+            }
+            throw new Error("Site activity changed repeatedly in another window. Retry the visit update.");
+        };
+        const lock = "ph-canonical-state:Activity/Events/current";
+        return window.navigator?.locks?.request
+            ? window.navigator.locks.request(lock, { mode: "exclusive" }, operation)
+            : operation();
+    },
     async readCanonicalCollectionItem(fileName, id) {
         const config=this.canonicalCollections[fileName];
         if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);

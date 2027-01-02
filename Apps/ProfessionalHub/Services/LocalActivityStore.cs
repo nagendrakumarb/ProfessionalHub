@@ -7,21 +7,10 @@ public sealed class LocalActivityStore(SessionYamlStore json, IJSRuntime js)
 {
     public async ValueTask<LocalActivitySummary> TrackVisitAsync(string ownerId, string page)
     {
-        var state = await json.ReadAsync<LocalActivityData>("site-activity.yaml") ?? new LocalActivityData();
-        var safePage = (page ?? "/").Split('?', '#')[0].Take(180).Aggregate("", (a, c) => a + c);
-        state.TotalVisits++;
-        state.Pages[safePage] = state.Pages.GetValueOrDefault(safePage) + 1;
-        if (string.IsNullOrWhiteSpace(ownerId) || ownerId == "local") state.AnonymousVisits++;
-        else
-        {
-            state.SignedInVisits++;
-            state.Users.TryGetValue(ownerId, out var user);
-            user ??= new LocalActivityUser();
-            user.Visits++;
-            user.LastSeenUtc = DateTimeOffset.UtcNow.ToString("O");
-            state.Users[ownerId] = user;
-        }
-        await json.WriteAsync("site-activity.yaml", state);
+        var payload = await js.InvokeAsync<string>(
+            "professionalHub.sessionFolder.trackSiteActivity", ownerId ?? "local", page ?? "/");
+        var state = JsonSerializer.Deserialize<LocalActivityData>(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+            ?? throw new InvalidDataException("The site activity update returned invalid state.");
         return Summary(state, ownerId);
     }
 
