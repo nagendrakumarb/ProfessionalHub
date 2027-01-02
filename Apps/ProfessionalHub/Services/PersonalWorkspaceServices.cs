@@ -429,8 +429,8 @@ public sealed class PersonalRecordsService(
     public async Task<List<PaymentSettlement>> GetPaymentSettlementsAsync() =>
         await settlementCatalog.ReadAllPagesAsync();
 
-    public Task<PaymentSettlement?> GetPaymentSettlementAsync(string id) =>
-        settlementHome.LocateAsync(id);
+    public async Task<PaymentSettlement?> GetPaymentSettlementAsync(string id) =>
+        await settlementHome.LocateAsync(id);
 
     public async Task<DateTimeOffset> SavePaymentSettlementAsync(PaymentSettlement settlement)
     {
@@ -800,3 +800,4 @@ public sealed class PersonalRecordsService(
         return values.ToArray();
     }
 }
+
