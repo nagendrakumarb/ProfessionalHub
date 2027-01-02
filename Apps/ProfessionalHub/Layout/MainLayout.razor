@@ -5,11 +5,8 @@
 @inject AuthenticationStateProvider AuthState
 @inject LocalActivityStore LocalActivity
 @inject SessionYamlStore YamlStore
+@inject ModuleRecordRepository Records
 @inject ScheduledExamReconciliationService ScheduleReconciler
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<ProfessionalHub.Services.StickyReminderSchedule> ReminderCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<VaultRecord> VaultCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<VaultReminderState> VaultReminderCatalog
 @inject IJSRuntime JS
 @inject GlobalToastService Toasts
 @inject GlobalProgressService Progress
@@ -465,10 +462,10 @@
             var loadStock = featureConfig.Features.GetValueOrDefault("Household stock and low-stock reminders");
             var loadVault = featureConfig.Features.GetValueOrDefault("People directory and personal vault");
             cancellationToken.ThrowIfCancellationRequested();
-            var remindersTask = loadReminders ? ReminderCatalog.ReadAllPagesAsync() : Task.FromResult(new List<ProfessionalHub.Services.StickyReminderSchedule>());
-            var stockTask = loadStock ? StockCatalog.ReadAllPagesAsync() : Task.FromResult(new List<HouseholdStockItem>());
-            var vaultTask = loadVault ? VaultCatalog.ReadAllPagesAsync() : Task.FromResult(new List<VaultRecord>());
-            var vaultStatesTask = loadVault ? VaultReminderCatalog.ReadAllPagesAsync() : Task.FromResult(new List<VaultReminderState>());
+            var remindersTask = loadReminders ? ReadAllAsync<StickyReminderSchedule>("Reminders","Sticky",x.Id) : Task.FromResult(new List<ProfessionalHub.Services.StickyReminderSchedule>());
+            var stockTask = loadStock ? ReadAllAsync<HouseholdStockItem>("Stock","Items",x.Id) : Task.FromResult(new List<HouseholdStockItem>());
+            var vaultTask = loadVault ? ReadAllAsync<VaultRecord>("Vault","Entries",x.Id) : Task.FromResult(new List<VaultRecord>());
+            var vaultStatesTask = loadVault ? ReadAllAsync<VaultReminderState>("Vault","ReminderState",x.Key) : Task.FromResult(new List<VaultReminderState>());
             await Task.WhenAll(remindersTask, stockTask, vaultTask, vaultStatesTask);
             cancellationToken.ThrowIfCancellationRequested();
             var reminders = await remindersTask;
@@ -513,4 +510,17 @@
         schedulerRef?.Dispose();
         backgroundServicesCts.Dispose();
     }
+    private async Task<List<T>> ReadAllAsync<T>(string module,string entity,Func<T,string> idSelector) where T:class
+    {
+        var all=new List<T>();var offset=0;
+        while(true)
+        {
+            var page=await Records.ListPageAsync<T>(ModuleCollectionRegistry.GetRequiredFeatureFile(module,entity),module,entity,idSelector,offset,100);
+            all.AddRange(page.Items);
+            if(!page.HasMore||page.Items.Count==0)return all;
+            offset+=page.Items.Count;
+        }
+    }
+
+
 }
