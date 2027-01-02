@@ -1,4 +1,4 @@
-using ProfessionalHub.CanonicalWorkspace;
+using ProfessionalHub.YamlRecordWorkspace;
 
 namespace ProfessionalHub.Services;
 
@@ -38,27 +38,27 @@ public sealed class StorageFeatureDisabledException(string featureFile)
 }
 
 public sealed class StorageProviderNotReadyException()
-    : InvalidOperationException("The selected canonical data source is not ready.");
+    : InvalidOperationException("The selected records data source is not ready.");
 
-public sealed class ModuleRecordRepository(YamlRecordStore canonical)
+public sealed class ModuleRecordRepository(YamlRecordStore records)
 {
-    public int ActiveLeaseCount => canonical.ActiveLeaseCount;
+    public int ActiveLeaseCount => records.ActiveLeaseCount;
 
     public async Task<T?> GetAsync<T>(
         string module, string entity, string id, CancellationToken ct = default)
         where T : class =>
-        await canonical.LocateAsync<T>(module, entity, id, ct);
+        await records.LocateAsync<T>(module, entity, id, ct);
 
     public async Task<YamlRecordStore.Snapshot<T>> ListAsync<T>(
         string featureFile, string module, string entity, Func<T, string> idSelector,
         CancellationToken ct = default) =>
-        await canonical.LoadAsync(featureFile, module, entity, idSelector, ct);
+        await records.LoadAsync(featureFile, module, entity, idSelector, ct);
 
     public async Task<YamlCollectionPage<T>> ListPageAsync<T>(
         string featureFile, string module, string entity, Func<T, string> idSelector,
         int offset = 0, int pageSize = 30, string? minimumModifiedUtc = null,
         CancellationToken ct = default) =>
-        await canonical.LoadPageAsync(featureFile, module, entity, idSelector,
+        await records.LoadPageAsync(featureFile, module, entity, idSelector,
             offset, pageSize, minimumModifiedUtc, ct);
 
     /// <summary>
@@ -68,16 +68,16 @@ public sealed class ModuleRecordRepository(YamlRecordStore canonical)
     public Task<CheckoutLease<string, T>> CheckoutAsync<T>(
         string module, string entity, string id, string borrower, CancellationToken ct = default)
         where T : class =>
-        canonical.CheckoutAsync<T>(module, entity, id, borrower, ct);
+        records.CheckoutAsync<T>(module, entity, id, borrower, ct);
 
     public Task<ReturnResult> ReturnAsync<T>(
         string module, string entity, CheckoutLease<string, T> lease, T updated,
         Func<T, string> idSelector, CancellationToken ct = default)
         where T : class =>
-        canonical.ReturnAsync(module, entity, lease, updated, idSelector, ct);
+        records.ReturnAsync(module, entity, lease, updated, idSelector, ct);
 
     public ValueTask ReleaseWithoutChangesAsync<T>(CheckoutLease<string, T> lease)
-        => canonical.ReleaseWithoutChangesAsync(lease);
+        => records.ReleaseWithoutChangesAsync(lease);
 
     /// <summary>Creates one module-owned record through the shared CRUD boundary.</summary>
     public async Task<RecordSaveResult> CreateAsync<T>(
@@ -92,7 +92,7 @@ public sealed class ModuleRecordRepository(YamlRecordStore canonical)
             return new(RecordSaveStatus.Failed, id ?? "", Error: "A stable record ID is required.");
         try
         {
-            var result = await canonical.CreateAsync(module, entity, record, idSelector, ct);
+            var result = await records.CreateAsync(module, entity, record, idSelector, ct);
             return result.Success
                 ? new(RecordSaveStatus.Saved, id, result.NewVersionToken)
                 : result.ConflictDetected
@@ -117,10 +117,10 @@ public sealed class ModuleRecordRepository(YamlRecordStore canonical)
 
         try
         {
-            var version = await canonical.SaveAsync(module, entity, record, id, expectedVersionToken, ct);
+            var version = await records.SaveAsync(module, entity, record, id, expectedVersionToken, ct);
             return new(RecordSaveStatus.Saved, id, version);
         }
-        catch (CanonicalConflictException ex)
+        catch (YamlRecordConflictException ex)
         {
             return new(RecordSaveStatus.Conflict, id, Error: ex.Message);
         }
@@ -148,10 +148,10 @@ public sealed class ModuleRecordRepository(YamlRecordStore canonical)
     {
         try
         {
-            await canonical.DeleteAsync(module, entity, id, expectedVersionToken, ct);
+            await records.DeleteAsync(module, entity, id, expectedVersionToken, ct);
             return new(RecordSaveStatus.Saved, id, expectedVersionToken);
         }
-        catch (CanonicalConflictException ex)
+        catch (YamlRecordConflictException ex)
         {
             return new(RecordSaveStatus.Conflict, id, Error: ex.Message);
         }
