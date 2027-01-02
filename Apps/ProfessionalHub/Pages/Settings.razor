@@ -1,7 +1,7 @@
 @page "/settings"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject PersonalRecordsService Records
-@inject SessionYamlStore YamlStore
+@inject SessionFolderService YamlStore
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
 @inject BrowserExamStore ExamStore
