@@ -478,7 +478,7 @@ public sealed class PersonalRecordsService(
         var creates = records.Where(record => !existingIds.Contains(record.Id)).ToArray();
         if (creates.Length > 0)
         {
-            var results = await this.records.CreateBatchAsync("Health", "MedicalRecords", creates, record => record.Id);
+            var results = await moduleRecords.CreateBatchAsync("Health", "MedicalRecords", creates, record => record.Id);
             for (var index = 0; index < creates.Length; index++)
             {
                 var result = results[index];

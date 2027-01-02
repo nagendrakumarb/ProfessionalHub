@@ -48,7 +48,7 @@ public sealed class CanonicalShelfHome<T>(
             throw new InvalidOperationException($"Shelf feature mapping mismatch for {moduleName}/{entityFolder}.");
         var page = await records.ListPageAsync(
             registeredFeatureFile, moduleName, entityFolder, idSelector,
-            offset, limit, cancellationToken: ct);
+            offset, limit, ct: ct);
         return new YamlRecordPage<T>(page.Items, page.Total, page.HasMore, page.Versions);
     }
 

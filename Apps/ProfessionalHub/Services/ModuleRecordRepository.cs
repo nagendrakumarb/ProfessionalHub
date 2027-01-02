@@ -23,6 +23,7 @@ public sealed record RecordSaveResult(
     string? Error = null)
 {
     public bool IsSuccess => Status == RecordSaveStatus.Saved;
+    public string? NewVersionToken => VersionToken;
 }
 
 /// <summary>

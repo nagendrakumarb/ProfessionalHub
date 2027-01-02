@@ -1573,7 +1573,7 @@
             var savedAttempt = draft.PracticeMode
                 ? null
                 : await Store.GetAttemptAsync(draft.AttemptId);
-            if (savedAttempt is not null && !string.Equals(savedAttempt.OwnerId, CurrentOwnerId, StringComparison.Ordinal))
+            if (savedAttempt is not null && !string.Equals(existingAttempt.OwnerId, CurrentOwnerId, StringComparison.Ordinal))
                 savedAttempt = null;
             currentPublishedExamSnapshotJson = draft.PracticeMode
                 ? string.Empty
@@ -1605,8 +1605,8 @@
                     && item.ExamId == draft.ExamId && item.Status == "Started");
                 if (schedule is null)
                 {
-                    var savedAttempt = await Store.GetAttemptAsync(draft.AttemptId);
-                    var submissionAlreadySaved = savedAttempt is not null
+                    var existingAttempt = await Store.GetAttemptAsync(draft.AttemptId);
+                    var submissionAlreadySaved = existingAttempt is not null
                         && string.Equals(savedAttempt.OwnerId, CurrentOwnerId, StringComparison.Ordinal);
                     if (!submissionAlreadySaved)
                         throw new InvalidOperationException("The real-exam appointment is no longer marked as started.");

@@ -1,3 +1,4 @@
+using ProfessionalHub.CanonicalWorkspace;
 using System.Text.Json;
 using Microsoft.JSInterop;
 

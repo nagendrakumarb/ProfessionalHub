@@ -320,7 +320,7 @@
         {
             var directory=new List<DirectoryPerson>();
             var versions=new Dictionary<string,string?>(StringComparer.Ordinal);
-            var offset=0;CanonicalStoragePage<DirectoryPerson> page;
+            var offset=0;YamlRecordPage<DirectoryPerson> page;
             do
             {
                 page=await DirectoryCatalog.ReadPageAsync(offset,100);

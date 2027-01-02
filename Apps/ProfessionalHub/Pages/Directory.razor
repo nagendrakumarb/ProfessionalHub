@@ -72,7 +72,7 @@
                 : "The directory is unavailable.";
             ready = status.Mapped && status.PermissionGranted && config.Features.GetValueOrDefault("People directory and personal vault");
             if (!ready) return;
-            var page=await RecordRepository.ListPageAsync("people-directory.yaml", "Directory", "People", person => person.Id, 0, PeoplePageSize);
+            var page=await RecordRepository.ListPageAsync<DirectoryPerson>("people-directory.yaml", "Directory", "People", person => person.Id, 0, PeoplePageSize);
             people=page.Items.ToList();
             peopleOffset=page.Items.Count;
             peopleHasMore=page.HasMore;
@@ -90,7 +90,7 @@
             if (restored is null) throw new InvalidOperationException("The restored directory record could not be read.");
             var index = people.FindIndex(person => person.Id == id);
             if (index >= 0) people[index] = restored;
-            var page = await RecordRepository.ListPageAsync("people-directory.yaml", "Directory", "People", person => person.Id, 0, Math.Max(PeoplePageSize, people.Count));
+            var page = await RecordRepository.ListPageAsync<DirectoryPerson>("people-directory.yaml", "Directory", "People", person => person.Id, 0, Math.Max(PeoplePageSize, people.Count));
             if (page.Versions.TryGetValue(id, out var version)) canonicalVersions[id] = version;
             BuildDirectoryWorkbook();
             message = "The selected version is now current.";
@@ -109,7 +109,7 @@
         loadingMorePeople=true;
         try
         {
-            var page=await RecordRepository.ListPageAsync("people-directory.yaml", "Directory", "People", person => person.Id, peopleOffset, PeoplePageSize);
+            var page=await RecordRepository.ListPageAsync<DirectoryPerson>("people-directory.yaml", "Directory", "People", person => person.Id, peopleOffset, PeoplePageSize);
             var known=people.Select(x=>x.Id).ToHashSet(StringComparer.Ordinal);
             foreach(var person in page.Items)
             {
@@ -186,7 +186,7 @@
         {
             try
             {
-                var latest=await RecordRepository.ListPageAsync("people-directory.yaml", "Directory", "People", person => person.Id, 0, PeoplePageSize);
+                var latest=await RecordRepository.ListPageAsync<DirectoryPerson>("people-directory.yaml", "Directory", "People", person => person.Id, 0, PeoplePageSize);
                 people=latest.Items.ToList();
                 peopleOffset=latest.Items.Count;
                 peopleHasMore=latest.HasMore;
