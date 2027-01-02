@@ -21,7 +21,7 @@ public sealed partial class JobApplicationStore(IJSRuntime jsRuntime, ModuleReco
 
     public async ValueTask<AppliedJobsPage> ListPageAsync(int offset, int limit)
     {
-        var page=await records.ListPageAsync("applied-jobs.yaml", "Career", "Applications", x => x.Fingerprint, offset, limit);
+        var page=await records.ListPageAsync<AppliedJobRecord>("applied-jobs.yaml", "Career", "Applications", x => x.Fingerprint, offset, limit);
         return new AppliedJobsPage
         {
             Items=page.Items.Select(ToReview).ToArray(),
@@ -71,7 +71,7 @@ public sealed partial class JobApplicationStore(IJSRuntime jsRuntime, ModuleReco
                 if(!lease.IsReleased)await records.ReleaseWithoutChangesAsync(lease);
             }
         }
-        var count=await records.ListPageAsync("applied-jobs.yaml", "Career", "Applications", x => x.Fingerprint, 0, 1);
+        var count=await records.ListPageAsync<AppliedJobRecord>("applied-jobs.yaml", "Career", "Applications", x => x.Fingerprint, 0, 1);
         var total=count.Total??(saved+updated);
         return new JobSaveResult(saved,updated,total,$"{saved} job(s) saved and {updated} updated in applied jobs.");
     }
@@ -92,7 +92,7 @@ public sealed partial class JobApplicationStore(IJSRuntime jsRuntime, ModuleReco
             };
             var returned = await records.ReturnAsync("Career", "Applications", lease, updated, x => x.Fingerprint);
             if (!returned.Success) throw new RecordConcurrencyConflictException(fingerprint);
-            var count = await records.ListPageAsync("applied-jobs.yaml", "Career", "Applications", x => x.Fingerprint, 0, 1);
+            var count = await records.ListPageAsync<AppliedJobRecord>("applied-jobs.yaml", "Career", "Applications", x => x.Fingerprint, 0, 1);
             return new JobSaveResult(0, 1, count.Total ?? 1, "Applied job updated and saved in the existing Career / Applications record.");
         }
         finally
@@ -121,7 +121,7 @@ public sealed partial class JobApplicationStore(IJSRuntime jsRuntime, ModuleReco
                 if(!lease.IsReleased)await records.ReleaseWithoutChangesAsync(lease);
             }
         }
-        var count=await records.ListPageAsync("applied-jobs.yaml", "Career", "Applications", x => x.Fingerprint, 0, 1);
+        var count=await records.ListPageAsync<AppliedJobRecord>("applied-jobs.yaml", "Career", "Applications", x => x.Fingerprint, 0, 1);
         return new JobSaveResult(0,updated,count.Total??updated,$"{updated} record(s) set to {status}.");
     }
 
@@ -131,7 +131,7 @@ public sealed partial class JobApplicationStore(IJSRuntime jsRuntime, ModuleReco
         var offset = 0;
         while (true)
         {
-            var page = await records.ListPageAsync("applied-jobs.yaml", "Career", "Applications", x => x.Fingerprint, offset, 100);
+            var page = await records.ListPageAsync<AppliedJobRecord>("applied-jobs.yaml", "Career", "Applications", x => x.Fingerprint, offset, 100);
             all.AddRange(page.Items);
             if (!page.HasMore || page.Items.Count == 0) return all;
             offset += page.Items.Count;

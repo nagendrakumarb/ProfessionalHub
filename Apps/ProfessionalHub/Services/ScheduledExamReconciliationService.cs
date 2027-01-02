@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 namespace ProfessionalHub.Services;
 
 /// <summary>
-/// Reconciles scheduled exam statuses through the Exams/Scheduled canonical shelf.
+/// Reconciles scheduled exam statuses through the module-owned Exams/Scheduled record collection.
 /// Keeps persistence and lease ownership out of the shared application layout.
 /// </summary>
 public sealed class ScheduledExamReconciliationService(
@@ -39,7 +39,7 @@ public sealed class ScheduledExamReconciliationService(
             {
                 // Process bounded pages. Do not materialize the entire schedule collection:
                 // reconciliation only needs the current owner's actionable records.
-                var page = await records.ListPageAsync("scheduled-exams.yaml", "Exams", "Scheduled", x => x.Id, offset, PageSize);
+                var page = await records.ListPageAsync<StoredScheduledExam>("scheduled-exams.yaml", "Exams", "Scheduled", x => x.Id, offset, PageSize);
                 if (page.Items.Count == 0) break;
 
                 foreach (var item in page.Items)

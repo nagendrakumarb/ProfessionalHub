@@ -52,7 +52,7 @@ public sealed class AnalysisHistoryService(ModuleRecordRepository records)
         var offset = 0;
         while (true)
         {
-            var page = await records.ListPageAsync("resume-analysis.yaml", "Career", "ResumeAnalysis", Key, offset, 100);
+            var page = await records.ListPageAsync<AnalysisRecord>("resume-analysis.yaml", "Career", "ResumeAnalysis", Key, offset, 100);
             foreach (var record in page.Items)
             {
                 if (!page.Versions.TryGetValue(Key(record), out var version) || string.IsNullOrWhiteSpace(version))
