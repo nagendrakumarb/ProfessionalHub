@@ -5,7 +5,6 @@
 @inject GlobalToastService Toasts
 @inject NavigationManager Navigation
 @inject ModuleRecordRepository Records
-@inject ICareerDocumentCatalog CareerCatalog
 
 <PageTitle>Personal Workspace | Professional Hub</PageTitle>
 <div class="ph-personal-page ph-purpose-workspace" role="@(embeddedWorkspaceId is null ? "main" : null)">
@@ -385,8 +384,8 @@
             var vaultTask = ReadAllAsync<VaultRecord>("Vault","Entries",x=>x.Id);
             var capturesTask = ReadAllAsync<QuickCaptureItem>("Notes","Captures",x=>x.Id);
             var remindersTask = ReadAllAsync<StickyReminderSchedule>("Reminders","Sticky",x=>x.Id);
-            var careerKeysTask = CareerCatalog.ListKeysAsync();
-            await Task.WhenAll(peopleTask, financeTask, settlementsTask, medicalTask, stockTask, vaultTask, capturesTask, remindersTask, careerKeysTask);
+            var careerDocumentsTask = ReadAllAsync<CareerDocument>("Career","Documents",x=>x.Key);
+            await Task.WhenAll(peopleTask, financeTask, settlementsTask, medicalTask, stockTask, vaultTask, capturesTask, remindersTask, careerDocumentsTask);
 
             var people = peopleTask.Result;
             var finance = financeTask.Result;
@@ -396,7 +395,7 @@
             var vault = vaultTask.Result;
             var captures = capturesTask.Result;
             var reminders = remindersTask.Result;
-            var careerKeys = careerKeysTask.Result;
+            var careerKeys = careerDocumentsTask.Result.Select(x=>x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             peopleRecords = people.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
             financeRecords = finance.OrderByDescending(x => x.TransactionDate).ThenByDescending(x => x.CreatedUtc).ToList();

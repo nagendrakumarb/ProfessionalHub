@@ -1,9 +1,8 @@
 @page "/career-workspace"
 @inherits RecordComponentBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
-@inject CareerDocumentHome DocumentHome
-@inject ICareerDocumentCatalog DocumentCatalog
 @inject MultiFormatIngestionRouter FileIngestion
+@inject ModuleRecordRepository Records
 @inject IJSRuntime JS
 @inject ILogger<CareerWorkspace> Logger
 
@@ -136,12 +135,12 @@
     {
         try
         {
-            savedDocumentKeys = await DocumentCatalog.ListKeysAsync();
-            foreach (var template in documents) await DocumentCatalog.EnsureAsync(template);
-            savedDocumentKeys = await DocumentCatalog.ListKeysAsync();
+            savedDocumentKeys = await ListCareerDocumentKeysAsync();
+            foreach (var template in documents) await EnsureCareerDocumentAsync(template);
+            savedDocumentKeys = await ListCareerDocumentKeysAsync();
             foreach (var key in savedDocumentKeys)
             {
-                var saved = await DocumentHome.LocateAsync(key);
+                var saved = await Records.GetAsync<CareerDocument>("Career","Documents",key);
                 if (saved is null) continue;
                 var index = documents.FindIndex(item => item.Key == key);
                 if (index >= 0) documents[index] = saved;
@@ -168,16 +167,16 @@
         {
             if (activeLease is not null)
             {
-                await DocumentHome.ReleaseWithoutChangesAsync(activeLease);
+                await Records.ReleaseWithoutChangesAsync(activeLease);
                 ForgetLease(activeLeaseRegistration);
                 activeLease = null;
             }
             selectedKey = key;
             var selected = documents.First(x => x.Key == key);
-            await DocumentCatalog.EnsureAsync(selected);
-            var record = await DocumentHome.CheckoutAsync(key, GetType().Name);
+            await EnsureCareerDocumentAsync(selected);
+            var record = await Records.CheckoutAsync<CareerDocument>("Career","Documents",key, GetType().Name);
             activeLease = record;
-            activeLeaseRegistration = TrackLease(() => DocumentHome.ReleaseWithoutChangesAsync(record));
+            activeLeaseRegistration = TrackLease(() => Records.ReleaseWithoutChangesAsync(record));
             var index = documents.FindIndex(x => x.Key == key);
             if (index >= 0) documents[index] = record.WorkingCopy;
             var selectedDocument = await LoadAttachmentAsync(record.WorkingCopy);
@@ -216,7 +215,7 @@
             foreach (var template in needed)
             {
                 if (!savedDocumentKeys.Contains(template.Key)) continue;
-                var record = await DocumentHome.LocateAsync(template.Key);
+                var record = await Records.GetAsync<CareerDocument>("Career","Documents",template.Key);
                 if (record is null) continue;
                 if (template.Category == "Photograph") record = await LoadAttachmentAsync(record);
                 var index = documents.FindIndex(x => x.Key == template.Key);
@@ -257,13 +256,13 @@
             // Keep new physical attachment bytes out of canonical YAML. Legacy
             // Base64 records remain intact until the user replaces/removes them.
             var canonicalRecord = updated with { Key = key, FileContentBase64 = string.IsNullOrWhiteSpace(updated.AttachmentPath) ? updated.FileContentBase64 : null };
-            var result = await DocumentHome.ReturnAsync(returning, canonicalRecord);
+            var result = await Records.ReturnAsync("Career","Documents",returning,canonicalRecord,x=>x.Key);
             conflictDetected = result.ConflictDetected;
             returnSucceeded = result.Success;
         }
         catch (Exception ex)
         {
-            try { await DocumentHome.ReleaseWithoutChangesAsync(returning); } catch { }
+            try { await Records.ReleaseWithoutChangesAsync(returning); } catch { }
             ForgetLease(registration);
             activeLease = null;
             Logger.LogError(ex, "Could not save career record {DocumentKey}.", key);
@@ -282,7 +281,7 @@
 
         if (!returnSucceeded)
         {
-            try { await DocumentHome.ReleaseWithoutChangesAsync(returning); } catch { }
+            try { await Records.ReleaseWithoutChangesAsync(returning); } catch { }
             Logger.LogWarning("The canonical return did not save career record {DocumentKey}.", key);
             await NotifyAsync("Could not save this record. Check your Data Source access and try again.", "error");
             return false;
@@ -315,9 +314,9 @@
 
         try
         {
-            var next = await DocumentHome.CheckoutAsync(key, GetType().Name);
+            var next = await Records.CheckoutAsync<CareerDocument>("Career","Documents",key, GetType().Name);
             activeLease = next;
-            activeLeaseRegistration = TrackLease(() => DocumentHome.ReleaseWithoutChangesAsync(next));
+            activeLeaseRegistration = TrackLease(() => Records.ReleaseWithoutChangesAsync(next));
         }
         catch (Exception ex)
         {
@@ -580,11 +579,11 @@
         try
         {
             var existing=documents.First(x=>x.Category=="Resume");
-            await DocumentCatalog.EnsureAsync(existing);
-            lease=await DocumentHome.CheckoutAsync(existing.Key,GetType().Name);
-            var owned=lease; registration=TrackLease(()=>DocumentHome.ReleaseWithoutChangesAsync(owned));
+            await EnsureCareerDocumentAsync(existing);
+            lease=await Records.CheckoutAsync<CareerDocument>("Career","Documents",existing.Key,GetType().Name);
+            var owned=lease; registration=TrackLease(()=>Records.ReleaseWithoutChangesAsync(owned));
             var updated=existing with { Text=resumeText, LastModifiedUtc=DateTimeOffset.UtcNow };
-            var result=await DocumentHome.ReturnAsync(lease,updated);
+            var result=await Records.ReturnAsync("Career","Documents",lease,updated,x=>x.Key);
             ForgetLease(registration); registration=Guid.Empty; lease=null;
             if(result.ConflictDetected){await NotifyAsync("The resume changed in another tab. Reopen it before saving.","warning");return;}
             if(!result.Success)throw new IOException("The selected data source could not save the resume.");
@@ -594,7 +593,27 @@
             savedDocumentKeys.Add(existing.Key); await NotifyAsync("Resume saved as version V"+version+".","success");
         }
         catch(Exception ex){Logger.LogError(ex,"Could not save resume record.");await NotifyAsync("Could not save the resume. Check your Data Source access and try again.","error");}
-        finally{if(registration!=Guid.Empty)ForgetLease(registration);if(lease is not null)try{await DocumentHome.ReleaseWithoutChangesAsync(lease);}catch{}}
+        finally{if(registration!=Guid.Empty)ForgetLease(registration);if(lease is not null)try{await Records.ReleaseWithoutChangesAsync(lease);}catch{}}
     }
+    private async Task<HashSet<string>> ListCareerDocumentKeysAsync()
+    {
+        var keys=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var offset=0;
+        while(true)
+        {
+            var page=await Records.ListPageAsync<CareerDocument>(ModuleCollectionRegistry.GetRequiredFeatureFile("Career","Documents"),"Career","Documents",x=>x.Key,offset,100);
+            foreach(var item in page.Items)keys.Add(item.Key);
+            if(!page.HasMore||page.Items.Count==0)return keys;
+            offset+=page.Items.Count;
+        }
+    }
+    private async Task EnsureCareerDocumentAsync(CareerDocument document)
+    {
+        if(await Records.GetAsync<CareerDocument>("Career","Documents",document.Key) is not null)return;
+        var created=await Records.CreateAsync("Career","Documents",document,x=>x.Key);
+        if(!created.IsSuccess&&created.Status!=RecordSaveStatus.Conflict)
+            throw new IOException(created.Error??"Could not initialize the career document.");
+    }
+
+
 }
 
