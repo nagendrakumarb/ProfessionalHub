@@ -31,8 +31,14 @@ public sealed class BrowserYamlRecordProvider(IJSRuntime js) : IPagedYamlRecordP
             "professionalHub.sessionFolder.writeYamlRecord",
             ct, relativePath, yaml, expectedVersionToken, attemptIndexRecord);
     }
-    public ValueTask DeleteAsync(string relativePath,string? expectedVersionToken=null,CancellationToken ct=default) =>
-        js.InvokeVoidAsync("professionalHub.sessionFolder.deleteYamlRecord",ct,relativePath,expectedVersionToken);
+    public async ValueTask DeleteAsync(string relativePath, string? expectedVersionToken = null, CancellationToken ct = default)
+    {
+        try { await js.InvokeVoidAsync("professionalHub.sessionFolder.deleteYamlRecord", ct, relativePath, expectedVersionToken); }
+        catch (JSException ex) when (ex.Message.Contains("changed", StringComparison.OrdinalIgnoreCase)
+            || ex.Message.Contains("conflict", StringComparison.OrdinalIgnoreCase)
+            || ex.Message.Contains("version", StringComparison.OrdinalIgnoreCase))
+        { throw new CanonicalConflictException(relativePath); }
+    }
 
     public async ValueTask<YamlRecordPage<T>> ReadCollectionPageAsync<T>(
         string fileName, int offset, int limit, string? minimumModifiedUtc = null, CancellationToken ct = default)
