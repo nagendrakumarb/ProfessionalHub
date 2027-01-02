@@ -33,7 +33,7 @@ public sealed class BrowserExamStore(
         : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(subject)));
 
     public Task<List<StoredExam>> GetExamsAsync() => examsCatalog.ReadAllPagesAsync();
-    public ValueTask<CanonicalStoragePage<StoredExam>> GetExamsPageAsync(
+    public ValueTask<YamlRecordPage<StoredExam>> GetExamsPageAsync(
         int offset = 0, int limit = 100, CancellationToken ct = default) =>
         examsCatalog.ReadPageAsync(offset, limit, ct);
     public ValueTask<StoredExam?> GetExamAsync(string id) => examsHome.LocateAsync(id);
