@@ -260,6 +260,22 @@ public sealed class BrowserExamStore(
         }
     }
     public Task<List<StoredScheduledExam>> GetScheduledExamsAsync() => scheduledCatalog.ReadAllPagesAsync();
+
+    public async Task<List<StoredScheduledExam>> GetScheduledExamsForOwnerAsync(string ownerId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(ownerId)) return [];
+        const int pageSize = 100;
+        var owned = new List<StoredScheduledExam>();
+        var offset = 0;
+        while (true)
+        {
+            var page = await scheduledCatalog.ReadPageAsync(offset, pageSize, ct);
+            owned.AddRange(page.Items.Where(item => string.Equals(item.OwnerId, ownerId, StringComparison.Ordinal)));
+            if (!page.HasMore || page.Items.Count == 0) break;
+            offset += page.Items.Count;
+        }
+        return owned;
+    }
     public Task SaveScheduledExamAsync(StoredScheduledExam scheduled) => SaveOwnedEntityAsync(scheduled, scheduled.Id, scheduled.OwnerId, scheduledHome, scheduledCreate);
     public async Task RemoveScheduledExamAsync(string id, string ownerId)
     {

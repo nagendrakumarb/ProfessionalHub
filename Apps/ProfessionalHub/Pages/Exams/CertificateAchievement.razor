@@ -148,7 +148,7 @@
                 return;
             }
 
-            var certificates = await Store.GetCertificatesAsync();
+            var certificates = await Store.GetCertificatesForOwnerAsync(ownerId);
             var matchingNumbers = certificates.Where(item =>
                 string.Equals(item.CertificateNumber, CertificateNumber, StringComparison.OrdinalIgnoreCase)).ToList();
             if (matchingNumbers.Count != 1)
@@ -188,11 +188,10 @@
                 return;
             }
 
-            var attempts = await Store.GetAttemptsAsync();
+            var attempts = await Store.GetAttemptsForOwnerAsync(ownerId);
 
             if (!string.IsNullOrWhiteSpace(certificate.AttemptId)
-                && certificates.Count(item => item.OwnerId == ownerId
-                    && string.Equals(item.AttemptId, certificate.AttemptId, StringComparison.Ordinal)) != 1)
+                && certificates.Count(item => string.Equals(item.AttemptId, certificate.AttemptId, StringComparison.Ordinal)) != 1)
             {
                 certificate = null;
                 stateTitle = "Certificate record could not be verified";

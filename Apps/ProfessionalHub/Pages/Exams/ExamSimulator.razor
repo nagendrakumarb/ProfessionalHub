@@ -1717,9 +1717,9 @@
     {
         try
         {
-            var schedules = await Store.GetScheduledExamsAsync();
+            var schedules = await Store.GetScheduledExamsForOwnerAsync(CurrentOwnerId);
             if (disposed) return;
-            activeSchedules = schedules.Where(item => item.OwnerId == CurrentOwnerId).ToList();
+            activeSchedules = schedules;
             await InvokeAsync(StateHasChanged);
 
             // Reconciliation may update no-show/interrupted statuses and reminders,
@@ -1737,8 +1737,8 @@
         try
         {
             await ScheduleReconciler.ReconcileAsync();
-            var refreshed = (await Store.GetScheduledExamsAsync())
-                .Where(item => item.OwnerId == CurrentOwnerId).ToList();
+            var refreshed = (await Store.GetScheduledExamsForOwnerAsync(CurrentOwnerId))
+                ;
             if (disposed) return;
             activeSchedules = refreshed;
             await InvokeAsync(StateHasChanged);
@@ -2068,7 +2068,7 @@
     {
         try
         {
-            activeSchedules = (await Store.GetScheduledExamsAsync()).Where(x => x.OwnerId == CurrentOwnerId).ToList();
+            activeSchedules = (await Store.GetScheduledExamsForOwnerAsync(CurrentOwnerId)).Where(x => x.OwnerId == CurrentOwnerId).ToList();
             await InvokeAsync(StateHasChanged);
             ShowMessage("The saved examination schedule was restored and the schedule list has been refreshed.");
         }
