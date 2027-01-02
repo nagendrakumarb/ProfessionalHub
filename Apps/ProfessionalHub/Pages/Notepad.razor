@@ -656,7 +656,7 @@
             }
             else
             {
-                <button type="button" class="ph-config-primary" @onclick="SaveAsync" disabled="@(saveOperationInProgress || closingWindow || loading || tabs.Count == 0)">@(saving || saveOperationInProgress ? "Saving…" : SaveButtonLabel)</button>
+                <button type="button" class="ph-config-primary" @onclick="SaveAsync" disabled="@(saveOperationInProgress || closingWindow || tabs.Count == 0)">@(saving || saveOperationInProgress ? "Saving…" : SaveButtonLabel)</button>
             }
         </footer>
     </section>

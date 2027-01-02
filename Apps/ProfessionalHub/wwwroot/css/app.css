@@ -8018,3 +8018,13 @@ body .ph-progress-dialog {
         font-size: 1rem !important;
     }
 }
+
+
+/* Notepad Save: loading the workspace must not present a disabled/no-entry
+   pointer. The save handler performs its own provider and operation checks. */
+.ph-notepad-footer button.ph-config-primary:disabled {
+    cursor: progress !important;
+}
+.ph-notepad-footer button.ph-config-primary:not(:disabled) {
+    cursor: pointer !important;
+}
