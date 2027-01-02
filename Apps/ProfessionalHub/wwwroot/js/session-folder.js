@@ -1006,8 +1006,37 @@ window.professionalHub.sessionFolder = {
         if(current)this.parseCanonicalState(current.yaml,module,entity,id,fileName);
         if(current&&known&&known!==current.versionToken)throw new Error(`Settings '${fileName}' changed in another window. Reload before saving.`);
         const yaml=this.serializeCanonicalDocument({canonical:{moduleName:module,entityFolder:entity,entityId:id,lastModifiedUtc:now},record}),result=await this.writeCanonicalYaml(path,yaml,expected);
-        if(!result.success)throw new Error(`Could not save canonical settings '${fileName}'.`);
+        if(!result.success)throw new Error(result.conflictDetected?`Settings '${fileName}' changed in another window. Reload before saving.`:`Could not save canonical settings '${fileName}'.`);
         this.canonicalCollectionVersions.set(path,result.newVersionToken);this.lastSavedUtc=now;return now;
+    },
+    async updateCandidateSettings(updatesJson) {
+        const updates = JSON.parse(updatesJson || "{}");
+        if (!updates || typeof updates !== "object" || Array.isArray(updates))
+            throw new Error("Candidate settings updates must be an object.");
+        const keys = Object.keys(updates);
+        if (!keys.length) return new Date().toISOString();
+        for (const key of keys)
+            if (typeof updates[key] !== "string")
+                throw new Error("Candidate setting values must be strings.");
+        if (!(await this.isFeatureEnabled("candidate-profile.yaml")))
+            throw new Error("This feature is turned off in Data Source Settings.");
+        const operation = async () => {
+            for (let attempt = 0; attempt < 5; attempt++) {
+                const settings = await this.readCanonicalState("candidate-profile.yaml") || {};
+                for (const key of keys) settings[key] = updates[key];
+                try {
+                    return await this.writeCanonicalState("candidate-profile.yaml", settings);
+                } catch (error) {
+                    if (attempt === 4 || !/changed in another window|conflict|version/i.test(String(error?.message || error)))
+                        throw error;
+                }
+            }
+            throw new Error("Candidate settings changed repeatedly in another window. Retry the save.");
+        };
+        const lock = "ph-canonical-state:Career/CandidateProfile/current";
+        return window.navigator?.locks?.request
+            ? window.navigator.locks.request(lock, { mode: "exclusive" }, operation)
+            : operation();
     },
     async trackSiteActivity(ownerId, page) {
         const operation = async () => {

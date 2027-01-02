@@ -345,11 +345,10 @@ public sealed class BrowserExamStore(
     public async Task SaveSettingsAsync(IReadOnlyDictionary<string, string> updates)
     {
         ArgumentNullException.ThrowIfNull(updates);
-        var settings = await json.ReadAsync<Dictionary<string, string>>("candidate-profile.yaml")
-            ?? new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var update in updates)
-            settings[update.Key] = update.Value;
-        await json.WriteAsync("candidate-profile.yaml", settings);
+        if (updates.Count == 0) return;
+        var payload = System.Text.Json.JsonSerializer.Serialize(
+            updates.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal));
+        await js.InvokeVoidAsync("professionalHub.sessionFolder.updateCandidateSettings", payload);
     }
 
     private static async Task SaveOwnedEntityAsync<T>(T item, string id, string ownerId,
