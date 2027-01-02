@@ -4,14 +4,14 @@ using ProfessionalHub.CanonicalWorkspace;
 
 namespace ProfessionalHub.Services;
 
-/// <summary>Browser-only canonical storage bridge. The session-folder adapter selects mapped YAML storage or isolated IndexedDB/localStorage.</summary>
+/// <summary>Browser-only YAML record storage bridge. The session-folder adapter selects mapped YAML storage or isolated IndexedDB/localStorage.</summary>
 public sealed class BrowserYamlRecordProvider(IJSRuntime js) : IPagedYamlRecordProvider
 {
-    public string ProviderName => "Browser canonical vault";
+    public string ProviderName => "Browser YAML record provider";
     public async ValueTask<bool> IsReadyAsync(CancellationToken ct=default) =>
-        await js.InvokeAsync<bool>("professionalHub.sessionFolder.canonicalStorageReady",ct);
+        await js.InvokeAsync<bool>("professionalHub.sessionFolder.yamlRecordStorageReady",ct);
     public async ValueTask<YamlRecordRead> ReadAsync(string relativePath,CancellationToken ct=default) =>
-        await js.InvokeAsync<YamlRecordRead>("professionalHub.sessionFolder.readCanonicalYaml",ct,relativePath) ?? new(null,null);
+        await js.InvokeAsync<YamlRecordRead>("professionalHub.sessionFolder.readYamlRecord",ct,relativePath) ?? new(null,null);
     public ValueTask<YamlRecordWrite> WriteAsync(string relativePath,string yaml,string? expectedVersionToken,CancellationToken ct=default)
     {
         object? attemptIndexRecord = null;
@@ -28,21 +28,21 @@ public sealed class BrowserYamlRecordProvider(IJSRuntime js) : IPagedYamlRecordP
         }
 
         return js.InvokeAsync<YamlRecordWrite>(
-            "professionalHub.sessionFolder.writeCanonicalYaml",
+            "professionalHub.sessionFolder.writeYamlRecord",
             ct, relativePath, yaml, expectedVersionToken, attemptIndexRecord);
     }
     public ValueTask DeleteAsync(string relativePath,string? expectedVersionToken=null,CancellationToken ct=default) =>
-        js.InvokeVoidAsync("professionalHub.sessionFolder.deleteCanonicalYaml",ct,relativePath,expectedVersionToken);
+        js.InvokeVoidAsync("professionalHub.sessionFolder.deleteYamlRecord",ct,relativePath,expectedVersionToken);
 
     public async ValueTask<YamlRecordPage<T>> ReadCollectionPageAsync<T>(
         string fileName, int offset, int limit, string? minimumModifiedUtc = null, CancellationToken ct = default)
     {
         var page = await js.InvokeAsync<YamlRecordPage<T>>(
-            "professionalHub.sessionFolder.readCanonicalCollectionPage",
+            "professionalHub.sessionFolder.readYamlRecordPage",
             ct, fileName, offset, limit, minimumModifiedUtc ?? string.Empty);
         return page ?? new YamlRecordPage<T>([], 0, false, new Dictionary<string, string?>());
     }
 
     public async ValueTask<IReadOnlyList<string>> ListAsync(string folderPrefix,CancellationToken ct=default) =>
-        await js.InvokeAsync<string[]>("professionalHub.sessionFolder.listCanonicalYaml",ct,folderPrefix) ?? [];
+        await js.InvokeAsync<string[]>("professionalHub.sessionFolder.listYamlRecords",ct,folderPrefix) ?? [];
 }

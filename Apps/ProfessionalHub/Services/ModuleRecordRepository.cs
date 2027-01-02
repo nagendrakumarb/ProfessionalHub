@@ -4,7 +4,7 @@ namespace ProfessionalHub.Services;
 
 /// <summary>
 /// Stable result contract for module-owned record persistence. A successful
-/// result means the selected selected storage provider acknowledged the write; it does
+/// result means the selected storage provider acknowledged the write; it does
 /// not claim that an external provider is synchronized when it is unavailable.
 /// </summary>
 public enum RecordSaveStatus
@@ -26,10 +26,9 @@ public sealed record RecordSaveResult(
 }
 
 /// <summary>
-/// The single application-facing persistence facade for ordinary module
-/// records. Module pages and Notepad should call this same API with the same
-/// module/entity/id tuple. It delegates physical YAML/provider concerns to the
-/// existing YAML record store and never creates a second business-data store.
+/// The application-wide CRUD boundary for module-owned records. Module pages,
+/// background services and Notepad use the same module/entity/record identity.
+/// YAML serialization and provider I/O remain below this boundary.
 /// </summary>
 public sealed class StorageFeatureDisabledException(string featureFile)
     : InvalidOperationException($"Feature '{featureFile}' is turned off in Data Source Settings.")
