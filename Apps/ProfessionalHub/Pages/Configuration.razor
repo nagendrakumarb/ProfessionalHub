@@ -579,7 +579,7 @@
         {
             var created=await ModuleRecords.CreateAsync("Communications","Settings",communicationSettings,_=>"current");
             if(created.IsSuccess)return;
-            if(!created.Status == RecordSaveStatus.Conflict)throw new IOException("Communications settings could not be created.");
+            if(created.Status != RecordSaveStatus.Conflict)throw new IOException("Communications settings could not be created.");
         }
         var lease=await CheckoutRecordAsync<CommunicationSettings>(ModuleRecords,"Communications","Settings","current","Configuration");
         var updated=JsonSerializer.Deserialize<CommunicationSettings>(JsonSerializer.Serialize(communicationSettings))!;
