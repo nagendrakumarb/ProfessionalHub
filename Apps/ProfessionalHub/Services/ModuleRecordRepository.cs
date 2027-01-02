@@ -37,7 +37,12 @@ public sealed class StorageFeatureDisabledException(string featureFile)
     public string FeatureFile { get; } = featureFile;
 }
 
-public sealed class RecordConcurrencyConflictException(object? recordId) : Exception($"Record '{recordId}' changed after it was read.\n")\n{\n}\n\npublic sealed class StorageProviderNotReadyException()
+public sealed class RecordConcurrencyConflictException(object? recordId)
+    : Exception($"Record '{recordId}' changed after it was read.")
+{
+}
+
+public sealed class StorageProviderNotReadyException()
     : InvalidOperationException("The selected records data source is not ready.");
 
 public sealed class ModuleRecordRepository(YamlRecordStore records)
