@@ -9,9 +9,7 @@
 @inject JobApplicationStore JobApplications
 @inject LocalActivityStore LocalActivity
 @inject SessionYamlStore YamlStore
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<StoredAttempt> AttemptsCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<StoredCertificate> CertificatesCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<AnalysisRecord> AnalysisCatalog
+@inject ModuleRecordRepository Records
 @inject IJSRuntime JS
 
 <PageTitle>Dashboard | Professional Hub</PageTitle>
@@ -277,9 +275,9 @@
             // These collections are independent. Fetch their first pages together
             // instead of making navigation wait for three sequential storage reads.
             var activityTask = LocalActivity.GetSummaryAsync(ownerId);
-            var attemptTask = AttemptsCatalog.ReadPageAsync(0, pageSize).AsTask();
-            var certificateTask = CertificatesCatalog.ReadPageAsync(0, pageSize).AsTask();
-            var analysisTask = AnalysisCatalog.ReadPageAsync(0, pageSize).AsTask();
+            var attemptTask = Records.ListPageAsync<StoredAttempt>("exam-attempts.yaml","Exams","Attempts",x=>x.Id,0,pageSize);
+            var certificateTask = Records.ListPageAsync<StoredCertificate>("exam-certificates.yaml","Exams","Certificates",x=>x.Id,0,pageSize);
+            var analysisTask = Records.ListPageAsync<AnalysisRecord>("resume-analysis.yaml","Career","ResumeAnalysis",x=>x.Id,0,pageSize);
             await Task.WhenAll(attemptTask, certificateTask, analysisTask);
             var attemptPage = await attemptTask;
             var certificatePage = await certificateTask;
@@ -313,7 +311,7 @@
     public async Task LoadMoreAttemptsAsync()
     {
         if (loadingAttempts || !attemptsHasMore) return; loadingAttempts = true;
-        try { var page = await AttemptsCatalog.ReadPageAsync(attemptsOffset, pageSize).AsTask(); attempts.AddRange(page.Items.Where(a => a.OwnerId == ownerId)); attemptsOffset += page.Items.Count; attemptsHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
+        try { var page = await Records.ListPageAsync<StoredAttempt>("exam-attempts.yaml","Exams","Attempts",x=>x.Id,attemptsOffset,pageSize); attempts.AddRange(page.Items.Where(a => a.OwnerId == ownerId)); attemptsOffset += page.Items.Count; attemptsHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
         catch { SetNotice("Could not load older exam attempts. Refresh and try again."); } finally { loadingAttempts = false; }
     }
 
@@ -321,7 +319,7 @@
     public async Task LoadMoreCertificatesAsync()
     {
         if (loadingCertificates || !certificatesHasMore) return; loadingCertificates = true;
-        try { var page = await CertificatesCatalog.ReadPageAsync(certificatesOffset, pageSize).AsTask(); certificates.AddRange(page.Items.Where(c => c.OwnerId == ownerId)); certificatesOffset += page.Items.Count; certificatesHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
+        try { var page = await Records.ListPageAsync<StoredCertificate>("exam-certificates.yaml","Exams","Certificates",x=>x.Id,certificatesOffset,pageSize); certificates.AddRange(page.Items.Where(c => c.OwnerId == ownerId)); certificatesOffset += page.Items.Count; certificatesHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
         catch { SetNotice("Could not load older certificates. Refresh and try again."); } finally { loadingCertificates = false; }
     }
 
@@ -329,7 +327,7 @@
     public async Task LoadMoreAnalysesAsync()
     {
         if (loadingAnalyses || !analysesHasMore) return; loadingAnalyses = true;
-        try { var page = await AnalysisCatalog.ReadPageAsync(analysesOffset, pageSize).AsTask(); analyses.AddRange(page.Items); analysesOffset += page.Items.Count; analysesHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
+        try { var page = await Records.ListPageAsync<AnalysisRecord>("resume-analysis.yaml","Career","ResumeAnalysis",x=>x.Id,analysesOffset,pageSize); analyses.AddRange(page.Items); analysesOffset += page.Items.Count; analysesHasMore = page.HasMore; await InvokeAsync(StateHasChanged); }
         catch { SetNotice("Could not load older resume analyses. Refresh and try again."); } finally { loadingAnalyses = false; }
     }
 

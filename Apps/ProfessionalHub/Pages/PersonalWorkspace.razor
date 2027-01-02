@@ -4,14 +4,7 @@
 @inject IJSRuntime JS
 @inject GlobalToastService Toasts
 @inject NavigationManager Navigation
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<DirectoryPerson> PeopleCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<FinanceRecord> FinanceCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<PaymentSettlement> SettlementCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<MedicalRecord> MedicalCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<VaultRecord> VaultCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<QuickCaptureItem> CaptureCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<StickyReminderSchedule> ReminderCatalog
+@inject ModuleRecordRepository Records
 @inject ICareerDocumentCatalog CareerCatalog
 
 <PageTitle>Personal Workspace | Professional Hub</PageTitle>
@@ -384,14 +377,14 @@
         overviewError = "";
         try
         {
-            var peopleTask = ReadAllAsync(PeopleCatalog);
-            var financeTask = ReadAllAsync(FinanceCatalog);
-            var settlementsTask = ReadAllAsync(SettlementCatalog);
-            var medicalTask = ReadAllAsync(MedicalCatalog);
-            var stockTask = ReadAllAsync(StockCatalog);
-            var vaultTask = ReadAllAsync(VaultCatalog);
-            var capturesTask = ReadAllAsync(CaptureCatalog);
-            var remindersTask = ReadAllAsync(ReminderCatalog);
+            var peopleTask = ReadAllAsync<DirectoryPerson>("Directory","People",x=>x.Id);
+            var financeTask = ReadAllAsync<FinanceRecord>("Finance","Transactions",x=>x.Id);
+            var settlementsTask = ReadAllAsync<PaymentSettlement>("Finance","Settlements",x=>x.Id);
+            var medicalTask = ReadAllAsync<MedicalRecord>("Health","MedicalRecords",x=>x.Id);
+            var stockTask = ReadAllAsync<HouseholdStockItem>("Stock","Items",x=>x.Id);
+            var vaultTask = ReadAllAsync<VaultRecord>("Vault","Entries",x=>x.Id);
+            var capturesTask = ReadAllAsync<QuickCaptureItem>("Notes","Captures",x=>x.Id);
+            var remindersTask = ReadAllAsync<StickyReminderSchedule>("Reminders","Sticky",x=>x.Id);
             var careerKeysTask = CareerCatalog.ListKeysAsync();
             await Task.WhenAll(peopleTask, financeTask, settlementsTask, medicalTask, stockTask, vaultTask, capturesTask, remindersTask, careerKeysTask);
 
@@ -442,12 +435,12 @@
         }
     }
 
-    private static async Task<List<T>> ReadAllAsync<T>(ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<T> catalog)
+    private async Task<List<T>> ReadAllAsync<T>(string module, string entity, Func<T,string> idSelector) where T : class
     {
         // Keep the overview bounded. Full collection search and CRUD stay in
         // the owning specialist workspace, which already supports paging.
         const int pageSize = 100;
-        var page = await catalog.ReadPageAsync(0, pageSize);
+        var page = await Records.ListPageAsync<T>(ModuleCollectionRegistry.GetRequiredFeatureFile(module,entity),module,entity,idSelector,0,pageSize);
         return page.Items.ToList();
     }
 
