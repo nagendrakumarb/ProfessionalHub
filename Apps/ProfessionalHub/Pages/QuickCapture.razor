@@ -13,7 +13,7 @@
     @if(!loading && loadFailed){<section class="ph-config-section"><p>Quick capture could not load. Check your <a href="/storage-settings">Data Source Settings</a> and try again.</p></section>}else if(!loading && !ready){<section class="ph-config-section"><p>@ReadinessMessage<a href="/storage-settings">Data Source Settings</a>.</p></section>}else if(!loading){
     <RadzenTabs class="ph-workspace-tabs" @bind-SelectedIndex="QuickCaptureTabIndex"><Tabs><RadzenTabsItem Text="@($"Captures ({items.Count})")"><section class="ph-config-section"><div class="ph-config-section-title"><span class="ph-config-icon">GRID</span><div><h2>Quick capture spreadsheet</h2><p>Use each row as an untitled note: paste ideas, references, or reminders into separate rows. Changes save automatically when you leave a cell; clearing a saved row’s key and value deletes it.</p></div></div><StandardGridTemplateTools Module="Quick Capture" Headers="@CaptureHeaders" GridWorkbook="@captureWorkbook" WorkbookImported="OnWorkbookChanged" /><p class="ph-autosave-status" role="status">@autoSave.Status</p><div class="ph-radzen-sheet"><RadzenSpreadsheet Workbook="@captureWorkbook" WorkbookChanged="@OnWorkbookChanged" CellTypes="@SpreadsheetWorkbookSetup.CellTypes" AriaLabel="Quick capture spreadsheet" ShowFormulaBar="true" ShowSheetTabs="false" AllowFiltering="true" AllowSorting="true" AllowDataValidation="true" AllowCellFormatting="true" AllowUndoRedo="true" /></div>
             @if(captureHasMore){<div class="ph-config-actions"><button type="button" class="ph-config-secondary" @onclick="LoadMoreCapturesAsync" disabled="@loadingMoreCaptures">@(loadingMoreCaptures ? "Loading…" : "Load more captures")</button></div>}
-            @if(items.Count>0){<details class="ph-config-section"><summary>Record version history (@items.Count loaded captures)</summary>@foreach(var item in items){<div class="ph-config-actions" @key="item.Id"><strong>@(string.IsNullOrWhiteSpace(item.KeyName)?"Untitled capture":item.KeyName)</strong><CanonicalVersionHistory Module="Notes" EntityFolder="Captures" EntityId="@item.Id" OnRestored="() => RefreshCaptureAsync(item.Id)" /></div>}</details>}
+            @if(items.Count>0){<details class="ph-config-section"><summary>Record version history (@items.Count loaded captures)</summary>@foreach(var item in items){<div class="ph-config-actions" @key="item.Id"><strong>@(string.IsNullOrWhiteSpace(item.KeyName)?"Untitled capture":item.KeyName)</strong><RecordVersionHistory Module="Notes" EntityFolder="Captures" EntityId="@item.Id" OnRestored="() => RefreshCaptureAsync(item.Id)" /></div>}</details>}
             </section></RadzenTabsItem><RadzenTabsItem Text="Import"><SpreadsheetImportStudio Module="Quick Capture" ReturnTaskId="@OcrTaskId" SaveWorkbook="SaveTaskCenterCaptureAsync" /></RadzenTabsItem></Tabs></RadzenTabs>
 }
 </main>
@@ -114,7 +114,7 @@
                     lease.WorkingCopy.KeyName=item.KeyName;
                     lease.WorkingCopy.KeyValue=item.KeyValue;
                     var returned=await RecordRepository.ReturnAsync("Notes", "Captures", lease, lease.WorkingCopy, record => record.Id);
-                    if(!returned.Success)throw new CanonicalConflictException(item.Id);
+                    if(!returned.Success)throw new RecordConcurrencyConflictException(item.Id);
                     nextVersions[item.Id]=returned.NewVersionToken;
                 }
                 canonicalVersions[item.Id]=nextVersions[item.Id];

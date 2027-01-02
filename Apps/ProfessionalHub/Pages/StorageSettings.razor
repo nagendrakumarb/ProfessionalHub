@@ -575,7 +575,7 @@
                     throw new IOException(created.Error ?? "Appearance preferences could not be saved.");
             }
         }
-        throw new CanonicalConflictException("current");
+        throw new RecordConcurrencyConflictException("current");
     }
 
     private async Task ApplyAsync()
@@ -612,7 +612,7 @@
                     var lease=await CheckoutRecordAsync<UserStorageConfiguration>(ModuleRecords,"Settings","FeatureConfiguration","current","Storage settings");
                     var updated=UserStorageConfiguration.WithDefaults(configuration);
                     var returned=await ReturnRecordAsync(ModuleRecords,"Settings","FeatureConfiguration",lease,updated,_=>"current");
-                    if(!returned.Success)throw new CanonicalConflictException("current");
+                    if(!returned.Success)throw new RecordConcurrencyConflictException("current");
                 }
             }
             else
@@ -620,7 +620,7 @@
                 var lease=await CheckoutRecordAsync<UserStorageConfiguration>(ModuleRecords,"Settings","FeatureConfiguration","current","Storage settings");
                 var updated=UserStorageConfiguration.WithDefaults(configuration);
                 var returned=await ReturnRecordAsync(ModuleRecords,"Settings","FeatureConfiguration",lease,updated,_=>"current");
-                if(!returned.Success)throw new CanonicalConflictException("current");
+                if(!returned.Success)throw new RecordConcurrencyConflictException("current");
             }
             await RefreshActiveFilesAsync();
             try { await ApplyThemePreviewAsync(); }

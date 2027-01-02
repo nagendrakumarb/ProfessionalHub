@@ -34,7 +34,7 @@
                     else { <button type="button" class="ph-sticky-calendar" title="Schedule this note" aria-label="Schedule this note" @onclick="() => OpenScheduleAsync(note)">▦</button> }
                     <small>@(note.IsFinanceBalanceReminder ? "Auto-updated from the open finance balance" : note.IsScheduled ? "Scheduled · browser must be open for live alerts" : "Saved automatically")</small>
                 </div>
-                <CanonicalVersionHistory Module="Reminders" EntityFolder="Sticky" EntityId="@note.Id" OnRestored="() => RefreshReminderAsync(note.Id)" />
+                <RecordVersionHistory Module="Reminders" EntityFolder="Sticky" EntityId="@note.Id" OnRestored="() => RefreshReminderAsync(note.Id)" />
             </article>
         }
         @if (notes.Count == 0) { <button type="button" class="ph-sticky-empty" @onclick="AddNote"><span>＋</span><strong>Create your first reminder</strong><small>Pick a color and start writing</small></button> }
@@ -433,7 +433,7 @@
                     var workingCopy = lease.WorkingCopy;
                     var returned = await RecordRepository.ReturnAsync("Reminders", "Sticky", lease, workingCopy, item => item.Id);
                     activeEdits.Remove(note.Id);
-                    if (!returned.Success) throw new CanonicalConflictException(note.Id);
+                    if (!returned.Success) throw new RecordConcurrencyConflictException(note.Id);
                     canonicalVersions[note.Id] = returned.NewVersionToken;
                     persistedSnapshots[note.Id]=System.Text.Json.JsonSerializer.Serialize(workingCopy);
                     continue;
@@ -460,7 +460,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Could not save sticky notes to the active data source.");
-            message = ex is CanonicalConflictException
+            message = ex is RecordConcurrencyConflictException
                 ? "A reminder changed in another tab. Reload the page before editing it again."
                 : "Could not save notes. Check Data Source access and try again.";
             return false;
