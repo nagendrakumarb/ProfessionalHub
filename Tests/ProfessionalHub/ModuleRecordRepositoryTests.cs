@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Microsoft.JSInterop;
-using ProfessionalHub.CanonicalWorkspace;
+using ProfessionalHub.Storage;
 using ProfessionalHub.Services;
 
 namespace ProfessionalHub.Tests;
@@ -83,7 +83,7 @@ public sealed class ModuleRecordRepositoryTests
         return new ModuleRecordRepository(new YamlRecordStore(session, provider, serializer));
     }
 
-    private sealed class TestFinanceRecord : ICanonicalEntity<string>
+    private sealed class TestFinanceRecord
     {
         public string Id { get; set; } = "";
         public string ModuleName => "Finance";
@@ -148,7 +148,7 @@ public sealed class ModuleRecordRepositoryTests
         {
             if (!entries.TryGetValue(relativePath, out var current)) return ValueTask.CompletedTask;
             if (string.IsNullOrWhiteSpace(expectedVersionToken) || !string.Equals(expectedVersionToken, current.Version, StringComparison.Ordinal))
-                throw new CanonicalConflictException(relativePath);
+                throw new RecordConcurrencyConflictException(relativePath);
             entries.Remove(relativePath);
             return ValueTask.CompletedTask;
         }

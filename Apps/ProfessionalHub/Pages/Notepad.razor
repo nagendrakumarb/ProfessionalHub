@@ -809,7 +809,7 @@
     private Task? activeSaveTask;
     private readonly SemaphoreSlim canonicalWriteGate = new(1, 1);
     private readonly Dictionary<string, string> savedModuleSnapshots = new(StringComparer.Ordinal);
-    private List<ProfessionalHub.CanonicalWorkspace.CareerDocument> careerDocuments = ProfessionalHub.CanonicalWorkspace.CareerDocumentCatalog.EmptyData().ToList();
+    private List<ProfessionalHub.Storage.CareerDocument> careerDocuments = ProfessionalHub.Storage.CareerDocumentCatalog.EmptyData().ToList();
     private List<ProfessionalHub.Services.DirectoryPerson> vaultPeople = [];
     private string SaveButtonLabel => ActiveTab.GetEntryLines(SelectedModule).Any(x => !string.IsNullOrWhiteSpace(x.Text) || HasModuleRecordContent(x.Record, SelectedModule))
         ? "Save all records"
@@ -936,11 +936,11 @@
         {
             if (careerReady)
             {
-                var savedCareerKeys = (await ReadAllAsync<ProfessionalHub.CanonicalWorkspace.CareerDocument>("Career","Documents",x=>x.Key)).Select(x=>x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var savedCareerKeys = (await ReadAllAsync<ProfessionalHub.Storage.CareerDocument>("Career","Documents",x=>x.Key)).Select(x=>x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 if (disposed) return;
                 foreach (var document in careerDocuments.Where(x => savedCareerKeys.Contains(x.Key)).ToArray())
                 {
-                    var stored = await Records.GetAsync<ProfessionalHub.CanonicalWorkspace.CareerDocument>("Career","Documents",document.Key);
+                    var stored = await Records.GetAsync<ProfessionalHub.Storage.CareerDocument>("Career","Documents",document.Key);
                     if (disposed) return;
                     if (stored is not null)
                     {
@@ -1839,17 +1839,17 @@
             return;
         }
         saving = true;
-        CheckoutLease<string, ProfessionalHub.CanonicalWorkspace.CareerDocument>? lease = null;
+        CheckoutLease<string, ProfessionalHub.Storage.CareerDocument>? lease = null;
         try
         {
-            var existing = await Records.GetAsync<ProfessionalHub.CanonicalWorkspace.CareerDocument>("Career","Documents",template.Key);
+            var existing = await Records.GetAsync<ProfessionalHub.Storage.CareerDocument>("Career","Documents",template.Key);
             if(existing is null)
             {
                 var created = await Records.CreateAsync("Career","Documents",template,x=>x.Key);
                 if(!created.IsSuccess && created.Status != RecordSaveStatus.Conflict)
                     throw new IOException(created.Error ?? "Could not initialize the career document.");
             }
-            lease = await Records.CheckoutAsync<ProfessionalHub.CanonicalWorkspace.CareerDocument>("Career","Documents",template.Key,"Notepad");
+            lease = await Records.CheckoutAsync<ProfessionalHub.Storage.CareerDocument>("Career","Documents",template.Key,"Notepad");
             var updated = lease.WorkingCopy with
             {
                 Text = string.Join(Environment.NewLine, new[] { tab.CareerDocumentText.Trim(), tab.Description.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x))),
@@ -1944,7 +1944,7 @@ if (!canonicalAutosaveInProgress && (tab.VaultCategory.Length > 100 || tab.Vault
             throw new FormatException($"Enter a valid {label} date.");
         }
         saving = true;
-        ProfessionalHub.CanonicalWorkspace.CheckoutLease<string, ProfessionalHub.Services.VaultRecord>? lease = null;
+        ProfessionalHub.Storage.CheckoutLease<string, ProfessionalHub.Services.VaultRecord>? lease = null;
         try
         {
             var maturity = ParseDate(tab.VaultMaturityDate, "maturity");

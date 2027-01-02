@@ -50,7 +50,7 @@ public sealed class YamlRecordStore(
         where T : class
     {
         var entry = await ReadOneAsync<T>(module, entityFolder, id, cancellationToken)
-            ?? throw new KeyNotFoundException($"Canonical record '{id}' was not found.");
+            ?? throw new KeyNotFoundException($"Module record '{id}' was not found.");
         var lease = new CheckoutLease<string, T>(
             Guid.NewGuid(), id, entry.Item, entry.VersionToken ?? string.Empty,
             leaseId => activeLeases.TryRemove(leaseId, out _), borrowerComponent);
@@ -135,11 +135,11 @@ public sealed class YamlRecordStore(
         if (string.IsNullOrWhiteSpace(read.Yaml)) return null;
         var document = serializer.Deserialize<YamlRecordDocument<T>>(read.Yaml);
         if (document?.Record is null || document.Canonical is null)
-            throw new InvalidDataException($"Canonical record '{path}' contains an invalid document.");
+            throw new InvalidDataException($"Module record '{path}' contains an invalid document.");
         if (!string.Equals(document.Canonical.ModuleName, module, StringComparison.Ordinal)
             || !string.Equals(document.Canonical.EntityFolder, entityFolder, StringComparison.Ordinal)
             || !string.Equals(document.Canonical.EntityId, id, StringComparison.Ordinal))
-            throw new InvalidDataException($"Canonical record '{path}' has inconsistent canonical identity.");
+            throw new InvalidDataException($"Module record '{path}' has inconsistent module identity.");
         return (document.Record, read.VersionToken);
     }
 
@@ -178,7 +178,7 @@ public sealed class YamlRecordStore(
             ArgumentNullException.ThrowIfNull(item);
             var id = idSelector(item);
             if (string.IsNullOrWhiteSpace(id))
-                throw new InvalidDataException($"Canonical collection '{module}/{entityFolder}' contains an item without a stable ID.");
+                throw new InvalidDataException($"Module collection '{module}/{entityFolder}' contains an item without a stable ID.");
             var expectedPath = BuildPath(module, entityFolder, id);
 
             // A page must represent each canonical entity exactly once. Duplicate
@@ -239,12 +239,12 @@ public sealed class YamlRecordStore(
             if (document is null || document.Canonical is null || document.Record is null) return null;
             if (!string.Equals(document.Canonical.ModuleName,module,StringComparison.Ordinal)
                 || !string.Equals(document.Canonical.EntityFolder,entityFolder,StringComparison.Ordinal))
-                throw new InvalidDataException($"Canonical collection record '{path}' has mismatched collection metadata.");
+                throw new InvalidDataException($"Module collection record '{path}' has mismatched collection metadata.");
             var id = document.Canonical.EntityId;
             if (string.IsNullOrWhiteSpace(id) || !string.Equals(idSelector(document.Record), id, StringComparison.Ordinal))
-                throw new InvalidDataException($"Canonical collection record '{path}' has inconsistent identity metadata.");
+                throw new InvalidDataException($"Module collection record '{path}' has inconsistent identity metadata.");
             if (!string.Equals(path, BuildPath(module, entityFolder, id), StringComparison.Ordinal))
-                throw new InvalidDataException($"Canonical collection record '{path}' does not match its deterministic key.");
+                throw new InvalidDataException($"Module collection record '{path}' does not match its deterministic key.");
                 var modified = DateTimeOffset.TryParse(document.Canonical.LastModifiedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp)
                 ? timestamp : DateTimeOffset.MinValue;
             return (document.Record, modified, id, read.VersionToken);
@@ -377,7 +377,7 @@ public sealed class YamlRecordStore(
     };
 
     private static string BuildPath(string module, string entityFolder, string id)
-        => YamlRecordPath.Build(module, entityFolder, id);
+        => ModuleRecordPath.Build(module, entityFolder, id);
 }
 
 

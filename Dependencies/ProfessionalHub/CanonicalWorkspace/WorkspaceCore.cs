@@ -10,14 +10,14 @@ public interface IYamlRecordSerializer
     T? Deserialize<T>(string yaml);
 }
 
-public static class YamlRecordPath
+public static class ModuleRecordPath
 {
     public static string Build(string module, string entityFolder, string id)
     {
         static string Safe(string segment)
         {
             if (string.IsNullOrWhiteSpace(segment) || !System.Text.RegularExpressions.Regex.IsMatch(segment, "^[A-Za-z0-9._-]+$") || segment is "." or "..")
-                throw new ArgumentException("Canonical module and entity path segments must be simple names.");
+                throw new ArgumentException("Module and entity path segments must be simple names.");
             return segment.Trim();
         }
 

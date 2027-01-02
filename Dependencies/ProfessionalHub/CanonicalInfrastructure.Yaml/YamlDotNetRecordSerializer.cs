@@ -1,21 +1,21 @@
 using System.Globalization;
-using ProfessionalHub.CanonicalWorkspace;
+using ProfessionalHub.Storage;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
-namespace ProfessionalHub.CanonicalInfrastructure.Yaml;
+namespace ProfessionalHub.Storage.Yaml;
 
 public sealed class YamlDotNetRecordSerializer : IYamlRecordSerializer
 {
     private static readonly ISerializer Serializer = new SerializerBuilder()
         .WithNamingConvention(CamelCaseNamingConvention.Instance)
-        .WithTypeConverter(new CanonicalDateYamlConverter())
+        .WithTypeConverter(new StorageDateYamlConverter())
         .Build();
     private static readonly IDeserializer Deserializer = new DeserializerBuilder()
         .WithNamingConvention(CamelCaseNamingConvention.Instance)
-        .WithTypeConverter(new CanonicalDateYamlConverter())
+        .WithTypeConverter(new StorageDateYamlConverter())
         .IgnoreUnmatchedProperties()
         .Build();
 
@@ -56,7 +56,7 @@ public sealed class YamlDotNetRecordSerializer : IYamlRecordSerializer
         public string? VersionToken { get; set; }
     }
 
-    private sealed class CanonicalDateYamlConverter : IYamlTypeConverter
+    private sealed class StorageDateYamlConverter : IYamlTypeConverter
     {
         public bool Accepts(Type type)
         {
