@@ -4,14 +4,6 @@
 @implements IDisposable
 @inject SessionYamlStore YamlStore
 @inject ModuleRecordRepository ModuleRecords
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,HouseholdStockItem> StockHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,HouseholdStockItem> StockDeleteHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,HouseholdStockItem> StockCreateHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<HouseholdStockItem> StockCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<DirectoryPerson> PeopleCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<VaultRecord> VaultCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<PrescriptionMedication> PrescriptionCatalog
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 
@@ -77,13 +69,13 @@
         autoSave.StatusChanged+=OnAutoSaveStatusChanged;
         try
         {
-            var auth=(await AuthState.GetAuthenticationStateAsync()).User;signedInUserName=auth.Identity?.Name?.Trim()??"You";var status=await YamlStore.StatusAsync();var config=UserStorageConfiguration.WithDefaults(await StorageConfigurationHome.LocateAsync("current"));readinessMessage=!status.Mapped?"Sign in and choose a Data Source.":!status.PermissionGranted?"Your selected Data Source needs access restored.":!config.Features.GetValueOrDefault("Household stock and low-stock reminders")?"Enable Household stock and low-stock reminders to continue.":"Household stock is unavailable.";ready=status.Mapped&&status.PermissionGranted&&config.Features.GetValueOrDefault("Household stock and low-stock reminders");if(!ready)return;
+            var auth=(await AuthState.GetAuthenticationStateAsync()).User;signedInUserName=auth.Identity?.Name?.Trim()??"You";var status=await YamlStore.StatusAsync();var config=UserStorageConfiguration.WithDefaults(await ModuleRecords.GetAsync<UserStorageConfiguration>("Settings","FeatureConfiguration","current"));readinessMessage=!status.Mapped?"Sign in and choose a Data Source.":!status.PermissionGranted?"Your selected Data Source needs access restored.":!config.Features.GetValueOrDefault("Household stock and low-stock reminders")?"Enable Household stock and low-stock reminders to continue.":"Household stock is unavailable.";ready=status.Mapped&&status.PermissionGranted&&config.Features.GetValueOrDefault("Household stock and low-stock reminders");if(!ready)return;
             // These collections are independent. Load them together so opening
             // Household Stock does not wait for four sequential storage scans.
-            var stockTask=StockCatalog.ReadPageAsync(0,StockPageSize).AsTask();
-            var peopleTask=PeopleCatalog.ReadPageAsync(0,100).AsTask();
-            var vaultTask=VaultCatalog.ReadPageAsync(0,100).AsTask();
-            var prescriptionsTask=PrescriptionCatalog.ReadPageAsync(0,100).AsTask();
+            var stockTask=ModuleRecords.ListPageAsync<HouseholdStockItem>("household-stock.yaml","Stock","Items",x=>x.Id,0,StockPageSize);
+            var peopleTask=ModuleRecords.ListPageAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id,0,100);
+            var vaultTask=ModuleRecords.ListPageAsync<VaultRecord>("personal-vault.yaml","Vault","Entries",x=>x.Id,0,100);
+            var prescriptionsTask=ModuleRecords.ListPageAsync<PrescriptionMedication>("prescriptions.yaml","Health","Prescriptions",x=>x.Id,0,100);
             await Task.WhenAll(stockTask,peopleTask,vaultTask,prescriptionsTask);
             var stockSnapshot=await stockTask;
             var peopleSnapshot=await peopleTask;
@@ -114,7 +106,7 @@
         loadingMoreStock=true;
         try
         {
-            var page=await StockCatalog.ReadPageAsync(stockOffset,StockPageSize);
+            var page=await ModuleRecords.ListPageAsync<HouseholdStockItem>("household-stock.yaml","Stock","Items",x=>x.Id,stockOffset,StockPageSize);
             var knownIds = items.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
             foreach(var item in page.Items)
             {
@@ -146,19 +138,19 @@
         {
             while(peopleHasMore)
             {
-                var page=await PeopleCatalog.ReadPageAsync(peopleOffset,100);
+                var page=await ModuleRecords.ListPageAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id,peopleOffset,100);
                 foreach(var person in page.Items)if(people.All(x=>x.Id!=person.Id))people.Add(person);
                 peopleOffset+=page.Items.Count;peopleHasMore=page.HasMore;
             }
             while(vaultHasMore)
             {
-                var page=await VaultCatalog.ReadPageAsync(vaultOffset,100);
+                var page=await ModuleRecords.ListPageAsync<VaultRecord>("personal-vault.yaml","Vault","Entries",x=>x.Id,vaultOffset,100);
                 foreach(var record in page.Items)if(vaultRecords.All(x=>x.Id!=record.Id))vaultRecords.Add(record);
                 vaultOffset+=page.Items.Count;vaultHasMore=page.HasMore;
             }
             while(prescriptionHasMore)
             {
-                var page=await PrescriptionCatalog.ReadPageAsync(prescriptionOffset,100);
+                var page=await ModuleRecords.ListPageAsync<PrescriptionMedication>("prescriptions.yaml","Health","Prescriptions",x=>x.Id,prescriptionOffset,100);
                 foreach(var record in page.Items)if(prescriptions.All(x=>x.Id!=record.Id))prescriptions.Add(record);
                 prescriptionOffset+=page.Items.Count;prescriptionHasMore=page.HasMore;
             }
@@ -181,12 +173,12 @@
     {
         try
         {
-            var restored = await StockHome.LocateAsync(id);
+            var restored = await ModuleRecords.GetAsync<HouseholdStockItem>("Stock","Items",id);
             if (restored is null) throw new InvalidOperationException("The restored stock item could not be read.");
             var index = items.FindIndex(item => item.Id == id);
             if (index >= 0) items[index] = restored;
             persistedSnapshots[id] = System.Text.Json.JsonSerializer.Serialize(restored);
-            var page = await StockCatalog.ReadPageAsync(0, Math.Max(StockPageSize, items.Count));
+            var page = await ModuleRecords.ListPageAsync<HouseholdStockItem>("household-stock.yaml","Stock","Items",x=>x.Id,0,Math.Max(StockPageSize, items.Count));
             if (page.Versions.TryGetValue(id, out var version)) canonicalVersions[id] = version;
             BuildInventoryWorkbook();
             SetMessage("The selected version is now current.");
@@ -213,8 +205,8 @@
             serialized=System.Text.Json.JsonSerializer.Serialize(item);
             if (previous is null)
             {
-                var created=await StockCreateHome.CreateAsync(item);
-                if(!created.Success)throw new IOException("Could not create the stock record.");
+                var created=await ModuleRecords.CreateAsync("Stock","Items",item,x=>x.Id);
+                if(!created.IsSuccess)throw new IOException(created.Error ?? "Could not create the stock record.");
                 canonicalVersions[item.Id]=created.NewVersionToken;
             }
             else
@@ -235,7 +227,7 @@
         }
         foreach(var removedId in persistedSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
         {
-            await StockDeleteHome.DeleteAsync(removedId,canonicalVersions.GetValueOrDefault(removedId));
+            await ModuleRecords.DeleteAsync("Stock","Items",removedId,canonicalVersions.GetValueOrDefault(removedId));
             persistedSnapshots.Remove(removedId);
             canonicalVersions.Remove(removedId);
         }

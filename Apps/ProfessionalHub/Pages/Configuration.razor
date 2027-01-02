@@ -16,14 +16,6 @@
 @inject IConfiguration configuration
 @inject NavigationManager Navigation
 @inject SessionYamlStore YamlStore
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<SpreadsheetTemplateDefinition> SpreadsheetTemplateCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,SpreadsheetTemplateDefinition> SpreadsheetTemplateHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,SpreadsheetTemplateDefinition> SpreadsheetTemplateCreateHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,SpreadsheetTemplateDefinition> SpreadsheetTemplateDeleteHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<SpreadsheetTemplateMapperDefinition> SpreadsheetMapperCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,SpreadsheetTemplateMapperDefinition> SpreadsheetMapperCreateHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,CommunicationSettings> CommunicationHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,CommunicationSettings> CommunicationCreateHome
 
 <PageTitle>Configuration | Professional Hub</PageTitle>
 
@@ -571,10 +563,10 @@
             await LoadSearchDataAsync();
             if (folderReady)
             {
-                spreadsheetTemplates = await SpreadsheetTemplateCatalog.ReadAllPagesAsync();
-                spreadsheetMappers = await SpreadsheetMapperCatalog.ReadAllPagesAsync();
+                spreadsheetTemplates = await ReadAllAsync<SpreadsheetTemplateDefinition>("Import","Templates",x=>x.Id);
+                spreadsheetMappers = await ReadAllAsync<SpreadsheetTemplateMapperDefinition>("Import","Mappers",x=>x.Id);
                 await EnsurePrescriptionDefaultTemplateAsync();
-                communicationSettings = await CommunicationHome.LocateAsync("current") ?? new();
+                communicationSettings = await ModuleRecords.GetAsync<CommunicationSettings>("Communications","Settings","current") ?? new();
             }
         }
         finally { initializing = false; }
@@ -582,17 +574,17 @@
 
     private async Task SaveCommunicationSettingsAsync()
     {
-        var existing=await CommunicationHome.LocateAsync("current");
+        var existing=await ModuleRecords.GetAsync<CommunicationSettings>("Communications","Settings","current");
         if(existing is null)
         {
-            var created=await CommunicationCreateHome.CreateAsync(communicationSettings);
-            if(created.Success)return;
-            if(!created.ConflictDetected)throw new IOException("Communications settings could not be created.");
+            var created=await ModuleRecords.CreateAsync("Communications","Settings",communicationSettings,_=>"current");
+            if(created.IsSuccess)return;
+            if(!created.Status == RecordSaveStatus.Conflict)throw new IOException("Communications settings could not be created.");
         }
         var lease=await CheckoutRecordAsync<CommunicationSettings>(ModuleRecords,"Communications","Settings","current","Configuration");
         var updated=JsonSerializer.Deserialize<CommunicationSettings>(JsonSerializer.Serialize(communicationSettings))!;
         var returned=await ReturnRecordAsync(ModuleRecords,"Communications","Settings",lease,updated,_=>"current");
-        if(!returned.Success)throw new CanonicalConflictException("current");
+        if(!returned.Success)throw new RecordConcurrencyConflictException("current");
     }
 
     private async Task SaveLinkedInSettingsAsync()
@@ -629,9 +621,9 @@
             Name = "Prescription medicines (default)",
             Headers = SpreadsheetTemplateMatcher.ExistingGridHeaders("Prescription medicines").ToList()
         };
-        var created=await SpreadsheetTemplateCreateHome.CreateAsync(template);
-        if(created.Success)spreadsheetTemplates.Add(template);
-        else if(created.ConflictDetected)spreadsheetTemplates=await SpreadsheetTemplateCatalog.ReadAllPagesAsync();
+        var created=await ModuleRecords.CreateAsync("Import","Templates",template,x=>x.Id);
+        if(created.IsSuccess)spreadsheetTemplates.Add(template);
+        else if(created.Status == RecordSaveStatus.Conflict)spreadsheetTemplates=await ReadAllAsync<SpreadsheetTemplateDefinition>("Import","Templates",x=>x.Id);
     }
 
     private void AddTemplateColumn()
@@ -649,8 +641,8 @@
         var saved = new SpreadsheetTemplateDefinition { Module = templateModule, Name = templateName.Trim(), Headers = headers };
         try
         {
-            var created=await SpreadsheetTemplateCreateHome.CreateAsync(saved);
-            if(!created.Success)throw new IOException(created.ConflictDetected?"A template with this ID already exists.":"The template could not be created.");
+            var created=await ModuleRecords.CreateAsync("Import","Templates",saved,x=>x.Id);
+            if(!created.IsSuccess)throw new IOException(created.Status == RecordSaveStatus.Conflict?"A template with this ID already exists.":"The template could not be created.");
             spreadsheetTemplates.Add(saved);
             templateName = templateHeadersText = "";
             ShowFeedback($"Saved {saved.Name} with {headers.Count} columns.");
@@ -665,7 +657,7 @@
             var lease=await CheckoutRecordAsync<SpreadsheetTemplateDefinition>(ModuleRecords,"Import","Templates",value.Id,"Configuration");
             var version=lease.CheckoutVersionToken;
             await ReleaseRecordAsync(ModuleRecords,lease);
-            await SpreadsheetTemplateDeleteHome.DeleteAsync(value.Id,version);
+            await ModuleRecords.DeleteAsync("Import","Templates",value.Id,version);
             spreadsheetTemplates.Remove(value);
         }
         catch { ShowFeedback("Could not delete the template.", isError: true); }
@@ -684,8 +676,8 @@
         var mapper = new SpreadsheetTemplateMapperDefinition { Module = mapperModule, Name = mapperName.Trim(), Mappings = pendingMapperRules.ToList() };
         try
         {
-            var created=await SpreadsheetMapperCreateHome.CreateAsync(mapper);
-            if(!created.Success)throw new IOException(created.ConflictDetected?"A mapper with this ID already exists.":"The mapper could not be created.");
+            var created=await ModuleRecords.CreateAsync("Import","Mappers",mapper,x=>x.Id);
+            if(!created.IsSuccess)throw new IOException(created.Status == RecordSaveStatus.Conflict?"A mapper with this ID already exists.":"The mapper could not be created.");
             spreadsheetMappers.Add(mapper);
             mapperName = ""; pendingMapperRules.Clear();
             ShowFeedback($"Saved mapper {mapper.Name}.");
@@ -1261,6 +1253,13 @@
         public bool Enabled { get; set; }
         public bool HasKey => !string.IsNullOrWhiteSpace(ApiKey);
     }
+    private async Task<List<T>> ReadAllAsync<T>(string module,string entity,Func<T,string> idSelector) where T:class
+    {
+        var all=new List<T>();var offset=0;
+        while(true){var page=await ModuleRecords.ListPageAsync<T>(ModuleCollectionRegistry.GetRequiredFeatureFile(module,entity),module,entity,idSelector,offset,100);all.AddRange(page.Items);if(!page.HasMore||page.Items.Count==0)return all;offset+=page.Items.Count;}
+    }
+
+
 }
 
 

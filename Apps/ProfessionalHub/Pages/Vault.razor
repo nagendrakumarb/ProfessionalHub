@@ -5,17 +5,6 @@
 @implements IAsyncDisposable
 @inject SessionYamlStore YamlStore
 @inject ModuleRecordRepository ModuleRecords
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,UserStorageConfiguration> StorageConfigurationHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,VaultRecord> VaultHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalDeletableHome<string,VaultRecord> VaultDeleteHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,VaultRecord> VaultCreateHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalHome<string,VaultReminderState> VaultReminderHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,VaultReminderState> VaultReminderCreateHome
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<VaultRecord> VaultCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<DirectoryPerson> PeopleCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<VaultReminderState> VaultReminderCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalShelfCatalog<VaultAuditEntry> VaultAuditCatalog
-@inject ProfessionalHub.CanonicalWorkspace.ICanonicalCreatableHome<string,VaultAuditEntry> VaultAuditCreateHome
 @inject IJSRuntime JS
 @inject MultiFormatIngestionRouter FileIngestion
 @inject AuthenticationStateProvider AuthState
@@ -191,7 +180,7 @@
             var subject = user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "local";
             storageOwnerId = BrowserExamStore.OwnerIdFor(subject);
             var status = await YamlStore.StatusAsync();
-            var config = UserStorageConfiguration.WithDefaults(await StorageConfigurationHome.LocateAsync("current"));
+            var config = UserStorageConfiguration.WithDefaults(await ModuleRecords.GetAsync<UserStorageConfiguration>("Settings","FeatureConfiguration","current"));
             readinessMessage = !status.Mapped ? "Sign in and choose a Data Source."
                 : !status.PermissionGranted ? "Your selected Data Source needs access restored."
                 : !config.Features.GetValueOrDefault("People directory and personal vault") ? "Enable People directory and personal vault to continue."
@@ -200,9 +189,9 @@
             if (!ready) return;
             // People, vault records and reminder state are independent reads.
             // Fetch them concurrently instead of serializing three collection scans.
-            var peopleTask=PeopleCatalog.ReadPageAsync(0,100).AsTask();
-            var vaultTask=VaultCatalog.ReadPageAsync(0,50).AsTask();
-            var reminderTask=VaultReminderCatalog.ReadPageAsync(0,100).AsTask();
+            var peopleTask=ModuleRecords.ListPageAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id,0,100);
+            var vaultTask=ModuleRecords.ListPageAsync<VaultRecord>("personal-vault.yaml","Vault","Entries",x=>x.Id,0,50);
+            var reminderTask=ModuleRecords.ListPageAsync<VaultReminderState>("vault-reminder-state.yaml","Vault","ReminderState",x=>x.Key,0,100);
             await Task.WhenAll(peopleTask,vaultTask,reminderTask);
             var peopleSnapshot=await peopleTask;
             var vaultSnapshot=await vaultTask;
@@ -222,7 +211,7 @@
     }
 
     private async Task OnVaultTabChangedAsync(){if(VaultTabIndex==2&&auditOffset==0)await LoadAuditPageAsync(false);}
-    private async Task LoadAuditPageAsync(bool append){if(auditLoading)return;auditLoading=true;try{auditPageSize=await JS.InvokeAsync<int>("professionalHub.viewerPaging.pageSize");var page=await VaultAuditCatalog.ReadPageAsync(auditOffset,auditPageSize);if(!append)audit.Clear();audit.AddRange(page.Items);auditOffset+=page.Items.Count;auditTotal=page.Total ?? (auditOffset + page.Items.Count);auditHasMore=page.HasMore;await InvokeAsync(StateHasChanged);}catch{message="The audit trail could not be loaded. Check your Data Source and try again.";}finally{auditLoading=false;}}
+    private async Task LoadAuditPageAsync(bool append){if(auditLoading)return;auditLoading=true;try{auditPageSize=await JS.InvokeAsync<int>("professionalHub.viewerPaging.pageSize");var page=await ModuleRecords.ListPageAsync<VaultAuditEntry>("vault-audit.yaml","Vault","Audit",x=>x.AuditId,auditOffset,auditPageSize);if(!append)audit.Clear();audit.AddRange(page.Items);auditOffset+=page.Items.Count;auditTotal=page.Total ?? (auditOffset + page.Items.Count);auditHasMore=page.HasMore;await InvokeAsync(StateHasChanged);}catch{message="The audit trail could not be loaded. Check your Data Source and try again.";}finally{auditLoading=false;}}
     [JSInvokable] public async Task LoadMoreAuditAsync(){if(!auditHasMore)return;await LoadAuditPageAsync(true);}
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -238,7 +227,7 @@
         {
             while(vaultHasMore)
             {
-                var page=await VaultCatalog.ReadPageAsync(vaultOffset,VaultPageSize);
+                var page=await ModuleRecords.ListPageAsync<VaultRecord>("personal-vault.yaml","Vault","Entries",x=>x.Id,vaultOffset,VaultPageSize);
                 foreach(var record in page.Items)
                 {
                     if(records.Any(x=>x.Id==record.Id))continue;
@@ -251,13 +240,13 @@
             }
             while(peopleHasMore)
             {
-                var page=await PeopleCatalog.ReadPageAsync(peopleOffset,100);
+                var page=await ModuleRecords.ListPageAsync<DirectoryPerson>("people-directory.yaml","Directory","People",x=>x.Id,peopleOffset,100);
                 foreach(var person in page.Items)if(people.All(x=>x.Id!=person.Id))people.Add(person);
                 peopleOffset+=page.Items.Count;peopleHasMore=page.HasMore;
             }
             while(reminderStateHasMore)
             {
-                var page=await VaultReminderCatalog.ReadPageAsync(reminderStateOffset,100);
+                var page=await ModuleRecords.ListPageAsync<VaultReminderState>("vault-reminder-state.yaml","Vault","ReminderState",x=>x.Key,reminderStateOffset,100);
                 foreach(var state in page.Items)if(reminderStates.All(x=>x.Key!=state.Key))reminderStates.Add(state);
                 foreach(var pair in page.Versions)reminderStateVersions[pair.Key]=pair.Value;
                 reminderStateOffset+=page.Items.Count;reminderStateHasMore=page.HasMore;
@@ -284,8 +273,8 @@
             serialized=System.Text.Json.JsonSerializer.Serialize(record);
             if (!persistedRecordSnapshots.ContainsKey(record.Id))
             {
-                var created=await VaultCreateHome.CreateAsync(record);
-                if(!created.Success)throw new IOException("Could not create the vault record.");
+                var created=await ModuleRecords.CreateAsync("Vault","Entries",record,x=>x.Id);
+                if(!created.IsSuccess)throw new IOException("Could not create the vault record.");
                 canonicalRecordVersions[record.Id]=created.NewVersionToken;
             }
             else
@@ -298,14 +287,14 @@
                 working.ExpiryDate=record.ExpiryDate;working.RenewalDate=record.RenewalDate;working.Proofs=record.Proofs.ToList();
                 working.UpdatedUtc=record.UpdatedUtc;
                 var returned=await ReturnRecordAsync(ModuleRecords,"Vault","Entries",lease,working,x=>x.Id);
-                if(!returned.Success)throw new CanonicalConflictException(record.Id);
+                if(!returned.Success)throw new RecordConcurrencyConflictException(record.Id);
                 canonicalRecordVersions[record.Id]=returned.NewVersionToken;
             }
             persistedRecordSnapshots[record.Id]=System.Text.Json.JsonSerializer.Serialize(record);
         }
         foreach(var removedId in persistedRecordSnapshots.Keys.Where(id=>!currentIds.Contains(id)).ToArray())
         {
-            await VaultDeleteHome.DeleteAsync(removedId,canonicalRecordVersions.GetValueOrDefault(removedId));
+            await ModuleRecords.DeleteAsync("Vault","Entries",removedId,canonicalRecordVersions.GetValueOrDefault(removedId));
             persistedRecordSnapshots.Remove(removedId);
             canonicalRecordVersions.Remove(removedId);
         }
@@ -332,7 +321,7 @@
     {
         try
         {
-            var page = await VaultCatalog.ReadPageAsync(0, Math.Max(VaultPageSize, records.Count));
+            var page = await ModuleRecords.ListPageAsync<VaultRecord>("personal-vault.yaml","Vault","Entries",x=>x.Id,0,Math.Max(VaultPageSize, records.Count));
             var restored = page.Items.FirstOrDefault(item => item.Id == id);
             if (restored is null) return;
             var index = records.FindIndex(item => item.Id == id);
@@ -428,7 +417,7 @@
     private async Task AppendAuditAsync(string itemId,string action,string field,string oldSummary,string newSummary)
     {
         // The audit shelf is append-only: never rewrite a paged subset as a complete collection.
-        var all=await VaultAuditCatalog.ReadAllPagesAsync();
+        var all=await ReadAllAuditAsync();
         var previousHash=all.OrderBy(x=>x.AuditId,StringComparer.Ordinal).LastOrDefault()?.IntegrityHash??"";
         var timestamp=DateTimeOffset.UtcNow;
         var row=new VaultAuditEntry
@@ -440,8 +429,8 @@
         };
         var bytes=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new{row.AuditId,row.VaultItemId,row.TimestampUtc,row.ActorId,row.ActionType,row.FieldOrProofChanged,row.OldValueSummary,row.NewValueSummary,row.PreviousHash});
         row.IntegrityHash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
-        var created=await VaultAuditCreateHome.CreateAsync(row);
-        if(!created.Success)throw new IOException("Could not append the vault audit record.");
+        var created=await ModuleRecords.CreateAsync("Vault","Audit",row,x=>x.AuditId);
+        if(!created.IsSuccess)throw new IOException("Could not append the vault audit record.");
         audit.Add(row);
     }
     private async Task VerifyAuditAsync()
@@ -486,8 +475,8 @@
         var id=key;
         if (!reminderStateVersions.ContainsKey(id))
         {
-            var created=await VaultReminderCreateHome.CreateAsync(state);
-            if(!created.Success)throw new IOException("Could not create the vault reminder state.");
+            var created=await ModuleRecords.CreateAsync("Vault","ReminderState",state,x=>x.Key);
+            if(!created.IsSuccess)throw new IOException("Could not create the vault reminder state.");
             reminderStateVersions[id]=created.NewVersionToken;
         }
         else
@@ -496,7 +485,7 @@
             lease.WorkingCopy.SnoozedUntilUtc=state.SnoozedUntilUtc;
             lease.WorkingCopy.AcknowledgedUtc=state.AcknowledgedUtc;
             var returned=await ReturnRecordAsync(ModuleRecords,"Vault","ReminderState",lease,lease.WorkingCopy,x=>x.Key);
-            if(!returned.Success)throw new CanonicalConflictException(id);
+            if(!returned.Success)throw new RecordConcurrencyConflictException(id);
             reminderStateVersions[id]=returned.NewVersionToken;
         }
     }
