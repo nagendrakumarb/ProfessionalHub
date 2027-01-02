@@ -30,7 +30,7 @@ public sealed record YamlCollectionPage<T>(IReadOnlyList<T> Items,int? Total,boo
 public sealed record YamlRecordWriteRequest<T>(T Record, string RecordId, string? ExpectedVersionToken) where T : class;
 
 public sealed class YamlRecordStore(
-    SessionYamlStore sessionStore,
+    SessionFolderService sessionStore,
     IYamlRecordProvider storage,
     IYamlRecordSerializer serializer)
 {

@@ -9,7 +9,7 @@ namespace ProfessionalHub.Services;
 /// </summary>
 public sealed class ScheduledExamReconciliationService(
     AuthenticationStateProvider authState,
-    SessionYamlStore yamlStore,
+    SessionFolderService yamlStore,
     ModuleRecordRepository records,
     GlobalToastService toasts)
 {

@@ -5,7 +5,7 @@ namespace ProfessionalHub.Services;
 
 /// <summary>Persists AI connection settings as the Settings/AIConnections module record.</summary>
 public sealed class AgentConnectionSettingsStore(
-    SessionYamlStore yamlStore,
+    SessionFolderService yamlStore,
     ModuleRecordRepository records,
     AuthenticationStateProvider authenticationState) : IAgentConnectionSettingsProvider
 {
