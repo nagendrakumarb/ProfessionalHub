@@ -112,7 +112,6 @@ public sealed partial class ModuleRecordRepository
         return ValueTask.CompletedTask;
     }
 
-    public int ActiveLeaseCount => activeLeases.Count;
 
     // The browser provider completes a write only after it has read the exact
     // YAML payload back from the record path and returns its version token.
@@ -283,7 +282,7 @@ public sealed partial class ModuleRecordRepository
         if (string.IsNullOrWhiteSpace(expectedVersionToken))
             throw new InvalidOperationException("A version token is required before deleting a module record. Reload the record and try again.");
         await EnsureReadyAsyncForCollection(module, entityFolder, cancellationToken);
-        await storage.DeleteRecordAsync(BuildPath(module, entityFolder, id), expectedVersionToken, cancellationToken);
+        await storage.DeleteAsync(BuildPath(module, entityFolder, id), expectedVersionToken, cancellationToken);
     }
 
     /// <summary>Creates exactly one module record; it never rewrites the containing collection.</summary>
@@ -343,10 +342,10 @@ public sealed partial class ModuleRecordRepository
         var deletes = requests.Select(request => new YamlRecordBatchDelete(
             BuildPath(module, entityFolder, request.RecordId), request.ExpectedVersionToken)).ToArray();
         if (storage is IYamlRecordBatchProvider batch)
-            return await batch.DeleteRecordBatchAsync(deletes, cancellationToken);
+            return await batch.DeleteBatchAsync(deletes, cancellationToken);
         return await Task.WhenAll(deletes.Select(async item =>
         {
-            try { await storage.DeleteRecordAsync(item.RelativePath, item.ExpectedVersionToken, cancellationToken);
+            try { await storage.DeleteAsync(item.RelativePath, item.ExpectedVersionToken, cancellationToken);
                 return new YamlRecordBatchResult(item.RelativePath, true, false); }
             catch (Exception ex) when (ex is not OperationCanceledException) { return new YamlRecordBatchResult(item.RelativePath, false, ex.Message.Contains("changed", StringComparison.OrdinalIgnoreCase), Error: ex.Message); }
         }));
