@@ -924,18 +924,19 @@ window.professionalHub.sessionFolder = {
             const page = await directory.entriesPage(pageToken, size, minimumModifiedUtc);
             const items = [], versions = {};
             const collectionItems=page.items.filter(([name])=>!this.isOperationalExposureLedgerPath(`${prefix}/${name}`));
-            for(let offset=0;offset<collectionItems.length;offset+=1){
-                const batch=await Promise.all(collectionItems.slice(offset,offset+1).map(async ([name])=>{
-                    const path=`${prefix}/${name}`;
-                    const saved=await this.readCanonicalYaml(path);
-                    if(!saved)return null;
-                    const parsed=this.tryParseCanonicalEntity(saved.yaml,module,entity,config[2],path);
-                    if(!parsed){await this.discardUnreadablePublishedExam(path,saved);return null;}
-                    const {record,id}=parsed;
-                    this.canonicalCollectionVersions.set(path,saved.versionToken);
-                    versions[id]=saved.versionToken;
-                    return record;
-                }));
+            const readPageRecord = async ([name]) => {
+                const path = prefix + "/" + name;
+                const saved = await this.readCanonicalYaml(path);
+                if (!saved) return null;
+                const parsed = this.tryParseCanonicalEntity(saved.yaml, module, entity, config[2], path);
+                if (!parsed) { await this.discardUnreadablePublishedExam(path, saved); return null; }
+                const { record, id } = parsed;
+                this.canonicalCollectionVersions.set(path, saved.versionToken);
+                versions[id] = saved.versionToken;
+                return record;
+            };
+            for (let offset = 0; offset < collectionItems.length; offset += 12) {
+                const batch = await Promise.all(collectionItems.slice(offset, offset + 12).map(readPageRecord));
                 items.push(...batch.filter(Boolean));
             }
             if (page.nextPageToken)
@@ -976,17 +977,18 @@ window.professionalHub.sessionFolder = {
         let eligible = metadata.entries;
         if (cutoff) eligible = eligible.filter(entry => entry.modified >= cutoff);
         const selected = eligible.slice(start, start + size), items = [], versions = {};
-        for (let offset = 0; offset < selected.length; offset += 1) {
-            const batch = await Promise.all(selected.slice(offset, offset + 1).map(async entry => {
-                const saved = await this.readCanonicalYaml(entry.path);
-                if (!saved) return null;
-                const parsed=this.tryParseCanonicalEntity(saved.yaml,module,entity,config[2],entry.path);
-                if(!parsed){await this.discardUnreadablePublishedExam(entry.path,saved);return null;}
-                const {record,id}=parsed;
-                this.canonicalCollectionVersions.set(entry.path,saved.versionToken);
-                versions[id]=saved.versionToken;
-                return record;
-            }));
+        const readLocalPageRecord = async entry => {
+            const saved = await this.readCanonicalYaml(entry.path);
+            if (!saved) return null;
+            const parsed = this.tryParseCanonicalEntity(saved.yaml, module, entity, config[2], entry.path);
+            if (!parsed) { await this.discardUnreadablePublishedExam(entry.path, saved); return null; }
+            const { record, id } = parsed;
+            this.canonicalCollectionVersions.set(entry.path, saved.versionToken);
+            versions[id] = saved.versionToken;
+            return record;
+        };
+        for (let offset = 0; offset < selected.length; offset += 12) {
+            const batch = await Promise.all(selected.slice(offset, offset + 12).map(readLocalPageRecord));
             items.push(...batch.filter(Boolean));
         }
         return { items, total: eligible.length, hasMore: start + size < eligible.length, versions };
