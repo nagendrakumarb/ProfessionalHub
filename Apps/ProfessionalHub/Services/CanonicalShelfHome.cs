@@ -19,32 +19,35 @@ public sealed class CanonicalShelfHome<T>(
       ICanonicalShelfCatalog<T>
     where T : class, ICanonicalEntity<string>
 {
-    public ValueTask<T?> LocateAsync(string key, CancellationToken ct = default)
-        => canonical.LocateAsync<T>(moduleName, entityFolder, key, ct);
+    public async ValueTask<T?> LocateAsync(string key, CancellationToken ct = default)
+        => await canonical.LocateAsync<T>(moduleName, entityFolder, key, ct);
 
-    public Task<CheckoutLease<string, T>> CheckoutAsync(string key, CancellationToken ct = default)
-        => canonical.CheckoutAsync<T>(moduleName, entityFolder, key, $"{moduleName}/{entityFolder}", ct);
+    public async ValueTask<CheckoutLease<string, T>> CheckoutAsync(string key, CancellationToken ct = default)
+        => await canonical.CheckoutAsync<T>(moduleName, entityFolder, key, $"{moduleName}/{entityFolder}", ct);
 
-    public Task<CheckoutLease<string, T>> CheckoutAsync(string key, string borrowerComponent, CancellationToken ct = default)
-        => canonical.CheckoutAsync<T>(moduleName, entityFolder, key, borrowerComponent, ct);
+    public async ValueTask<CheckoutLease<string, T>> CheckoutAsync(string key, string borrowerComponent, CancellationToken ct = default)
+        => await canonical.CheckoutAsync<T>(moduleName, entityFolder, key, borrowerComponent, ct);
 
-    public Task<ReturnResult> ReturnAsync(CheckoutLease<string, T> lease, T updated, CancellationToken ct = default)
-        => canonical.ReturnAsync(moduleName, entityFolder, lease, updated, idSelector, ct);
+    public async ValueTask<ReturnResult> ReturnAsync(CheckoutLease<string, T> lease, T updated, CancellationToken ct = default)
+        => await canonical.ReturnAsync(moduleName, entityFolder, lease, updated, idSelector, ct);
 
     public ValueTask ReleaseWithoutChangesAsync(CheckoutLease<string, T> lease)
         => canonical.ReleaseWithoutChangesAsync(lease);
 
-    public Task<ReturnResult> CreateAsync(T item, CancellationToken ct = default)
-        => canonical.CreateAsync(moduleName, entityFolder, item, idSelector, ct);
+    public async ValueTask<ReturnResult> CreateAsync(T item, CancellationToken ct = default)
+        => await canonical.CreateAsync(moduleName, entityFolder, item, idSelector, ct);
 
-    public Task DeleteAsync(string key, string? expectedVersionToken, CancellationToken ct = default)
-        => canonical.DeleteAsync(moduleName, entityFolder, key, expectedVersionToken, ct);
+    public async ValueTask DeleteAsync(string key, string? expectedVersionToken, CancellationToken ct = default)
+        => await canonical.DeleteAsync(moduleName, entityFolder, key, expectedVersionToken, ct);
 
     public async ValueTask<CanonicalStoragePage<T>> ReadPageAsync(
         int offset = 0, int limit = 30, CancellationToken ct = default)
     {
+        var registeredFeatureFile = CanonicalCollectionRegistry.GetRequiredFeatureFile(moduleName, entityFolder);
+        if (!string.Equals(featureFile, registeredFeatureFile, StringComparison.Ordinal))
+            throw new InvalidOperationException($"Shelf feature mapping mismatch for {moduleName}/{entityFolder}.");
         var page = await canonical.LoadPageAsync(
-            featureFile, moduleName, entityFolder, idSelector,
+            registeredFeatureFile, moduleName, entityFolder, idSelector,
             offset, limit, cancellationToken: ct);
         return new CanonicalStoragePage<T>(page.Items, page.Total, page.HasMore, page.Versions);
     }
