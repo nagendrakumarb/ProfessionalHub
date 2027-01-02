@@ -8,72 +8,53 @@ public interface ICareerDocumentCatalog
     Task EnsureAsync(CareerDocument document);
 }
 
-/// <summary>Canonical shelf for career documents. Each record is stored at Career/Documents/{id}.yaml.</summary>
-public sealed class CareerDocumentHome : ICanonicalHome<string,CareerDocument>, ICareerDocumentCatalog
+/// <summary>
+/// Career documents use the same canonical per-record envelope and stable-ID
+/// storage contract as every other module collection.
+/// </summary>
+public sealed class CareerDocumentHome : ICanonicalHome<string, CareerDocument>, ICareerDocumentCatalog
 {
-    private readonly CanonicalYamlHome<string,CareerDocument> home;
-    private readonly ICanonicalStorageProvider storage;
-    private readonly ICanonicalYamlSerializer serializer;
-    public CareerDocumentHome(ICanonicalStorageProvider storage,ICanonicalYamlSerializer serializer)
-    {
-        this.storage=storage;this.serializer=serializer;
-        home=new(storage,serializer,PathFor,record=>record.Key.StartsWith("career/",StringComparison.OrdinalIgnoreCase)?record.Key[7..]:record.Key);
-    }
-    private static string PathFor(string key)
-    {
-        var id=key.StartsWith("career/",StringComparison.OrdinalIgnoreCase)?key[7..]:key;
-        return CanonicalRecordPath.Build("Career","Documents",id);
-    }
-    public ValueTask<CareerDocument?> LocateAsync(string key,CancellationToken ct=default)=>home.LocateAsync(key,ct);
-    public ValueTask<CheckoutLease<string,CareerDocument>> CheckoutAsync(string key,CancellationToken ct=default)=>home.CheckoutAsync(key,ct);
-    public ValueTask<CheckoutLease<string,CareerDocument>> CheckoutAsync(string key,string borrowerComponent,CancellationToken ct=default)=>home.CheckoutAsync(key,borrowerComponent,ct);
-    public async ValueTask<ReturnResult> ReturnAsync(CheckoutLease<string,CareerDocument> lease,CareerDocument updated,CancellationToken ct=default)
-    {
-        var saved = updated with { LastModifiedUtc = DateTimeOffset.UtcNow };
-        var result = await home.ReturnAsync(lease, saved, ct);
-        if (result.Success) await VerifyPersistedAsync(lease.EntityId, saved, requireExactContent: true, ct: ct);
-        return result;
-    }
-    public ValueTask ReleaseWithoutChangesAsync(CheckoutLease<string,CareerDocument> lease)=>home.ReleaseWithoutChangesAsync(lease);
+    private readonly CanonicalShelfHome<CareerDocument> home;
 
-    private async Task VerifyPersistedAsync(string key, CareerDocument? expected, bool requireExactContent, CancellationToken ct)
+    public CareerDocumentHome(
+        ICanonicalStorageProvider storage,
+        ICanonicalYamlSerializer serializer,
+        SessionYamlStore sessionStore)
     {
-        Exception? lastError = null;
-        var expectedYaml = expected is null ? null : serializer.Serialize(expected);
-        for (var attempt = 0; attempt < 5; attempt++)
-        {
-            try
-            {
-                var read = await storage.ReadAsync(PathFor(key), ct);
-                if (!string.IsNullOrWhiteSpace(read.Yaml))
-                {
-                    var persisted = serializer.Deserialize<CareerDocument>(read.Yaml);
-                    if (persisted is not null
-                        && string.Equals(persisted.Key, key, StringComparison.OrdinalIgnoreCase)
-                        && (!requireExactContent || string.Equals(serializer.Serialize(persisted), expectedYaml, StringComparison.Ordinal)))
-                        return;
-                }
-            }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception ex) { lastError = ex; }
-            if (attempt < 4) await Task.Delay(TimeSpan.FromMilliseconds(150 * (attempt + 1)), ct);
-        }
-        throw new IOException($"Career document '{key}' was written but could not be read back from its canonical path.", lastError);
+        home = new CanonicalShelfHome<CareerDocument>(
+            storage, serializer, sessionStore, "Career", "Documents", "career-documents.yaml",
+            document => NormalizeKey(document.Key));
     }
 
-    public async Task<HashSet<string>> ListKeysAsync()
-    {
-        var paths=await storage.ListAsync("Career/Documents");
-        return paths.Where(path=>path.EndsWith(".yaml",StringComparison.OrdinalIgnoreCase))
-            .Select(path=>Path.GetFileNameWithoutExtension(path))
-            .Select(id=>$"career/{id}").ToHashSet(StringComparer.OrdinalIgnoreCase);
-    }
+    private static string NormalizeKey(string key) =>
+        key.StartsWith("career/", StringComparison.OrdinalIgnoreCase) ? key : "career/" + key;
+
+    public ValueTask<CareerDocument?> LocateAsync(string key, CancellationToken ct = default) =>
+        home.LocateAsync(NormalizeKey(key), ct);
+
+    public ValueTask<CheckoutLease<string, CareerDocument>> CheckoutAsync(string key, CancellationToken ct = default) =>
+        home.CheckoutAsync(NormalizeKey(key), ct);
+
+    public ValueTask<CheckoutLease<string, CareerDocument>> CheckoutAsync(string key, string borrowerComponent, CancellationToken ct = default) =>
+        home.CheckoutAsync(NormalizeKey(key), borrowerComponent, ct);
+
+    public ValueTask<ReturnResult> ReturnAsync(CheckoutLease<string, CareerDocument> lease, CareerDocument updated, CancellationToken ct = default) =>
+        home.ReturnAsync(lease, updated with { Key = NormalizeKey(updated.Key), LastModifiedUtc = DateTimeOffset.UtcNow }, ct);
+
+    public ValueTask ReleaseWithoutChangesAsync(CheckoutLease<string, CareerDocument> lease) =>
+        home.ReleaseWithoutChangesAsync(lease);
+
+    public async Task<HashSet<string>> ListKeysAsync() =>
+        (await home.ReadAllPagesAsync()).Select(document => document.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
     public async Task EnsureAsync(CareerDocument document)
     {
-        if(await home.LocateAsync(document.Key) is not null)return;
-        var result=await storage.WriteAsync(PathFor(document.Key),serializer.Serialize(document),null);
-        if(!result.Success && !result.ConflictDetected)throw new IOException("The document could not be initialized in the canonical data source.");
-        await VerifyPersistedAsync(document.Key, document, requireExactContent: !result.ConflictDetected, ct: CancellationToken.None);
+        var normalized = document with { Key = NormalizeKey(document.Key) };
+        if (await home.LocateAsync(normalized.Key) is not null) return;
+        var result = await home.CreateAsync(normalized);
+        if (!result.Success && !result.ConflictDetected)
+            throw new IOException("The document could not be initialized in the canonical data source.");
+        if (result.ConflictDetected && await home.LocateAsync(normalized.Key) is null)
+            throw new IOException("The document creation conflicted, but the canonical record could not be read back.");
     }
 }
-

@@ -599,6 +599,44 @@ window.professionalHub.sessionFolder = {
         return null;
     },
 
+    async migrateLegacyCareerDocumentFiles() {
+        const userData = await this.userDataDirectory(false);
+        if (!userData) return;
+        const career = await this.childDirectory(userData, "Career", false);
+        if (!career) return;
+        const documents = await this.childDirectory(career, "Documents", false);
+        if (!documents) return;
+        const files = [];
+        for await (const [name, entry] of documents.entries())
+            if (entry.kind === "file" && /\\.yaml$/i.test(name)) files.push({ name, entry });
+        for (const { name, entry } of files) {
+            const yaml = await (await entry.getFile()).text();
+            const parsed = window.professionalHub.yaml.parse(yaml);
+            if (parsed && (parsed.canonical || parsed.Canonical) && (parsed.record || parsed.Record)) continue;
+            if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+                throw new Error("Legacy Career/Documents file '" + name + "' is not a document record. The original file was retained.");
+            const keyProperty = Object.keys(parsed).find(key => key.toLowerCase() === "key");
+            let id = keyProperty ? parsed[keyProperty] : null;
+            if (id == null || String(id).trim() === "") {
+                const encoded = name.slice(0, -5);
+                try { id = decodeURIComponent(encoded); } catch { id = encoded; }
+            }
+            if (!String(id).startsWith("career/")) id = "career/" + id;
+            if (keyProperty && keyProperty !== "key") delete parsed[keyProperty];
+            parsed.key = id;
+            const targetName = this.canonicalIdSegment(id) + ".yaml";
+            const targetPath = "Career/Documents/" + targetName;
+            const existing = await this.readCanonicalYaml(targetPath);
+            if (existing) {
+                try { this.parseCanonicalEntity(existing.yaml, "Career", "Documents", "key", targetPath); }
+                catch { await this.writeCanonicalCollectionItem("career-documents.yaml", parsed, true); }
+            } else {
+                await this.writeCanonicalCollectionItem("career-documents.yaml", parsed, true);
+            }
+            if (name !== targetName) await documents.removeEntry(name);
+        }
+    },
+
     async ensureCanonicalMigration(fileName) {
         if (!fileName || (!this.canonicalCollections[fileName] && !this.canonicalStates[fileName])) return;
         if (this.canonicalMigrationCompleted.has(fileName) || !this.canonicalStorageReady()) return;
@@ -650,10 +688,16 @@ window.professionalHub.sessionFolder = {
                             const identityKey = Object.keys(record).find(key => key.toLowerCase() === idField.toLowerCase());
                             let id = identityKey ? record[identityKey] : null;
                             if (id == null || String(id).trim() === "") {
-                                const seed = fileName + "|" + (source.month || "workspace") + "|" + index + "|" + JSON.stringify(record);
-                                const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(seed));
-                                id = "migrated-" + Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
+                                if (idField.toLowerCase() === "createdat") {
+                                    const base = source.month ? new Date(source.month + "-01T00:00:00.000Z") : new Date("2000-01-01T00:00:00.000Z");
+                                    id = new Date(base.getTime() + index * 1000).toISOString();
+                                } else {
+                                    const seed = fileName + "|" + (source.month || "workspace") + "|" + index + "|" + JSON.stringify(record);
+                                    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(seed));
+                                    id = "migrated-" + Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
+                                }
                             }
+                            if (fileName === "career-documents.yaml" && !String(id).startsWith("career/")) id = "career/" + id;
                             if (identityKey && identityKey !== idField) delete record[identityKey];
                             record[idField] = id;
                             const path = this.canonicalCollections[fileName][0] + "/" + this.canonicalCollections[fileName][1] + "/" + this.canonicalIdSegment(id) + ".yaml";
@@ -686,6 +730,8 @@ window.professionalHub.sessionFolder = {
                         }
                     }
                 }
+                if (fileName === "career-documents.yaml")
+                    await this.migrateLegacyCareerDocumentFiles();
                 this.canonicalMigrationCompleted.add(fileName);
             } finally {
                 this.canonicalMigrationActive.delete(fileName);
@@ -1160,6 +1206,7 @@ window.professionalHub.sessionFolder = {
         if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
         if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
         const [module,entity,idField]=config;
+        if(fileName==="career-documents.yaml"&&!String(id).startsWith("career/"))id="career/"+id;
         const path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`;
         const saved=await this.readCanonicalYaml(path);
         if(!saved)return null;
@@ -1172,8 +1219,10 @@ window.professionalHub.sessionFolder = {
         const config=this.canonicalCollections[fileName];
         if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
         if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
-        const [module,entity,idField]=config,id=record?.[idField];
+        const [module,entity,idField]=config;
+        let id=record?.[idField];
         if(id==null||String(id).trim()==="")throw new Error(`A ${entity} record is missing its stable ${idField}.`);
+        if(fileName==="career-documents.yaml"&&!String(id).startsWith("career/")){id="career/"+id;record[idField]=id;}
         const path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`;
         const current=await this.readCanonicalYaml(path),known=this.canonicalCollectionVersions.get(path);
         const expected=known??current?.versionToken??null;
@@ -1203,7 +1252,9 @@ window.professionalHub.sessionFolder = {
         if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
         const config=this.canonicalCollections[fileName];
         if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
-        const [module,entity]=config,path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`;
+        const [module,entity]=config;
+        if(fileName==="career-documents.yaml"&&!String(id).startsWith("career/"))id="career/"+id;
+        const path=`${module}/${entity}/${this.canonicalIdSegment(id)}.yaml`;
         const current=await this.readCanonicalYaml(path);
         if(!current)return false;
         const known=this.canonicalCollectionVersions.get(path);
@@ -1218,7 +1269,7 @@ window.professionalHub.sessionFolder = {
         const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
         if(!Array.isArray(records))throw new Error("A canonical collection must be an array.");
         const [module,entity,idField]=config,folder=`${module}/${entity}`,incoming=new Map();
-        for(const record of records){const id=record?.[idField];if(id==null||String(id).trim()==="")throw new Error(`A ${entity} record is missing its stable ${idField}.`);const path=`${folder}/${this.canonicalIdSegment(id)}.yaml`;if(incoming.has(path))throw new Error(`Duplicate ${entity} key '${id}' in one save.`);incoming.set(path,{id:String(id),record});}
+        for(const record of records){let id=record?.[idField];if(id==null||String(id).trim()==="")throw new Error(`A ${entity} record is missing its stable ${idField}.`);if(fileName==="career-documents.yaml"&&!String(id).startsWith("career/")){id="career/"+id;record[idField]=id;}const path=`${folder}/${this.canonicalIdSegment(id)}.yaml`;if(incoming.has(path))throw new Error(`Duplicate ${entity} key '${id}' in one save.`);incoming.set(path,{id:String(id),record});}
         const now=new Date().toISOString();
         const stable=value=>Array.isArray(value)?`[${value.map(stable).join(",")}]`:value&&typeof value==="object"?`{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`:JSON.stringify(value);
         for(const [path,{id,record}] of incoming){const current=await this.readCanonicalYaml(path),known=this.canonicalCollectionVersions.get(path),expected=known??current?.versionToken??null;if(current&&known&&current.versionToken!==known)throw new Error(`Record '${id}' changed in another window. Reload the latest data before saving.`);if(current){const prior=this.parseCanonicalEntity(current.yaml,module,entity,idField,path).record;if(stable(prior)===stable(record)){this.canonicalCollectionVersions.set(path,current.versionToken);continue;}}const yaml=this.serializeCanonicalDocument({canonical:{moduleName:module,entityFolder:entity,entityId:id,lastModifiedUtc:now},record});const result=await this.writeCanonicalYaml(path,yaml,expected,record);if(!result.success){if(result.conflictDetected)throw new Error(`Record '${id}' changed in storage. Reload the latest data before saving.`);throw new Error(`Could not save canonical ${entity} record '${id}'.`);}this.canonicalCollectionVersions.set(path,result.newVersionToken);}
@@ -1651,5 +1702,6 @@ window.professionalHub.sessionFolder = {
             throw new Error("This item cannot be saved to the selected Data Source. Check your feature settings and try again.");
     }
 };
+
 
 
