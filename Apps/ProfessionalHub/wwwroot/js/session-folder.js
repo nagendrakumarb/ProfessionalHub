@@ -302,7 +302,7 @@ window.professionalHub.sessionFolder = {
         return this.status();
     },
 
-    clearActive() { this.handle = null; this.accountId = null; this.activated = false; this.activationTask = null; this.permissionGranted = false; this.provider = ""; this.canonicalDrivePageTokens.clear(); this.canonicalLocalMetadataCache.clear(); this.invalidateFeatureConfig(); window.professionalHub.googleDrive?.clear(); window.professionalHub.googleDrive?.clearSessionToken?.(); },
+    clearActive() { this.handle = null; this.accountId = null; this.activated = false; this.activationTask = null; this.permissionGranted = false; this.provider = ""; this.canonicalDrivePageTokens.clear(); this.canonicalLocalMetadataCache.clear(); this.canonicalMigrationCompleted.clear(); this.canonicalMigrationTasks.clear(); this.invalidateFeatureConfig(); window.professionalHub.googleDrive?.clear(); window.professionalHub.googleDrive?.clearSessionToken?.(); },
 
     isSupported: function () { return typeof window.showDirectoryPicker === "function"; },
 
@@ -438,6 +438,7 @@ window.professionalHub.sessionFolder = {
     canonicalCollectionVersions: new Map(),
     canonicalMigrationTasks: new Map(),
     canonicalMigrationActive: new Set(),
+    canonicalMigrationCompleted: new Set(),
 
     async getDirectoryForFile(fileName, create = false, yearMonth = null) {
         const root = await this.requireRoot(false);
@@ -600,6 +601,7 @@ window.professionalHub.sessionFolder = {
 
     async ensureCanonicalMigration(fileName) {
         if (!fileName || (!this.canonicalCollections[fileName] && !this.canonicalStates[fileName])) return;
+        if (this.canonicalMigrationCompleted.has(fileName) || !this.canonicalStorageReady()) return;
         if (fileName !== "storage-config.yaml" && !(await this.isFeatureEnabled(fileName))) return;
         if (this.canonicalMigrationActive.has(fileName)) return;
         const running = this.canonicalMigrationTasks.get(fileName);
@@ -684,6 +686,7 @@ window.professionalHub.sessionFolder = {
                         }
                     }
                 }
+                this.canonicalMigrationCompleted.add(fileName);
             } finally {
                 this.canonicalMigrationActive.delete(fileName);
             }
@@ -1267,6 +1270,7 @@ window.professionalHub.sessionFolder = {
     async map() {
         if (!this.isSupported()) throw new Error("A local data source is not available in this browser. Connect Google Drive or use a browser that supports local data sources.");
         if (!this.accountId) throw new Error("Sign in before choosing a local data source.");
+        const previousHandle = this.handle, previousProvider = this.provider;
         const saved = await this.handleRecord(this.accountId, "readonly");
         let handle;
         const savedLocalHandle = saved?.localHandle || (saved?.provider === "local" ? saved.handle : null);
@@ -1298,6 +1302,7 @@ window.professionalHub.sessionFolder = {
             this.permissionGranted = await this.probeReadAccess(handle);
             if (!this.permissionGranted) throw new Error("The selected location could not be opened. Allow access and try again.");
         }
+        if (previousHandle !== handle || previousProvider !== "local") this.canonicalMigrationCompleted.clear();
         await this.handleRecord(this.accountId, "readwrite", { ...saved, accountId: this.accountId, provider: "local", handle, localHandle: handle, savedAtUtc: new Date().toISOString() });
         const accountRoot = await this.accountRoot(true);
         const config = await this.childDirectory(accountRoot, "Configuration", true);
@@ -1316,6 +1321,7 @@ window.professionalHub.sessionFolder = {
         this.handle = root;
         this.provider = "google-drive";
         this.permissionGranted = true;
+        if (previous.handle !== root || previous.provider !== "google-drive") this.canonicalMigrationCompleted.clear();
         try {
             this.reportProgress("Step 4 of 8 · Preparing ProfessionalHub/Accounts/…", 48);
             const accounts = await this.childDirectory(root, "Accounts", true);
@@ -1645,4 +1651,5 @@ window.professionalHub.sessionFolder = {
             throw new Error("This item cannot be saved to the selected Data Source. Check your feature settings and try again.");
     }
 };
+
 
