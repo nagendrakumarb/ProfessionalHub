@@ -9,8 +9,7 @@ namespace ProfessionalHub.Services;
 public sealed class BrowserExamStore(
     SessionYamlStore json,
     ModuleRecordRepository records,
-    Microsoft.JSInterop.IJSRuntime js,
-)
+    Microsoft.JSInterop.IJSRuntime js)
 {
     /// <summary>Stable, non-reversible id for a signed-in account (same value used to scope the candidate profile).</summary>
     public static string OwnerIdFor(string? subject) => string.IsNullOrWhiteSpace(subject)
@@ -18,7 +17,7 @@ public sealed class BrowserExamStore(
         : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(subject)));
 
     public Task<List<StoredExam>> GetExamsAsync() => ReadAllAsync<StoredExam>("Exams", "Library", x => x.Id);
-    public ValueTask<YamlRecordPage<StoredExam>> GetExamsPageAsync(
+    public Task<YamlCollectionPage<StoredExam>> GetExamsPageAsync(
         int offset = 0, int limit = 100, CancellationToken ct = default) =>
         ReadPageAsync("Exams", "Library", x => x.Id, offset, limit, ct);
     public ValueTask<StoredExam?> GetExamAsync(string id) => records.GetAsync<StoredExam>("Exams", "Library", id);
@@ -145,8 +144,8 @@ public sealed class BrowserExamStore(
         catch (KeyNotFoundException)
         {
             var created = await CreateRecordAsync("Exams", "Attempts", attempt, x => x.Id);
-            if (created.Success) return;
-            if (!created.ConflictDetected)
+            if (created.IsSuccess) return;
+            if (created.Status != RecordSaveStatus.Conflict)
                 throw new IOException($"Could not create exam attempt '{attempt.Id}'.");
             lease = await records.CheckoutAsync<StoredAttempt>("Exams", "Attempts", attempt.Id, "Exam workspace");
         }
@@ -354,7 +353,7 @@ public sealed class BrowserExamStore(
         }
     }
 
-    private ValueTask<YamlCollectionPage<T>> ReadPageAsync<T>(
+    private Task<YamlCollectionPage<T>> ReadPageAsync<T>(
         string module, string entity, Func<T, string> idSelector,
         int offset, int limit, CancellationToken ct = default) =>
         records.ListPageAsync<T>(ModuleCollectionRegistry.GetRequiredFeatureFile(module, entity),

@@ -370,8 +370,8 @@ public sealed class PersonalRecordsService(
         if (existing is null)
         {
             var created = await records.CreateAsync("Finance", "Transactions", record, x => x.Id);
-            if (created.Success) return null;
-            if (!created.ConflictDetected)
+            if (created.IsSuccess) return null;
+            if (created.Status != RecordSaveStatus.Conflict)
                 throw new IOException($"Could not create finance record '{record.Id}'.");
             var concurrent = await records.GetAsync<FinanceRecord>("Finance", "Transactions", record.Id)
                 ?? throw new IOException($"Finance record '{record.Id}' reported a create conflict but could not be reloaded.");
@@ -425,9 +425,9 @@ public sealed class PersonalRecordsService(
         if (existing is null)
         {
             var created = await records.CreateAsync("Finance", "Settlements", settlement, x => x.Id);
-            if (!created.Success && !created.ConflictDetected)
+            if (!created.IsSuccess && created.Status != RecordSaveStatus.Conflict)
                 throw new IOException($"Could not create payment settlement '{settlement.Id}'.");
-            if (created.ConflictDetected)
+            if (created.Status == RecordSaveStatus.Conflict)
                 await UpdateWithLeaseAsync("Finance", "Settlements",  settlement.Id, "Payment settlement editor", working => CopyInto(settlement, working));
         }
         else
@@ -589,9 +589,9 @@ public sealed class PersonalRecordsService(
         if(existing is null)
         {
             var created=await records.CreateAsync("Finance", "Configuration", options, _ => "current");
-            if(!created.Success && !created.ConflictDetected)
+            if(!created.IsSuccess && created.Status != RecordSaveStatus.Conflict)
                 throw new IOException("Financial year settings could not be created.");
-            if(created.ConflictDetected)
+            if(created.Status == RecordSaveStatus.Conflict)
                 await UpdateWithLeaseAsync("Finance", "Configuration", "current", "Financial year settings",working=>working.StartMonth=options.StartMonth);
         }
         else
