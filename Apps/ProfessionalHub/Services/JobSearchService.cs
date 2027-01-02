@@ -64,7 +64,9 @@ public sealed class JobSearchService(HttpClient httpClient, ModuleRecordReposito
 
         var cacheKey = BuildLiveCacheKey(request, selectedSources);
         var persistentCacheKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(cacheKey))).ToLowerInvariant();
-        var cacheSettings = await records.GetAsync<JobSearchCacheSettings>("Career", "JobCacheSettings", "current");
+        JobSearchCacheSettings? cacheSettings = null;
+        try { cacheSettings = await records.GetAsync<JobSearchCacheSettings>("Career", "JobCacheSettings", "current"); }
+        catch { /* A disabled or unavailable cache must never block a live provider search. */ }
         var persistentCacheEnabled = cacheSettings?.Enabled == true;
         var retentionDays = Math.Clamp(cacheSettings?.RetentionDays ?? 7, 1, 90);
         IReadOnlyList<NormalizedJob> liveJobs = [];
@@ -153,7 +155,8 @@ public sealed class JobSearchService(HttpClient httpClient, ModuleRecordReposito
         var lease = await records.CheckoutAsync<StoredJobSearchCache>(
             "Career", "JobSearchCache", cacheId, "Expired job search cache cleanup");
         var version = lease.CheckoutVersionToken;
-        await records.ReleaseWithoutChangesAsync(lease);
+        try { await records.ReleaseWithoutChangesAsync(lease); }
+        finally { if (!lease.IsReleased) await records.ReleaseWithoutChangesAsync(lease); }
         var deleted = await records.DeleteAsync("Career", "JobSearchCache", cacheId, version);
         if (!deleted.IsSuccess)
             throw new IOException(deleted.Error ?? "Could not remove expired job search cache.");
