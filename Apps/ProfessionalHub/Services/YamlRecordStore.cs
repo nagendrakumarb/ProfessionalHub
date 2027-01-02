@@ -278,7 +278,7 @@ public sealed class YamlRecordStore(
         ValidateOwnership(item, module, entityFolder, id);
         await EnsureReadyAsyncForCollection(module, entityFolder, cancellationToken);
         var result = await storage.WriteAsync(BuildPath(module, entityFolder, id), serializer.Serialize(CreateDocument(module, entityFolder, id, item)), expectedVersionToken, cancellationToken);
-        if (result.ConflictDetected) throw new CanonicalConflictException(id);
+        if (result.ConflictDetected) throw new RecordConcurrencyConflictException(id);
         if (!result.Success) throw new IOException($"Could not save module record '{id}'.");
         return result.NewVersionToken;
     }
