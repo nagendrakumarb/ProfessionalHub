@@ -982,15 +982,15 @@
         catch { vaultPeople = []; }
         try
         {
-            var jobState = await JobApplications.GetStateAsync();
-            if (disposed) return;
-            jobsReady = jobState.Configured && jobState.PermissionGranted;
+            try
+            {
+                var jobState = await JobApplications.GetStateAsync();
+                if (disposed) return;
+                jobsReady = jobState.Configured && jobState.PermissionGranted;
+            }
+            catch { jobsReady = false; }
+
             await MigrateLegacyNotepadDraftsAsync();
-        }
-        catch (Exception ex)
-        {
-            jobsReady = false;
-            Logger.LogWarning(ex, "Notepad startup consolidation could not finish.");
         }
         finally { loading = false; }
         if (!disposed && !string.IsNullOrWhiteSpace(requestedModule))
@@ -2958,3 +2958,4 @@ DateTime? scheduled = null;
         finally { saving = false; }
     }
 }
+

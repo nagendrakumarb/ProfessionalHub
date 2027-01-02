@@ -612,7 +612,7 @@ window.professionalHub.sessionFolder = {
                     const userData = await this.userDataDirectory(false);
                     if (userData) {
                         for await (const [month, entry] of userData.entries()) {
-                            if (entry.kind === "directory" && /^\\d{4}-(0[1-9]|1[0-2])$/.test(month))
+                            if (entry.kind === "directory" && /^\d{4}-(0[1-9]|1[0-2])$/.test(month))
                                 sources.push({ directory: entry, month });
                         }
                     }
@@ -672,6 +672,17 @@ window.professionalHub.sessionFolder = {
                             await this.writeCanonicalState(fileName, legacy, true);
                     }
                     await source.directory.removeEntry(fileName);
+                    if (source.month) {
+                        let empty = true;
+                        for await (const _ of source.directory.entries()) { empty = false; break; }
+                        if (empty) {
+                            const userData = await this.userDataDirectory(false);
+                            if (userData) {
+                                try { await userData.removeEntry(source.month); }
+                                catch (error) { if (!error || error.name !== "NotFoundError") throw error; }
+                            }
+                        }
+                    }
                 }
             } finally {
                 this.canonicalMigrationActive.delete(fileName);
@@ -1203,7 +1214,7 @@ window.professionalHub.sessionFolder = {
         if(!(await this.isFeatureEnabled(fileName)))throw new Error("This feature is turned off in Data Source Settings.");
         const config=this.canonicalCollections[fileName];if(!config)throw new Error(`No canonical collection is registered for ${fileName}.`);
         if(!Array.isArray(records))throw new Error("A canonical collection must be an array.");
-        const [module,entity,idField]=config,folder=`${module}/${entity}`,existingPaths=await this.listCanonicalYaml(folder),incoming=new Map();
+        const [module,entity,idField]=config,folder=`${module}/${entity}`,incoming=new Map();
         for(const record of records){const id=record?.[idField];if(id==null||String(id).trim()==="")throw new Error(`A ${entity} record is missing its stable ${idField}.`);const path=`${folder}/${this.canonicalIdSegment(id)}.yaml`;if(incoming.has(path))throw new Error(`Duplicate ${entity} key '${id}' in one save.`);incoming.set(path,{id:String(id),record});}
         const now=new Date().toISOString();
         const stable=value=>Array.isArray(value)?`[${value.map(stable).join(",")}]`:value&&typeof value==="object"?`{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`:JSON.stringify(value);
@@ -1634,3 +1645,4 @@ window.professionalHub.sessionFolder = {
             throw new Error("This item cannot be saved to the selected Data Source. Check your feature settings and try again.");
     }
 };
+
