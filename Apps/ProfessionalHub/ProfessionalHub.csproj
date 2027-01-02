@@ -37,8 +37,8 @@
 		<ProjectReference Include="../../Dependencies/OmniFlow/MAF.Agents/OmniFlow.MAF.Agents.csproj" />
 		<ProjectReference Include="../../Dependencies/OmniFlow/MAF.Agents.Razor/OmniFlow.MAF.Agents.Razor.csproj" />
 		<ProjectReference Include="../../Dependencies/ProfessionalHub/ProfessionalHub.Core/ProfessionalHub.Core.csproj" />
-		<ProjectReference Include="../../Dependencies/ProfessionalHub/CanonicalWorkspace/CanonicalWorkspace.csproj" />
-		<ProjectReference Include="../../Dependencies/ProfessionalHub/CanonicalInfrastructure.Yaml/CanonicalInfrastructure.Yaml.csproj" />
+		<ProjectReference Include="../../Dependencies/ProfessionalHub/Storage/Storage.csproj" />
+		<ProjectReference Include="../../Dependencies/ProfessionalHub/Storage.Yaml/Storage.Yaml.csproj" />
 		<ProjectReference Include="../../Dependencies/ProfessionalHub/ProfessionalHub.AI.PortableRuntime/ProfessionalHub.AI.PortableRuntime.csproj" />
 		<ProjectReference Include="..\..\Dependencies\Exams\Core\Core.csproj" />
 		<ProjectReference Include="..\..\Dependencies\Exams\ExamIO\ExamIO.csproj" />
